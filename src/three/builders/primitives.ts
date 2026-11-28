@@ -816,6 +816,49 @@ export function mergeByMaterial(g: THREE.Group, roundedBoxSegments?: number): TH
   return g;
 }
 
+/**
+ * Merge plain meshes from nested groups into the supplied group's local space.
+ * Useful for repeated assemblies whose parts have already been grouped by instance.
+ */
+export function mergeDescendantMeshesByMaterial(root: THREE.Group): THREE.Group {
+  root.updateMatrixWorld(true);
+  const inverseRoot = root.matrixWorld.clone().invert();
+  const buckets = new Map<THREE.Material, THREE.Mesh[]>();
+  root.traverse((child) => {
+    if (!(child instanceof THREE.Mesh) || child instanceof THREE.InstancedMesh) return;
+    const mat = child.material as THREE.Material & { vertexColors?: boolean };
+    if (mat.vertexColors) return;
+    const list = buckets.get(mat) ?? [];
+    list.push(child);
+    buckets.set(mat, list);
+  });
+
+  buckets.forEach((meshes, mat) => {
+    if (meshes.length < 2) return;
+    const stdMat = mat as THREE.MeshStandardMaterial;
+    const usesMaps = Boolean(
+      stdMat.map || stdMat.bumpMap || stdMat.roughnessMap || stdMat.normalMap || stdMat.emissiveMap
+    );
+    const geos: THREE.BufferGeometry[] = [];
+    for (const mesh of meshes) {
+      const src = mesh.geometry;
+      const geo = src.index ? src.toNonIndexed() : src.clone();
+      if (!usesMaps) geo.deleteAttribute('uv');
+      geo.deleteAttribute('uv1');
+      geo.deleteAttribute('uv2');
+      geo.applyMatrix4(inverseRoot.clone().multiply(mesh.matrixWorld));
+      geos.push(geo);
+    }
+    const merged = mergeGeometries(geos, false);
+    geos.forEach((geo) => geo.dispose());
+    if (!merged) return;
+    meshes.forEach((mesh) => mesh.removeFromParent());
+    merged.computeBoundingSphere();
+    root.add(new THREE.Mesh(merged, mat));
+  });
+  return root;
+}
+
 export const B = (w: number, h: number, d: number): THREE.BoxGeometry =>
   new THREE.BoxGeometry(w, h, d);
 

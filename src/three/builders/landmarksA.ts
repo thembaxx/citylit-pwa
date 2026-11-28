@@ -25,6 +25,7 @@ import {
   Mc,
   MCascade,
   mergeByMaterial,
+  mergeDescendantMeshesByMaterial,
   MGlass,
   MPlaster,
   MStone,
@@ -2120,6 +2121,7 @@ export function bokaap(): THREE.Group {
   rock(g, 2.6, 3.9, 3.6, 0, -6.4, '#637544', '#988c66', 0.11);
 
   const benchT: InstanceTransform[] = [];
+  const houseRows = new THREE.Group();
   for (let r = 0; r < 4; r++) {
     const z = 2.6 - r * 1.55;
     const b0 = 0.3 + r * 0.75;
@@ -2131,7 +2133,7 @@ export function bokaap(): THREE.Group {
     for (let j = 0; j < 6; j++) {
       const x = -4.1 + j * 1.65;
       const h = 0.95 + ((j * 3 + r * 5) % 3) * 0.24;
-      colonialHouse(g, {
+      colonialHouse(houseRows, {
         x,
         y: b0,
         z,
@@ -2161,6 +2163,8 @@ export function bokaap(): THREE.Group {
       ]);
     }
   }
+  mergeDescendantMeshesByMaterial(houseRows);
+  g.add(houseRows);
   instancedMeshes(g, CB(0.4, 0.07, 0.16, 0.02), MWood('#6a4a32', 0.86), benchT);
 
   // Lane life (#10): stoep silhouettes, washing lines across the lanes, wheelie bins.

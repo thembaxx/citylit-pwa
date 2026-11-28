@@ -1025,8 +1025,8 @@ export function isandlwana(): THREE.Group {
     const h = (Y + 2.175) / 4.35;
     // Asymmetric elongation (head peak west-left, long rocky back sloping east-right toward the nek)
     const neckSlope = X > 0.2 && h > 0.52 ? (X - 0.2) * 0.58 * h : 0;
-    // A wider cap overhang makes the dolerite sill read as a ledge above the talus.
-    const capCliff = h > 0.62 ? 1.04 : 1.0;
+    // The dolerite sill breaks outward as a distinct shelf above the steep talus.
+    const capCliff = h > 0.62 ? 1.14 : 1.0;
     sp.setXYZ(i, X * 1.45 * capCliff, Y - neckSlope, Z * 0.72 * capCliff);
   }
   sp.needsUpdate = true;
@@ -2089,18 +2089,48 @@ export function richtersveld(): THREE.Group {
     flatShading: true,
     ...surfaceDetail('stone', 0.03),
   });
-  const shard = (x: number, z: number, rb: number, h: number, ry: number) => {
-    const ge = C(rb * 0.045, rb, h, 5, 1);
+  const shard = (
+    x: number,
+    z: number,
+    rb: number,
+    h: number,
+    ry: number,
+    top: number,
+    leanX: number,
+    leanZ: number,
+    phase: number
+  ) => {
+    const ge = C(rb * top, rb, h, 5, 2);
+    const p = ge.attributes.position;
+    for (let i = 0; i < p.count; i++) {
+      const X = p.getX(i);
+      const Y = p.getY(i);
+      const Z = p.getZ(i);
+      const rise = THREE.MathUtils.clamp((Y + h / 2) / h, 0, 1);
+      const a = Math.atan2(Z, X);
+      const ragged = 1 + (1 - rise) * 0.12 * Math.sin(a * 2 + phase);
+      const radialScale = rb * (1 - rise) + rb * top * rise;
+      p.setXYZ(
+        i,
+        X * radialScale * ragged + leanX * rise,
+        Y + 0.035 * h * Math.sin(a * 2 + phase) * rise,
+        Z * radialScale * ragged + leanZ * rise
+      );
+    }
+    p.needsUpdate = true;
+    ge.computeVertexNormals();
     tint(ge, (k, _X, Y) => k.set(Y > 0 ? '#bc9672' : '#925f49'));
     add(g, ge, shardMat, x, 0.2 + h / 2, z).rotation.y = ry;
   };
   [
-    [-4.6, -2.6, 1.5, 2.9, 0.3],
-    [4.4, -3, 1.3, 2.45, -0.4],
-    [0, -5, 1.7, 3.35, 0.8],
-    [-3, 3.6, 0.9, 1.65, 1.2],
-    [3.2, 2.8, 1.0, 1.95, -0.6],
-  ].forEach(([x, z, rb, h, ry]) => shard(x, z, rb, h, ry));
+    [-4.6, -2.6, 1.5, 2.9, 0.3, 0.018, -0.2, 0.12, 0.2],
+    [4.4, -3, 1.3, 2.45, -0.4, 0.09, 0.15, -0.22, 1.4],
+    [0, -5, 1.7, 3.35, 0.8, 0.012, 0.28, 0.08, 2.1],
+    [-3, 3.6, 0.9, 1.65, 1.2, 0.08, -0.12, 0.08, 0.7],
+    [3.2, 2.8, 1.0, 1.95, -0.6, 0.035, 0.08, 0.18, 2.6],
+  ].forEach(([x, z, rb, h, ry, top, leanX, leanZ, phase]) =>
+    shard(x, z, rb, h, ry, top, leanX, leanZ, phase)
+  );
 
   // Pale white Namaqualand quartz-pebble scree mixed with rusted granite scree
   const screeT: InstanceTransform[] = [];
@@ -2160,14 +2190,16 @@ export function richtersveld(): THREE.Group {
 
 export function vredefort(): THREE.Group {
   const g = new THREE.Group();
-  // Asymmetric north/west crescent Witwatersrand quartzite collar arcs + central eroded granite dome
+  // Central uplift, eroded impact basin and asymmetric north/west quartzite collar.
   const pr = [
-    [0.01, 0.58],
-    [0.65, 0.92],
-    [1.35, 0.72],
-    [2.1, 0.22],
-    [3.0, 0.16],
-    [3.85, 0.76],
+    [0.01, 0.48],
+    [0.55, 0.76],
+    [1.15, 0.98],
+    [1.75, 0.72],
+    [2.35, 0.38],
+    [2.9, 0.28],
+    [3.45, 0.42],
+    [3.95, 0.86],
     [4.55, 1.62],
     [5.15, 1.88],
     [5.75, 1.02],
