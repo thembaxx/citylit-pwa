@@ -235,9 +235,9 @@
     "semantic_hash": ""
   },
   "src/three/builders/landmarksA.ts": {
-    "mtime": 1795932666.0394423,
-    "seen": 1795933070.5457659,
-    "ast_hash": "b668fde6bb9272ee5bbeab556fd47897",
+    "mtime": 1795934056.9686108,
+    "seen": 1795934162.1673698,
+    "ast_hash": "9e9855670ee36fde4dba61555fb1d2ce",
     "semantic_hash": ""
   },
   "src/three/builders/landmarksB.ts": {
@@ -247,9 +247,9 @@
     "semantic_hash": ""
   },
   "src/three/builders/primitives.ts": {
-    "mtime": 1795885973.867387,
-    "seen": 1795887062.4316225,
-    "ast_hash": "111c322e84619f0eb560b60bf50e9c0e",
+    "mtime": 1795933817.7262776,
+    "seen": 1795934162.1673837,
+    "ast_hash": "58ec6bdb6c29a9c279ff6f40fca4e8bc",
     "semantic_hash": ""
   },
   "src/three/globeScene.ts": {
@@ -6772,6 +6772,18 @@
     "mtime": 1795856159.2480795,
     "seen": 1795856908.282541,
     "ast_hash": "c4bdfba44cf2017e957d0f358dc1fb7c",
+    "semantic_hash": ""
+  },
+  "src/three/rockSurface.test.ts": {
+    "mtime": 1795933869.2613032,
+    "seen": 1795934162.1676702,
+    "ast_hash": "213be2ff2115e2e070840879475724e5",
+    "semantic_hash": ""
+  },
+  "src/three/rockSurface.ts": {
+    "mtime": 1795934184.7512686,
+    "seen": 1795934210.6137104,
+    "ast_hash": "151b23244b636be7ef184532b3503127",
     "semantic_hash": ""
   },
   "pnpm-lock.yaml": {

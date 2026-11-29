@@ -82,6 +82,7 @@ import {
   smoothstep,
 } from '../../lib/plinthProfiles';
 import { grassWindy } from '../shaders';
+import { rockBeddingTone } from '../rockSurface';
 import { attachPilotPlinthToGroup, buildPilotPlinth, terrainSurfaceNoise } from './plinthKit';
 
 const landmarkMetaByKey = new Map(LANDMARKS.map((lm) => [lm.k, lm]));
@@ -131,16 +132,17 @@ const warpTable = <T extends THREE.BufferGeometry>(geo: T, cap: boolean): T => {
   geo.computeVertexNormals();
   geo.computeBoundingBox();
   geo.computeBoundingSphere();
-  tint(geo, (k, _x, y) => {
+  tint(geo, (k, x, y, z) => {
     if (cap) {
       k.copy(a3);
     } else {
       const t = Math.floor(((y + 1.2) / 2.4) * 10) / 10;
-      const beds = 0.5 + 0.5 * Math.sin(y * 15 + Math.atan2(_x, 1) * 0.22);
+      const beds = 0.5 + 0.5 * Math.sin(y * 15 + Math.atan2(x, 1) * 0.22);
       k.copy(a1).lerp(a2, Math.min(1, Math.max(0, (t - 0.25) * 1.9)));
       k.lerp(a2, THREE.MathUtils.smoothstep(beds, 0.88, 0.99) * 0.1);
       const ao = Math.min(1, Math.max(0, (y + 1.2) / 0.65));
       k.lerp(aoDark, (1 - ao) * 0.45);
+      k.multiplyScalar(rockBeddingTone(x, y + 1.45, z));
     }
   });
   return weatherVertexColors(geo, { ao: 0.28, exposure: 0.1, grain: 0.05, aoSpan: 2.4 });

@@ -31,6 +31,7 @@ import {
 import { createWindowFacade } from '../windowLights';
 import { conditionSurfaceHex } from '../../lib/albedoAudit';
 import { getSeasonMonth, isSpeciesBlooming } from '../../lib/season';
+import { rockBeddingTone } from '../rockSurface';
 
 export interface SwayItem {
   o: THREE.Object3D;
@@ -1271,8 +1272,10 @@ export function rock(
     const ang = Math.atan2(Z, X);
     // Weathered sedimentary bands follow the rock horizontally, with a
     // little angular breakup so they read as strata rather than perfect rings.
+    const worldY = Y + y0 + h * 0.5;
+    const bedding = rockBeddingTone(X + x, worldY, Z + z);
     const strata = Math.sin(Y * 15 + Math.sin(ang * 2.2 + x) * 0.55 + z * 0.16);
-    c.multiplyScalar(0.94 + Math.max(0, strata) * 0.085);
+    c.multiplyScalar((0.94 + Math.max(0, strata) * 0.085) * bedding);
     const crevice = Math.pow(Math.max(0, Math.cos(ang * 7 + Y * 1.2)), 16);
     c.multiplyScalar(1 - crevice * 0.32);
     const ao = Math.min(1, Math.max(0, (Y + h * 0.5) / Math.max(0.2, h * 0.28)));
