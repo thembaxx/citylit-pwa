@@ -17,6 +17,7 @@
     "qa:shots": "node scripts/run-qa-capture.mjs --shots-only",
     "qa:stats": "node scripts/run-qa-capture.mjs --stats-only",
     "qa:renderers": "node scripts/compare-renderers.mjs",
+    "qa:performance": "node scripts/benchmark-performance.mjs",
     "qa:offline": "node scripts/check-offline.mjs"
   },
   "dependencies": {

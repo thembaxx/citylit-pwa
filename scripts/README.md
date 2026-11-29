@@ -65,6 +65,27 @@ As in Phase 0/1, numbers come from a headless/remote browser: FPS is a relative
 comparison for regression checks, not a device certification. The contact sheet
 uses a fixed thumbnail camera and covers the hero diorama only.
 
+## Live-app performance baseline
+
+`benchmark-performance.mjs` measures the two recommended investigation targets:
+idle main-thread/render work and landmark selection-to-mount cost. It starts a
+Vite dev server on port 3005 (or `QA_PERF_PORT`), launches a fresh Puppeteer
+browser, and writes no output files unless `--out` is supplied.
+
+```sh
+npm run qa:performance -- --renderer webgl --device desktop --out docs/qa/performance-baseline.json
+npm run qa:performance -- --renderer webgpu --device mobile --idle-seconds 15 --switches 8
+```
+
+The report includes CDP task/script duration and heap delta during settled idle,
+renderer-call CPU timings and rate, plus per-switch synchronous builder time and
+selection-to-mount latency. The switch sequence revisits landmarks; cache-hit
+and cache-miss summaries are separated according to the engine's LRU state at
+request time. These are comparative measurements, not device certifications.
+Use the same machine, browser version, backend, viewport/DPR, and workload for
+before/after comparisons. Renderer preference may fall back; the initialized
+backend is included in the report. `--help` lists the supported options.
+
 ## Live-app visual matrix (preferred for visual comparisons)
 
 `capture-contact-sheets.mjs` relies on `readRenderTargetPixels()`, which returns
