@@ -1122,15 +1122,27 @@ export function buildPilotPlinth(
         const k0 = edgeIndices[i];
         const k1 = edgeIndices[i + 1];
         if (!isWet(k0) && !isWet(k1)) continue;
-        const b0 = Math.min(wl, hs[k0]);
-        const b1 = Math.min(wl, hs[k1]);
+        const wet0 = isWet(k0);
+        const wet1 = isWet(k1);
+        const b0 = wet0 ? hs[k0] : wl;
+        const b1 = wet1 ? hs[k1] : wl;
         const base = wwPos.length / 3;
         wwPos.push(xs[k0], b0, zs[k0], xs[k0], wl, zs[k0], xs[k1], b1, zs[k1], xs[k1], wl, zs[k1]);
         wwUv.push(i / m, 0, i / m, 1, (i + 1) / m, 0, (i + 1) / m, 1);
         if (flip) {
-          wwIdx.push(base, base + 2, base + 1, base + 1, base + 2, base + 3);
-        } else {
+          if (wet0 && wet1) {
+            wwIdx.push(base, base + 2, base + 1, base + 1, base + 2, base + 3);
+          } else if (wet0) {
+            wwIdx.push(base, base + 2, base + 1);
+          } else if (wet1) {
+            wwIdx.push(base + 1, base + 2, base + 3);
+          }
+        } else if (wet0 && wet1) {
           wwIdx.push(base, base + 1, base + 2, base + 1, base + 3, base + 2);
+        } else if (wet0) {
+          wwIdx.push(base, base + 1, base + 2);
+        } else if (wet1) {
+          wwIdx.push(base + 1, base + 3, base + 2);
         }
       }
     };

@@ -84,6 +84,8 @@ export function auditStandContainment(
 
   group.updateWorldMatrix(true, true);
   const v = new THREE.Vector3();
+  const instanceMatrix = new THREE.Matrix4();
+  const worldMatrix = new THREE.Matrix4();
 
   group.traverse((obj) => {
     if (!(obj instanceof THREE.Mesh)) return;
@@ -97,16 +99,26 @@ export function auditStandContainment(
 
     const count = pos.count;
     const stride = Math.max(1, Math.ceil(count / maxSamples));
+    const instanced = obj instanceof THREE.InstancedMesh;
+    const instanceCount = instanced ? obj.count : 1;
     let meshWorst = 0;
     let meshX = 0;
     let meshZ = 0;
-    for (let i = 0; i < count; i += stride) {
-      v.fromBufferAttribute(pos, i).applyMatrix4(obj.matrixWorld);
-      const over = standPolygonOverflow(v.x, v.z, polygon);
-      if (over > meshWorst) {
-        meshWorst = over;
-        meshX = v.x;
-        meshZ = v.z;
+    for (let instance = 0; instance < instanceCount; instance++) {
+      if (instanced) {
+        obj.getMatrixAt(instance, instanceMatrix);
+        worldMatrix.copy(obj.matrixWorld).multiply(instanceMatrix);
+      } else {
+        worldMatrix.copy(obj.matrixWorld);
+      }
+      for (let i = 0; i < count; i += stride) {
+        v.fromBufferAttribute(pos, i).applyMatrix4(worldMatrix);
+        const over = standPolygonOverflow(v.x, v.z, polygon);
+        if (over > meshWorst) {
+          meshWorst = over;
+          meshX = v.x;
+          meshZ = v.z;
+        }
       }
     }
     if (meshWorst > epsilon) {

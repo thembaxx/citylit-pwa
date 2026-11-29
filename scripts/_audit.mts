@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { createServer } from 'vite';
 
 const noop = () => {};
 const fakeCtx = {
@@ -16,9 +17,13 @@ const fakeCtx = {
 (globalThis as Record<string, unknown>).document = {
   createElement: () => ({ width: 256, height: 256, getContext: () => fakeCtx, style: {} }),
 };
-(globalThis as Record<string, unknown>).window = { devicePixelRatio: 1 };
+(globalThis as Record<string, unknown>).window = {
+  devicePixelRatio: 1,
+  location: { search: '' },
+};
 
-const { LANDMARK_BUILDERS } = await import('../src/three/builders/landmarksB.ts');
+const vite = await createServer({ server: { middlewareMode: true }, appType: 'custom' });
+const { LANDMARK_BUILDERS } = await vite.ssrLoadModule('/src/three/builders/landmarksB.ts');
 
 function geoTriCount(geo: THREE.BufferGeometry): number {
   if (geo.index) return Math.floor(geo.index.count / 3);
@@ -103,3 +108,5 @@ console.log('\n=== ABOVE-GROUND (> 8.40) ===');
 rows.filter((r) => r.aboveMaxXZ > 8.4).sort((a, b) => b.aboveMaxXZ - a.aboveMaxXZ).forEach((r) =>
   console.log(`${r.key.padEnd(27)} above=${r.aboveMaxXZ} full=${r.fullMaxXZ} ${r.oobAbove.join(', ')}`)
 );
+
+await vite.close();

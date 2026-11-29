@@ -1,6 +1,9 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import * as THREE from 'three';
+import { PILOT_PLINTH_SPECS } from '../lib/plinthProfiles.ts';
+import { standPolygonFor } from '../lib/standFootprint.ts';
+import { auditStandContainment } from './standAudit.ts';
 import { auditLandmarkGeometry } from './landmarkGeometryAudit.ts';
 
 const material = new THREE.MeshStandardMaterial();
@@ -68,6 +71,102 @@ test('geometry audit counts only the most expensive LOD level', () => {
   const audit = auditLandmarkGeometry(root);
   assert.equal(audit.ok, true, audit.issues.join('\n'));
   assert.equal(audit.triangles, 168);
+});
+
+test('all curated landmark builders produce geometry without audit issues', async () => {
+  const originalDocument = Object.getOwnPropertyDescriptor(globalThis, 'document');
+  const originalWindow = Object.getOwnPropertyDescriptor(globalThis, 'window');
+  const noop = () => {};
+  const createContext = () => ({
+    createImageData: (width: number, height: number) => ({
+      data: new Uint8ClampedArray(width * height * 4),
+      width,
+      height,
+    }),
+    getImageData: (_x: number, _y: number, width: number, height: number) => ({
+      data: new Uint8ClampedArray(width * height * 4),
+      width,
+      height,
+    }),
+    putImageData: noop,
+    drawImage: noop,
+    fillRect: noop,
+    fillText: noop,
+    strokeRect: noop,
+    beginPath: noop,
+    closePath: noop,
+    arc: noop,
+    ellipse: noop,
+    quadraticCurveTo: noop,
+    bezierCurveTo: noop,
+    rect: noop,
+    save: noop,
+    restore: noop,
+    translate: noop,
+    rotate: noop,
+    scale: noop,
+    setTransform: noop,
+    moveTo: noop,
+    lineTo: noop,
+    stroke: noop,
+    fill: noop,
+    clearRect: noop,
+    createRadialGradient: () => ({ addColorStop: noop }),
+    createLinearGradient: () => ({ addColorStop: noop }),
+  });
+  Object.defineProperty(globalThis, 'document', {
+    configurable: true,
+    value: {
+      createElement: () => {
+        const canvas = { width: 256, height: 256, getContext: undefined as unknown };
+        canvas.getContext = () => createContext();
+        return canvas;
+      },
+    },
+  });
+  Object.defineProperty(globalThis, 'window', {
+    configurable: true,
+    value: { devicePixelRatio: 1, location: { search: '' } },
+  });
+
+  const vite = await import('vite').then(({ createServer }) =>
+    createServer({
+      configFile: false,
+      optimizeDeps: { noDiscovery: true, entries: [] },
+      server: { middlewareMode: true, hmr: false },
+      appType: 'custom',
+      logLevel: 'error',
+    })
+  );
+
+  try {
+    const { LANDMARK_BUILDERS } = (await vite.ssrLoadModule(
+      '/src/three/builders/landmarksB.ts'
+    )) as { LANDMARK_BUILDERS: Record<string, () => THREE.Group> };
+    for (const [key, build] of Object.entries(LANDMARK_BUILDERS)) {
+      const group = build();
+      const audit = auditLandmarkGeometry(group);
+      assert.equal(audit.ok, true, `${key} geometry audit failed:\n${audit.issues.join('\n')}`);
+      const spec = PILOT_PLINTH_SPECS[key];
+      if (spec) {
+        const containment = auditStandContainment(
+          group,
+          standPolygonFor(spec.silhouette, spec.halfExtent)
+        );
+        assert.equal(
+          containment.ok,
+          true,
+          `${key} stand audit failed:\n${JSON.stringify(containment.offenders)}`
+        );
+      }
+    }
+  } finally {
+    await vite.close();
+    if (originalDocument) Object.defineProperty(globalThis, 'document', originalDocument);
+    else Reflect.deleteProperty(globalThis, 'document');
+    if (originalWindow) Object.defineProperty(globalThis, 'window', originalWindow);
+    else Reflect.deleteProperty(globalThis, 'window');
+  }
 });
 
 test('geometry audit enforces optional triangle and coordinate budgets', () => {

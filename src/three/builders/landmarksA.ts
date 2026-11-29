@@ -3443,7 +3443,7 @@ export function kruger(): THREE.Group {
   // Sculpted irregular Lowveld muddy-edged waterhole nestled in recessed pan
   const pondShape = new THREE.Shape();
   const pondSegs = 44;
-  for (let i = 0; i <= pondSegs; i++) {
+  for (let i = 0; i < pondSegs; i++) {
     const a = (i / pondSegs) * Math.PI * 2;
     const rad = 1.78 + Math.sin(a * 3 + 0.7) * 0.2 + Math.cos(a * 5 - 1.1) * 0.12;
     const px = rad * Math.cos(a);

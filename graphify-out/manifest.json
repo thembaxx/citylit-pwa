@@ -235,9 +235,9 @@
     "semantic_hash": ""
   },
   "src/three/builders/landmarksA.ts": {
-    "mtime": 1795885990.7129385,
-    "seen": 1795887062.431608,
-    "ast_hash": "181cdf0c86cd418a81cbba15ed947efb",
+    "mtime": 1795932666.0394423,
+    "seen": 1795933070.5457659,
+    "ast_hash": "b668fde6bb9272ee5bbeab556fd47897",
     "semantic_hash": ""
   },
   "src/three/builders/landmarksB.ts": {
@@ -6511,9 +6511,9 @@
     "semantic_hash": ""
   },
   "scripts/_audit.mts": {
-    "mtime": 1795597062.5806856,
-    "seen": 1795600513.8299932,
-    "ast_hash": "31dec9d7485f9802ac8148abc68760e7",
+    "mtime": 1795932911.685005,
+    "seen": 1795933070.545381,
+    "ast_hash": "c45a793a1d4e9ff33b160f046b9ff718",
     "semantic_hash": ""
   },
   "src/lib/creatureSpecies.test.ts": {
@@ -6535,9 +6535,9 @@
     "semantic_hash": ""
   },
   "src/three/builders/plinthKit.ts": {
-    "mtime": 1795722088.0389695,
-    "seen": 1795722094.2399216,
-    "ast_hash": "38e463a1ee8ebb232daf2ae25f0b386d",
+    "mtime": 1795932781.7588358,
+    "seen": 1795933070.54577,
+    "ast_hash": "14de02749a54f7807f607d8629e9f27f",
     "semantic_hash": ""
   },
   "src/three/creatures/effects.ts": {
@@ -6619,15 +6619,15 @@
     "semantic_hash": ""
   },
   "src/three/standAudit.test.ts": {
-    "mtime": 1795627616.0646849,
-    "seen": 1795630933.4922376,
-    "ast_hash": "f02e42782d8da16f47b56104abd6b098",
+    "mtime": 1795931887.7018106,
+    "seen": 1795933070.5459137,
+    "ast_hash": "62a83cdc811d5f19523f41f6137359a8",
     "semantic_hash": ""
   },
   "src/three/standAudit.ts": {
-    "mtime": 1795627241.41759,
-    "seen": 1795630933.4922452,
-    "ast_hash": "a3c7da7590b6da9adfbdfdd7498febfa",
+    "mtime": 1795931944.8301823,
+    "seen": 1795933070.545917,
+    "ast_hash": "291fd5eb84c5c783c9276f4eb2be8514",
     "semantic_hash": ""
   },
   "src/lib/cloudShape.test.ts": {
@@ -6763,9 +6763,9 @@
     "semantic_hash": ""
   },
   "src/three/landmarkGeometryAudit.test.ts": {
-    "mtime": 1795856159.2480795,
-    "seen": 1795856908.2825387,
-    "ast_hash": "8b4eada858f1fbabf0ac478a9077ba6d",
+    "mtime": 1795933091.6124697,
+    "seen": 1795933107.3328497,
+    "ast_hash": "9b3ce5fc4c3c3fa6296742f5c6b752ef",
     "semantic_hash": ""
   },
   "src/three/landmarkGeometryAudit.ts": {

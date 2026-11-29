@@ -47,6 +47,20 @@ test('the containment audit ignores the geometry of the stand itself', () => {
   assert.equal(audit.checked, 1);
 });
 
+test('the containment audit applies each instance transform', () => {
+  const group = new THREE.Group();
+  const instances = new THREE.InstancedMesh(box(1), new THREE.MeshStandardMaterial(), 1);
+  instances.name = 'outside instance';
+  instances.setMatrixAt(0, new THREE.Matrix4().makeTranslation(STAND_HALF + 5, 0, 0));
+  group.add(instances);
+
+  const audit = auditStandContainment(group, defaultStandPolygon(STAND_HALF));
+  assert.equal(audit.ok, false);
+  assert.equal(audit.checked, 1);
+  assert.ok(audit.worst > 4);
+  assert.match(audit.offenders[0].label, /outside instance/);
+});
+
 test('the containment audit follows a non-square stand silhouette', () => {
   const group = new THREE.Group();
   // A square block that would fill the square stand exactly, but which pokes
