@@ -37,9 +37,9 @@
     "semantic_hash": ""
   },
   "src/App.tsx": {
-    "mtime": 1795853666.9131932,
-    "seen": 1795853687.484093,
-    "ast_hash": "cf80b3ba9ddf5fba5da3a69485503213",
+    "mtime": 1795941036.6082337,
+    "seen": 1795941105.3979194,
+    "ast_hash": "f52364eccf1072636a47637bcce3e025",
     "semantic_hash": ""
   },
   "src/audio/ambientAudio.ts": {
@@ -127,9 +127,9 @@
     "semantic_hash": "9a9d9aaf6fba8f765bac5012208ff7f6"
   },
   "src/components/WeatherWidget.tsx": {
-    "mtime": 1795597067.4465437,
-    "seen": 1795600513.8300984,
-    "ast_hash": "c8ce0dc1aa88a803b7d2e8c120502c1b",
+    "mtime": 1795937630.5978808,
+    "seen": 1795939402.3941739,
+    "ast_hash": "73c37fe31207505ec0c171c094a78d4f",
     "semantic_hash": ""
   },
   "src/components/ui/AnimatedNumber.tsx": {
@@ -223,9 +223,9 @@
     "semantic_hash": ""
   },
   "src/three/CitylitEngine.ts": {
-    "mtime": 1795859609.0874307,
-    "seen": 1795859655.3582473,
-    "ast_hash": "ba8dfa7c2464216c0e3a07dc7194b2da",
+    "mtime": 1795939729.5553963,
+    "seen": 1795940203.4854026,
+    "ast_hash": "a12f8e4277e08b7879174b701bf2c91c",
     "semantic_hash": ""
   },
   "src/three/builders/dioramaKit.ts": {
@@ -253,9 +253,9 @@
     "semantic_hash": ""
   },
   "src/three/globeScene.ts": {
-    "mtime": 1795596922.23374,
-    "seen": 1795600513.830411,
-    "ast_hash": "226ff0b06cd638ce5063377d76ad39c2",
+    "mtime": 1795939353.1163864,
+    "seen": 1795939402.3945856,
+    "ast_hash": "d50e705e2116b7ca932c737354bec168",
     "semantic_hash": ""
   },
   "src/three/lightingRig.ts": {
@@ -271,8 +271,8 @@
     "semantic_hash": ""
   },
   "src/three/placesScene.ts": {
-    "mtime": 1795597083.139736,
-    "seen": 1795600513.8304315,
+    "mtime": 1795938704.2874868,
+    "seen": 1795939402.394618,
     "ast_hash": "571ae59161a7839b9095d125aa94930f",
     "semantic_hash": ""
   },
@@ -529,9 +529,9 @@
     "semantic_hash": ""
   },
   "src/components/Compass.tsx": {
-    "mtime": 1795597889.184646,
-    "seen": 1795600513.8300629,
-    "ast_hash": "53bcbff0e652ae19bd7d23eb318a9b60",
+    "mtime": 1795937615.2639828,
+    "seen": 1795939402.39413,
+    "ast_hash": "903416632ee3a8bd96f9136960b6a9c3",
     "semantic_hash": ""
   },
   "src/three/globalIllumination.ts": {
@@ -1057,8 +1057,8 @@
     "semantic_hash": ""
   },
   "src/components/ScaleRulerModal.tsx": {
-    "mtime": 1795597066.8372004,
-    "seen": 1795600513.8300862,
+    "mtime": 1795940244.438026,
+    "seen": 1795940338.1455073,
     "ast_hash": "b56d427dcbbee7e868442ede4edf8e11",
     "semantic_hash": ""
   },
@@ -1177,9 +1177,9 @@
     "semantic_hash": ""
   },
   "src/components/HourlyForecast.tsx": {
-    "mtime": 1795596922.0195985,
-    "seen": 1795600513.8300707,
-    "ast_hash": "95fd0491647ba0a209c40d6230a606d2",
+    "mtime": 1795937821.212914,
+    "seen": 1795939402.39414,
+    "ast_hash": "863395936d4ff98f0bf42dcd56f89b1b",
     "semantic_hash": ""
   },
   "src/components/ui/Menu.tsx": {

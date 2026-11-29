@@ -164,6 +164,7 @@ export interface InteractiveTarget {
 
 export interface EngineCallbacks {
   onSelectLandmarkFromGlobe?: (index: number) => void;
+  onLandmarkMounted?: (index: number) => void;
   onGlobePinHover?: (index: number | null, clientX?: number, clientY?: number) => void;
   onGlobeReset?: () => void;
   onSelectPlaceSlice?: (info: PlacesSelectionInfo) => void;
@@ -2854,6 +2855,7 @@ export class CitylitEngine {
     // so the build-time fit is confirmed/corrected here with final visibility.
     this.fitGroupToPlinth(this.currentGroup);
     this.heroRoot.add(this.currentGroup);
+    this.callbacks.onLandmarkMounted?.(index);
     this.heroRoot.rotation.y = 0;
     this.heroRoot.scale.setScalar(1);
     this.computeCutawayEntries(this.currentGroup);
@@ -5511,7 +5513,7 @@ export class CitylitEngine {
         const globeCamMoving =
           this.globe.camera.position.distanceToSquared(this.prevGlobeCamPos) > 1e-6;
         this.prevGlobeCamPos.copy(this.globe.camera.position);
-        const throttleMs = this.stageThrottle(globeCamMoving);
+        const throttleMs = this.stageThrottle(globeCamMoving || this.globe.isTransitioning());
         if (throttleMs === 0 || now - this.lastRenderAt >= throttleMs) {
           this.renderer.render(this.globe.group, this.globe.camera);
           this.lastRenderAt = now;

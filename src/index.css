@@ -79,8 +79,8 @@ body,
   -webkit-font-smoothing: antialiased;
   text-rendering: optimizeLegibility;
   transition:
-    background-color var(--duration-slow) var(--ease-smooth-out),
-    color var(--duration-slow) var(--ease-smooth-out);
+    background-color var(--duration-fast) var(--ease-out),
+    color var(--duration-fast) var(--ease-out);
 }
 
 .font-serif-display {

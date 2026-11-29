@@ -34,7 +34,7 @@ import type {
   WeatherMoment,
   WeatherMomentKind,
 } from '../types/citylit';
-import { EASE_SMOOTH_OUT, PRESS_SCALE, SPRING, swapTransition } from '../lib/motion';
+import { DURATION, EASE_SMOOTH_OUT, PRESS_SCALE, SPRING, swapTransition } from '../lib/motion';
 import { TIME_PRESETS as SHARED_TIME_PRESETS, type TimePresetKey } from '../lib/timePresets';
 import { HourlyForecast } from './HourlyForecast';
 import { WeatherIcon } from './WeatherIcon';
@@ -268,7 +268,7 @@ export function WeatherWidget({
               initial={reducedMotion ? { opacity: 0 } : { opacity: 0, clipPath: 'inset(0 0 100% 0)', y: -6, filter: 'blur(2px)' }}
               animate={reducedMotion ? { opacity: 1 } : { opacity: 1, clipPath: 'inset(0 0 0% 0)', y: 0, filter: 'blur(0px)' }}
               exit={reducedMotion ? { opacity: 0 } : { opacity: 0, clipPath: 'inset(0 0 100% 0)', y: -6, filter: 'blur(2px)' }}
-              transition={{ duration: reducedMotion ? 0 : 0.4, ease: EASE_SMOOTH_OUT }}
+              transition={{ duration: reducedMotion ? 0 : DURATION.fast, ease: EASE_SMOOTH_OUT }}
               className="overflow-hidden"
             >
               <div className="mt-3.5 pt-3 border-t border-white/10 space-y-3 max-h-[calc(100dvh-135px)] overflow-y-auto no-scrollbar">

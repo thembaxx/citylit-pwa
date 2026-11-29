@@ -448,7 +448,7 @@ export function Compass({
             aria-hidden="true"
             initial={{ scale: 0.92, opacity: 0.72 }}
             animate={{ scale: 1.45, opacity: 0 }}
-            transition={{ duration: 0.45, ease: EASE_SMOOTH_OUT }}
+            transition={{ duration: DURATION.quick, ease: EASE_SMOOTH_OUT }}
             className="pointer-events-none absolute inset-0 rounded-full border border-[#e8b04a]/80"
           />
         )}
@@ -464,10 +464,7 @@ export function Compass({
         )}
         <motion.div
           ref={dialRef}
-          key={`dial-settle-${pulseState.seq}`}
           {...tapFeedback}
-          animate={reduce || pulseState.seq === 0 ? undefined : { scale: [1, 1.06, 1] }}
-          transition={{ duration: 0.32, ease: EASE_SMOOTH_OUT }}
           className="compass__dial focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#e8b04a]"
           role="button"
           tabIndex={0}

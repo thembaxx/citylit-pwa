@@ -41,6 +41,7 @@ export interface GlobeController {
   controls: OrbitControls;
   pins: THREE.Mesh[];
   isOpen: boolean;
+  isTransitioning: () => boolean;
   open: (visited: Set<number>, province?: string) => void;
   close: () => void;
   flyTo: (lat: number, lon: number, zoom?: number) => void;
@@ -538,6 +539,7 @@ export function createGlobeScene(
     controller.isOpen = true;
     group.visible = true;
     reveal = 0;
+    group.scale.setScalar(0.94);
     idleTime = 0;
     hoveredPinIdx = null;
     refreshPinColors(visited);
@@ -547,30 +549,26 @@ export function createGlobeScene(
 
   const close = () => {
     controller.isOpen = false;
-    // The engine stops calling update() as soon as isOpen flips, so the smooth
-    // conceal path below can never finish. Hide immediately or the globe keeps
-    // rendering through the shared scene behind Places and the landmarks.
     reveal = 0;
     group.visible = false;
-    group.scale.setScalar(0.86);
+    group.scale.setScalar(0.94);
     hoveredPinIdx = null;
     cancelFly();
   };
 
   const update = (
     dt: number,
-    elapsed: number,
+    _elapsed: number,
     motionScale: number,
     keyLight?: THREE.DirectionalLight
   ) => {
-    // Smooth reveal / conceal instead of a hard visibility toggle.
+    // Smooth reveal instead of a hard visibility toggle.
     const target = controller.isOpen ? 1 : 0;
     if (reveal !== target) {
       const step = motionScale === 0 ? 1 : dt / 0.42;
       reveal = THREE.MathUtils.clamp(reveal + Math.sign(target - reveal) * step, 0, 1);
-      if (!controller.isOpen && reveal === 0) group.visible = false;
     }
-    group.scale.setScalar(0.86 + 0.14 * easeOutCubic(reveal));
+    group.scale.setScalar(0.94 + 0.06 * easeOutCubic(reveal));
     if (!controller.isOpen && reveal === 0) return;
 
     if (flyGoal) {
@@ -597,8 +595,8 @@ export function createGlobeScene(
       idleTime += dt;
       // A barely-there idle drift keeps the globe feeling alive. It never runs
       // with reduced motion and stops as soon as the user interacts.
-      if (motionScale > 0 && idleTime > 2.5 && camera.position.length() > 8.5) {
-        camera.position.applyAxisAngle(UP, dt * 0.02);
+      if (motionScale > 0 && idleTime > 4.5 && camera.position.length() > 8.5) {
+        camera.position.applyAxisAngle(UP, dt * 0.01);
       }
     }
 
@@ -613,12 +611,8 @@ export function createGlobeScene(
 
     declutterPins();
     pins.forEach((pin, idx) => {
-      const phase = (pin.userData.p as number) + elapsed * 2.5 * motionScale;
-      const baseScale = 1 + 0.35 * Math.sin(phase);
       const suppressed = pinSuppressed[idx] && hoveredPinIdx !== idx;
-      pin.scale.setScalar(
-        hoveredPinIdx === idx ? Math.max(baseScale, 1.55) : baseScale * (suppressed ? 0.6 : 1)
-      );
+      pin.scale.setScalar(hoveredPinIdx === idx ? 1.35 : suppressed ? 0.6 : 1);
       (pin.material as THREE.MeshBasicMaterial).opacity = suppressed ? 0.5 : 1;
     });
 
@@ -626,14 +620,11 @@ export function createGlobeScene(
     if (routeLines.length > 0 || routeRings.length > 0) {
       for (let i = 0; i < routeLines.length; i++) {
         const entry = routeLines[i];
-        entry.mat.opacity =
-          motionScale > 0 ? 0.62 + 0.34 * Math.sin(elapsed * 2.4 - entry.phase) : 0.85;
+        entry.mat.opacity = 0.78;
       }
       for (let i = 0; i < routeRings.length; i++) {
         const ring = routeRings[i];
-        const ph = (ring.userData.phase as number) ?? 0;
-        const s = motionScale > 0 ? 1 + 0.22 * Math.sin(elapsed * 2.8 - ph) : 1;
-        ring.scale.setScalar(s);
+        ring.scale.setScalar(1);
       }
     }
 
@@ -796,6 +787,7 @@ export function createGlobeScene(
     controls,
     pins,
     isOpen: false,
+    isTransitioning: () => controller.isOpen && reveal < 1,
     open,
     close,
     flyTo,

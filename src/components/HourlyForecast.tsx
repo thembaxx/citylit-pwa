@@ -1,9 +1,9 @@
 import { useId, useMemo, useState } from 'react';
-import { motion } from 'motion/react';
+import { AnimatePresence, motion } from 'motion/react';
 import { ambientAudio } from '../audio/ambientAudio';
 import { getForecastSlots, WEATHER_CONDITIONS } from '../data/weatherData';
 import { buildForecastCurve, resolveSlotHour, shortestHourDelta } from '../lib/forecastChart';
-import { SPRING } from '../lib/motion';
+import { SPRING, swapTransition, swapVariants } from '../lib/motion';
 import type { ForecastSlot } from '../types/citylit';
 import { WeatherIcon } from './WeatherIcon';
 
@@ -81,17 +81,35 @@ export function HourlyForecast({
         <span className="text-[11px] font-medium text-[#d6d1c6] whitespace-nowrap">
           Hourly outlook
         </span>
-        {focusedSlot && focusedLabel ? (
-          <span className="text-[10.5px] font-mono tabular-nums text-[#e8b04a] truncate">
-            {focusedSlot.label} · {focusedLabel} · {focusedSlot.temp}°
-          </span>
-        ) : (
-          <span className="text-[10.5px] font-mono tabular-nums text-[#a9a69e] whitespace-nowrap">
-            <span>{curve.minTemp}°</span>
-            <span className="mx-1 text-white/30">–</span>
-            <span className="text-[#e8b04a]">{curve.maxTemp}°C</span>
-          </span>
-        )}
+        <AnimatePresence mode="wait" initial={false}>
+          {focusedSlot && focusedLabel ? (
+            <motion.span
+              key="focused"
+              variants={swapVariants}
+              initial="initial"
+              animate="animate"
+              exit="exit"
+              transition={reducedMotion ? { duration: 0 } : swapTransition}
+              className="text-[10.5px] font-mono tabular-nums text-[#e8b04a] truncate"
+            >
+              {focusedSlot.label} · {focusedLabel} · {focusedSlot.temp}°
+            </motion.span>
+          ) : (
+            <motion.span
+              key="range"
+              variants={swapVariants}
+              initial="initial"
+              animate="animate"
+              exit="exit"
+              transition={reducedMotion ? { duration: 0 } : swapTransition}
+              className="text-[10.5px] font-mono tabular-nums text-[#a9a69e] whitespace-nowrap"
+            >
+              <span>{curve.minTemp}°</span>
+              <span className="mx-1 text-white/30">–</span>
+              <span className="text-[#e8b04a]">{curve.maxTemp}°C</span>
+            </motion.span>
+          )}
+        </AnimatePresence>
       </div>
 
       {/* Smooth temperature curve aligned 1:1 above slot columns */}
