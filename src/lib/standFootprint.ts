@@ -111,10 +111,11 @@ export function mapStandDomain(
     const cornerCut = Math.max(0, au + av - 1.72);
     const shrink = 1 - cornerCut * 0.16;
     const micro =
-      cheb > 0.88
-        ? Math.sin(u * 5.2 + v * 3.7) * 0.055 * smoothstep(0.88, 1.0, cheb)
-        : 0;
-    return [u * safeHalf * shrink + micro * Math.sign(u || 1), v * safeHalf * shrink];
+      cheb > 0.88 ? Math.sin(u * 5.2 + v * 3.7) * 0.055 * smoothstep(0.88, 1.0, cheb) : 0;
+    const baseX = u * safeHalf * shrink;
+    const microLimit = Math.max(0, safeHalf - Math.abs(baseX));
+    const organicOffset = clamp(micro, -microLimit, microLimit) * Math.sign(u || 1);
+    return [baseX + organicOffset, v * safeHalf * shrink];
   }
 
   // 'coastal-cut': gently rounded headland corners on the granite west/north

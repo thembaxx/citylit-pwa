@@ -62,6 +62,26 @@ test('every silhouette fills the same envelope and only trims its corners', () =
   }
 });
 
+test('every silhouette stays within its requested half-extent across the normalized domain', () => {
+  const extents = [0, 0.1, STAND_DETAIL_HALF, STAND_HALF];
+  const subdivisions = 200;
+
+  for (const silhouette of SILHOUETTES) {
+    for (const half of extents) {
+      for (let row = 0; row <= subdivisions; row++) {
+        const v = -1 + (2 * row) / subdivisions;
+        for (let column = 0; column <= subdivisions; column++) {
+          const u = -1 + (2 * column) / subdivisions;
+          const [x, z] = mapStandDomain(u, v, silhouette, half);
+          assert.ok(Number.isFinite(x) && Number.isFinite(z), `${silhouette} at (${u}, ${v})`);
+          assert.ok(Math.abs(x) <= half + 1e-9, `${silhouette} x=${x} exceeds half=${half}`);
+          assert.ok(Math.abs(z) <= half + 1e-9, `${silhouette} z=${z} exceeds half=${half}`);
+        }
+      }
+    }
+  }
+});
+
 test('the square silhouette is the plain domain, the others trim their corners', () => {
   const [sx, sz] = mapStandDomain(1, 1, 'square', STAND_DETAIL_HALF);
   assert.equal(sx, STAND_DETAIL_HALF);

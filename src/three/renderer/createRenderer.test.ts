@@ -79,6 +79,32 @@ test('decideRendererBackend selects WebGPU only when every probe succeeds', () =
   );
 });
 
+test('renderer selection satisfies the backend contract for every probe combination', () => {
+  const preferences = ['auto', 'webgpu', 'webgl'] as const;
+  const errors = [undefined, '', 'device lost'] as const;
+
+  for (const preference of preferences) {
+    for (const hasGpu of [false, true]) {
+      for (const hasAdapter of [false, true]) {
+        for (const webgpuReady of [false, true]) {
+          for (const error of errors) {
+            const backend = decideRendererBackend({
+              preference,
+              hasGpu,
+              hasAdapter,
+              webgpuReady,
+              error,
+            }).backend;
+            const shouldUseWebGpu =
+              preference !== 'webgl' && hasGpu && hasAdapter && webgpuReady && !error;
+            assert.equal(backend, shouldUseWebGpu ? 'webgpu' : 'webgl');
+          }
+        }
+      }
+    }
+  }
+});
+
 test('decideRendererBackend falls back to WebGL when the user asks for it', () => {
   assert.deepEqual(
     decideRendererBackend({

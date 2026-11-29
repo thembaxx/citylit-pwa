@@ -60,6 +60,24 @@ test('FrameTimeBenchmark uses a GPU timestamp when it is slower than the frame i
   assert.equal(bench.stats().p95Ms, 25);
 });
 
+test('frame statistics are order-independent and bounded by every finite input', () => {
+  for (let seed = 0; seed < 100; seed++) {
+    const samples = Array.from(
+      { length: 1 + (seed % 37) },
+      (_, index) => ((seed * 97 + index * 131) % 10_001) / 100
+    );
+    const stats = computeFrameStats(samples);
+    const reversed = computeFrameStats([...samples].reverse());
+    const minimum = Math.min(...samples);
+    const maximum = Math.max(...samples);
+
+    assert.deepEqual(reversed, stats);
+    assert.ok(stats.medianMs >= minimum && stats.medianMs <= maximum);
+    assert.ok(stats.p95Ms >= stats.medianMs && stats.p95Ms <= maximum);
+    assert.equal(stats.count, samples.length);
+  }
+});
+
 test('pickQualityTier chooses high for fast frames, mid for moderate, low for slow', () => {
   assert.equal(pickQualityTier(computeFrameStats([14, 15, 16, 15, 14]), false), 0);
   assert.equal(pickQualityTier(computeFrameStats([19, 20, 18, 21, 19]), false), 1);

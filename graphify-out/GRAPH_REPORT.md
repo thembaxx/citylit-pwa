@@ -1,7 +1,7 @@
 # Graph Report - citylit-pwa  (2026-11-29)
 
 ## Corpus Check
-- 233 files · ~465,165 words
+- 233 files · ~465,935 words
 - Verdict: corpus is large enough that graph structure adds value.
 - Unclassified: 11 file(s) not represented in the graph (top: .woff2 4, (none) 3, .css 2)
 
@@ -11,7 +11,7 @@
 - Token cost: 0 input · 0 output
 
 ## Graph Freshness
-- Built from commit: `5ae8c981`
+- Built from commit: `58760e1a`
 - Run `git rev-parse HEAD` and compare to check if the graph is stale.
 - Run `graphify update .` after code changes (no API cost).
 
@@ -129,8 +129,8 @@
 6. `App()` - 62 edges
 7. `mergeByMaterial()` - 60 edges
 8. `R()` - 59 edges
-9. `MStone()` - 56 edges
-10. `addStreetLampSet()` - 56 edges
+9. `addStreetLampSet()` - 56 edges
+10. `MStone()` - 56 edges
 
 ## Surprising Connections (you probably didn't know these)
 - `memoryApiPlugin()` --calls--> `createMemoryMiddleware()`  [EXTRACTED]
@@ -141,8 +141,8 @@
   src/three/builders/dioramaKit.ts → src/types/citylit.ts
 - `main()` --indirect_call--> `setupEval()`  [INFERRED]
   scripts/capture-visual-matrix.mjs → scripts/capture-contact-sheets.mjs
-- `stadium()` --calls--> `catenaryArchHeight()`  [EXTRACTED]
-  src/three/builders/landmarksA.ts → src/lib/landmarkGeometry.ts
+- `auditStandContainment()` --calls--> `standPolygonOverflow()`  [EXTRACTED]
+  src/three/standAudit.ts → src/lib/standFootprint.ts
 
 ## Import Cycles
 - None detected.
@@ -520,15 +520,15 @@ Nodes (3): getAnimalSeasonMonth(), addWildlifeLayer(), appendLayerTargets()
 _Questions this graph is uniquely positioned to answer:_
 
 - **Why does `three` connect `three` to `landmarksB.ts`, `placesSliceBuilders.ts`, `placesShaders.ts`, `dioramaKit.ts`, `animalKit.ts`, `osmSlice.ts`, `lightingRig.ts`, `postfx.ts`, `prepareCanvasTexture`, `package.json`, `layer.ts`, `CitylitEngine.ts`, `placesClouds.ts`, `createRenderer.ts`, `vehicleLightKit.ts`, `species.ts`, `placesInteriors.ts`, `DaylightBirdsController`, `weatherScene.ts`, `plinthKit.ts`, `placesScene.ts`, `material.ts`, `siteAtmosphere.ts`, `CreatureField`, `n8ao.d.ts`, `webgpuCompat.ts`, `creaturesLab.ts`, `windowLights.ts`, `ref_node_assert`, `terrainHeight.ts`, `globalIllumination.ts`, `windParticles.ts`, `_audit.mts`?**
-  _High betweenness centrality (0.287) - this node is a cross-community bridge._
+  _High betweenness centrality (0.264) - this node is a cross-community bridge._
 - **Should `landmarksB.ts` be split into smaller, more focused modules?**
   _Cohesion score 0.05544812067086249 - nodes in this community are weakly interconnected._
 - **Why does `CitylitEngine` connect `CitylitEngine` to `.frame`, `motion.ts`, `LandmarkCard.tsx`, `App.tsx`, `animalKit.ts`, `WeatherWidget.tsx`, `postfx.ts`, `CitylitEngine.ts`, `createRenderer.ts`, `SceneRenderer`, `qualityBenchmark.ts`, `DaylightBirdsController`, `fitMath.ts`, `placesScene.ts`, `siteAtmosphere.ts`, `contact-sheet.ts`, `framePacing.ts`, `.constructor`, `.fitHeroCamera`, `.setQualityIndex`, `siteVisuals.ts`, `MiniaturePass`, `ScaleRulerModal.tsx`, `windParticles.ts`, `.dispose`, `three`?**
-  _High betweenness centrality (0.083) - this node is a cross-community bridge._
+  _High betweenness centrality (0.091) - this node is a cross-community bridge._
 - **Should `motion.ts` be split into smaller, more focused modules?**
   _Cohesion score 0.061224489795918366 - nodes in this community are weakly interconnected._
-- **Why does `playwright` connect `playwright` to `run-qa-capture.mjs`, `package.json`?**
-  _High betweenness centrality (0.052) - this node is a cross-community bridge._
+- **Why does `puppeteer` connect `run-qa-capture.mjs` to `package.json`?**
+  _High betweenness centrality (0.048) - this node is a cross-community bridge._
 - **Should `LandmarkCard.tsx` be split into smaller, more focused modules?**
   _Cohesion score 0.09659090909090909 - nodes in this community are weakly interconnected._
 - **Should `App.tsx` be split into smaller, more focused modules?**

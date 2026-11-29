@@ -1111,9 +1111,9 @@
     "semantic_hash": ""
   },
   "src/lib/qualityBenchmark.test.ts": {
-    "mtime": 1795675713.9515028,
-    "seen": 1795675789.9066157,
-    "ast_hash": "7680ae1e0142aa6c6f9914c9445563a9",
+    "mtime": 1795935752.7420974,
+    "seen": 1795935861.0093005,
+    "ast_hash": "4dd62fa948835784f4c043c9a042de79",
     "semantic_hash": ""
   },
   "src/lib/qualityBenchmark.ts": {
@@ -1363,9 +1363,9 @@
     "semantic_hash": ""
   },
   "src/three/renderer/createRenderer.test.ts": {
-    "mtime": 1795457588.9573798,
-    "seen": 1795458208.5337534,
-    "ast_hash": "f2ebf5f5514de6707cedc2c4cb90ff99",
+    "mtime": 1795935937.345438,
+    "seen": 1795935971.1687026,
+    "ast_hash": "4acfed1ce9928d10e7b58f2f991eb3c7",
     "semantic_hash": ""
   },
   "src/lib/placeEditorial.test.ts": {
@@ -1399,9 +1399,9 @@
     "semantic_hash": ""
   },
   "src/lib/framePacing.test.ts": {
-    "mtime": 1795597076.1818078,
-    "seen": 1795600513.8302386,
-    "ast_hash": "cae8ed572a18f9fc95e5514ae4b74816",
+    "mtime": 1795935813.856791,
+    "seen": 1795935861.009272,
+    "ast_hash": "a20e13728f793d7ae79b8369c9af27eb",
     "semantic_hash": ""
   },
   "src/lib/framePacing.ts": {
@@ -6607,15 +6607,15 @@
     "semantic_hash": ""
   },
   "src/lib/standFootprint.test.ts": {
-    "mtime": 1795627273.8740406,
-    "seen": 1795630933.4916682,
-    "ast_hash": "3a8861ed11d5cd52faa113df19651c93",
+    "mtime": 1795935620.2355492,
+    "seen": 1795935861.0093236,
+    "ast_hash": "425a14f32ed3be8ede3ec8ae9c16d2b7",
     "semantic_hash": ""
   },
   "src/lib/standFootprint.ts": {
-    "mtime": 1795629071.0765767,
-    "seen": 1795630933.4916785,
-    "ast_hash": "ef66339c36f2373a160605e1236f3f38",
+    "mtime": 1795935813.856791,
+    "seen": 1795935861.0093248,
+    "ast_hash": "93082df074e391254dcb3f98c653401e",
     "semantic_hash": ""
   },
   "src/three/standAudit.test.ts": {
@@ -6739,9 +6739,9 @@
     "semantic_hash": ""
   },
   "src/lib/terrainHeight.test.ts": {
-    "mtime": 1795848735.2968225,
-    "seen": 1795848805.9805152,
-    "ast_hash": "f891d6d6ff1888c8eaa197ad5f1bf0d4",
+    "mtime": 1795935813.856791,
+    "seen": 1795935861.009326,
+    "ast_hash": "e4076b160dc9965ae740aa106989fca5",
     "semantic_hash": ""
   },
   "src/lib/terrainHeight.ts": {
