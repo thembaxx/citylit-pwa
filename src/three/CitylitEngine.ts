@@ -229,6 +229,8 @@ const LAMP_IGNITE_FLICKER_SECONDS = 0.1;
 /** Default night sky. Shared by the background, fog and particles so they stay in sync. */
 const SKY_COLOR = new THREE.Color('#0e0f13');
 
+type VisualReviewMode = 'none' | 'neutral' | 'silhouette' | 'normals' | 'wireframe';
+
 export class CitylitEngine {
   readonly container: HTMLElement;
   readonly renderer: SceneRenderer;
@@ -397,6 +399,40 @@ export class CitylitEngine {
   private overdrawMaterial: THREE.MeshBasicMaterial | null = null;
   private overdrawPrevBackground: THREE.Scene['background'] = null;
   private overdrawPrevShadows = false;
+  /** Temporary internal review modes, used by the visual capture harness. */
+  private visualReviewMode: VisualReviewMode = 'none';
+  private visualReviewReturnTheme: ResolvedTheme | null = null;
+  private visualReviewReturnBackground: THREE.Scene['background'] = null;
+  private visualReviewReturnFog: THREE.Scene['fog'] = null;
+  private visualReviewReturnOverride: THREE.Material | null = null;
+  private visualReviewReturnShadows = false;
+  private visualReviewPrevBackground: THREE.Scene['background'] = null;
+  private visualReviewPrevFog: THREE.Scene['fog'] = null;
+  private readonly visualReviewBackground = new THREE.Color('#f7f7f4');
+  private visualReviewPrevOverride: THREE.Material | null = null;
+  private visualReviewPrevShadows = false;
+  private visualReviewPrevVisibility: Array<[THREE.Object3D, boolean]> = [];
+  private visualReviewPrevMaterials: Array<[THREE.Mesh, THREE.Material | THREE.Material[]]> = [];
+  private visualReviewCameraPosition: THREE.Vector3 | null = null;
+  private visualReviewCameraTarget: THREE.Vector3 | null = null;
+  private visualReviewControlsEnabled: boolean | null = null;
+  private visualReviewDamping: boolean | null = null;
+  private visualReviewDampingFactor: number | null = null;
+  private visualReviewMinDistance: number | null = null;
+  private visualReviewMaxDistance: number | null = null;
+  private visualReviewMinPolarAngle: number | null = null;
+  private visualReviewMaxPolarAngle: number | null = null;
+  private visualReviewMinAzimuthAngle: number | null = null;
+  private visualReviewMaxAzimuthAngle: number | null = null;
+  private visualReviewRotateSpeed: number | null = null;
+  private visualReviewZoomSpeed: number | null = null;
+  private visualReviewCameraFov: number | null = null;
+  private visualReviewCameraNear: number | null = null;
+  private visualReviewCameraFar: number | null = null;
+  private visualReviewAutoRotate: boolean | null = null;
+  private silhouetteReviewMaterial: THREE.MeshBasicMaterial | null = null;
+  private normalReviewMaterial: THREE.MeshNormalMaterial | null = null;
+  private wireframeReviewMaterial: THREE.MeshBasicMaterial | null = null;
   private exposureSampleRT: THREE.WebGLRenderTarget | null = null;
   private exposureReadPending = false;
   private exposureReadCounter = 0;
@@ -3547,6 +3583,7 @@ export class CitylitEngine {
    * shaded repeatedly. Post-processing is bypassed to keep the reading honest.
    */
   setOverdrawDebug(enabled: boolean): void {
+    if (enabled && this.visualReviewMode !== 'none') return;
     if (this.overdrawActive === enabled) return;
     this.overdrawActive = enabled;
     if (enabled) {
@@ -3574,6 +3611,252 @@ export class CitylitEngine {
       this.scene.overrideMaterial = null;
     }
     this.lastInteractAt = this.elapsed;
+  }
+
+  /**
+   * Switch the live hero scene into a temporary visual-review state. These
+   * modes are intentionally engine-only: they support reproducible internal
+   * QA without adding technical controls to the visitor experience.
+   */
+  setVisualReviewMode(mode: VisualReviewMode): void {
+    if (mode === this.visualReviewMode) return;
+    if (this.overdrawActive) this.setOverdrawDebug(false);
+
+    const savedReviewState =
+      this.visualReviewMode === 'none'
+        ? null
+        : {
+            theme: this.visualReviewReturnTheme,
+            background: this.visualReviewReturnBackground,
+            fog: this.visualReviewReturnFog,
+            override: this.visualReviewReturnOverride,
+            shadows: this.visualReviewReturnShadows,
+            cameraPosition: this.visualReviewCameraPosition,
+            cameraTarget: this.visualReviewCameraTarget,
+            cameraFov: this.visualReviewCameraFov,
+            cameraNear: this.visualReviewCameraNear,
+            cameraFar: this.visualReviewCameraFar,
+            autoRotate: this.visualReviewAutoRotate,
+            controlsEnabled: this.visualReviewControlsEnabled,
+            damping: this.visualReviewDamping,
+            dampingFactor: this.visualReviewDampingFactor,
+            minDistance: this.visualReviewMinDistance,
+            maxDistance: this.visualReviewMaxDistance,
+            minPolarAngle: this.visualReviewMinPolarAngle,
+            maxPolarAngle: this.visualReviewMaxPolarAngle,
+            minAzimuthAngle: this.visualReviewMinAzimuthAngle,
+            maxAzimuthAngle: this.visualReviewMaxAzimuthAngle,
+            rotateSpeed: this.visualReviewRotateSpeed,
+            zoomSpeed: this.visualReviewZoomSpeed,
+          };
+    if (this.visualReviewMode !== 'none') {
+      if (this.visualReviewMode !== 'neutral') {
+        this.scene.background =
+          this.visualReviewPrevBackground instanceof THREE.Color
+            ? this.visualReviewPrevBackground.clone()
+            : this.visualReviewPrevBackground;
+        this.scene.fog = this.visualReviewPrevFog?.clone() ?? null;
+        this.scene.overrideMaterial = this.visualReviewPrevOverride;
+        this.renderer.shadowMap.enabled = this.visualReviewPrevShadows;
+      }
+      for (const [mesh, material] of this.visualReviewPrevMaterials) {
+        mesh.material = material;
+        delete mesh.userData.citylitReviewOriginal;
+      }
+      this.visualReviewPrevMaterials = [];
+      for (const [object, visible] of this.visualReviewPrevVisibility) object.visible = visible;
+      this.visualReviewPrevVisibility = [];
+      if (this.visualReviewMode === 'neutral' && this.visualReviewReturnTheme) {
+        this.setTheme(this.visualReviewReturnTheme, true);
+      }
+      this.scene.background =
+        savedReviewState?.background instanceof THREE.Color
+          ? savedReviewState.background.clone()
+          : (savedReviewState?.background ?? this.scene.background);
+      this.scene.fog = savedReviewState?.fog?.clone() ?? null;
+      this.scene.overrideMaterial = savedReviewState?.override ?? null;
+      this.renderer.shadowMap.enabled =
+        savedReviewState?.shadows ?? this.renderer.shadowMap.enabled;
+      if (this.visualReviewCameraPosition && this.visualReviewCameraTarget) {
+        this.camera.position.copy(this.visualReviewCameraPosition);
+        this.controls.target.copy(this.visualReviewCameraTarget);
+        if (this.visualReviewCameraFov !== null) this.camera.fov = this.visualReviewCameraFov;
+        if (this.visualReviewCameraNear !== null) this.camera.near = this.visualReviewCameraNear;
+        if (this.visualReviewCameraFar !== null) this.camera.far = this.visualReviewCameraFar;
+        this.camera.updateProjectionMatrix();
+        this.controls.autoRotate = this.visualReviewAutoRotate ?? this.controls.autoRotate;
+        this.controls.enabled = this.visualReviewControlsEnabled ?? this.controls.enabled;
+        this.controls.enableDamping = this.visualReviewDamping ?? this.controls.enableDamping;
+        this.controls.dampingFactor = this.visualReviewDampingFactor ?? this.controls.dampingFactor;
+        this.controls.minDistance = this.visualReviewMinDistance ?? this.controls.minDistance;
+        this.controls.maxDistance = this.visualReviewMaxDistance ?? this.controls.maxDistance;
+        this.controls.minPolarAngle = this.visualReviewMinPolarAngle ?? this.controls.minPolarAngle;
+        this.controls.maxPolarAngle = this.visualReviewMaxPolarAngle ?? this.controls.maxPolarAngle;
+        this.controls.minAzimuthAngle =
+          this.visualReviewMinAzimuthAngle ?? this.controls.minAzimuthAngle;
+        this.controls.maxAzimuthAngle =
+          this.visualReviewMaxAzimuthAngle ?? this.controls.maxAzimuthAngle;
+        this.controls.rotateSpeed = this.visualReviewRotateSpeed ?? this.controls.rotateSpeed;
+        this.controls.zoomSpeed = this.visualReviewZoomSpeed ?? this.controls.zoomSpeed;
+        this.controls.update();
+      }
+      this.visualReviewCameraPosition = null;
+      this.visualReviewCameraTarget = null;
+      this.visualReviewCameraFov = null;
+      this.visualReviewCameraNear = null;
+      this.visualReviewCameraFar = null;
+      this.visualReviewAutoRotate = null;
+      this.visualReviewControlsEnabled = null;
+      this.visualReviewDamping = null;
+      this.visualReviewDampingFactor = null;
+      this.visualReviewMinDistance = null;
+      this.visualReviewMaxDistance = null;
+      this.visualReviewMinPolarAngle = null;
+      this.visualReviewMaxPolarAngle = null;
+      this.visualReviewMinAzimuthAngle = null;
+      this.visualReviewMaxAzimuthAngle = null;
+      this.visualReviewRotateSpeed = null;
+      this.visualReviewZoomSpeed = null;
+      this.visualReviewMode = 'none';
+    }
+    if (mode === 'none') return;
+
+    this.visualReviewReturnTheme = savedReviewState?.theme ?? this.theme;
+    this.visualReviewReturnBackground =
+      savedReviewState?.background ??
+      (this.scene.background instanceof THREE.Color
+        ? this.scene.background.clone()
+        : this.scene.background);
+    this.visualReviewReturnFog = savedReviewState?.fog ?? this.scene.fog?.clone() ?? null;
+    this.visualReviewReturnOverride = savedReviewState?.override ?? this.scene.overrideMaterial;
+    this.visualReviewReturnShadows = savedReviewState?.shadows ?? this.renderer.shadowMap.enabled;
+    this.visualReviewCameraPosition =
+      savedReviewState?.cameraPosition ?? this.camera.position.clone();
+    this.visualReviewCameraTarget = savedReviewState?.cameraTarget ?? this.controls.target.clone();
+    this.visualReviewCameraFov = savedReviewState?.cameraFov ?? this.camera.fov;
+    this.visualReviewCameraNear = savedReviewState?.cameraNear ?? this.camera.near;
+    this.visualReviewCameraFar = savedReviewState?.cameraFar ?? this.camera.far;
+    this.visualReviewAutoRotate = savedReviewState?.autoRotate ?? this.controls.autoRotate;
+    this.visualReviewControlsEnabled = savedReviewState?.controlsEnabled ?? this.controls.enabled;
+    this.visualReviewDamping = savedReviewState?.damping ?? this.controls.enableDamping;
+    this.visualReviewDampingFactor = savedReviewState?.dampingFactor ?? this.controls.dampingFactor;
+    this.visualReviewMinDistance = savedReviewState?.minDistance ?? this.controls.minDistance;
+    this.visualReviewMaxDistance = savedReviewState?.maxDistance ?? this.controls.maxDistance;
+    this.visualReviewMinPolarAngle = savedReviewState?.minPolarAngle ?? this.controls.minPolarAngle;
+    this.visualReviewMaxPolarAngle = savedReviewState?.maxPolarAngle ?? this.controls.maxPolarAngle;
+    this.visualReviewMinAzimuthAngle =
+      savedReviewState?.minAzimuthAngle ?? this.controls.minAzimuthAngle;
+    this.visualReviewMaxAzimuthAngle =
+      savedReviewState?.maxAzimuthAngle ?? this.controls.maxAzimuthAngle;
+    this.visualReviewRotateSpeed = savedReviewState?.rotateSpeed ?? this.controls.rotateSpeed;
+    this.visualReviewZoomSpeed = savedReviewState?.zoomSpeed ?? this.controls.zoomSpeed;
+    // A pending preset spring would otherwise keep moving the camera during
+    // captures and make sequential review states drift from one another.
+    this.camGoal = null;
+    this.camGoalT = 1;
+    this.camSpringV = 0;
+    this.camGoalOrbital = false;
+    this.targetGoalActive = false;
+    this.visualReviewMode = mode;
+    this.lastInteractAt = this.elapsed;
+    if (mode === 'neutral') {
+      this.setTheme('studio', true);
+      this.camera.fov = this.visualReviewCameraFov;
+      this.camera.updateProjectionMatrix();
+    }
+
+    this.visualReviewPrevVisibility = this.scene.children.map((child) => [child, child.visible]);
+    for (const child of this.heroRoot.children) {
+      this.visualReviewPrevVisibility.push([child, child.visible]);
+    }
+    for (const child of this.scene.children) {
+      if (
+        child !== this.heroRoot &&
+        child !== this.studioShadow &&
+        !(child as THREE.Light).isLight
+      ) {
+        child.visible = false;
+      }
+    }
+    for (const child of this.heroRoot.children) {
+      if (child !== this.currentGroup) child.visible = false;
+    }
+    if (mode === 'neutral') return;
+
+    this.visualReviewPrevBackground =
+      this.scene.background instanceof THREE.Color
+        ? this.scene.background.clone()
+        : this.scene.background;
+    this.visualReviewPrevFog = this.scene.fog?.clone() ?? null;
+    this.visualReviewPrevOverride = this.scene.overrideMaterial;
+    this.visualReviewPrevShadows = this.renderer.shadowMap.enabled;
+    this.scene.background = this.visualReviewBackground.clone();
+    this.scene.fog = null;
+    this.renderer.shadowMap.enabled = false;
+    this.controls.autoRotate = false;
+    this.controls.enableDamping = false;
+
+    const reviewMaterial =
+      mode === 'silhouette'
+        ? (this.silhouetteReviewMaterial ??= new THREE.MeshBasicMaterial({
+            color: '#141820',
+            side: THREE.DoubleSide,
+            toneMapped: false,
+          }))
+        : mode === 'normals'
+          ? (this.normalReviewMaterial ??= new THREE.MeshNormalMaterial({
+              side: THREE.DoubleSide,
+              toneMapped: false,
+            }))
+          : (this.wireframeReviewMaterial ??= new THREE.MeshBasicMaterial({
+              color: '#333333',
+              wireframe: true,
+              side: THREE.DoubleSide,
+              toneMapped: false,
+            }));
+
+    // Replace only the active landmark's mesh materials. Scene.overrideMaterial
+    // is inconsistent for node-converted WebGPU materials and can leave the
+    // model in its dark live grade. Keep the authored stand out of the form test.
+    this.currentGroup?.traverse((object) => {
+      const mesh = object as THREE.Mesh;
+      if (!mesh.isMesh || !mesh.material) return;
+      this.visualReviewPrevMaterials.push([mesh, mesh.material]);
+      if (mesh.userData.standGeometry) {
+        this.visualReviewPrevVisibility.push([mesh, mesh.visible]);
+        mesh.visible = false;
+      } else {
+        mesh.userData.citylitReviewOriginal = true;
+        mesh.material = reviewMaterial;
+      }
+    });
+
+    // Frame actual landmark geometry (not its oversized stand), using a sane
+    // clip range even when the previous theme was Studio's distant narrow lens.
+    const bounds = this.currentGroup
+      ? this.computeDioramaBounds(this.currentGroup, false, true)
+      : new THREE.Box3();
+    if (!bounds.isEmpty()) {
+      const size = bounds.getSize(this.fitSizeTmp);
+      const center = bounds.getCenter(this.fitCenterTmp);
+      const radius = Math.max(size.length() * 0.5, 0.1);
+      const direction = this.camera.position.clone().sub(this.controls.target);
+      if (direction.lengthSq() < 1e-6) direction.set(11.5, 5, 13);
+      direction.normalize();
+      this.camera.fov =
+        this.visualReviewCameraFov && this.visualReviewCameraFov > 14
+          ? this.visualReviewCameraFov
+          : 42;
+      const vFov = THREE.MathUtils.degToRad(this.camera.fov);
+      const hFov = 2 * Math.atan(Math.tan(vFov / 2) * this.camera.aspect);
+      const distance = Math.max(radius / Math.tan(vFov / 2), radius / Math.tan(hFov / 2)) * 1.18;
+      this.camera.near = 0.1;
+      this.camera.far = Math.max(200, distance + radius * 4);
+      this.camera.position.copy(center).addScaledVector(direction, distance);
+      this.controls.target.copy(center);
+      this.camera.updateProjectionMatrix();
+      this.controls.update();
+    }
   }
 
   async requestTiltPermission(): Promise<boolean> {
@@ -4876,6 +5159,23 @@ export class CitylitEngine {
     return out.toDataURL('image/png');
   }
 
+  /** Reapply diagnostic visibility after animated scene controllers have run. */
+  private isolateVisualReviewScene(): void {
+    if (this.scene.background instanceof THREE.Color) {
+      this.scene.background.copy(this.visualReviewBackground);
+    } else {
+      this.scene.background = this.visualReviewBackground.clone();
+    }
+    this.scene.fog = null;
+    for (const child of this.scene.children) {
+      child.visible = child === this.heroRoot || (child as THREE.Light).isLight === true;
+    }
+    this.studioShadow.visible = false;
+    for (const child of this.heroRoot.children) {
+      child.visible = child === this.currentGroup;
+    }
+  }
+
   private syncMiniatureDepth(camera: THREE.PerspectiveCamera, target: THREE.Vector3): void {
     const dist = camera.position.distanceTo(target);
     const wideFocus = this.places.isOpen || this.isStudio();
@@ -4898,6 +5198,14 @@ export class CitylitEngine {
   }
 
   private renderCurrentPass(): void {
+    if (this.visualReviewMode !== 'none') {
+      if (this.visualReviewMode !== 'neutral') {
+        this.isolateVisualReviewScene();
+      }
+      this.renderer.setRenderTarget(null);
+      this.renderer.render(this.scene, this.camera, false);
+      return;
+    }
     if (this.overdrawActive) {
       const cam = this.globe.isOpen
         ? this.globe.camera
@@ -6166,9 +6474,13 @@ export class CitylitEngine {
   };
 
   dispose(): void {
+    this.setVisualReviewMode('none');
     this.disposed = true;
     if (this.overdrawActive) this.setOverdrawDebug(false);
     this.overdrawMaterial?.dispose();
+    this.silhouetteReviewMaterial?.dispose();
+    this.normalReviewMaterial?.dispose();
+    this.wireframeReviewMaterial?.dispose();
     cancelAnimationFrame(this.rafId);
     window.clearTimeout(this.afterDrawTimer);
     this.unbindListeners();

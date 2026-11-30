@@ -35,6 +35,7 @@ Options:
   --times <list>      Hours (default 6,12,18,22)
   --tiers <list>      high|balanced (default high,balanced)
   --weather <list>    sun|rain|fog for the clear/rain/fog sweep (default sun,rain,fog)
+  --review-only       Capture hero, neutral, silhouette, normals and wireframe views for --heroes
   --no-all            Skip the all-landmarks sweep
   --no-shot           Capture stats only
   --no-stats          Capture screenshots only
@@ -52,6 +53,7 @@ function parseCli() {
       times: { type: 'string', default: '6,12,18,22' },
       tiers: { type: 'string', default: 'high,balanced' },
       weather: { type: 'string', default: 'sun,rain,fog' },
+      'review-only': { type: 'boolean', default: false },
       'no-all': { type: 'boolean', default: false },
       'no-shot': { type: 'boolean', default: false },
       'no-stats': { type: 'boolean', default: false },
@@ -79,6 +81,7 @@ function parseCli() {
     times: list(values.times).map(Number),
     tiers: list(values.tiers),
     weather: list(values.weather),
+    reviewOnly: values['review-only'],
     all: !values['no-all'],
     shots: !values['no-shot'],
     stats: !values['no-stats'],
@@ -124,7 +127,9 @@ class Cdp {
       }
     }, 180000);
     this.ws.send(JSON.stringify({ id, method, params }));
-    return new Promise((done, fail) => this.pending.set(id, { resolve: done, reject: fail, timer }));
+    return new Promise((done, fail) =>
+      this.pending.set(id, { resolve: done, reject: fail, timer })
+    );
   }
   async eval(expression) {
     const r = await this.send('Runtime.evaluate', {
@@ -133,7 +138,9 @@ class Cdp {
       returnByValue: true,
     });
     if (r.exceptionDetails) {
-      throw new Error(r.exceptionDetails.exception?.description || JSON.stringify(r.exceptionDetails));
+      throw new Error(
+        r.exceptionDetails.exception?.description || JSON.stringify(r.exceptionDetails)
+      );
     }
     return r.result.value;
   }
@@ -175,6 +182,7 @@ function stateEval(index, hour, weather, tier) {
   const night = hour < 6 || hour >= 19 ? 1 : 0;
   return `(() => {
     const e = window.citylitEngine;
+    e.setVisualReviewMode('none');
     e.applyQuality('${tier}');
     e.setTheme('daylight', true);
     e.setSunAltitudeImmediate(${hour});
@@ -226,6 +234,12 @@ const sampleEval = (frames) => `(async () => {
 
 async function captureState(cdp, cfg, state, file) {
   await cdp.eval(stateEval(state.index, state.hour, state.weather, state.tier));
+  const reviewMode = state.reviewMode || 'none';
+  if (reviewMode !== 'none') {
+    await cdp.eval(`window.citylitEngine.setVisualReviewMode('${reviewMode}'); true`);
+  } else {
+    await cdp.eval(`window.citylitEngine.resetToDefaultOrientation(); true`);
+  }
   const info = await cdp.eval(sampleEval(8));
   if (cfg.shots) {
     const shot = await cdp.send('Page.captureScreenshot', {
@@ -236,7 +250,7 @@ async function captureState(cdp, cfg, state, file) {
     });
     writeFileSync(file, Buffer.from(shot.data, 'base64'));
   }
-  return { ...state, file: cfg.shots ? file.replace(/\\/g, '/') : null, ...info };
+  return { ...state, reviewMode, file: cfg.shots ? file.replace(/\\/g, '/') : null, ...info };
 }
 
 async function main() {
@@ -269,7 +283,9 @@ async function main() {
     for (let i = 0; i < 360; i++) {
       await sleep(500);
       try {
-        ready = await cdp.eval('Boolean(window.citylitEngine && window.citylitEngine.currentGroup)');
+        ready = await cdp.eval(
+          'Boolean(window.citylitEngine && window.citylitEngine.currentGroup)'
+        );
       } catch {
         /* navigating */
       }
@@ -281,65 +297,104 @@ async function main() {
     if (!setup?.ok) throw new Error(`Setup failed: ${setup?.reason || 'unknown'}`);
     console.log(`Engine ready. Capturing ${cfg.heroes.length} hero landmarks.`);
 
-    // 1. Time-of-day x tier sweep (clear weather) for hero landmarks, desktop.
-    for (const index of cfg.heroes) {
-      for (const hour of cfg.times) {
-        for (const tier of cfg.tiers) {
-          const name = `hero-${String(index).padStart(2, '0')}-${hour}-sun-${tier}-desktop`;
-          const info = await captureState(cdp, cfg, { index, hour, weather: 'sun', tier, viewport: 'desktop' }, resolve(cfg.outDir, `${name}.jpg`));
+    if (cfg.reviewOnly) {
+      const modes = ['none', 'neutral', 'silhouette', 'normals', 'wireframe'];
+      for (const index of cfg.heroes) {
+        for (const reviewMode of modes) {
+          const name = `review-${String(index).padStart(2, '0')}-${reviewMode}-desktop`;
+          const info = await captureState(
+            cdp,
+            cfg,
+            { index, hour: 12, weather: 'sun', tier: 'high', viewport: 'desktop', reviewMode },
+            resolve(cfg.outDir, `${name}.jpg`)
+          );
           states.push(info);
-          console.log(`  ${name}: ${info.calls} calls / ${info.triangles} tris / ${info.programs} programs / ${info.frameMs} ms`);
+          console.log(`  ${name}: ${info.calls} calls / ${info.triangles} tris`);
         }
       }
-    }
+    } else {
+      // 1. Time-of-day x tier sweep (clear weather) for hero landmarks, desktop.
+      for (const index of cfg.heroes) {
+        for (const hour of cfg.times) {
+          for (const tier of cfg.tiers) {
+            const name = `hero-${String(index).padStart(2, '0')}-${hour}-sun-${tier}-desktop`;
+            const info = await captureState(
+              cdp,
+              cfg,
+              { index, hour, weather: 'sun', tier, viewport: 'desktop' },
+              resolve(cfg.outDir, `${name}.jpg`)
+            );
+            states.push(info);
+            console.log(
+              `  ${name}: ${info.calls} calls / ${info.triangles} tris / ${info.programs} programs / ${info.frameMs} ms`
+            );
+          }
+        }
+      }
 
-    // 2. Weather sweep at representative times, High tier, desktop.
-    const weatherHours = [12, 22];
-    for (const index of cfg.heroes) {
-      for (const weather of cfg.weather.filter((w) => w !== 'sun')) {
-        for (const hour of weatherHours) {
-          const name = `hero-${String(index).padStart(2, '0')}-${hour}-${weather}-high-desktop`;
-          const info = await captureState(cdp, cfg, { index, hour, weather, tier: 'high', viewport: 'desktop' }, resolve(cfg.outDir, `${name}.jpg`));
+      // 2. Weather sweep at representative times, High tier, desktop.
+      const weatherHours = [12, 22];
+      for (const index of cfg.heroes) {
+        for (const weather of cfg.weather.filter((w) => w !== 'sun')) {
+          for (const hour of weatherHours) {
+            const name = `hero-${String(index).padStart(2, '0')}-${hour}-${weather}-high-desktop`;
+            const info = await captureState(
+              cdp,
+              cfg,
+              { index, hour, weather, tier: 'high', viewport: 'desktop' },
+              resolve(cfg.outDir, `${name}.jpg`)
+            );
+            states.push(info);
+            console.log(`  ${name}: ${info.calls} calls / ${info.frameMs} ms`);
+          }
+        }
+      }
+
+      // 3. Mobile viewport (390x844 @ 3x) for hero landmarks, high tier.
+      await cdp.send('Emulation.setDeviceMetricsOverride', {
+        width: 390,
+        height: 844,
+        deviceScaleFactor: 3,
+        mobile: true,
+      });
+      await cdp.eval(setupEval);
+      for (const index of cfg.heroes) {
+        for (const hour of [12, 22]) {
+          const name = `hero-${String(index).padStart(2, '0')}-${hour}-sun-high-mobile3x`;
+          const info = await captureState(
+            cdp,
+            cfg,
+            { index, hour, weather: 'sun', tier: 'high', viewport: 'mobile3x' },
+            resolve(cfg.outDir, `${name}.jpg`)
+          );
           states.push(info);
           console.log(`  ${name}: ${info.calls} calls / ${info.frameMs} ms`);
         }
       }
-    }
 
-    // 3. Mobile viewport (390x844 @ 3x) for hero landmarks, high tier.
-    await cdp.send('Emulation.setDeviceMetricsOverride', {
-      width: 390,
-      height: 844,
-      deviceScaleFactor: 3,
-      mobile: true,
-    });
-    await cdp.eval(setupEval);
-    for (const index of cfg.heroes) {
-      for (const hour of [12, 22]) {
-        const name = `hero-${String(index).padStart(2, '0')}-${hour}-sun-high-mobile3x`;
-        const info = await captureState(cdp, cfg, { index, hour, weather: 'sun', tier: 'high', viewport: 'mobile3x' }, resolve(cfg.outDir, `${name}.jpg`));
-        states.push(info);
-        console.log(`  ${name}: ${info.calls} calls / ${info.frameMs} ms`);
-      }
-    }
-
-    // 4. All-landmarks sweep at High, clear (desktop) for regression checking.
-    if (cfg.all) {
-      await cdp.send('Emulation.setDeviceMetricsOverride', {
-        width: 960,
-        height: 600,
-        deviceScaleFactor: 1,
-        mobile: false,
-      });
-      await cdp.eval(setupEval);
-      const count = await cdp.eval('window.citylitEngine.constructor.LANDMARKS?.length || 43');
-      for (const hour of [12, 18, 22]) {
-        for (let index = 0; index < count; index++) {
-          const name = `all-${String(index).padStart(2, '0')}-${hour}-sun-high-desktop`;
-          const info = await captureState(cdp, cfg, { index, hour, weather: 'sun', tier: 'high', viewport: 'desktop' }, resolve(cfg.outDir, `${name}.jpg`));
-          states.push(info);
+      // 4. All-landmarks sweep at High, clear (desktop) for regression checking.
+      if (cfg.all) {
+        await cdp.send('Emulation.setDeviceMetricsOverride', {
+          width: 960,
+          height: 600,
+          deviceScaleFactor: 1,
+          mobile: false,
+        });
+        await cdp.eval(setupEval);
+        const count = await cdp.eval('window.citylitEngine.constructor.LANDMARKS?.length || 43');
+        for (const hour of [12, 18, 22]) {
+          for (let index = 0; index < count; index++) {
+            const name = `all-${String(index).padStart(2, '0')}-${hour}-sun-high-desktop`;
+            const info = await captureState(
+              cdp,
+              cfg,
+              { index, hour, weather: 'sun', tier: 'high', viewport: 'desktop' },
+              resolve(cfg.outDir, `${name}.jpg`)
+            );
+            states.push(info);
+          }
+          console.log(`  all landmarks @ ${hour}: done (${count})`);
         }
-        console.log(`  all landmarks @ ${hour}: done (${count})`);
       }
     }
 
@@ -347,9 +402,9 @@ async function main() {
       const stats = {
         captured: new Date().toISOString(),
         baseUrl: cfg.baseUrl,
-        method:
-          'Live app via CDP; motion frozen, daylight theme, immediate time/weather/tier; ' +
-          '6 warmup frames, 8 sampled frames; info.autoReset=false with manual reset.',
+        method: cfg.reviewOnly
+          ? 'Live app via CDP; motion frozen; captures hero, Studio-neutral, silhouette, normals and wireframe review states; 6 warmup frames, 8 sampled frames.'
+          : 'Live app via CDP; motion frozen, daylight theme, immediate time/weather/tier; 6 warmup frames, 8 sampled frames; info.autoReset=false with manual reset.',
         caveat: 'Headless Chromium via CDP; frame times are relative only.',
         config: {
           heroes: cfg.heroes,
@@ -357,6 +412,7 @@ async function main() {
           tiers: cfg.tiers,
           weather: cfg.weather,
           quality: cfg.quality,
+          reviewOnly: cfg.reviewOnly,
         },
         states,
       };

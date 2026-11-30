@@ -328,6 +328,7 @@ export function createWebGPUCompat(webgpu: WebGPUModule, tsl: TSLModule): WebGPU
   }
 
   function convert(material: THREE.Material, isPoints: boolean): THREE.Material {
+    if (material.userData.citylitReviewOriginal) return material;
     const cached = converted.get(material);
     if (cached) return cached;
 
