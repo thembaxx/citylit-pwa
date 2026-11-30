@@ -438,4 +438,44 @@ export const LANDMARK_DETAILS: Record<string, LandmarkDetail> = {
     architecture:
       'A steep ashlar limestone pyramid stands beside a whitewashed octagonal 1861 lighthouse and monumental South African flag overlooking Algoa Bay and the Gqeberha harbour.',
   },
+  'Apartheid Museum': {
+    era: 'Opened 2001 · South Africa’s democratic transition',
+    architectOrOrigin: 'Design by Mashabane Rose Associates',
+    styleOrType: 'Contemporary concrete-and-steel museum',
+    scale: 'Permanent galleries trace the apartheid era and transition to democracy',
+    history:
+      'The museum opened in 2001 to document apartheid and the struggle for democracy through film, photographs, personal accounts and historical objects. Its exhibitions place individual experiences within the wider political history of South Africa.',
+    architecture:
+      'The building combines raw concrete, steel, stone and controlled daylight. A sequence of galleries and outdoor spaces leads visitors through contrasting themes of separation, resistance and democratic change.',
+  },
+  'Mandela House': {
+    era: 'Built 1945 · Museum opened 1997',
+    architectOrOrigin: 'Vilakazi Street family home',
+    styleOrType: 'Small red-brick township house',
+    scale: 'Compact single-storey home at 8115 Vilakazi Street',
+    history:
+      'Nelson Mandela lived at this Soweto house before his imprisonment and returned after his release in 1990. The family home is now a museum preserving the story of Mandela’s life and the neighbourhood that shaped it.',
+    architecture:
+      'The modest single-storey brick house has a simple pitched roof and a small front garden. Its domestic scale contrasts with its place in South Africa’s political history.',
+  },
+  'Durban Botanic Gardens': {
+    era: 'Founded 1849 · Orchid house dates from the 1960s',
+    architectOrOrigin: 'Natal Agricultural and Horticultural Society',
+    styleOrType: 'Subtropical botanical garden and living collection',
+    scale: 'Historic gardens with mature trees, cycads and orchid collections',
+    history:
+      'Established for agricultural trials in 1849, Durban Botanic Gardens developed into a public garden and a centre for plant conservation and horticulture. It is widely recognised as the oldest surviving botanical garden in Africa.',
+    architecture:
+      'Curving paths link lawns, mature subtropical trees, cycads, an orchid house and water features. The garden’s layout showcases plants from southern Africa and other warm-climate regions.',
+  },
+  'Valley of Desolation': {
+    era: 'Dolerite intrusions formed in the Karoo · Protected within Camdeboo National Park',
+    architectOrOrigin: 'Volcanic dolerite intrusions and long-term erosion',
+    styleOrType: 'Dolerite columns and sandstone escarpment',
+    scale: 'Rock columns rise above the Great Karoo near Graaff-Reinet',
+    history:
+      'The Valley of Desolation is part of Camdeboo National Park, overlooking Graaff-Reinet and the plains of the Great Karoo. Its dramatic landforms are the result of ancient geological processes followed by prolonged erosion.',
+    architecture:
+      'Hard dolerite intrusions weather into tall, narrow columns above softer sedimentary rock. Viewpoints along the escarpment open across the basin and surrounding Karoo landscape.',
+  },
 };

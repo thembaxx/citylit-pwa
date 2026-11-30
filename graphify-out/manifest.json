@@ -175,15 +175,15 @@
     "semantic_hash": ""
   },
   "src/data/landmarkDetails.ts": {
-    "mtime": 1794961671.4492068,
-    "seen": 1795270207.9620807,
-    "ast_hash": "c054f782b24d96f1bc3d4aa742bbb365",
+    "mtime": 1796028966.688306,
+    "seen": 1796029109.459991,
+    "ast_hash": "5c7934e6e2eda109fb9a5e9ffd8c2a60",
     "semantic_hash": ""
   },
   "src/data/landmarks.ts": {
-    "mtime": 1795596922.0788918,
-    "seen": 1795600513.8301566,
-    "ast_hash": "0a192ed40b3859fc84d635169855eeb5",
+    "mtime": 1796028947.0309508,
+    "seen": 1796029109.4599948,
+    "ast_hash": "659502de4e7ee4e72b436692d7b87462",
     "semantic_hash": ""
   },
   "src/data/weatherData.ts": {
@@ -223,15 +223,15 @@
     "semantic_hash": ""
   },
   "src/three/CitylitEngine.ts": {
-    "mtime": 1795939729.5553963,
-    "seen": 1795940203.4854026,
-    "ast_hash": "a12f8e4277e08b7879174b701bf2c91c",
+    "mtime": 1796039967.3513331,
+    "seen": 1796040326.6187112,
+    "ast_hash": "b36a46a039e2552ecff2df6c0d7dae1a",
     "semantic_hash": ""
   },
   "src/three/builders/dioramaKit.ts": {
-    "mtime": 1795640634.3263943,
-    "seen": 1795674410.0377557,
-    "ast_hash": "b229d9f0062c94fd739d135de01a4bdd",
+    "mtime": 1796029006.156514,
+    "seen": 1796029109.4604325,
+    "ast_hash": "67fe2c46c52799006230e1f3743aaede",
     "semantic_hash": ""
   },
   "src/three/builders/landmarksA.ts": {
@@ -241,9 +241,9 @@
     "semantic_hash": ""
   },
   "src/three/builders/landmarksB.ts": {
-    "mtime": 1795887201.4172244,
-    "seen": 1795887551.5493975,
-    "ast_hash": "d2be37fa0aa521ec98437ca1f5cb3715",
+    "mtime": 1796029069.6958454,
+    "seen": 1796029109.4604409,
+    "ast_hash": "ee5e15f4a125068c5bf6699c78993d10",
     "semantic_hash": ""
   },
   "src/three/builders/primitives.ts": {
@@ -1069,9 +1069,9 @@
     "semantic_hash": ""
   },
   "src/data/easterEggs.ts": {
-    "mtime": 1795597069.761034,
-    "seen": 1795600513.8301353,
-    "ast_hash": "a974d8cfd365b92dc17900b971875fff",
+    "mtime": 1796028947.0359612,
+    "seen": 1796029109.4599776,
+    "ast_hash": "e3159bb931e9bc893fd709bebf351212",
     "semantic_hash": ""
   },
   "src/data/scaleFacts.test.ts": {
@@ -1081,9 +1081,9 @@
     "semantic_hash": ""
   },
   "src/data/scaleFacts.ts": {
-    "mtime": 1795597071.9728367,
-    "seen": 1795600513.8301637,
-    "ast_hash": "2ef5e0ddd31334be612feda1382dd0cc",
+    "mtime": 1796029006.1535141,
+    "seen": 1796029109.4600086,
+    "ast_hash": "2e6c1b2257d587afa3de5bae8ba8e7ee",
     "semantic_hash": ""
   },
   "src/data/wildlife.test.ts": {
@@ -1147,9 +1147,9 @@
     "semantic_hash": ""
   },
   "src/three/renderer/webgpuCompat.ts": {
-    "mtime": 1795597084.7136095,
-    "seen": 1795600513.8304555,
-    "ast_hash": "0fb163943cf670a6317d74169f75fc60",
+    "mtime": 1796039975.7873137,
+    "seen": 1796040326.6188536,
+    "ast_hash": "146e0f52f5a3076e9f80a52bbd5fd732",
     "semantic_hash": ""
   },
   "docs/WEBGPU_AND_QUALITY.md": {
@@ -1459,9 +1459,9 @@
     "semantic_hash": ""
   },
   "scripts/capture-visual-matrix.mjs": {
-    "mtime": 1795597063.0061233,
-    "seen": 1795600513.829998,
-    "ast_hash": "bb5fe02ee28ebf9420425d528cd1aa0c",
+    "mtime": 1796037808.968925,
+    "seen": 1796037845.442858,
+    "ast_hash": "2899a1ca6408df219cf80885934a0c3f",
     "semantic_hash": ""
   },
   "scripts/check-exposure.mjs": {
@@ -6790,6 +6790,12 @@
     "mtime": 1795946863.6162643,
     "seen": 1796027285.965566,
     "ast_hash": "fff5bfab69a1b0c890b5b4172b559a79",
+    "semantic_hash": ""
+  },
+  "docs/THREEJS-DESIGN-RESEARCH.md": {
+    "mtime": 1796030473.512419,
+    "seen": 1796036991.3069701,
+    "ast_hash": "6e27b78a96b801c9397f49313c8dc7b5",
     "semantic_hash": ""
   },
   "pnpm-lock.yaml": {

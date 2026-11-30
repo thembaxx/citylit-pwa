@@ -2932,6 +2932,224 @@ function coolingTowerMural(seed: number): THREE.CanvasTexture {
  * diagonal V-strut concrete stilts over dark cooling basins, skybridge handrails
  * & trusses via volumetric cableBatch, marked soccer pitch, pylons & catenary wires.
  */
+export function constitutionHill(): THREE.Group {
+  const g = new THREE.Group();
+  const sandstone = MStone('#927c63', 0.88);
+  const paleStone = MStone('#c0aa88', 0.82);
+  const concrete = M('#81796a', 0.84);
+  const glass = MGlass('#527987', 0.34, 0.48);
+  const courtLight = MPlaster('#c5b89e', 0.76);
+
+  // The old prison's heavy perimeter walls and watchtowers.
+  add(g, CB(8.2, 1.5, 0.38, 0.04), sandstone, 0, 1.25, -3.5);
+  add(g, CB(0.38, 1.5, 6.8, 0.04), sandstone, -3.9, 1.25, 0);
+  add(g, CB(0.38, 1.5, 6.8, 0.04), sandstone, 3.9, 1.25, 0);
+  for (const x of [-3.7, 3.7]) {
+    add(g, CB(0.82, 2.7, 0.82, 0.06), paleStone, x, 2.55, -3.15);
+    add(g, CB(1.0, 0.2, 1.0, 0.04), concrete, x, 4.0, -3.15);
+  }
+  // Modern Constitutional Court: low, warm-toned public hall with a glazed entry.
+  add(g, CB(4.6, 1.75, 3.2, 0.08), courtLight, 0.2, 1.0, 1.15);
+  add(g, CB(3.2, 1.15, 0.16, 0.02), glass, 0.2, 1.05, -0.48);
+  add(g, CB(4.9, 0.18, 3.45, 0.03), sandstone, 0.2, 1.97, 1.15);
+  for (let i = 0; i < 5; i++) {
+    add(g, CB(0.055, 1.35, 0.055, 0.005), M('#75634e', 0.72), -1.45 + i * 0.8, 1.05, -0.56);
+  }
+  return g;
+}
+
+export function captureSite(): THREE.Group {
+  const g = new THREE.Group();
+  const grass = M('#7c8650', 0.96);
+  const steel = M('#44494a', 0.66, 0.58);
+  const bronze = M('#594b39', 0.76);
+  add(g, C(4.8, 5.2, 0.24, 64), grass, 0, 0.12, 0);
+  add(g, CB(3.5, 0.22, 1.0, 0.04), MStone('#837763', 0.84), 0, 0.25, -0.7);
+  // Fifty slender uprights evoke the aligned steel columns of the memorial.
+  for (let i = 0; i < 50; i++) {
+    const x = -2.6 + (i % 10) * 0.58;
+    const row = Math.floor(i / 10);
+    const z = -2.2 + row * 0.72;
+    const height = 1.2 + ((i * 17) % 13) * 0.12;
+    const column = add(g, C(0.035, 0.035, height, 6), steel, x, 0.35 + height / 2, z);
+    column.rotation.z = ((i % 3) - 1) * 0.025;
+  }
+  // The portrait reads as a dark, abstract profile against the column field.
+  add(g, new THREE.SphereGeometry(0.72, 20, 16), bronze, 0, 1.85, 0.15).scale.set(0.62, 1.0, 0.34);
+  add(g, C(0.12, 0.12, 0.8, 12), bronze, 0.2, 1.2, 0.2).rotation.z = -0.35;
+  return g;
+}
+
+export function addo(): THREE.Group {
+  const g = new THREE.Group();
+  const ground = M('#9b8a51', 0.98);
+  const skin = M('#756347', 0.92);
+  const ear = M('#8e7657', 0.9);
+  const tusk = MPlaster('#e6d7b7', 0.66);
+  const treeMat = MBark('#53432c', 0.94);
+  const leafMat = M('#697344', 0.94);
+  add(g, C(5.3, 5.5, 0.2, 64), ground, 0, 0.1, 0);
+  // A low, spreading spekboom and a small acacia punctuate the dry thicket.
+  add(g, C(0.16, 0.22, 2.2, 8), treeMat, -3.0, 1.2, -1.8);
+  add(g, new THREE.SphereGeometry(1.0, 20, 14), leafMat, -3.0, 2.45, -1.8).scale.set(1.7, 0.65, 1.1);
+  add(g, C(0.14, 0.22, 1.5, 8), treeMat, 3.1, 0.85, 1.7);
+  add(g, new THREE.SphereGeometry(0.9, 18, 12), leafMat, 3.1, 1.8, 1.7).scale.set(1.35, 0.6, 0.9);
+
+  // A compact elephant family silhouette with broad ears, trunks and ivory tusks.
+  const makeElephant = (x: number, z: number, scale: number) => {
+    const body = add(g, new THREE.SphereGeometry(0.72, 20, 16), skin, x, 0.92 * scale, z);
+    body.scale.set(1.0 * scale, 0.82 * scale, 0.72 * scale);
+    const head = add(g, new THREE.SphereGeometry(0.4, 16, 12), skin, x + 0.55 * scale, 1.25 * scale, z);
+    head.scale.set(0.78 * scale, 0.9 * scale, 0.75 * scale);
+    for (const side of [-1, 1]) {
+      const e = add(g, new THREE.SphereGeometry(0.34, 14, 10), ear, x + 0.43 * scale, 1.22 * scale, z + side * 0.38 * scale);
+      e.scale.set(0.38 * scale, 0.72 * scale, 0.24 * scale);
+      add(g, C(0.055 * scale, 0.075 * scale, 0.34 * scale, 8), tusk, x + 0.82 * scale, 0.98 * scale, z + side * 0.14 * scale);
+    }
+    const trunk = add(g, C(0.13 * scale, 0.1 * scale, 0.58 * scale, 10), skin, x + 0.84 * scale, 0.88 * scale, z);
+    trunk.rotation.z = -0.48;
+    for (let i = 0; i < 4; i++) {
+      add(g, CB(0.2 * scale, 0.52 * scale, 0.22 * scale, 0.025), skin,
+        x + (i < 2 ? -0.4 : 0.38) * scale, 0.36 * scale, z + (i % 2 ? 0.25 : -0.25) * scale);
+    }
+  };
+  makeElephant(-0.7, 0.1, 1.0);
+  makeElephant(1.6, -1.7, 0.58);
+  return g;
+}
+
+export function apartheidMuseum(): THREE.Group {
+  const g = new THREE.Group();
+  const concrete = MStone('#776d5f', 0.94);
+  const darkConcrete = MStone('#3e4140', 0.9);
+  const corten = M('#8a4b32', 0.78, 0.3);
+  const glass = MGlass('#67818a', 0.36, 0.5);
+  const pale = MPlaster('#c3b69e', 0.82);
+
+  // Two low, contrasting gallery wings frame an angled entry court.
+  add(g, CB(3.2, 2.35, 3.8, 0.08), concrete, -2.15, 1.2, -0.55);
+  add(g, CB(2.8, 2.7, 3.0, 0.08), darkConcrete, 2.25, 1.35, -0.7);
+  add(g, CB(3.45, 0.18, 4.05, 0.04), corten, -2.15, 2.42, -0.55);
+  add(g, CB(3.0, 0.2, 3.2, 0.04), pale, 2.25, 2.75, -0.7);
+  add(g, CB(0.16, 2.0, 2.5, 0.02), glass, 0.05, 1.05, 0.6);
+  add(g, CB(5.7, 0.1, 0.22, 0.02), pale, 0, 0.16, 2.8);
+  // A weathered outdoor wall and a narrow passage suggest the exhibition route.
+  add(g, CB(0.28, 2.0, 4.2, 0.02), darkConcrete, -0.25, 1.05, -2.55);
+  add(g, B(1.3, 0.06, 0.05), corten, 0.95, 1.7, 0.85);
+  return g;
+}
+
+export function mandelaHouse(): THREE.Group {
+  const g = new THREE.Group();
+  const brick = M('#8b4937', 0.92);
+  const mortar = MStone('#b5a58d', 0.88);
+  const roof = M('#3d4241', 0.72, 0.42);
+  const trim = MPlaster('#d6cbb4', 0.86);
+  const glass = MGlass('#415963', 0.38, 0.56);
+  const ground = M('#667344', 0.98);
+
+  add(g, C(4.8, 5.2, 0.18, 64), ground, 0, 0.09, 0);
+  add(g, CB(3.6, 1.7, 2.8, 0.04), brick, 0, 1.0, -0.2);
+  // Pitched corrugated roof with two simple gable faces.
+  add(g, new THREE.ConeGeometry(2.15, 1.0, 4), roof, 0, 2.3, -0.2).rotation.y = Math.PI / 4;
+  add(g, CB(0.94, 0.92, 0.08, 0.015), trim, -0.85, 1.0, 1.22);
+  add(g, CB(0.72, 0.66, 0.1, 0.02), glass, -0.85, 1.04, 1.28);
+  add(g, CB(0.58, 0.86, 0.1, 0.02), trim, 0.72, 0.94, 1.28);
+  add(g, CB(0.42, 0.68, 0.12, 0.02), brick, 0.72, 0.92, 1.34);
+  add(g, CB(0.13, 0.11, 0.04, 0.01), mortar, 0.85, 0.95, 1.41);
+  // Short garden wall and a small street-side plaque.
+  add(g, CB(3.8, 0.52, 0.16, 0.025), mortar, 0, 0.38, 2.05);
+  add(g, CB(0.34, 0.22, 0.035, 0.005), roof, -1.35, 1.3, 1.25);
+  return g;
+}
+
+export function durbanBotanicGardens(): THREE.Group {
+  const g = new THREE.Group();
+  const grass = M('#62764a', 0.98);
+  const trunk = MBark('#58432e', 0.95);
+  const foliage = M('#3e6e43', 0.94);
+  const foliageLight = M('#668447', 0.92);
+  const glass = MGlass('#71959a', 0.34, 0.42);
+  const frame = M('#59645c', 0.78, 0.32);
+  const water = MWater('#477d7d', 0.24, 0.36);
+
+  add(g, C(5.2, 5.4, 0.18, 64), grass, 0, 0.09, 0);
+  // Mature subtropical canopy trees.
+  const treeSpecs = [
+    [-3.2, -2.1, 2.5, 1.5],
+    [3.0, -2.4, 2.2, 1.4],
+    [-3.0, 2.4, 1.9, 1.2],
+    [3.2, 2.2, 2.4, 1.55],
+  ] as const;
+  for (const [x, z, height, radius] of treeSpecs) {
+    add(g, C(0.15, 0.19, height, 10), trunk, x, 0.18 + height / 2, z);
+    const crown = add(g, new THREE.SphereGeometry(radius, 16, 12), foliage, x, 0.3 + height, z);
+    crown.scale.set(1.15, 0.72, 1.0);
+    add(g, new THREE.SphereGeometry(radius * 0.62, 12, 9), foliageLight,
+      x + 0.42, 0.42 + height, z - 0.24);
+  }
+  // Small glasshouse and reflecting pond make the garden setting legible.
+  add(g, CB(2.3, 0.12, 1.8, 0.025), frame, 0, 0.28, -0.6);
+  add(g, new THREE.BoxGeometry(2.15, 0.86, 1.5), glass, 0, 0.79, -0.6);
+  add(g, CB(2.35, 0.08, 1.9, 0.02), frame, 0, 1.34, -0.6);
+  add(g, C(1.45, 1.9, 0.12, 32), water, 0, 0.13, 1.35);
+  return g;
+}
+
+export function valleyOfDesolation(): THREE.Group {
+  const g = new THREE.Group();
+  const earth = M('#90704f', 0.98);
+  const rockMat = MStone('#745e4c', 0.92);
+  const sunlit = MStone('#a18768', 0.88);
+  const scrub = M('#687345', 0.96);
+  add(g, C(5.3, 5.5, 0.2, 64), earth, 0, 0.1, 0);
+  // Layered Karoo ridges form a shallow backdrop behind the dolerite spires.
+  for (let i = 0; i < 5; i++) {
+    const x = -4 + i * 2;
+    const ridge = add(g, new THREE.ConeGeometry(1.45, 2.4 + (i % 2) * 0.6, 5),
+      i % 2 ? rockMat : sunlit, x, 1.15, -3.0);
+    ridge.scale.set(1.25, 1, 0.62);
+    ridge.rotation.z = (i % 2 ? 1 : -1) * 0.08;
+  }
+  // Tall narrow dolerite columns rise above the eroded sandstone ledges.
+  for (let i = 0; i < 9; i++) {
+    const x = -3.4 + i * 0.84;
+    const height = 1.8 + ((i * 7) % 5) * 0.38;
+    const z = -0.15 - (i % 3) * 0.7;
+    const column = add(g, CB(0.5 + (i % 2) * 0.08, height, 0.62, 0.08),
+      i % 2 ? rockMat : sunlit, x, 0.24 + height / 2, z);
+    column.rotation.z = ((i % 3) - 1) * 0.045;
+  }
+  for (const [x, z] of [[-3.2, 2.2], [2.8, 2.4]] as const) {
+    add(g, C(0.09, 0.14, 0.75, 8), scrub, x, 0.56, z);
+    add(g, new THREE.SphereGeometry(0.48, 10, 8), scrub, x, 1.08, z).scale.set(1.2, 0.58, 1);
+  }
+  return g;
+}
+
+export function namaqualand(): THREE.Group {
+  const g = new THREE.Group();
+  const sand = M('#aa8e6c', 0.98);
+  const rockMat = MStone('#8a755e', 0.92);
+  add(g, C(5.3, 5.5, 0.18, 64), sand, 0, 0.09, 0);
+  add(g, new THREE.SphereGeometry(1.0, 20, 14), rockMat, -3.3, 0.48, -2.0).scale.set(1.5, 0.46, 0.9);
+  add(g, new THREE.SphereGeometry(0.8, 18, 12), rockMat, 3.0, 0.4, 2.0).scale.set(1.3, 0.38, 0.86);
+  const flowerColors = ['#f3c84b', '#f5e8c4', '#e88848', '#c984a2', '#de735b'];
+  for (let i = 0; i < 64; i++) {
+    const a = i * 2.399;
+    const r = 0.7 + ((i * 37) % 100) / 100 * 3.7;
+    const x = Math.cos(a) * r;
+    const z = Math.sin(a) * r;
+    if (Math.hypot(x + 3.3, z + 2.0) < 1.4 || Math.hypot(x - 3.0, z - 2.0) < 1.2) continue;
+    const stemHeight = 0.22 + (i % 4) * 0.07;
+    add(g, C(0.018, 0.024, stemHeight, 5), M('#64723c', 0.98), x, 0.18 + stemHeight / 2, z);
+    const bloom = add(g, new THREE.SphereGeometry(0.11 + (i % 3) * 0.018, 8, 6),
+      M(flowerColors[i % flowerColors.length], 0.76), x, 0.19 + stemHeight, z);
+    bloom.scale.y = 0.48;
+  }
+  return g;
+}
+
 export function orlando(): THREE.Group {
   const g = orlandoBase();
   const pal = ['#b85e50', '#be8655', '#c9a54b', '#458f96', '#6a7478', '#a4a798'];
@@ -3278,6 +3496,14 @@ const RAW_BUILDERS: Record<string, () => THREE.Group> = {
   'Hartbeespoort Dam': harties,
   'Knysna Heads': knysna,
   'Donkin Reserve': donkin,
+  'Constitution Hill': constitutionHill,
+  'Nelson Mandela Capture Site': captureSite,
+  'Addo Elephant National Park': addo,
+  'Namaqualand Wildflowers': namaqualand,
+  'Apartheid Museum': apartheidMuseum,
+  'Mandela House': mandelaHouse,
+  'Durban Botanic Gardens': durbanBotanicGardens,
+  'Valley of Desolation': valleyOfDesolation,
 };
 
 /**

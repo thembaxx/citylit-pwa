@@ -256,6 +256,46 @@ export const SCALE_FACTS: Readonly<Record<string, ScaleFact>> = {
     measure: 'height',
     label: 'limestone pyramid height',
   },
+  'Constitution Hill': {
+    magnitudeM: null,
+    measure: 'length',
+    label: 'court building frontage',
+  },
+  'Nelson Mandela Capture Site': {
+    magnitudeM: 10,
+    measure: 'height',
+    label: 'tallest steel columns',
+  },
+  'Addo Elephant National Park': {
+    magnitudeM: 4,
+    measure: 'height',
+    label: 'African elephant shoulder height',
+  },
+  'Namaqualand Wildflowers': {
+    magnitudeM: 0.3,
+    measure: 'height',
+    label: 'spring daisy height',
+  },
+  'Apartheid Museum': {
+    magnitudeM: null,
+    measure: 'length',
+    label: 'museum gallery length',
+  },
+  'Mandela House': {
+    magnitudeM: null,
+    measure: 'length',
+    label: 'house frontage',
+  },
+  'Durban Botanic Gardens': {
+    magnitudeM: null,
+    measure: 'height',
+    label: 'mature garden tree height',
+  },
+  'Valley of Desolation': {
+    magnitudeM: null,
+    measure: 'height',
+    label: 'dolerite column height',
+  },
 }
 
 /** Reference heights used to turn a magnitude into a familiar comparison. */
