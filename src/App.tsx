@@ -1,5 +1,14 @@
 import { MapPin, Sparkle, Trash, X } from '@phosphor-icons/react';
-import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
+import {
+  lazy,
+  Suspense,
+  useCallback,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  useSyncExternalStore,
+} from 'react';
 import { AnimatePresence, LayoutGroup, motion } from 'motion/react';
 import {
   COMPACT_BREAKPOINT_PX,
@@ -39,7 +48,6 @@ import { GalleryModal } from './components/GalleryModal';
 import { GlobeOverlay } from './components/GlobeOverlay';
 import { InfoDrawer } from './components/InfoDrawer';
 import { LandmarkCard } from './components/LandmarkCard';
-import { PassportModal } from './components/PassportModal';
 import { PlacesOverlay } from './components/PlacesOverlay';
 import { PostcardModal } from './components/PostcardModal';
 import { ScaleRulerModal } from './components/ScaleRulerModal';
@@ -94,6 +102,13 @@ function readInitialLandmarkIndex(): number {
 
 const INITIAL_GLOBE = readInitialGlobeState(PROVINCES);
 const INITIAL_ROUTE_ID = readInitialRouteId(HERITAGE_ROUTES.map((route) => route.id));
+
+// The passport's discovery charts are only needed after the user opens it.
+const PassportModal = lazy(() =>
+  import('./components/PassportModal').then(({ PassportModal: component }) => ({
+    default: component,
+  }))
+);
 
 function readStoredSet(key: string): Set<number> {
   try {
@@ -362,6 +377,7 @@ export function App() {
   const [galleryOpen, setGalleryOpen] = useState(false);
   const galleryOpenRef = useRef(galleryOpen);
   const [passportOpen, setPassportOpen] = useState(false);
+  const [passportLoaded, setPassportLoaded] = useState(false);
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [globeOpen, setGlobeOpen] = useState(INITIAL_GLOBE.open);
   const [placesOpen, setPlacesOpen] = useState(false);
@@ -1531,9 +1547,7 @@ export function App() {
         setPostcardNoteId(opts.noteId);
       }
       const noteObj = nextNoteId
-        ? (notesByLandmarkRef.current[postcardLandmarkIndex] ?? []).find(
-            (n) => n.id === nextNoteId
-          )
+        ? (notesByLandmarkRef.current[postcardLandmarkIndex] ?? []).find((n) => n.id === nextNoteId)
         : undefined;
       const cond = getMonthCondition(postcardLandmarkIndex, month, nextHour);
       const timeStr = `${pad2(Math.floor(nextHour))}:${pad2(Math.floor((nextHour % 1) * 60))} SAST`;
@@ -2349,7 +2363,10 @@ export function App() {
             engineRef.current?.setSunAltitudeFromSlider(h);
           }}
           onToggleFavorite={toggleFavorite}
-          onOpenPassport={() => setPassportOpen(true)}
+          onOpenPassport={() => {
+            setPassportLoaded(true);
+            setPassportOpen(true);
+          }}
           onOpenSettings={() => setSettingsOpen(true)}
           onOpenRuler={() => {
             setSearchOpen(false);
@@ -2383,33 +2400,37 @@ export function App() {
           onShare={shareCurrentLandmark}
         />
 
-        <PassportModal
-          open={passportOpen}
-          visited={visited}
-          foundEggs={foundEggs}
-          notesByLandmark={notesByLandmark}
-          activeRouteId={activeRouteId}
-          reducedMotion={reducedMotion}
-          onClose={() => setPassportOpen(false)}
-          onJumpToNote={handleJumpToNote}
-          onOpenRuler={() => {
-            setPassportOpen(false);
-            setRulerOpen(true);
-          }}
-          onResetEggs={resetEggs}
-          onSelectRoute={handleSelectRoute}
-          onViewRouteOnGlobe={handleViewRouteOnGlobe}
-          onResetPassport={() => {
-            setVisited(new Set());
-            try {
-              localStorage.removeItem('cl-vs');
-            } catch {
-              // Ignore storage errors
-            }
-            showToast('Passport stamps cleared');
-            resetEggs();
-          }}
-        />
+        <Suspense fallback={null}>
+          {passportLoaded && (
+            <PassportModal
+              open={passportOpen}
+              visited={visited}
+              foundEggs={foundEggs}
+              notesByLandmark={notesByLandmark}
+              activeRouteId={activeRouteId}
+              reducedMotion={reducedMotion}
+              onClose={() => setPassportOpen(false)}
+              onJumpToNote={handleJumpToNote}
+              onOpenRuler={() => {
+                setPassportOpen(false);
+                setRulerOpen(true);
+              }}
+              onResetEggs={resetEggs}
+              onSelectRoute={handleSelectRoute}
+              onViewRouteOnGlobe={handleViewRouteOnGlobe}
+              onResetPassport={() => {
+                setVisited(new Set());
+                try {
+                  localStorage.removeItem('cl-vs');
+                } catch {
+                  // Ignore storage errors
+                }
+                showToast('Passport stamps cleared');
+                resetEggs();
+              }}
+            />
+          )}
+        </Suspense>
 
         <ScaleRulerModal
           open={rulerOpen}

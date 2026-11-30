@@ -123,9 +123,8 @@ export default defineConfig({
     modulePreload: {
       resolveDependencies: (_filename, deps, { hostType }) => {
         // The engine is loaded on demand by App.tsx. Vite otherwise adds its
-        // chunks (including Three.js) to the HTML preload list, which would
-        // download ~900 kB before first paint. Runtime preloading for the
-        // dynamic import is generated separately and stays intact.
+        // chunks (including Three.js) to the HTML preload list. Runtime
+        // preloading for dynamic imports stays intact.
         if (hostType === 'html') {
           return deps.filter((dep) => !/assets\/(three|CitylitEngine)-/.test(dep));
         }
@@ -166,7 +165,6 @@ export default defineConfig({
           ) {
             return 'react';
           }
-          if (path.includes('/recharts/') || path.includes('/d3-')) return 'charts';
           if (path.includes('/motion/') || path.includes('/phosphor-icons/')) return 'ui';
         },
       },

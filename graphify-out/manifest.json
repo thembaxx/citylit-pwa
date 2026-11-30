@@ -19,9 +19,9 @@
     "ast_empty": true
   },
   "package.json": {
-    "mtime": 1795637292.87649,
-    "seen": 1795640387.1880639,
-    "ast_hash": "9abba880fc1598f725a4897102d84821",
+    "mtime": 1795946639.6296198,
+    "seen": 1796027285.9655435,
+    "ast_hash": "e82882e5cd42b277316b62d87019b1ef",
     "semantic_hash": ""
   },
   "pnpm-workspace.yaml": {
@@ -37,9 +37,9 @@
     "semantic_hash": ""
   },
   "src/App.tsx": {
-    "mtime": 1795941036.6082337,
-    "seen": 1795941105.3979194,
-    "ast_hash": "f52364eccf1072636a47637bcce3e025",
+    "mtime": 1796026566.1120796,
+    "seen": 1796027285.9656613,
+    "ast_hash": "adf0f51f90d8fd0cb5c6ee51236f86cd",
     "semantic_hash": ""
   },
   "src/audio/ambientAudio.ts": {
@@ -373,9 +373,9 @@
     "semantic_hash": ""
   },
   "vite.config.ts": {
-    "mtime": 1795640516.891204,
-    "seen": 1795674410.03793,
-    "ast_hash": "53b865e9dfca654ae311916cff1fd680",
+    "mtime": 1796027817.5533788,
+    "seen": 1796027828.1142197,
+    "ast_hash": "1f9ecf6677ad307022464677beaa58a1",
     "semantic_hash": ""
   },
   "AGENTS.md": {
@@ -1003,9 +1003,9 @@
     "semantic_hash": ""
   },
   "scripts/README.md": {
-    "mtime": 1795597062.3433137,
-    "seen": 1795600513.8306513,
-    "ast_hash": "5783fa6cd8aac399e7883b8645894359",
+    "mtime": 1795946684.993405,
+    "seen": 1796027285.9666083,
+    "ast_hash": "a6aec920fa0c5410144966f9b53c476b",
     "semantic_hash": ""
   },
   "docs/phase2/contact-sheet-dusk.png": {
@@ -6784,6 +6784,12 @@
     "mtime": 1795934184.7512686,
     "seen": 1795934210.6137104,
     "ast_hash": "151b23244b636be7ef184532b3503127",
+    "semantic_hash": ""
+  },
+  "scripts/benchmark-performance.mjs": {
+    "mtime": 1795946863.6162643,
+    "seen": 1796027285.965566,
+    "ast_hash": "fff5bfab69a1b0c890b5b4172b559a79",
     "semantic_hash": ""
   },
   "pnpm-lock.yaml": {
