@@ -3033,6 +3033,42 @@ export function apartheidMuseum(): THREE.Group {
   add(g, CB(3.0, 0.2, 3.2, 0.04), pale, 2.25, 2.75, -0.7);
   add(g, CB(0.16, 2.0, 2.5, 0.02), glass, 0.05, 1.05, 0.6);
   add(g, CB(5.7, 0.1, 0.22, 0.02), pale, 0, 0.16, 2.8);
+  // Deeply inset glazing breaks up the monolithic gallery fronts without
+  // losing the severe concrete / corten contrast at miniature scale.
+  for (const x of [-3.15, -2.15, -1.15]) {
+    facadeWindow(g, {
+      x,
+      y: 1.22,
+      z: 1.39,
+      width: 0.46,
+      height: 1.05,
+      depth: 0.13,
+      frame: '#8f8575',
+      glass: '#25343a',
+    });
+  }
+  for (const x of [1.25, 2.25, 3.25]) {
+    facadeWindow(g, {
+      x,
+      y: 1.3,
+      z: 0.84,
+      width: 0.42,
+      height: 1.3,
+      depth: 0.13,
+      frame: '#77766f',
+      glass: '#30434a',
+    });
+  }
+  // Corten fins catch a thin highlight along the open memorial court.
+  const courtFins = [-0.72, -0.48, -0.24, 0, 0.24, 0.48, 0.72].map((x, i) => ({
+    x,
+    y: 1.05,
+    z: 1.02,
+    sx: 0.6,
+    sy: i % 2 ? 1.35 : 1.7,
+    sz: 1,
+  }));
+  instancedMeshes(g, CB(0.035, 1, 0.08, 0.008), corten, courtFins);
   // A weathered outdoor wall and a narrow passage suggest the exhibition route.
   add(g, CB(0.28, 2.0, 4.2, 0.02), darkConcrete, -0.25, 1.05, -2.55);
   add(g, B(1.3, 0.06, 0.05), corten, 0.95, 1.7, 0.85);
@@ -3045,18 +3081,40 @@ export function mandelaHouse(): THREE.Group {
   const mortar = MStone('#b5a58d', 0.88);
   const roof = M('#3d4241', 0.72, 0.42);
   const trim = MPlaster('#d6cbb4', 0.86);
-  const glass = MGlass('#415963', 0.38, 0.56);
   const ground = M('#667344', 0.98);
 
   add(g, C(4.8, 5.2, 0.18, 64), ground, 0, 0.09, 0);
   add(g, CB(3.6, 1.7, 2.8, 0.04), brick, 0, 1.0, -0.2);
-  // Pitched corrugated roof with two simple gable faces.
-  add(g, new THREE.ConeGeometry(2.15, 1.0, 4), roof, 0, 2.3, -0.2).rotation.y = Math.PI / 4;
-  add(g, CB(0.94, 0.92, 0.08, 0.015), trim, -0.85, 1.0, 1.22);
-  add(g, CB(0.72, 0.66, 0.1, 0.02), glass, -0.85, 1.04, 1.28);
-  add(g, CB(0.58, 0.86, 0.1, 0.02), trim, 0.72, 0.94, 1.28);
-  add(g, CB(0.42, 0.68, 0.12, 0.02), brick, 0.72, 0.92, 1.34);
-  add(g, CB(0.13, 0.11, 0.04, 0.01), mortar, 0.85, 0.95, 1.41);
+  // A true Cape vernacular gable roof replaces the generic four-sided cone;
+  // projecting eaves and a crisp verge make the house read at diorama scale.
+  add(g, gableRoofGeo(3.9, 3.05, 0.72, 0.14), roof, 0, 1.82, -0.2);
+  const verge = MPlaster('#d6cbb4', 0.86);
+  [-1, 1].forEach((side) => {
+    const bar = add(g, CB(2.05, 0.075, 0.07, 0.012), verge, side * 0.97, 2.19, 1.39);
+    bar.rotation.z = -side * 0.35;
+  });
+  // Paired recessed sash windows with deep pale surrounds and time-driven panes.
+  for (const x of [-1.12, 1.08]) {
+    facadeWindow(g, {
+      x,
+      y: 1.18,
+      z: 1.23,
+      width: 0.5,
+      height: 0.68,
+      depth: 0.13,
+      frame: '#d6cbb4',
+      glass: '#263a40',
+    });
+  }
+  add(g, CB(0.72, 0.88, 0.1, 0.02), trim, 0, 0.94, 1.28);
+  add(g, CB(0.42, 0.68, 0.12, 0.02), brick, 0, 0.92, 1.34);
+  add(g, CB(0.13, 0.11, 0.04, 0.01), mortar, 0.13, 0.95, 1.41);
+  // A small covered stoep, chimney and path establish a believable front entry.
+  add(g, CB(1.38, 0.08, 0.66, 0.018), trim, 0, 1.72, 1.55);
+  [-0.58, 0.58].forEach((x) => add(g, CB(0.07, 0.72, 0.07, 0.01), trim, x, 1.34, 1.81));
+  add(g, CB(0.36, 0.62, 0.38, 0.025), brick, 1.2, 2.28, -0.92);
+  add(g, CB(0.52, 0.1, 0.62, 0.02), roof, 1.2, 2.62, -0.92);
+  add(g, CB(0.9, 0.08, 1.4, 0.015), MStone('#8d806e', 0.88), 0.02, 0.17, 2.8);
   // Short garden wall and a small street-side plaque.
   add(g, CB(3.8, 0.52, 0.16, 0.025), mortar, 0, 0.38, 2.05);
   add(g, CB(0.34, 0.22, 0.035, 0.005), roof, -1.35, 1.3, 1.25);
@@ -3088,10 +3146,17 @@ export function durbanBotanicGardens(): THREE.Group {
     add(g, new THREE.SphereGeometry(radius * 0.62, 12, 9), foliageLight,
       x + 0.42, 0.42 + height, z - 0.24);
   }
-  // Small glasshouse and reflecting pond make the garden setting legible.
+  // Small Victorian glasshouse and reflecting pond. A pitched glazed roof,
+  // ridge and regularly spaced mullions give the greenhouse its own silhouette.
   add(g, CB(2.3, 0.12, 1.8, 0.025), frame, 0, 0.28, -0.6);
   add(g, new THREE.BoxGeometry(2.15, 0.86, 1.5), glass, 0, 0.79, -0.6);
   add(g, CB(2.35, 0.08, 1.9, 0.02), frame, 0, 1.34, -0.6);
+  add(g, gableRoofGeo(2.38, 1.88, 0.46, 0.04), glass, 0, 1.37, -0.6);
+  add(g, CB(0.055, 0.06, 1.95, 0.01), frame, 0, 1.83, -0.6);
+  const mullions: InstanceTransform[] = [];
+  for (let i = 0; i < 7; i++) mullions.push({ x: -0.96 + i * 0.32, y: 0.8, z: 0.18 });
+  instancedMeshes(g, CB(0.035, 0.9, 0.045, 0.008), frame, mullions);
+  add(g, CB(2.2, 0.045, 0.05, 0.008), frame, 0, 0.43, 0.18);
   add(g, C(1.45, 1.9, 0.12, 32), water, 0, 0.13, 1.35);
   return g;
 }
@@ -3108,10 +3173,36 @@ export function hectorPieterson(): THREE.Group {
   add(g, CB(4.2, 1.9, 2.6, 0.06), brick, 0.2, 1.05, -1.3);
   add(g, CB(2.2, 1.15, 0.12, 0.025), darkStone, 0.2, 1.12, 0.04);
   add(g, CB(3.4, 0.15, 2.9, 0.025), pale, 0.2, 2.06, -1.3);
-  // A quiet, abstract figure and low name wall distinguish the memorial plaza.
+  // Brick piers and a deeply recessed entrance add a human-scale rhythm to
+  // the museum elevation while leaving its red-brick mass the main read.
+  for (const x of [-1.55, -0.75, 0.05, 0.85, 1.65]) {
+    add(g, CB(0.1, 1.55, 0.1, 0.012), brick, x, 1.12, 0.03);
+  }
+  add(g, CB(2.45, 0.1, 0.38, 0.018), darkStone, 0.2, 1.75, 0.22);
+  facadeWindow(g, {
+    x: 0.2,
+    y: 1.13,
+    z: 0.115,
+    width: 0.58,
+    height: 0.92,
+    depth: 0.1,
+    frame: '#766b5f',
+    glass: '#18252a',
+  });
+  // A quiet, abstract memorial sculpture: an adult carries a child, replacing
+  // the old isolated bust/block silhouette with a more directional pose.
   add(g, CB(2.8, 0.52, 0.36, 0.04), darkStone, -2.35, 0.42, 1.4);
-  add(g, new THREE.SphereGeometry(0.3, 14, 10), bronze, -2.35, 1.22, 1.4).scale.set(0.72, 1, 0.68);
-  add(g, CB(0.52, 0.88, 0.32, 0.05), bronze, -2.35, 0.68, 1.4);
+  const adultBody = add(g, new THREE.SphereGeometry(0.36, 16, 12), bronze, -2.35, 1.12, 1.4);
+  adultBody.scale.set(0.58, 1.2, 0.48);
+  add(g, new THREE.SphereGeometry(0.2, 14, 10), bronze, -2.23, 1.67, 1.4).scale.set(0.86, 1.05, 0.82);
+  const carriedChild = add(g, new THREE.SphereGeometry(0.3, 16, 12), bronze, -1.94, 1.45, 1.4);
+  carriedChild.scale.set(1.25, 0.48, 0.54);
+  carriedChild.rotation.z = -0.12;
+  add(g, new THREE.SphereGeometry(0.15, 12, 9), bronze, -1.66, 1.48, 1.4);
+  for (const side of [-1, 1]) {
+    const leg = add(g, C(0.075, 0.1, 0.46, 8), bronze, -2.52 + side * 0.08, 0.73, 1.4 + side * 0.05);
+    leg.rotation.z = side * 0.12;
+  }
   add(g, CB(4.0, 0.82, 0.14, 0.025), pale, 2.55, 0.52, 2.45);
   return g;
 }

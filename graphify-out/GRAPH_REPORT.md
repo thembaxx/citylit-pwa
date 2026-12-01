@@ -1,17 +1,17 @@
 # Graph Report - citylit-pwa  (2026-12-01)
 
 ## Corpus Check
-- 241 files · ~482,975 words
+- 241 files · ~484,417 words
 - Verdict: corpus is large enough that graph structure adds value.
 - Unclassified: 11 file(s) not represented in the graph (top: .woff2 4, (none) 3, .css 2)
 
 ## Summary
-- 2450 nodes · 7157 edges · 92 communities (85 shown, 7 thin omitted)
+- 2450 nodes · 7163 edges · 92 communities (85 shown, 7 thin omitted)
 - Extraction: 97% EXTRACTED · 3% INFERRED · 0% AMBIGUOUS · INFERRED: 250 edges (avg confidence: 0.85)
 - Token cost: 0 input · 0 output
 
 ## Graph Freshness
-- Built from commit: `ca6e0175`
+- Built from commit: `ca95d4b5`
 - Run `git rev-parse HEAD` and compare to check if the graph is stale.
 - Run `graphify update .` after code changes (no API cost).
 
@@ -120,14 +120,14 @@
 10. `addStreetLampSet()` - 56 edges
 
 ## Surprising Connections (you probably didn't know these)
-- `ScaleReferenceEntry` --references--> `ScaleReferenceKind`  [EXTRACTED]
-  src/three/builders/dioramaKit.ts → src/types/citylit.ts
 - `CompassProps` --references--> `CitylitEngine`  [EXTRACTED]
   src/components/Compass.tsx → src/three/CitylitEngine.ts
-- `CreatureEnvSnapshot` --references--> `CreatureTier`  [EXTRACTED]
-  src/three/creatures/env.ts → src/three/creatures/budget.ts
+- `ScaleReferenceEntry` --references--> `ScaleReferenceKind`  [EXTRACTED]
+  src/three/builders/dioramaKit.ts → src/types/citylit.ts
 - `AtmosphereSite` --references--> `LandmarkBiome`  [EXTRACTED]
   src/three/siteAtmosphere.ts → src/types/citylit.ts
+- `CreatureEnvSnapshot` --references--> `CreatureTier`  [EXTRACTED]
+  src/three/creatures/env.ts → src/three/creatures/budget.ts
 - `currentTimeBand()` --calls--> `timeBandForHour()`  [EXTRACTED]
   src/three/creatures/env.ts → src/three/creatures/habitat.ts
 
@@ -483,11 +483,11 @@ Nodes (4): addSiteMotion(), addWeatherFx(), stream(), normalMapsActive()
 _Questions this graph is uniquely positioned to answer:_
 
 - **Why does `three` connect `globeScene.ts` to `landmarksB.ts`, `lightingRig.ts`, `placesSliceBuilders.ts`, `placesShaders.ts`, `dioramaKit.ts`, `animalKit.ts`, `osmSlice.ts`, `terrainHeight.ts`, `prepareCanvasTexture`, `plinthKit.ts`, `habitat.ts`, `CitylitEngine.ts`, `landmarkGeometryAudit.test.ts`, `placesClouds.ts`, `material.ts`, `.frame`, `species.ts`, `placesInteriors.ts`, `DaylightBirdsController`, `compare-metrics.mjs`, `siteAtmosphere.ts`, `CreatureTier`, `CreatureField`, `createRenderer.ts`, `webgpuPostFX.ts`, `package.json`, `creaturesLab.ts`, `.constructor`, `webgpuCompat.ts`, `placesScene.ts`?**
-  _High betweenness centrality (0.239) - this node is a cross-community bridge._
+  _High betweenness centrality (0.238) - this node is a cross-community bridge._
 - **Should `landmarksB.ts` be split into smaller, more focused modules?**
-  _Cohesion score 0.05313147410358566 - nodes in this community are weakly interconnected._
+  _Cohesion score 0.05332270916334662 - nodes in this community are weakly interconnected._
 - **Why does `CitylitEngine` connect `CitylitEngine` to `landmarksB.ts`, `MiniaturePass`, `App.tsx`, `WeatherWidget.tsx`, `animalKit.ts`, `PassportModal.tsx`, `citylit.ts`, `viewportFraming.ts`, `prepareCanvasTexture`, `motion.ts`, `CitylitEngine.ts`, `ScaleRulerModal.tsx`, `siteVisuals.ts`, `.frame`, `qualityBenchmark.ts`, `DaylightBirdsController`, `fitMath.ts`, `siteAtmosphere.ts`, `contact-sheet.ts`, `framePacing.ts`, `createRenderer.ts`, `.constructor`, `placesScene.ts`?**
-  _High betweenness centrality (0.084) - this node is a cross-community bridge._
+  _High betweenness centrality (0.088) - this node is a cross-community bridge._
 - **Should `lightingRig.ts` be split into smaller, more focused modules?**
   _Cohesion score 0.0753045404208195 - nodes in this community are weakly interconnected._
 - **Why does `puppeteer` connect `run-qa-capture.mjs` to `playwright`, `benchmark-performance.mjs`, `package.json`?**

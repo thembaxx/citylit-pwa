@@ -241,9 +241,9 @@
     "semantic_hash": ""
   },
   "src/three/builders/landmarksB.ts": {
-    "mtime": 1796111334.0397458,
-    "seen": 1796111368.3717499,
-    "ast_hash": "6c02965931e475c3db7e7ea3bd0e63c6",
+    "mtime": 1796151847.8510253,
+    "seen": 1796151989.8495688,
+    "ast_hash": "da86010f9278d1ce0ca42018192c5d5f",
     "semantic_hash": ""
   },
   "src/three/builders/primitives.ts": {
@@ -6838,6 +6838,12 @@
     "mtime": 1796139802.7938185,
     "seen": 1796140140.244452,
     "ast_hash": "2581746e096f1fde5978e522f88cc7d5",
+    "semantic_hash": ""
+  },
+  "docs/3d-landmark-quality.md": {
+    "mtime": 1796150336.7728598,
+    "seen": 1796150924.254868,
+    "ast_hash": "abdfd7f16394e2f9c44440c9c4b86390",
     "semantic_hash": ""
   },
   "pnpm-lock.yaml": {
