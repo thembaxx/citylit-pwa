@@ -63,8 +63,16 @@ export interface OsmPlaceData {
 }
 
 const MEMORY_CACHE = new Map<string, OsmPlaceData>();
+const MEMORY_CACHE_SIZES = new Map<string, number>();
 const GEO_CACHE = new Map<string, LatLon>();
 const CACHE_TTL = 7 * 24 * 60 * 60 * 1000; // OSM data is stable for weeks; be conservative.
+const MAX_MEMORY_CACHE_ENTRIES = 12;
+const MAX_MEMORY_CACHE_CHARS = 1_000_000;
+const MAX_GEO_CACHE_ENTRIES = 64;
+const OSM_STORAGE_PREFIX = 'cl-osm-';
+const MAX_OSM_STORAGE_ENTRIES = 20;
+const MAX_OSM_STORAGE_CHARS = 1_000_000;
+const MAX_OSM_ENTRY_CHARS = 250_000;
 const OVERPASS_ENDPOINT = 'https://overpass-api.de/api/interpreter';
 const OVERPASS_MIRROR = 'https://overpass.kumi.systems/api/interpreter';
 const ELEVATION_ENDPOINT = 'https://api.open-meteo.com/v1/elevation';
@@ -82,9 +90,7 @@ export function parseCoordinateInput(input: string): LatLon | null {
   if (split.length < 2) return null;
 
   const parsePart = (value: string): number | null => {
-    const match = value
-      .trim()
-      .match(/^(-?\d+(?:\.\d+)?)\s*([NSEWnsew])?$/);
+    const match = value.trim().match(/^(-?\d+(?:\.\d+)?)\s*([NSEWnsew])?$/);
     if (!match) return null;
     const magnitude = Number(match[1]);
     const hemisphere = match[2]?.toUpperCase();
@@ -110,7 +116,11 @@ export async function geocodePlace(query: string, signal?: AbortSignal): Promise
   const key = query.trim().toLowerCase();
   if (!key) return null;
   const cached = GEO_CACHE.get(key);
-  if (cached) return cached;
+  if (cached) {
+    GEO_CACHE.delete(key);
+    GEO_CACHE.set(key, cached);
+    return cached;
+  }
 
   const url = new URL(GEOCODE_ENDPOINT);
   url.searchParams.set('format', 'jsonv2');
@@ -127,7 +137,13 @@ export async function geocodePlace(query: string, signal?: AbortSignal): Promise
   if (!hit) return null;
   const found = { lat: Number(hit.lat), lon: Number(hit.lon) };
   if (!Number.isFinite(found.lat) || !Number.isFinite(found.lon)) return null;
+  GEO_CACHE.delete(key);
   GEO_CACHE.set(key, found);
+  while (GEO_CACHE.size > MAX_GEO_CACHE_ENTRIES) {
+    const oldest = GEO_CACHE.keys().next().value;
+    if (oldest === undefined) break;
+    GEO_CACHE.delete(oldest);
+  }
   return found;
 }
 
@@ -233,6 +249,75 @@ function cacheKey(center: LatLon, radiusM: number): string {
   return `${center.lat.toFixed(5)},${center.lon.toFixed(5)},${radiusM}`;
 }
 
+function rememberOsmPlace(
+  key: string,
+  data: OsmPlaceData,
+  size = JSON.stringify(data).length
+): void {
+  MEMORY_CACHE.delete(key);
+  MEMORY_CACHE_SIZES.delete(key);
+  if (size > MAX_MEMORY_CACHE_CHARS) return;
+
+  MEMORY_CACHE.set(key, data);
+  MEMORY_CACHE_SIZES.set(key, size);
+  for (const [cachedKey, cachedData] of MEMORY_CACHE) {
+    if (Date.now() - cachedData.fetchedAt >= CACHE_TTL) {
+      MEMORY_CACHE.delete(cachedKey);
+      MEMORY_CACHE_SIZES.delete(cachedKey);
+    }
+  }
+  let totalChars = [...MEMORY_CACHE_SIZES.values()].reduce((sum, chars) => sum + chars, 0);
+  while (MEMORY_CACHE.size > MAX_MEMORY_CACHE_ENTRIES || totalChars > MAX_MEMORY_CACHE_CHARS) {
+    const oldest = MEMORY_CACHE.keys().next().value;
+    if (oldest === undefined) break;
+    MEMORY_CACHE.delete(oldest);
+    totalChars -= MEMORY_CACHE_SIZES.get(oldest) ?? 0;
+    MEMORY_CACHE_SIZES.delete(oldest);
+  }
+}
+
+/** Keep only recent OSM patches within a fixed origin-storage budget. */
+function prunePersistentCache(key: string, incomingChars: number): boolean {
+  if (incomingChars > MAX_OSM_ENTRY_CHARS || incomingChars > MAX_OSM_STORAGE_CHARS) {
+    localStorage.removeItem(OSM_STORAGE_PREFIX + key);
+    return false;
+  }
+
+  const now = Date.now();
+  const entries: Array<{ key: string; storedAt: number; chars: number }> = [];
+  const keys = Array.from({ length: localStorage.length }, (_, index) => localStorage.key(index));
+  for (const storageKey of keys) {
+    if (!storageKey?.startsWith(OSM_STORAGE_PREFIX) || storageKey === OSM_STORAGE_PREFIX + key)
+      continue;
+    const raw = localStorage.getItem(storageKey);
+    if (!raw) continue;
+    try {
+      const parsed = JSON.parse(raw) as { t?: unknown; v?: unknown };
+      const age = now - Number(parsed.t);
+      if (!Number.isFinite(age) || age < 0 || age >= CACHE_TTL || !parsed.v) {
+        localStorage.removeItem(storageKey);
+        continue;
+      }
+      entries.push({ key: storageKey, storedAt: Number(parsed.t), chars: raw.length });
+    } catch {
+      localStorage.removeItem(storageKey);
+    }
+  }
+
+  entries.sort((a, b) => b.storedAt - a.storedAt);
+  let count = 1;
+  let chars = incomingChars;
+  for (const entry of entries) {
+    if (count < MAX_OSM_STORAGE_ENTRIES && chars + entry.chars <= MAX_OSM_STORAGE_CHARS) {
+      count++;
+      chars += entry.chars;
+    } else {
+      localStorage.removeItem(entry.key);
+    }
+  }
+  return true;
+}
+
 /**
  * Fetch a real patch of OSM geometry around a coordinate. All network errors
  * are swallowed and returned as a tagged fallback so callers can keep working.
@@ -244,16 +329,26 @@ export async function loadOsmPlace(
 ): Promise<OsmPlaceData> {
   const key = cacheKey(center, radiusM);
   const cached = MEMORY_CACHE.get(key);
-  if (cached) return cached;
+  if (cached && Date.now() - cached.fetchedAt >= 0 && Date.now() - cached.fetchedAt < CACHE_TTL) {
+    rememberOsmPlace(key, cached, MEMORY_CACHE_SIZES.get(key));
+    return cached;
+  }
+  if (cached) {
+    MEMORY_CACHE.delete(key);
+    MEMORY_CACHE_SIZES.delete(key);
+  }
 
   try {
-    const stored = localStorage.getItem('cl-osm-' + key);
+    const storageKey = OSM_STORAGE_PREFIX + key;
+    const stored = localStorage.getItem(storageKey);
     if (stored) {
       const parsed = JSON.parse(stored) as { t: number; v: OsmPlaceData };
-      if (Date.now() - parsed.t < CACHE_TTL && parsed.v) {
-        MEMORY_CACHE.set(key, parsed.v);
+      const age = Date.now() - parsed.t;
+      if (Number.isFinite(age) && age >= 0 && age < CACHE_TTL && parsed.v) {
+        rememberOsmPlace(key, parsed.v, stored.length);
         return parsed.v;
       }
+      localStorage.removeItem(storageKey);
     }
   } catch {
     // localStorage may be unavailable (private mode); ignore and refetch.
@@ -316,7 +411,11 @@ export async function loadOsmPlace(
       } else if (tags.natural === 'water' || tags.waterway || tags.water) {
         water.push({ id: element.id, outline: path, kind: tags.waterway ?? tags.water ?? 'water' });
       } else if (tags.landuse || tags.leisure === 'park') {
-        green.push({ id: element.id, outline: path, kind: tags.landuse ?? tags.leisure ?? 'green' });
+        green.push({
+          id: element.id,
+          outline: path,
+          kind: tags.landuse ?? tags.leisure ?? 'green',
+        });
       }
     }
 
@@ -348,7 +447,10 @@ export async function loadOsmPlace(
       radiusM,
       elevationM: elevations[0] ?? 0,
       relief: Array.from({ length: 5 }, (_, row) =>
-        Array.from({ length: 5 }, (_unused, col) => (elevations[1 + row * 5 + col] ?? 0) - (elevations[0] ?? 0))
+        Array.from(
+          { length: 5 },
+          (_unused, col) => (elevations[1 + row * 5 + col] ?? 0) - (elevations[0] ?? 0)
+        )
       ),
       bounds: {
         minLat: center.lat - radiusM / DEG_LAT_M,
@@ -369,9 +471,12 @@ export async function loadOsmPlace(
     return fallbackPatch(center, radiusM);
   }
 
-  MEMORY_CACHE.set(key, data);
+  const stored = JSON.stringify({ t: Date.now(), v: data });
+  rememberOsmPlace(key, data, stored.length);
   try {
-    localStorage.setItem('cl-osm-' + key, JSON.stringify({ t: Date.now(), v: data }));
+    if (prunePersistentCache(key, stored.length)) {
+      localStorage.setItem(OSM_STORAGE_PREFIX + key, stored);
+    }
   } catch {
     // Storage quota — the in-memory cache still covers this session.
   }

@@ -19,9 +19,9 @@
     "ast_empty": true
   },
   "package.json": {
-    "mtime": 1795946639.6296198,
-    "seen": 1796027285.9655435,
-    "ast_hash": "e82882e5cd42b277316b62d87019b1ef",
+    "mtime": 1796109282.2400112,
+    "seen": 1796109478.2188861,
+    "ast_hash": "5d4a52b35ba695ac1ca39fa5010254a7",
     "semantic_hash": ""
   },
   "pnpm-workspace.yaml": {
@@ -31,9 +31,9 @@
     "semantic_hash": ""
   },
   "server.js": {
-    "mtime": 1795596921.9950283,
-    "seen": 1795600513.8300428,
-    "ast_hash": "ef85b391b66cd2411662fe48362f45fe",
+    "mtime": 1796109360.879939,
+    "seen": 1796109478.2189312,
+    "ast_hash": "6d9be491696e409200a86bc56f462f85",
     "semantic_hash": ""
   },
   "src/App.tsx": {
@@ -223,9 +223,9 @@
     "semantic_hash": ""
   },
   "src/three/CitylitEngine.ts": {
-    "mtime": 1796039967.3513331,
-    "seen": 1796040326.6187112,
-    "ast_hash": "b36a46a039e2552ecff2df6c0d7dae1a",
+    "mtime": 1796109433.4160502,
+    "seen": 1796109478.2191327,
+    "ast_hash": "f05b0767bf4a418d735ebd417e36d19a",
     "semantic_hash": ""
   },
   "src/three/builders/dioramaKit.ts": {
@@ -259,9 +259,9 @@
     "semantic_hash": ""
   },
   "src/three/lightingRig.ts": {
-    "mtime": 1795597082.1411233,
-    "seen": 1795600513.8304186,
-    "ast_hash": "2854dd6e5ac1f0295c7e22d1564a1c9f",
+    "mtime": 1796057172.3010087,
+    "seen": 1796057183.2187726,
+    "ast_hash": "4a82f215d54a78ab880b7d3b873b00a5",
     "semantic_hash": ""
   },
   "src/three/placesClouds.ts": {
@@ -343,9 +343,9 @@
     "semantic_hash": ""
   },
   "src/three/weatherScene.ts": {
-    "mtime": 1795719027.7987733,
-    "seen": 1795719053.1972613,
-    "ast_hash": "77e68c695997dba33dc4667015fbb5f0",
+    "mtime": 1796057172.3020096,
+    "seen": 1796057183.2189689,
+    "ast_hash": "a38323cc343aa029a4d47f5a0c929059",
     "semantic_hash": ""
   },
   "src/types/citylit.ts": {
@@ -373,9 +373,9 @@
     "semantic_hash": ""
   },
   "vite.config.ts": {
-    "mtime": 1796027817.5533788,
-    "seen": 1796027828.1142197,
-    "ast_hash": "1f9ecf6677ad307022464677beaa58a1",
+    "mtime": 1796109263.480995,
+    "seen": 1796109478.2192378,
+    "ast_hash": "a25b94be4650c67e09688f249f1e3166",
     "semantic_hash": ""
   },
   "AGENTS.md": {
@@ -439,9 +439,9 @@
     "semantic_hash": ""
   },
   "src/services/osmService.ts": {
-    "mtime": 1795597077.6474771,
-    "seen": 1795600513.8303502,
-    "ast_hash": "d6c3f6269a54daf7b8cbb6e757b54a7f",
+    "mtime": 1796109603.1611404,
+    "seen": 1796109608.6003852,
+    "ast_hash": "3666feb6f829a8ed8a12a75077ae4a2b",
     "semantic_hash": ""
   },
   "src/three/cinematic/nativeHost.ts": {
@@ -1147,9 +1147,9 @@
     "semantic_hash": ""
   },
   "src/three/renderer/webgpuCompat.ts": {
-    "mtime": 1796039975.7873137,
-    "seen": 1796040326.6188536,
-    "ast_hash": "146e0f52f5a3076e9f80a52bbd5fd732",
+    "mtime": 1796040352.2657762,
+    "seen": 1796057183.2188864,
+    "ast_hash": "ea6895d83949e1032fa87c2e6a46e743",
     "semantic_hash": ""
   },
   "docs/WEBGPU_AND_QUALITY.md": {
@@ -1246,18 +1246,6 @@
     "mtime": 1795598888.0353155,
     "seen": 1795600513.8305225,
     "ast_hash": "5cab867e6eb226565f86a1fe13237a08",
-    "semantic_hash": ""
-  },
-  "server/memory.d.ts": {
-    "mtime": 1795444291.6491644,
-    "seen": 1795444696.4367502,
-    "ast_hash": "5b87063e7b2fbebd530c8369877855c2",
-    "semantic_hash": ""
-  },
-  "server/memory.js": {
-    "mtime": 1795597065.4345677,
-    "seen": 1795600513.830049,
-    "ast_hash": "285629a6a213e981a8717e60bff161ed",
     "semantic_hash": ""
   },
   "src/lib/scale.test.ts": {
@@ -1483,9 +1471,9 @@
     "semantic_hash": ""
   },
   "src/three/lightingRig.test.ts": {
-    "mtime": 1795467454.3758316,
-    "seen": 1795469085.8538592,
-    "ast_hash": "d93ead43d161be248efb13beade690e3",
+    "mtime": 1796057155.4587677,
+    "seen": 1796057183.2187667,
+    "ast_hash": "86c45425130a18d6bb2a9ae1f4e648a1",
     "semantic_hash": ""
   },
   "docs/visual-reports/phase1/REPORT.md": {
@@ -6793,15 +6781,21 @@
     "semantic_hash": ""
   },
   "docs/THREEJS-DESIGN-RESEARCH.md": {
-    "mtime": 1796030473.512419,
-    "seen": 1796036991.3069701,
-    "ast_hash": "6e27b78a96b801c9397f49313c8dc7b5",
+    "mtime": 1796040699.9461153,
+    "seen": 1796057183.2190547,
+    "ast_hash": "77b03e012c2fb538b608815a68a7e7fa",
+    "semantic_hash": ""
+  },
+  "src/services/osmService.test.ts": {
+    "mtime": 1796109277.816106,
+    "seen": 1796109478.2191296,
+    "ast_hash": "9ba83f1d417cb16c970b621340c66752",
     "semantic_hash": ""
   },
   "pnpm-lock.yaml": {
-    "mtime": 1795444234.7451584,
-    "seen": 1795444696.4481578,
-    "ast_hash": "7978f67e3404b197372ebe3a0d17f3d8",
+    "mtime": 1796109172.3897364,
+    "seen": 1796109478.2205677,
+    "ast_hash": "e9f15951148e68846ad13f62bfb9baef",
     "semantic_hash": ""
   }
 }

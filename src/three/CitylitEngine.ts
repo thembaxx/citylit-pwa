@@ -4809,6 +4809,14 @@ export class CitylitEngine {
     let cursor = 0;
     let handle = 0;
     let usingIdle = false;
+    let readbackPending = false;
+    let targetDisposed = false;
+
+    const disposeTarget = () => {
+      if (targetDisposed || readbackPending) return;
+      targetDisposed = true;
+      rt.dispose();
+    };
 
     const cleanup = () => {
       if (cancelled) return;
@@ -4820,7 +4828,7 @@ export class CitylitEngine {
           window.clearTimeout(handle);
         }
       }
-      rt.dispose();
+      disposeTarget();
     };
 
     const schedule = (fn: () => void) => {
@@ -4878,41 +4886,44 @@ export class CitylitEngine {
       );
 
       const batch: Record<number, string> = {};
-      const batchEnd = Math.min(LANDMARKS.length, cursor + 2);
+      const batchEnd = Math.min(LANDMARKS.length, cursor + (useAsyncReadback ? 1 : 2));
       const prevTarget = this.renderer.getRenderTarget();
+      let captureGroup: THREE.Group | null = null;
+      let readback: Promise<ArrayBufferView> | null = null;
+      let readbackIndex = cursor;
 
       try {
         this.renderer.setRenderTarget(rt);
         for (; cursor < batchEnd; cursor++) {
           const grp = this.buildLandmarkGroup(cursor);
+          captureGroup = grp;
           this.forceLodLevel0(grp);
           this.heroRoot.add(grp);
           this.renderer.render(this.scene, thumbCam);
-          let pixelData: Uint8Array = pixels;
           if (useAsyncReadback) {
-            pixelData = (await this.renderer.readRenderTargetPixelsAsync(
-              rt,
-              0,
-              0,
-              W,
-              H
-            )) as Uint8Array;
-            if (cancelled || this.disposed) break;
-          } else {
-            this.renderer.readRenderTargetPixels(rt, 0, 0, W, H, pixels);
+            // Queue the copy while the thumbnail is rendered, but do not yield
+            // with the live scene or renderer target in thumbnail state.
+            readbackIndex = cursor;
+            readback = this.renderer.readRenderTargetPixelsAsync(rt, 0, 0, W, H);
+            readbackPending = true;
+            this.heroRoot.remove(grp);
+            break;
           }
+
+          this.renderer.readRenderTargetPixels(rt, 0, 0, W, H, pixels);
           if (scratchCtx && imgData) {
             const dst = imgData.data;
             for (let row = 0; row < H; row++) {
               const srcOff = (H - 1 - row) * W * 4;
               const dstOff = row * W * 4;
-              dst.set(pixelData.subarray(srcOff, srcOff + W * 4), dstOff);
+              dst.set(pixels.subarray(srcOff, srcOff + W * 4), dstOff);
             }
             scratchCtx.putImageData(imgData, 0, 0);
             batch[cursor] = scratchCanvas.toDataURL('image/webp', 0.72);
           }
           this.heroRoot.remove(grp);
           this.disposeTransientResources(grp);
+          captureGroup = null;
         }
       } finally {
         this.renderer.setRenderTarget(prevTarget);
@@ -4930,6 +4941,38 @@ export class CitylitEngine {
         this.globe.group.visible = prevGlobeVisible;
         this.places.group.visible = prevPlacesVisible;
         WU.dy.value = prevDissolveY;
+        if (!readbackPending && captureGroup) {
+          this.heroRoot.remove(captureGroup);
+          this.disposeTransientResources(captureGroup);
+          captureGroup = null;
+        }
+      }
+
+      if (readback) {
+        try {
+          const pixelData = (await readback) as Uint8Array;
+          if (!cancelled && !this.disposed && scratchCtx && imgData) {
+            const dst = imgData.data;
+            for (let row = 0; row < H; row++) {
+              const srcOff = (H - 1 - row) * W * 4;
+              const dstOff = row * W * 4;
+              dst.set(pixelData.subarray(srcOff, srcOff + W * 4), dstOff);
+            }
+            scratchCtx.putImageData(imgData, 0, 0);
+            batch[readbackIndex] = scratchCanvas.toDataURL('image/webp', 0.72);
+          }
+        } catch {
+          // A failed readback only drops this optional thumbnail.
+        } finally {
+          cursor = readbackIndex + 1;
+          readbackPending = false;
+          if (captureGroup) {
+            this.heroRoot.remove(captureGroup);
+            this.disposeTransientResources(captureGroup);
+            captureGroup = null;
+          }
+          if (cancelled) disposeTarget();
+        }
       }
 
       if (cancelled || this.disposed) return;
