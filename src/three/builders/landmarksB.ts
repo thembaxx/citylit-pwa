@@ -3096,6 +3096,145 @@ export function durbanBotanicGardens(): THREE.Group {
   return g;
 }
 
+export function hectorPieterson(): THREE.Group {
+  const g = new THREE.Group();
+  const brick = MStone('#985f48', 0.9);
+  const darkStone = MStone('#444340', 0.86);
+  const bronze = M('#68553e', 0.72, 0.28);
+  const pale = MPlaster('#c9b998', 0.82);
+
+  add(g, C(5.2, 5.3, 0.18, 64), M('#77764e', 0.98), 0, 0.09, 0);
+  // Museum entrance and memorial wall in the red-brick language of Soweto.
+  add(g, CB(4.2, 1.9, 2.6, 0.06), brick, 0.2, 1.05, -1.3);
+  add(g, CB(2.2, 1.15, 0.12, 0.025), darkStone, 0.2, 1.12, 0.04);
+  add(g, CB(3.4, 0.15, 2.9, 0.025), pale, 0.2, 2.06, -1.3);
+  // A quiet, abstract figure and low name wall distinguish the memorial plaza.
+  add(g, CB(2.8, 0.52, 0.36, 0.04), darkStone, -2.35, 0.42, 1.4);
+  add(g, new THREE.SphereGeometry(0.3, 14, 10), bronze, -2.35, 1.22, 1.4).scale.set(0.72, 1, 0.68);
+  add(g, CB(0.52, 0.88, 0.32, 0.05), bronze, -2.35, 0.68, 1.4);
+  add(g, CB(4.0, 0.82, 0.14, 0.025), pale, 2.55, 0.52, 2.45);
+  return g;
+}
+
+export function pilgrimsRest(): THREE.Group {
+  const g = new THREE.Group();
+  const timber = MWood('#60432e', 0.88);
+  const iron = M('#424746', 0.76, 0.28);
+  const plaster = MPlaster('#c7b99c', 0.86);
+  const stone = MStone('#85755f', 0.9);
+
+  add(g, C(5.2, 5.4, 0.18, 64), M('#68714c', 0.98), 0, 0.09, 0);
+  for (const [x, z, width, height] of [
+    [-2.4, -1.5, 1.8, 1.25],
+    [0.15, -2.25, 2.0, 1.45],
+    [2.35, -0.7, 1.65, 1.15],
+  ] as const) {
+    add(g, CB(width, height, 1.3, 0.035), x === 0.15 ? plaster : timber, x, 0.18 + height / 2, z);
+    const roof = add(
+      g,
+      new THREE.ConeGeometry(width * 0.78, 0.58, 4),
+      iron,
+      x,
+      0.25 + height + 0.22,
+      z
+    );
+    roof.rotation.y = Math.PI / 4;
+    add(g, CB(0.34, 0.7, 0.06, 0.015), stone, x, 0.55, z + 0.68);
+    for (const dx of [-0.48, 0.48]) {
+      add(g, CB(0.26, 0.28, 0.05, 0.01), MGlass('#66828a', 0.4, 0.46), x + dx, 0.9, z + 0.68);
+    }
+  }
+  // A short timber headframe recalls the town's gold-mining history.
+  add(g, CB(0.14, 2.3, 0.14, 0.02), timber, -3.8, 1.25, 2.4);
+  add(g, CB(0.14, 2.3, 0.14, 0.02), timber, -2.7, 1.25, 2.4);
+  add(g, CB(1.35, 0.14, 0.14, 0.02), timber, -3.25, 2.34, 2.4);
+  add(g, C(0.42, 0.42, 0.42, 12), iron, -3.25, 1.2, 2.4);
+  return g;
+}
+
+export function mapOfAfricaViewpoint(): THREE.Group {
+  const g = new THREE.Group();
+  const ground = M('#61764c', 0.97);
+  const lookoutStone = MStone('#77705b', 0.9);
+  const water = MWater('#287f89', 0.16, 0.3, 1, { x: 0.6, z: 0.7, speed: 0.7 });
+  add(g, C(5.3, 5.5, 0.18, 64), ground, 0, 0.09, 0);
+  // Broad river loop below a modest lookout deck.
+  const riverPoints = [
+    new THREE.Vector3(-4.8, 0, 2.8),
+    new THREE.Vector3(-2.5, 0, 1.8),
+    new THREE.Vector3(-0.8, 0, 0.15),
+    new THREE.Vector3(1.2, 0, -0.55),
+    new THREE.Vector3(2.7, 0, 0.55),
+    new THREE.Vector3(3.1, 0, 2.2),
+    new THREE.Vector3(1.0, 0, 3.1),
+    new THREE.Vector3(-1.2, 0, 2.15),
+    new THREE.Vector3(-2.9, 0, 0.7),
+    new THREE.Vector3(-4.8, 0, 2.8),
+  ];
+  const river = new THREE.TubeGeometry(
+    new THREE.CatmullRomCurve3(riverPoints, true),
+    80,
+    0.42,
+    10,
+    true
+  );
+  river.scale(1, 0.12, 1);
+  add(g, river, water, 0, 0.2, 0);
+  for (const [x, z, scale] of [
+    [-4.1, -2.7, 1.2],
+    [-2.6, -3.4, 0.9],
+    [0.2, -3.5, 1.1],
+    [3.7, -2.7, 1.25],
+    [-4.0, 4.1, 0.9],
+    [4.2, 4.0, 1.0],
+  ] as const) {
+    tree(g, x, z, scale, 1.1);
+  }
+  add(g, CB(2.0, 0.16, 0.9, 0.035), MStone('#9a8b70', 0.82), 0, 1.05, -4.3);
+  for (const x of [-0.86, 0.86]) add(g, CB(0.08, 0.9, 0.08, 0.01), lookoutStone, x, 0.65, -4.3);
+  return g;
+}
+
+export function hogsback(): THREE.Group {
+  const g = new THREE.Group();
+  const ridgeRock = MStone('#687361', 0.9);
+  const water = MWater('#4d9ba0', 0.18, 0.32, 1, { x: 0.5, z: 0.8, speed: 0.9 });
+  const moss = M('#536b43', 0.98);
+  add(g, C(5.3, 5.5, 0.18, 64), M('#536646', 0.98), 0, 0.09, 0);
+  // Amathole ridgeline and a narrow waterfall threading through forest.
+  for (let i = 0; i < 5; i++) {
+    const ridge = add(
+      g,
+      new THREE.ConeGeometry(1.65, 3.3 + (i % 2) * 0.7, 6),
+      ridgeRock,
+      -4 + i * 2,
+      1.5,
+      -3.1
+    );
+    ridge.scale.z = 0.62;
+    ridge.rotation.z = (i % 2 ? 1 : -1) * 0.08;
+  }
+  add(g, CB(0.72, 3.1, 0.12, 0.02), water, 0.25, 1.78, -1.4);
+  add(g, new THREE.SphereGeometry(0.7, 16, 10), water, 0.25, 0.25, -0.8).scale.set(1.5, 0.2, 0.8);
+  for (const [x, z, scale] of [
+    [-4.1, 0.6, 1.2],
+    [-3.0, 2.8, 1.0],
+    [3.5, 0.3, 1.25],
+    [4.0, 2.5, 1.1],
+  ] as const) {
+    yellowwood(g, x, 0.12, z, scale);
+  }
+  for (const [x, z] of [
+    [-1.8, 2.7],
+    [2.0, 2.8],
+    [-4.0, -1.7],
+    [3.8, -1.4],
+  ] as const) {
+    add(g, new THREE.SphereGeometry(0.58, 12, 8), moss, x, 1.0, z).scale.set(1.1, 0.9, 1.0);
+  }
+  return g;
+}
+
 export function valleyOfDesolation(): THREE.Group {
   const g = new THREE.Group();
   const earth = M('#90704f', 0.98);
@@ -3504,6 +3643,10 @@ const RAW_BUILDERS: Record<string, () => THREE.Group> = {
   'Mandela House': mandelaHouse,
   'Durban Botanic Gardens': durbanBotanicGardens,
   'Valley of Desolation': valleyOfDesolation,
+  'Hector Pieterson Memorial': hectorPieterson,
+  'Pilgrim’s Rest': pilgrimsRest,
+  'Map of Africa Viewpoint': mapOfAfricaViewpoint,
+  Hogsback: hogsback,
 };
 
 /**

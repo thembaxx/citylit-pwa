@@ -691,6 +691,53 @@ const SITE_PROFILES: Record<string, SiteProfile> = {
     anchor: 'reedbed',
     audio: au(-0.12, ['shorebird', 'cicada'], 1.05),
   },
+  'Hector Pieterson Memorial': {
+    biome: 'urban',
+    rim: ['#8c6554', '#b18b70', '#66483d', '#392d29'],
+    rock: ['#75645a', '#a9917e'],
+    plants: ['#596b42', '#78844a'],
+    count: [5, 7],
+    ring: [0, 0, 0],
+    fx: ['cityGlow'],
+    anchor: 'bollards',
+    audio: au(0.12),
+  },
+  "Pilgrim's Rest": {
+    biome: 'mountain',
+    rim: ['#6b735a', '#929476', '#4f5945', '#2d3329'],
+    rock: ['#706b58', '#a49a7b'],
+    plants: ['#506e3e', '#71864b'],
+    count: [14, 12],
+    ring: [4, 1, 0.7],
+    species: ['yellowwood'],
+    fx: ['ridgeFog'],
+    anchor: 'deck',
+    audio: au(-0.08, ['cicada'], 0.9),
+  },
+  'Map of Africa Viewpoint': {
+    biome: 'coastal',
+    rim: ['#5b715c', '#819278', '#425748', '#29352d'],
+    rock: ['#687260', '#9da58b'],
+    plants: ['#3f6844', '#659052'],
+    count: [12, 16],
+    ring: [4, 1, 0.72],
+    species: ['yellowwood', 'milkwood'],
+    fx: ['mist', 'ridgeFog'],
+    anchor: 'deck',
+    audio: au(0.18, ['shorebird'], 0.95),
+  },
+  Hogsback: {
+    biome: 'waterfall',
+    rim: ['#52694d', '#778867', '#3e533f', '#26352d'],
+    rock: ['#657260', '#96a087'],
+    plants: ['#3e6940', '#68864a'],
+    count: [16, 18],
+    ring: [5, 1, 0.78],
+    species: ['yellowwood'],
+    fx: ['mist', 'ridgeFog'],
+    anchor: 'deck',
+    audio: au(-0.16, ['shorebird', 'cicada'], 1.05),
+  },
   'Valley of Desolation': {
     biome: 'mountain',
     rim: ['#75634e', '#a18464', '#554638', '#302a25'],
@@ -1037,7 +1084,7 @@ function addCraftedRim(g: THREE.Group, profile: SiteProfile): void {
 }
 
 /* ------------------------------------------------------------------ */
-/* Vibrant accent trim (shared by all 43 landmarks)                    */
+/* Vibrant accent trim (shared by curated landmark builds)             */
 /* ------------------------------------------------------------------ */
 
 /** Three-colour accent trios; one is chosen deterministically per landmark. */

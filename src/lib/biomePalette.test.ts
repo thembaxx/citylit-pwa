@@ -52,10 +52,13 @@ test('KwaZulu-Natal sites resolve to kzn', () => {
   assert.equal(resolveRegionalPalette('Drakensberg Amphitheatre', 'waterfall')?.region, 'kzn');
 });
 
-test('Knysna/Tsitsikamma sites resolve to forest', () => {
+test('Garden Route and Amathole sites resolve to forest', () => {
   assert.equal(resolveRegionalPalette('Knysna Heads', 'coastal')?.region, 'forest');
   assert.equal(resolveRegionalPalette('Storms River Mouth', 'coastal')?.region, 'forest');
   assert.equal(resolveRegionalPalette('Bloukrans Bridge', 'waterfall')?.region, 'forest');
+  assert.equal(resolveRegionalPalette('Map of Africa Viewpoint', 'coastal')?.region, 'forest');
+  assert.equal(resolveRegionalPalette('Hogsback', 'waterfall')?.region, 'forest');
+  assert.equal(resolveRegionalPalette('Pilgrim’s Rest', 'mountain')?.region, 'forest');
 });
 
 test('Limpopo/lowveld sites resolve to limpopo', () => {

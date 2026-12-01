@@ -175,15 +175,15 @@
     "semantic_hash": ""
   },
   "src/data/landmarkDetails.ts": {
-    "mtime": 1796028966.688306,
-    "seen": 1796029109.459991,
-    "ast_hash": "5c7934e6e2eda109fb9a5e9ffd8c2a60",
+    "mtime": 1796111257.7653308,
+    "seen": 1796111292.1051743,
+    "ast_hash": "2fd865636c40a1060f03ec5ec2c6fd74",
     "semantic_hash": ""
   },
   "src/data/landmarks.ts": {
-    "mtime": 1796028947.0309508,
-    "seen": 1796029109.4599948,
-    "ast_hash": "659502de4e7ee4e72b436692d7b87462",
+    "mtime": 1796111424.7302792,
+    "seen": 1796111471.1935053,
+    "ast_hash": "6901f3eed2959e8925b7f20d2b6a732d",
     "semantic_hash": ""
   },
   "src/data/weatherData.ts": {
@@ -229,9 +229,9 @@
     "semantic_hash": ""
   },
   "src/three/builders/dioramaKit.ts": {
-    "mtime": 1796029006.156514,
-    "seen": 1796029109.4604325,
-    "ast_hash": "67fe2c46c52799006230e1f3743aaede",
+    "mtime": 1796110709.5572479,
+    "seen": 1796111292.1053302,
+    "ast_hash": "74c62fc26e0c797500f8dd3575ee1009",
     "semantic_hash": ""
   },
   "src/three/builders/landmarksA.ts": {
@@ -241,9 +241,9 @@
     "semantic_hash": ""
   },
   "src/three/builders/landmarksB.ts": {
-    "mtime": 1796029069.6958454,
-    "seen": 1796029109.4604409,
-    "ast_hash": "ee5e15f4a125068c5bf6699c78993d10",
+    "mtime": 1796111334.0397458,
+    "seen": 1796111368.3717499,
+    "ast_hash": "6c02965931e475c3db7e7ea3bd0e63c6",
     "semantic_hash": ""
   },
   "src/three/builders/primitives.ts": {
@@ -823,9 +823,9 @@
     "semantic_hash": ""
   },
   "src/three/siteVisuals.ts": {
-    "mtime": 1795597085.4196086,
-    "seen": 1795600513.830482,
-    "ast_hash": "68497f585df17d0093464fa88ea1f1dc",
+    "mtime": 1796110994.0611763,
+    "seen": 1796111292.105404,
+    "ast_hash": "331274a0527aa7147e5039206cbdba69",
     "semantic_hash": ""
   },
   "src/three/streetLights.ts": {
@@ -859,15 +859,15 @@
     "semantic_hash": ""
   },
   "src/lib/biomePalette.test.ts": {
-    "mtime": 1795597075.231132,
-    "seen": 1795600513.8302019,
-    "ast_hash": "c3eb2834cc34dcec61468efc27f0ecae",
+    "mtime": 1796111424.9567375,
+    "seen": 1796111471.1935306,
+    "ast_hash": "a734a9979c1140accaa2488663fb6940",
     "semantic_hash": ""
   },
   "src/lib/biomePalette.ts": {
-    "mtime": 1795597075.4439385,
-    "seen": 1795600513.8302045,
-    "ast_hash": "4aef334e2fdcdf85008bde2957fdfb52",
+    "mtime": 1796111424.8974624,
+    "seen": 1796111471.193532,
+    "ast_hash": "33de4c4e9349b9c021f2ffe5de884296",
     "semantic_hash": ""
   },
   "src/lib/fitMath.test.ts": {
@@ -1069,9 +1069,9 @@
     "semantic_hash": ""
   },
   "src/data/easterEggs.ts": {
-    "mtime": 1796028947.0359612,
-    "seen": 1796029109.4599776,
-    "ast_hash": "e3159bb931e9bc893fd709bebf351212",
+    "mtime": 1796111424.790161,
+    "seen": 1796111471.1934988,
+    "ast_hash": "bb83692075a7dae7c9043032ebed60af",
     "semantic_hash": ""
   },
   "src/data/scaleFacts.test.ts": {
@@ -1081,9 +1081,9 @@
     "semantic_hash": ""
   },
   "src/data/scaleFacts.ts": {
-    "mtime": 1796029006.1535141,
-    "seen": 1796029109.4600086,
-    "ast_hash": "2e6c1b2257d587afa3de5bae8ba8e7ee",
+    "mtime": 1796111424.8499463,
+    "seen": 1796111471.1935096,
+    "ast_hash": "4851ae58f952eb1b85460393e95b9369",
     "semantic_hash": ""
   },
   "src/data/wildlife.test.ts": {
@@ -1357,9 +1357,9 @@
     "semantic_hash": ""
   },
   "src/lib/placeEditorial.test.ts": {
-    "mtime": 1795459450.8541586,
-    "seen": 1795459777.4955595,
-    "ast_hash": "37e773442d7b5fbcca9001ae151f1f8e",
+    "mtime": 1796110679.1857216,
+    "seen": 1796111292.105255,
+    "ast_hash": "4f14f956dd0a1e018bb27c91dce7f945",
     "semantic_hash": ""
   },
   "src/lib/placeEditorial.ts": {
@@ -6673,9 +6673,9 @@
     "semantic_hash": ""
   },
   "src/three/landmarkCoverage.test.ts": {
-    "mtime": 1795674538.8790898,
-    "seen": 1795674597.1541317,
-    "ast_hash": "28f1fcf5fb9976f205f9df67eee69398",
+    "mtime": 1796111007.2150738,
+    "seen": 1796111292.1053607,
+    "ast_hash": "f728a7f35f4225e7646f366029a3ee8a",
     "semantic_hash": ""
   },
   "src/lib/themeColor.test.ts": {

@@ -1,17 +1,17 @@
 # Graph Report - citylit-pwa  (2026-12-01)
 
 ## Corpus Check
-- 233 files · ~474,566 words
+- 233 files · ~477,143 words
 - Verdict: corpus is large enough that graph structure adds value.
 - Unclassified: 11 file(s) not represented in the graph (top: .woff2 4, (none) 3, .css 2)
 
 ## Summary
-- 2399 nodes · 6949 edges · 110 communities (97 shown, 13 thin omitted)
-- Extraction: 96% EXTRACTED · 4% INFERRED · 0% AMBIGUOUS · INFERRED: 244 edges (avg confidence: 0.85)
+- 2403 nodes · 6983 edges · 103 communities (92 shown, 11 thin omitted)
+- Extraction: 96% EXTRACTED · 4% INFERRED · 0% AMBIGUOUS · INFERRED: 248 edges (avg confidence: 0.85)
 - Token cost: 0 input · 0 output
 
 ## Graph Freshness
-- Built from commit: `93531a5f`
+- Built from commit: `d1d30588`
 - Run `git rev-parse HEAD` and compare to check if the graph is stale.
 - Run `graphify update .` after code changes (no API cost).
 
@@ -27,13 +27,13 @@
 - WeatherWidget.tsx
 - dioramaKit.ts
 - animalKit.ts
-- motion.ts
+- InfoDrawer.tsx
 - CitylitEngine
 - compilerOptions
 - SettingsModal.tsx
 - placesScene.ts
 - lightingRig.ts
-- TopBar.tsx
+- terrainHeight.ts
 - viewportFraming.ts
 - .updateSpatial
 - prepareCanvasTexture
@@ -59,14 +59,14 @@
 - siteVisuals.ts
 - .setQualityIndex
 - SceneRenderer
-- landmarkGeometryAudit.test.ts
+- standFootprint.ts
 - run
 - osmService.ts
 - measure-idle-pacing.mjs
 - species.ts
 - placesInteriors.ts
 - qualityBenchmark.ts
-- daylightBirds.ts
+- DaylightBirdsController
 - compare-metrics.mjs
 - AmbientAudioController
 - plinthKit.ts
@@ -79,8 +79,8 @@
 - globeScene.ts
 - plinthProfiles.ts
 - run
-- landmarkSearch.ts
-- CreatureTier
+- SearchSheet.tsx
+- CreatureLayer
 - siteAtmosphere.ts
 - check-exposure.mjs
 - ref_node_assert
@@ -92,26 +92,21 @@
 - run-qa-capture.mjs
 - make-contact-sheet.mjs
 - CreatureField
-- WebGPUPostFX
+- condenseHistoryText
 - createWebGPUCompat
+- isSpeciesBlooming
 - webgpuCompat.ts
 - three
-- getSoftTexture
+- AnimalScaffold
 - markSharedGeo
-- .fitHeroCamera
 - dependencies
 - creaturesLab.ts
 - cloudShape.ts
-- DaylightBirdsController
-- windowLights.ts
-- standAudit.ts
+- three
 - addWildlifeLayer
 - nativeHost.ts
 - addCraftedRim
-- siteVisuals.ts
 - .constructor
-- globalIllumination.ts
-- windParticles.ts
 - roadRibbon.ts
 - timePresets.ts
 - tide.test.ts
@@ -123,88 +118,83 @@
 - recharts
 - @types/three@0.187.0
 - @ui-sdk/react
-- boostBuiltVibrancy
 
 ## God Nodes (most connected - your core abstractions)
 1. `CitylitEngine` - 162 edges
-2. `add()` - 112 edges
-3. `M()` - 91 edges
-4. `C()` - 88 edges
-5. `CB()` - 78 edges
-6. `MStone()` - 62 edges
+2. `add()` - 116 edges
+3. `M()` - 95 edges
+4. `C()` - 92 edges
+5. `CB()` - 82 edges
+6. `MStone()` - 66 edges
 7. `App()` - 62 edges
 8. `mergeByMaterial()` - 60 edges
 9. `R()` - 59 edges
 10. `addStreetLampSet()` - 56 edges
 
 ## Surprising Connections (you probably didn't know these)
-- `CompassProps` --references--> `CitylitEngine`  [EXTRACTED]
-  src/components/Compass.tsx → src/three/CitylitEngine.ts
-- `LandmarkFilterOptions` --references--> `LandmarkTag`  [EXTRACTED]
-  src/lib/landmarkSearch.ts → src/types/citylit.ts
 - `ScaleReferenceEntry` --references--> `ScaleReferenceKind`  [EXTRACTED]
   src/three/builders/dioramaKit.ts → src/types/citylit.ts
-- `currentTimeBand()` --calls--> `timeBandForHour()`  [EXTRACTED]
-  src/three/creatures/env.ts → src/three/creatures/habitat.ts
 - `main()` --indirect_call--> `setupEval()`  [INFERRED]
   scripts/capture-visual-matrix.mjs → scripts/capture-contact-sheets.mjs
+- `App()` --calls--> `referenceHeightM()`  [EXTRACTED]
+  src/App.tsx → src/data/scaleFacts.ts
+- `App()` --calls--> `formatMetres()`  [EXTRACTED]
+  src/App.tsx → src/data/scaleFacts.ts
+- `App()` --calls--> `scaleRatio()`  [EXTRACTED]
+  src/App.tsx → src/data/scaleFacts.ts
 
 ## Import Cycles
 - None detected.
 
-## Communities (110 total, 13 thin omitted)
+## Communities (103 total, 11 thin omitted)
 
 ### Community 0 - "landmarksB.ts"
 Cohesion: 0.05
-Nodes (238): headingYaw(), leftLaneOffset(), normalizePlanar(), PlanarVector, registerBeacons(), addAnchor(), addBaseScatter(), addBollards() (+230 more)
-
-### Community 1 - ".isStudio"
-Cohesion: 0.17
-Nodes (3): setContactShadowFade(), streetLampNightFactor(), sunAltitudeDeg()
+Nodes (237): headingYaw(), leftLaneOffset(), normalizePlanar(), PlanarVector, registerBeacons(), addAnchor(), addBaseScatter(), addBollards() (+229 more)
 
 ### Community 2 - "postfx.ts"
 Cohesion: 0.11
-Nodes (14): createMiniaturePass(), DitherShader, fallbackDepth, MiniatureBlurShader, MiniatureGradeOptions, MiniatureShader, MiniatureTuning, createSceneRenderer() (+6 more)
+Nodes (9): MiniatureGradeOptions, BloomModule, DOFModule, makeUniforms(), SSAOModule, TSL, Uniforms, WebGPUModule (+1 more)
 
 ### Community 3 - "LandmarkCard.tsx"
-Cohesion: 0.08
-Nodes (33): GalleryDialog(), GalleryModalProps, airQualityInsight(), CAMERA_PRESETS, cardContentVariants, CARDINALS, cardItemVariants, getCategoryMeta() (+25 more)
+Cohesion: 0.06
+Nodes (36): GalleryDialog(), GalleryModal(), GalleryModalProps, airQualityInsight(), CAMERA_PRESETS, cardContentVariants, CARDINALS, cardItemVariants (+28 more)
 
 ### Community 4 - "server.js"
 Cohesion: 0.20
 Nodes (6): express@5.3.0, express, app, __dirname, distDir, __filename
 
 ### Community 5 - "App.tsx"
-Cohesion: 0.08
-Nodes (39): App(), INITIAL_GLOBE, INITIAL_ROUTE_ID, PassportModal, readInitialLandmarkIndex(), readSettings(), readStoredEggs(), readStoredNotes() (+31 more)
+Cohesion: 0.07
+Nodes (50): App(), INITIAL_GLOBE, INITIAL_ROUTE_ID, readInitialLandmarkIndex(), readSettings(), readStoredEggs(), readStoredNotes(), readStoredSavedPlaces() (+42 more)
 
 ### Community 6 - "placesSliceBuilders.ts"
-Cohesion: 0.09
-Nodes (42): computeTerrainContactLift(), createTerrainHeightSampler(), createTriangulatedTerrainSampler(), TerrainGridSamplerOptions, TerrainSurfaceNormal, TriangulatedTerrainSampler, treeMaterial(), BESPOKE_INTERIORS (+34 more)
+Cohesion: 0.10
+Nodes (37): getGrassMaterial(), BespokeInteriorContext, BespokeInteriorKind, createCutawayWaterTopMaterial(), createCutawayWaterWallMaterial(), createSliceMistMaterial(), CutawayWaterOptions, getOrlandoMuralTexture() (+29 more)
 
 ### Community 7 - "placesShaders.ts"
-Cohesion: 0.13
-Nodes (22): bindVolumetricFogUniforms(), createStrataTerrainMaterial(), patchPlacesVolumetricFog(), PlacesSliceEmitterSpec, WaterConfluenceSpec, WaterTideSpec, CLOUD_FRAGMENT, CLOUD_VERTEX (+14 more)
+Cohesion: 0.14
+Nodes (20): bindVolumetricFogUniforms(), createStrataTerrainMaterial(), patchPlacesVolumetricFog(), PlacesSliceEmitterSpec, WaterConfluenceSpec, WaterTideSpec, CLOUD_FRAGMENT, CLOUD_VERTEX (+12 more)
 
 ### Community 8 - "WeatherWidget.tsx"
-Cohesion: 0.07
-Nodes (46): HourlyForecast(), HourlyForecastProps, WeatherIcon(), pad2(), PRESET_ICONS, PresetKey, SKY_EVENT_ICON, TIME_PRESETS (+38 more)
+Cohesion: 0.06
+Nodes (55): @phosphor-icons/react, HourlyForecast(), HourlyForecastProps, placeCardCondition(), ANIMATED_BY_CONDITION, WeatherIcon(), WeatherIconCondition, WeatherIconProps (+47 more)
 
 ### Community 9 - "dioramaKit.ts"
 Cohesion: 0.05
-Nodes (39): accentFor(), AnchorKind, CorniceBandSpec, DioramaFx, DoorSurroundSpec, FacadeWindowSpec, FALLBACK_PROFILE, getLampBulbMat() (+31 more)
+Nodes (38): accentFor(), AnchorKind, CorniceBandSpec, DioramaFx, DoorSurroundSpec, FacadeWindowSpec, FALLBACK_PROFILE, getLampBulbMat() (+30 more)
 
 ### Community 10 - "animalKit.ts"
-Cohesion: 0.07
-Nodes (41): IDLES, KINDS, SEASONS, WILDLIFE, WildlifeSpot, advanceAnimalTime(), AnimalIdle, AnimalKind (+33 more)
-
-### Community 11 - "motion.ts"
 Cohesion: 0.09
-Nodes (25): motion, CARDINAL_TARGETS, CARDINALS_8, Compass(), CompassProps, formatBearing(), TICKS, AnimatedNumberProps (+17 more)
+Nodes (31): advanceAnimalTime(), AnimalLodSpec, AnimalMember, AnimalPose, AnimalScaffoldSpec, animalSeasonForMonth(), AnimalVec3, ArticulationAxis (+23 more)
+
+### Community 11 - "InfoDrawer.tsx"
+Cohesion: 0.12
+Nodes (22): formatCoords(), INFO_TABS, InfoDrawer(), InfoDrawerProps, InfoDrawerTab, EASTER_EGGS, EasterEgg, EasterEggKind (+14 more)
 
 ### Community 12 - "CitylitEngine"
 Cohesion: 0.05
-Nodes (3): SwayItem, WetMaterialEntry, CitylitEngine
+Nodes (4): CompassProps, SwayItem, WetMaterialEntry, CitylitEngine
 
 ### Community 13 - "compilerOptions"
 Cohesion: 0.11
@@ -212,31 +202,31 @@ Nodes (18): compilerOptions, allowImportingTsExtensions, isolatedModules, jsx, l
 
 ### Community 14 - "SettingsModal.tsx"
 Cohesion: 0.07
-Nodes (38): ambientAudio, AnimalAudioEvent, BIOME_HAPTIC_PATTERNS, FilterBand, REGION_HAPTIC_ACCENTS, SpatialEmitter, SpatialListener, UI_CUE_CATEGORY (+30 more)
+Nodes (39): ambientAudio, AnimalAudioEvent, BIOME_HAPTIC_PATTERNS, FilterBand, REGION_HAPTIC_ACCENTS, SpatialEmitter, UI_CUE_CATEGORY, UiCueCategory (+31 more)
 
 ### Community 15 - "placesScene.ts"
-Cohesion: 0.10
-Nodes (32): HIGHLIGHT_COLORS, LocalPoint, OsmArea, OsmBuilding, OsmPlaceData, StreetLampSpec, centroid(), clamp() (+24 more)
+Cohesion: 0.13
+Nodes (26): OsmPlaceData, StreetLampSpec, centroid(), clamp(), createOsmSlice(), createRibbon(), OsmSliceResult, pointOnRoad() (+18 more)
 
 ### Community 16 - "lightingRig.ts"
-Cohesion: 0.07
-Nodes (39): clamp01(), LiveWeatherVisual, liveWeatherVisual(), AUTO_EXPOSURE_ADAPT_RATE, BIOME_BOUNCE_COLORS, bounceDayTmp, bounceMixTmp, bounceNightTmp (+31 more)
+Cohesion: 0.08
+Nodes (31): AUTO_EXPOSURE_ADAPT_RATE, BIOME_BOUNCE_COLORS, bounceDayTmp, bounceMixTmp, bounceNightTmp, daylightFillTarget(), DIORAMA_SHADOW_EXTENT, GOD_RAY_STRENGTH (+23 more)
 
-### Community 17 - "TopBar.tsx"
-Cohesion: 0.15
-Nodes (19): AudioVisualizerBarProps, DARK_PALETTE, LIGHT_PALETTE, IconButton(), IconButtonProps, TopBar(), TopBarProps, swapTransition (+11 more)
+### Community 17 - "terrainHeight.ts"
+Cohesion: 0.31
+Nodes (7): computeTerrainContactLift(), createTerrainHeightSampler(), createTriangulatedTerrainSampler(), TerrainGridSamplerOptions, TerrainSurfaceNormal, TriangulatedTerrainSampler, addInstancedRocks()
 
 ### Community 18 - "viewportFraming.ts"
-Cohesion: 0.14
-Nodes (23): clampShift(), EMPTY_INSETS, FramingPlan, freeFitFactor(), freeRect(), isCompactViewport(), LayoutMode, layoutModeFor() (+15 more)
+Cohesion: 0.10
+Nodes (24): clampShift(), EMPTY_INSETS, FramingPlan, freeFitFactor(), freeRect(), isCompactViewport(), LayoutMode, layoutModeFor() (+16 more)
 
 ### Community 19 - ".updateSpatial"
-Cohesion: 0.27
+Cohesion: 0.31
 Nodes (4): clamp01(), equalPower(), smoothBell(), smoothstep()
 
 ### Community 20 - "prepareCanvasTexture"
-Cohesion: 0.09
-Nodes (41): applyDissolveToShader(), cascadeize(), flagWindy(), getBrushedNormalTexture(), getBrushedRoughnessTexture(), getCanvasBumpTexture(), getCanvasNormalTexture(), getOrCreateCanvas() (+33 more)
+Cohesion: 0.06
+Nodes (59): getRoofDirtMap(), windowPaneMaterial(), applyDissolveToShader(), cascadeize(), flagWindy(), getBrushedNormalTexture(), getBrushedRoughnessTexture(), getCanvasBumpTexture() (+51 more)
 
 ### Community 21 - "playwright"
 Cohesion: 0.08
@@ -247,20 +237,20 @@ Cohesion: 0.12
 Nodes (15): tailwindcss@4.3.5, @types/node@^24.0.0, @types/react-dom@19.3.0, typescript@7.0.2, workbox-window@7.4.1, description, name, private (+7 more)
 
 ### Community 23 - "habitat.ts"
-Cohesion: 0.19
-Nodes (19): DAY, tierDensity(), clampHour(), HabitatConditions, habitatForSpecies(), HABITATS, habitatSeasonForMonth(), matchesList() (+11 more)
+Cohesion: 0.12
+Nodes (27): DAY, CreatureTier, tierDensity(), CREATURE_ENV, CreatureEnvSnapshot, currentTimeBand(), publishCreatureEnvironment(), setCreatureEnvironment() (+19 more)
 
 ### Community 24 - "InfoDrawer.tsx"
 Cohesion: 0.07
-Nodes (42): react, formatCoords(), INFO_TABS, InfoDrawer(), InfoDrawerProps, InfoDrawerTab, CATEGORY_COLORS, PASSPORT_TABS (+34 more)
+Nodes (39): react, PassportModal, CARDINAL_TARGETS, CARDINALS_8, Compass(), formatBearing(), TICKS, CATEGORY_COLORS (+31 more)
 
 ### Community 25 - "Sheet.tsx"
 Cohesion: 0.12
-Nodes (19): react-dom, Sheet(), SheetProps, SheetSide, useFocusTrap(), shouldDismiss(), Z, clearSafeArea() (+11 more)
+Nodes (20): react-dom, Sheet(), SheetProps, SheetSide, useFocusTrap(), shouldDismiss(), Z, clearSafeArea() (+12 more)
 
 ### Community 26 - "CitylitEngine.ts"
-Cohesion: 0.06
-Nodes (35): BeaconAnchor, beaconGeo, collectBeacons(), createBeaconMesh(), LANDMARK_BUILDERS, glowMaterials, resetSceneDynamicLists(), updateWetSurfaces() (+27 more)
+Cohesion: 0.05
+Nodes (53): SpatialListener, BeaconAnchor, beaconGeo, collectBeacons(), createBeaconMesh(), LANDMARK_BUILDERS, glowMaterials, resetSceneDynamicLists() (+45 more)
 
 ### Community 27 - ".oxfmtrc.json"
 Cohesion: 0.22
@@ -283,8 +273,8 @@ Cohesion: 0.13
 Nodes (15): scripts, build, dev, format, format:check, lint, preview, qa:capture (+7 more)
 
 ### Community 32 - "applyDioramaUpgrade"
-Cohesion: 0.16
-Nodes (20): addCreatureLife(), addEdgeWaterfall(), addScaleReference(), addSoaringBirds(), addSquareWaterPlate(), applyDioramaUpgrade(), buildSpatialSources(), finalizeLandmarkGroup() (+12 more)
+Cohesion: 0.15
+Nodes (21): addCreatureLife(), addEdgeWaterfall(), addScaleReference(), addSoaringBirds(), addSquareWaterPlate(), applyDioramaUpgrade(), buildSpatialSources(), finalizeLandmarkGroup() (+13 more)
 
 ### Community 33 - "with"
 Cohesion: 0.11
@@ -295,12 +285,12 @@ Cohesion: 0.26
 Nodes (8): CloudDrift, cloudDrift(), CloudAssets, CloudPuffInstance, createCloudPuffMesh(), createSliceCloudLayer(), SliceCloudLayer, WU
 
 ### Community 35 - "three"
-Cohesion: 0.12
-Nodes (13): createWebGLRendererSelection(), decideRendererBackend(), GPUCapableNavigator, readRendererPreference(), RendererProbe, selectRenderer(), StubWindow, wantsMsaa() (+5 more)
+Cohesion: 0.14
+Nodes (12): createWebGLRendererSelection(), decideRendererBackend(), GPUCapableNavigator, readRendererPreference(), RendererProbe, selectRenderer(), StubWindow, wantsMsaa() (+4 more)
 
 ### Community 36 - "PlacesOverlay.tsx"
-Cohesion: 0.07
-Nodes (46): @phosphor-icons/react, GlobeOverlayProps, EditorialMarkers(), EditorialSources(), MOBILE_WEATHER_ICONS, placeCardCondition(), PlacesOverlay(), PlacesOverlayProps (+38 more)
+Cohesion: 0.13
+Nodes (23): EditorialMarkers(), EditorialSources(), MOBILE_WEATHER_ICONS, PlacesOverlay(), PlacesOverlayProps, QUICK_TIMES, WEATHER_MODES, CATEGORY_LABEL (+15 more)
 
 ### Community 37 - "overrides"
 Cohesion: 0.33
@@ -311,68 +301,72 @@ Cohesion: 0.17
 Nodes (16): acquirePageTarget(), BASELINE_PATH, captureHour(), CdpSession, checkPerfGuardrails(), HOUR_KEYS, main(), pad() (+8 more)
 
 ### Community 39 - "ScaleRulerModal.tsx"
-Cohesion: 0.12
-Nodes (23): barWidth(), REFERENCE_OPTIONS, RulerRow, RulerScale, RulerSort, SCALE_OPTIONS, ScaleRulerModal(), ScaleRulerModalProps (+15 more)
+Cohesion: 0.09
+Nodes (31): motion, barWidth(), REFERENCE_OPTIONS, RulerRow, RulerScale, RulerSort, SCALE_OPTIONS, ScaleRulerModal() (+23 more)
 
 ### Community 40 - "siteVisuals.ts"
-Cohesion: 0.22
-Nodes (10): BIOME_FALLBACK, normalizeRuleKey(), REGIONAL_PALETTES, RegionalPalette, RegionalPaletteKey, resolveRegionalPalette(), rule(), SITE_RULES (+2 more)
+Cohesion: 0.12
+Nodes (20): BIOME_FALLBACK, normalizeRuleKey(), REGIONAL_PALETTES, RegionalPalette, RegionalPaletteKey, resolveRegionalPalette(), rule(), SITE_RULES (+12 more)
 
 ### Community 41 - ".setQualityIndex"
-Cohesion: 0.12
+Cohesion: 0.13
 Nodes (3): MiniaturePass, configureTextureQuality(), QualitySetting
 
-### Community 44 - "landmarkGeometryAudit.test.ts"
+### Community 42 - "SceneRenderer"
+Cohesion: 0.09
+Nodes (3): updateWetSurfaces(), setSpatialListener(), SceneRenderer
+
+### Community 44 - "standFootprint.ts"
 Cohesion: 0.22
-Nodes (8): PILOT_PLINTH_SPECS, standPolygonFor(), auditLandmarkGeometry(), LandmarkGeometryAudit, LandmarkGeometryAuditOptions, objectLabel(), material, canvas
+Nodes (15): clamp(), clampToStand(), pointInStandPolygon(), smoothstep(), STAND_BLOCK_HALF, STAND_DETAIL_HALF, STAND_EDGE_ALLOWANCE, STAND_HALF (+7 more)
 
 ### Community 45 - "run"
 Cohesion: 0.38
 Nodes (5): CDP, i0(), listTargets(), run(), sleep()
 
 ### Community 46 - "osmService.ts"
-Cohesion: 0.15
-Nodes (17): cacheKey(), fallbackPatch(), GEO_CACHE, loadElevation(), loadOsmPlace(), MEMORY_CACHE, MEMORY_CACHE_SIZES, OsmRoad (+9 more)
+Cohesion: 0.12
+Nodes (20): cacheKey(), fallbackPatch(), GEO_CACHE, loadElevation(), loadOsmPlace(), LocalPoint, MEMORY_CACHE, MEMORY_CACHE_SIZES (+12 more)
 
 ### Community 47 - "measure-idle-pacing.mjs"
 Cohesion: 0.17
 Nodes (5): cdp, CdpSession, ROOT, server, tab
 
 ### Community 48 - "species.ts"
-Cohesion: 0.19
-Nodes (29): AssembledGeometry, assembleParts(), AXIS_DEFAULT, axisId(), ball(), box(), buildBat(), buildButterfly() (+21 more)
+Cohesion: 0.17
+Nodes (31): CreatureAnimation, AssembledGeometry, assembleParts(), AXIS_DEFAULT, axisId(), ball(), box(), buildBat() (+23 more)
 
 ### Community 49 - "placesInteriors.ts"
 Cohesion: 0.09
-Nodes (50): buildThemedInterior(), bx(), co(), colonnade(), compactShell(), cy(), emptyMats(), fBench() (+42 more)
+Nodes (51): BESPOKE_INTERIORS, buildThemedInterior(), bx(), co(), colonnade(), compactShell(), cy(), emptyMats() (+43 more)
 
 ### Community 50 - "qualityBenchmark.ts"
-Cohesion: 0.14
+Cohesion: 0.13
 Nodes (12): BenchmarkConfig, BenchmarkTier, CachedBenchmark, computeFrameStats(), DEFAULT_BENCHMARK_CONFIG, FrameStats, FrameTimeBenchmark, percentile() (+4 more)
 
-### Community 51 - "daylightBirds.ts"
-Cohesion: 0.20
-Nodes (10): computeBirdSpawnIntervalSec(), computeFoliageSwayAngle(), computeFoliageWindStrength(), isDaylightForBirds(), BIOME_PALETTES, BirdAgent, BirdPalette, BirdState (+2 more)
+### Community 51 - "DaylightBirdsController"
+Cohesion: 0.13
+Nodes (13): computeBirdSpawnIntervalSec(), computeFoliageSwayAngle(), computeFoliageWindStrength(), isDaylightForBirds(), BIOME_PALETTES, BirdAgent, BirdPalette, BirdState (+5 more)
 
 ### Community 52 - "compare-metrics.mjs"
 Cohesion: 0.12
 Nodes (12): fakeCtx, rows, after, afterByKey, before, breaches, key(), mean() (+4 more)
 
 ### Community 53 - "AmbientAudioController"
-Cohesion: 0.14
+Cohesion: 0.13
 Nodes (3): AmbientAudioController, SiteProfile, AmbientSiteProfile
 
 ### Community 54 - "plinthKit.ts"
-Cohesion: 0.18
-Nodes (19): formatDmsCoords(), getPlinthOutlinePoints, mapDomainToPlinth, PlinthSiteSpec, UndergroundStoryKind, getStandOutlinePoints(), TerrainNormal, terrainNormalFromTangents() (+11 more)
+Cohesion: 0.22
+Nodes (18): formatDmsCoords(), getPlinthOutlinePoints, mapDomainToPlinth, getStandOutlinePoints(), mapStandDomain(), TerrainNormal, terrainNormalFromTangents(), TerrainTangent (+10 more)
 
 ### Community 55 - "season.ts"
-Cohesion: 0.27
-Nodes (11): getSeasonMonth(), isSpeciesBlooming(), monthToSeasonWeights(), normalizeMonth(), PLANT_SPECIES, PlantSpecies, PlantSpeciesInfo, SeasonWeights (+3 more)
+Cohesion: 0.33
+Nodes (8): getSeasonMonth(), monthToSeasonWeights(), normalizeMonth(), PLANT_SPECIES, PlantSpecies, PlantSpeciesInfo, SeasonWeights, setSeasonMonth()
 
 ### Community 56 - "fitMath.ts"
-Cohesion: 0.14
-Nodes (29): boundsFitPlinth(), boundsFitStand(), fitBoundsToPlinth(), fitBoundsToStand(), footprintInsidePolygon(), innerStandPolygon(), PlanarBounds, PLINTH_FRAME_WIDTH (+21 more)
+Cohesion: 0.21
+Nodes (16): boundsFitPlinth(), boundsFitStand(), fitBoundsToPlinth(), fitBoundsToStand(), footprintInsidePolygon(), innerStandPolygon(), PlanarBounds, PLINTH_FRAME_WIDTH (+8 more)
 
 ### Community 58 - "skyEvents.ts"
 Cohesion: 0.21
@@ -383,24 +377,20 @@ Cohesion: 0.32
 Nodes (7): captureState(), Cdp, main(), parseCli(), sampleEval(), sleep(), stateEval()
 
 ### Community 61 - "globeScene.ts"
-Cohesion: 0.15
-Nodes (25): three, AFRICA_POLYS, ENCLAVE_POLYS, GLOBE_NEIGHBOR_LABELS, GLOBE_PROVINCES, NEIGHBOR_POLYS, PROVINCE_STYLE, ProvinceGlobeEntry (+17 more)
+Cohesion: 0.16
+Nodes (24): AFRICA_POLYS, ENCLAVE_POLYS, GLOBE_NEIGHBOR_LABELS, GLOBE_PROVINCES, NEIGHBOR_POLYS, PROVINCE_STYLE, ProvinceGlobeEntry, GEO_AFRICA (+16 more)
 
 ### Community 62 - "plinthProfiles.ts"
-Cohesion: 0.30
-Nodes (13): clamp(), bouldersGroundHeight(), fbm2(), getPilotGroundHeightFn(), hash2(), krugerGroundHeight(), noise2(), orlandoGroundHeight() (+5 more)
+Cohesion: 0.25
+Nodes (15): clamp(), bouldersGroundHeight(), fbm2(), getPilotGroundHeightFn(), hash2(), krugerGroundHeight(), noise2(), orlandoGroundHeight() (+7 more)
 
 ### Community 63 - "run"
 Cohesion: 0.32
 Nodes (5): CDP, clickAria(), listTargets(), run(), sleep()
 
-### Community 64 - "landmarkSearch.ts"
-Cohesion: 0.29
-Nodes (9): countLandmarksByTag(), filterLandmarks(), IndexedLandmark, LandmarkFilterOptions, matchesBaseCriteria(), ParsedSearch, parseSearch(), TIME_PHRASES (+1 more)
-
-### Community 65 - "CreatureTier"
+### Community 64 - "SearchSheet.tsx"
 Cohesion: 0.12
-Nodes (10): CreatureTier, CreatureEffectsStats, DEFAULT_DUST_COLOR, DEFAULT_RIPPLE_COLOR, DEFAULT_SPLASH_COLOR, POOL_CAPS, CreatureEnvSnapshot, CreatureLayer (+2 more)
+Nodes (27): GlobeOverlay(), GlobeOverlayProps, SearchSheet(), SearchSheetProps, DropdownTokens, Menu(), MenuItem, MenuProps (+19 more)
 
 ### Community 66 - "siteAtmosphere.ts"
 Cohesion: 0.19
@@ -411,8 +401,8 @@ Cohesion: 0.22
 Nodes (8): dir, evaluate(), files, pending, send(), target, { values, positionals }, ws
 
 ### Community 68 - "ref_node_assert"
-Cohesion: 0.16
-Nodes (7): condenseHistoryText(), splitSentences(), bridgeStayAnchors(), catenaryArchHeight(), StayAnchor, adjacentRouteStop(), VISUAL_FIELDS
+Cohesion: 0.20
+Nodes (5): bridgeStayAnchors(), catenaryArchHeight(), StayAnchor, adjacentRouteStop(), VISUAL_FIELDS
 
 ### Community 69 - "budget.ts"
 Cohesion: 0.14
@@ -427,11 +417,11 @@ Cohesion: 0.31
 Nodes (8): DEFAULT_QUIET_SECONDS, FramePacingInput, frameThrottleMs(), IDLE_QUIET_MS, IDLE_REDUCED_MS, IDLE_SOFTWARE_MS, stageQuiet(), StageQuietInput
 
 ### Community 72 - "material.ts"
-Cohesion: 0.20
-Nodes (11): CreatureAnimation, createCreatureMaterial(), CREATURE_ANIM_STATES, CREATURE_STATE_VALUE, CREATURE_UNIFORMS, CreatureMaterialOptions, CreatureUniforms, deformation() (+3 more)
+Cohesion: 0.16
+Nodes (16): CreatureFieldOptions, CreatureFieldStats, M_PERCH, CreatureZone, createCreatureMaterial(), CREATURE_ANIM_STATES, CREATURE_STATE_VALUE, CREATURE_UNIFORMS (+8 more)
 
 ### Community 73 - ".constructor"
-Cohesion: 0.19
+Cohesion: 0.21
 Nodes (10): angularDistance(), createRng(), easeOutBack(), hashString(), mulberry32(), poissonInterval(), ScatterOptions, scatterRing() (+2 more)
 
 ### Community 74 - "run-qa-capture.mjs"
@@ -444,23 +434,23 @@ Nodes (4): delta(), loadStats(), main(), parseCli()
 
 ### Community 76 - "CreatureField"
 Cohesion: 0.14
-Nodes (11): angleDelta(), CreatureField, CreatureFieldOptions, CreatureFieldStats, M_PERCH, CreatureZone, SpeciesId, CreatureAnimState (+3 more)
+Nodes (4): angleDelta(), CreatureField, SpeciesId, SpeciesBuild
 
 ### Community 78 - "createWebGPUCompat"
 Cohesion: 0.41
 Nodes (12): createWebGPUCompat(), convert(), findAlphaUniform(), findColorUniform(), findIntensityUniform(), tryGroundSheen(), tryHorizonRing(), trySkyMaterial() (+4 more)
 
+### Community 79 - "isSpeciesBlooming"
+Cohesion: 0.67
+Nodes (3): isSpeciesBlooming(), addTreeRing(), getSpeciesParts()
+
 ### Community 80 - "webgpuCompat.ts"
-Cohesion: 0.25
-Nodes (7): ALPHA_UNIFORMS, COLOR_UNIFORMS, INTENSITY_UNIFORMS, TSLModule, UniformLink, UV_MAP_KEYS, WebGPUModule
+Cohesion: 0.15
+Nodes (9): createSceneRenderer(), RendererSelection, ALPHA_UNIFORMS, COLOR_UNIFORMS, INTENSITY_UNIFORMS, TSLModule, UniformLink, UV_MAP_KEYS (+1 more)
 
 ### Community 81 - "three"
 Cohesion: 0.25
 Nodes (4): n8ao, N8AOPass, N8AOPassConfiguration, N8AOQualityMode
-
-### Community 82 - "getSoftTexture"
-Cohesion: 0.36
-Nodes (7): BiomeWeights, createHorizonRing(), createHorizonScenery(), HorizonSceneryController, HorizonUpdateOptions, weightsForBiome(), getSoftTexture()
 
 ### Community 83 - "markSharedGeo"
 Cohesion: 0.18
@@ -472,23 +462,15 @@ Nodes (16): dependencies, goeist@0.1.0, motion@14.14.0, n8ao@2.1.0, oxlint@1.94.
 
 ### Community 86 - "creaturesLab.ts"
 Cohesion: 0.09
-Nodes (22): KEY_DAY, KEY_NIGHT, KEY_WARM, labelled(), mountCreaturesLab(), SKY_DAWN, SKY_DAY, SKY_DUSK (+14 more)
+Nodes (23): KEY_DAY, KEY_NIGHT, KEY_WARM, labelled(), mountCreaturesLab(), SKY_DAWN, SKY_DAY, SKY_DUSK (+15 more)
 
 ### Community 87 - "cloudShape.ts"
 Cohesion: 0.36
 Nodes (7): cloudOpacity(), LOBES, sampleCloudDensity(), smoothstep(), addDioramaClouds(), getDioramaCloudMat(), getDioramaCloudTexture()
 
-### Community 88 - "DaylightBirdsController"
-Cohesion: 0.29
-Nodes (3): DaylightBirdsController, paletteKeyForBiome(), tagBirdPart()
-
-### Community 89 - "windowLights.ts"
-Cohesion: 0.23
-Nodes (11): bake(), FacadeRecord, facades, hash01(), OCCUPANCY_KEYFRAMES, tmpLit, updateWindowLights(), WindowFacade (+3 more)
-
-### Community 90 - "standAudit.ts"
-Cohesion: 0.25
-Nodes (7): standPolygonOverflow(), auditStandContainment(), isStandGeometry(), labelFor(), StandAudit, StandAuditOptions, StandOverflow
+### Community 90 - "three"
+Cohesion: 0.15
+Nodes (13): three, auditLandmarkGeometry(), LandmarkGeometryAudit, LandmarkGeometryAuditOptions, objectLabel(), material, canvas, auditStandContainment() (+5 more)
 
 ### Community 91 - "addWildlifeLayer"
 Cohesion: 0.67
@@ -502,17 +484,9 @@ Nodes (6): detectNativeHost(), hasCinematicHost(), isHost(), NativeCinematicHost
 Cohesion: 0.36
 Nodes (8): addCraftedRim(), addRimEdgeContinuity(), addSquareRim(), getRimMaterial(), getRimPalette(), paintRadial(), paintStrata(), rimEdgeColor()
 
-### Community 94 - "siteVisuals.ts"
-Cohesion: 0.24
-Nodes (10): blendHex(), DEFAULT_BY_BIOME, getSiteVisualProfile(), normalizeSiteVisualKey(), REGIONAL_BLEND_WEIGHTS, RegionalColourField, SITE_VISUALS_MAP, SitePointLightSpec (+2 more)
-
-### Community 96 - "globalIllumination.ts"
-Cohesion: 0.24
-Nodes (9): attachEquirect(), buildProbeData(), Equirect, HORIZ_DIRS, installGI(), probeGrid, probeOrigin, probeSize (+1 more)
-
-### Community 97 - "windParticles.ts"
-Cohesion: 0.31
-Nodes (8): GlobeController, BIOME_PALETTES, createLeafWispTexture(), createWindParticles(), seeded(), WindParticlesController, WindParticlesUpdateOptions, QualityIndex
+### Community 95 - ".constructor"
+Cohesion: 0.08
+Nodes (20): attachEquirect(), buildProbeData(), Equirect, HORIZ_DIRS, installGI(), probeGrid, probeOrigin, probeSize (+12 more)
 
 ### Community 98 - "roadRibbon.ts"
 Cohesion: 0.38
@@ -527,8 +501,8 @@ Cohesion: 0.60
 Nodes (4): computeCoastalTideOffset(), TIDE_CENTER_OFFSET, TIDE_HALF_AMPLITUDE, TIDE_WAVE_AMPLITUDE
 
 ### Community 101 - "LandmarkBiome"
-Cohesion: 0.50
-Nodes (3): extractRegionName(), AtmosphereSite, LandmarkBiome
+Cohesion: 0.17
+Nodes (12): extractRegionName(), IDLES, KINDS, SEASONS, WILDLIFE, WildlifeSpot, AnimalIdle, AnimalKind (+4 more)
 
 ### Community 102 - "solarPosition.ts"
 Cohesion: 0.70
@@ -543,22 +517,22 @@ Cohesion: 0.16
 Nodes (16): getCarHeadlightMat(), getCarPoolMat(), getCarTaillightMat(), createVehicleLightBatch(), ensureLightGeometries(), LightGeometries, markLightMesh(), placeInstance() (+8 more)
 
 ## Knowledge Gaps
-- **13 thin communities (<3 nodes) omitted from report** — run `graphify query` to explore isolated nodes.
+- **11 thin communities (<3 nodes) omitted from report** — run `graphify query` to explore isolated nodes.
 
 ## Suggested Questions
 _Questions this graph is uniquely positioned to answer:_
 
-- **Why does `three` connect `globeScene.ts` to `landmarksB.ts`, `postfx.ts`, `placesSliceBuilders.ts`, `placesShaders.ts`, `dioramaKit.ts`, `animalKit.ts`, `placesScene.ts`, `lightingRig.ts`, `prepareCanvasTexture`, `package.json`, `habitat.ts`, `CitylitEngine.ts`, `placesClouds.ts`, `three`, `landmarkGeometryAudit.test.ts`, `species.ts`, `placesInteriors.ts`, `daylightBirds.ts`, `compare-metrics.mjs`, `plinthKit.ts`, `CreatureTier`, `siteAtmosphere.ts`, `material.ts`, `CreatureField`, `webgpuCompat.ts`, `three`, `getSoftTexture`, `dependencies`, `creaturesLab.ts`, `windowLights.ts`, `standAudit.ts`, `globalIllumination.ts`, `windParticles.ts`, `vehicleLightKit.ts`?**
-  _High betweenness centrality (0.234) - this node is a cross-community bridge._
+- **Why does `three` connect `three` to `landmarksB.ts`, `postfx.ts`, `placesSliceBuilders.ts`, `placesShaders.ts`, `WeatherWidget.tsx`, `dioramaKit.ts`, `animalKit.ts`, `placesScene.ts`, `lightingRig.ts`, `terrainHeight.ts`, `prepareCanvasTexture`, `package.json`, `habitat.ts`, `CitylitEngine.ts`, `placesClouds.ts`, `three`, `species.ts`, `placesInteriors.ts`, `DaylightBirdsController`, `compare-metrics.mjs`, `plinthKit.ts`, `globeScene.ts`, `siteAtmosphere.ts`, `material.ts`, `webgpuCompat.ts`, `three`, `dependencies`, `creaturesLab.ts`, `.constructor`, `vehicleLightKit.ts`?**
+  _High betweenness centrality (0.256) - this node is a cross-community bridge._
 - **Should `landmarksB.ts` be split into smaller, more focused modules?**
-  _Cohesion score 0.054189480670316904 - nodes in this community are weakly interconnected._
-- **Why does `CitylitEngine` connect `CitylitEngine` to `.isStudio`, `postfx.ts`, `LandmarkCard.tsx`, `App.tsx`, `WeatherWidget.tsx`, `animalKit.ts`, `motion.ts`, `SettingsModal.tsx`, `placesScene.ts`, `CitylitEngine.ts`, `three`, `ScaleRulerModal.tsx`, `.setQualityIndex`, `SceneRenderer`, `qualityBenchmark.ts`, `fitMath.ts`, `siteAtmosphere.ts`, `contact-sheet.ts`, `framePacing.ts`, `getSoftTexture`, `.fitHeroCamera`, `DaylightBirdsController`, `standAudit.ts`, `siteVisuals.ts`, `.constructor`, `windParticles.ts`?**
-  _High betweenness centrality (0.108) - this node is a cross-community bridge._
-- **Should `postfx.ts` be split into smaller, more focused modules?**
-  _Cohesion score 0.11428571428571428 - nodes in this community are weakly interconnected._
+  _Cohesion score 0.054488136718101876 - nodes in this community are weakly interconnected._
 - **Why does `puppeteer` connect `run-qa-capture.mjs` to `package.json`?**
-  _High betweenness centrality (0.052) - this node is a cross-community bridge._
+  _High betweenness centrality (0.083) - this node is a cross-community bridge._
+- **Should `postfx.ts` be split into smaller, more focused modules?**
+  _Cohesion score 0.1067193675889328 - nodes in this community are weakly interconnected._
+- **Why does `CitylitEngine` connect `CitylitEngine` to `.isStudio`, `LandmarkCard.tsx`, `App.tsx`, `WeatherWidget.tsx`, `animalKit.ts`, `SettingsModal.tsx`, `placesScene.ts`, `viewportFraming.ts`, `InfoDrawer.tsx`, `CitylitEngine.ts`, `three`, `ScaleRulerModal.tsx`, `siteVisuals.ts`, `.setQualityIndex`, `SceneRenderer`, `qualityBenchmark.ts`, `DaylightBirdsController`, `fitMath.ts`, `siteAtmosphere.ts`, `contact-sheet.ts`, `framePacing.ts`, `three`, `.constructor`?**
+  _High betweenness centrality (0.073) - this node is a cross-community bridge._
 - **Should `LandmarkCard.tsx` be split into smaller, more focused modules?**
-  _Cohesion score 0.07549361207897794 - nodes in this community are weakly interconnected._
+  _Cohesion score 0.06471631205673758 - nodes in this community are weakly interconnected._
 - **Should `App.tsx` be split into smaller, more focused modules?**
-  _Cohesion score 0.08392156862745098 - nodes in this community are weakly interconnected._
+  _Cohesion score 0.06993006993006994 - nodes in this community are weakly interconnected._

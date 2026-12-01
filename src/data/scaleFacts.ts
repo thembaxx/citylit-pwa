@@ -291,6 +291,26 @@ export const SCALE_FACTS: Readonly<Record<string, ScaleFact>> = {
     measure: 'height',
     label: 'mature garden tree height',
   },
+  'Hector Pieterson Memorial': {
+    magnitudeM: null,
+    measure: 'height',
+    label: 'memorial figure height',
+  },
+  'Pilgrim’s Rest': {
+    magnitudeM: null,
+    measure: 'length',
+    label: 'historic town main street length',
+  },
+  'Map of Africa Viewpoint': {
+    magnitudeM: null,
+    measure: 'length',
+    label: 'Kaaimans River meander width',
+  },
+  Hogsback: {
+    magnitudeM: null,
+    measure: 'height',
+    label: 'Amathole waterfall height',
+  },
   'Valley of Desolation': {
     magnitudeM: null,
     measure: 'height',

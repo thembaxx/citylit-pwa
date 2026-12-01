@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
+import { LANDMARKS } from '../data/landmarks.ts';
 import {
   HIGHLIGHT_FOCUS,
   resolveExplorerEditorial,
@@ -20,7 +21,7 @@ describe('place editorial grammar', () => {
   });
 
   it('caps highlights at three and gives each a focus point from the shared table', () => {
-    for (let index = 0; index < 43; index++) {
+    for (let index = 0; index < LANDMARKS.length; index++) {
       const editorial = resolvePlaceEditorial(index);
       assert.ok(editorial, `missing editorial for ${index}`);
       assert.ok(editorial.highlights.length > 0);

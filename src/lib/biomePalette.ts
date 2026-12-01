@@ -155,7 +155,7 @@ function rule(
 }
 
 /**
- * Named rules for the 43 landmark keys. Exact keys win first, then ordered
+ * Named rules for curated landmark keys. Exact keys win first, then ordered
  * fragments for nearby/alternate labels (e.g. "Simon's Town" suffixes).
  */
 const SITE_RULES: readonly SiteRule[] = [
@@ -201,6 +201,7 @@ const SITE_RULES: readonly SiteRule[] = [
       'Cradle of Humankind',
       'Vredefort Dome',
       'Hartbeespoort Dam',
+      'Hector Pieterson Memorial',
     ],
     [
       'pretoria',
@@ -260,8 +261,23 @@ const SITE_RULES: readonly SiteRule[] = [
   ),
   rule(
     'forest',
-    ['Bloukrans Bridge', 'Storms River Mouth', 'Knysna Heads'],
-    ['knysna', 'storms river', 'tsitsikamma', 'bloukrans', 'indigenous forest'],
+    [
+      'Bloukrans Bridge',
+      'Storms River Mouth',
+      'Knysna Heads',
+      'Map of Africa Viewpoint',
+      'Hogsback',
+    ],
+    [
+      'knysna',
+      'storms river',
+      'tsitsikamma',
+      'bloukrans',
+      'hogsback',
+      'pilgrim’s rest',
+      'map of africa',
+      'indigenous forest',
+    ],
   ),
   rule(
     'limpopo',

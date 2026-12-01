@@ -468,6 +468,87 @@ export const LANDMARK_DETAILS: Record<string, LandmarkDetail> = {
     architecture:
       'Curving paths link lawns, mature subtropical trees, cycads, an orchid house and water features. The garden’s layout showcases plants from southern Africa and other warm-climate regions.',
   },
+  'Constitution Hill': {
+    era: 'Old Fort prison established 1893 · Constitutional Court opened 2004',
+    architectOrOrigin:
+      'Historic prison complex and Constitutional Court design by OMM Design Workshop',
+    styleOrType: 'Heritage prison precinct and contemporary civic court',
+    scale: 'Former prison buildings and a public court on a Johannesburg hilltop',
+    history:
+      'Constitution Hill was a prison complex where people including Mahatma Gandhi and Albertina Sisulu were detained. The Constitutional Court opened on the site in 2004, linking the history of confinement with South Africa’s democratic institutions.',
+    architecture:
+      'The court combines brick and stone salvaged from the former prison with contemporary public spaces and artworks. The old prison blocks remain as part of the surrounding heritage precinct.',
+  },
+  'Nelson Mandela Capture Site': {
+    era: 'Nelson Mandela arrested nearby on 5 August 1962 · Memorial opened 2012',
+    architectOrOrigin: 'Memorial sculpture by artist Marco Cianfanelli',
+    styleOrType: 'Landscape memorial of aligned steel columns',
+    scale: 'Fifty steel uprights form a portrait from a marked viewpoint',
+    history:
+      'Nelson Mandela was arrested near Howick on 5 August 1962 while travelling in disguise. The site now commemorates the event and the decades of political struggle that followed.',
+    architecture:
+      'Fifty steel columns stand across the landscape. From a designated viewing point, their alignment resolves into a portrait of Mandela against the hills.',
+  },
+  'Addo Elephant National Park': {
+    era: 'Established 1931 · Expanded to include marine and coastal habitats',
+    architectOrOrigin: 'National park created to protect the region’s remaining elephants',
+    styleOrType: 'Protected wildlife landscape across several ecosystems',
+    scale: 'Large conservation area between the Sundays River valley and coast',
+    history:
+      'Addo Elephant National Park was established in 1931 to protect the small number of elephants remaining in the region. The protected area has since expanded to include a wider range of habitats and wildlife.',
+    architecture:
+      'The park’s character comes from its changing landscape: dense spekboom thicket, open grassland, river valleys and coastal habitats. Waterholes and roads provide access through the protected area.',
+  },
+  'Namaqualand Wildflowers': {
+    era: 'Seasonal spring bloom · Driven by winter rainfall',
+    architectOrOrigin: 'Namaqualand’s diverse arid-region flora',
+    styleOrType: 'Seasonal wildflower landscape',
+    scale: 'Flower carpets vary across the region and from year to year',
+    history:
+      'After sufficient winter rain, Namaqualand’s dry landscape can produce a remarkable spring display of wildflowers. The timing and abundance vary with rainfall, making each season distinct.',
+    architecture:
+      'Low succulent plants and annual daisies emerge across sandy plains and rocky slopes. Many flowers open in sunny conditions, briefly transforming the subdued arid palette.',
+  },
+  'Hector Pieterson Memorial': {
+    era: 'Soweto uprising · 16 June 1976 · Museum opened 2002',
+    architectOrOrigin: 'Memorial to Hector Pieterson and the schoolchildren of Soweto',
+    styleOrType: 'Memorial plaza and history museum',
+    scale: 'Outdoor memorial and museum in Orlando West, Soweto',
+    history:
+      'The memorial commemorates the students who protested the apartheid-era policy of Afrikaans instruction on 16 June 1976. A photograph of the dying Hector Pieterson, carried by Mbuyisa Makhubo, brought the uprising to international attention.',
+    architecture:
+      'The memorial plaza and nearby museum create a place for remembrance and historical interpretation, connecting the events of the uprising with the surrounding streets of Orlando West.',
+  },
+  'Pilgrim’s Rest': {
+    era: 'Gold discovered 1873 · Declared a national monument in 1986',
+    architectOrOrigin: 'Eastern Transvaal gold-rush settlement',
+    styleOrType: 'Preserved mining town and living museum',
+    scale: 'Historic valley settlement with cottages, shops and mine workings',
+    history:
+      'Gold discovered in the Pilgrim’s Creek area in 1873 brought prospectors to the eastern Transvaal. The town later became a protected heritage site, preserving the story of the region’s gold rush and mining communities.',
+    architecture:
+      'Timber cottages, corrugated-iron roofs, old shops and mining structures line the narrow valley, forming a distinctive settlement against the forested Mpumalanga escarpment.',
+  },
+  'Map of Africa Viewpoint': {
+    era: 'Natural river meander · Wilderness lookout',
+    architectOrOrigin: 'Kaaimans River and the forested Garden Route escarpment',
+    styleOrType: 'Hillside river viewpoint',
+    scale: 'Elevated lookout above the Kaaimans River valley',
+    history:
+      'The Map of Africa viewpoint looks across a looping bend of the Kaaimans River near Wilderness. From the hillside, the river’s shape is commonly compared to the outline of the African continent.',
+    architecture:
+      'The viewpoint opens over steep, forested slopes and the river below. Its defining form is the natural meander framed by the surrounding Garden Route landscape.',
+  },
+  Hogsback: {
+    era: 'Amathole highlands · Eastern Cape forest landscape',
+    architectOrOrigin: 'Indigenous Afromontane forest and mountain streams',
+    styleOrType: 'Highland village and forested mountain destination',
+    scale: 'Mountain village surrounded by forest, waterfalls and hiking trails',
+    history:
+      'Hogsback is a small highland village in the Amathole Mountains, known for its indigenous forests and waterfalls. The surrounding landscape supports hiking and outdoor access to the Eastern Cape highlands.',
+    architecture:
+      'The village sits among steep wooded slopes, yellowwood forest and clear streams. Waterfalls and narrow trails form a close-knit network through the mountain landscape.',
+  },
   'Valley of Desolation': {
     era: 'Dolerite intrusions formed in the Karoo · Protected within Camdeboo National Park',
     architectOrOrigin: 'Volcanic dolerite intrusions and long-term erosion',
