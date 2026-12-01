@@ -1,6 +1,6 @@
 # 017 — Animate the scale-ruler bar with transform, not width
 
-- **Status**: TODO
+- **Status**: DONE
 - **Commit**: e5b288e
 - **Severity**: LOW
 - **Category**: Performance (5)

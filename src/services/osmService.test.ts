@@ -26,6 +26,31 @@ function createStorage(initial: Array<[string, string]> = []): Storage {
   };
 }
 
+test('OSM network failures and malformed responses return an uncached fallback', async (t) => {
+  const oldFetch = globalThis.fetch;
+  const oldStorage = Object.getOwnPropertyDescriptor(globalThis, 'localStorage');
+  const storage = createStorage();
+  Object.defineProperty(globalThis, 'localStorage', { configurable: true, value: storage });
+  globalThis.fetch = async () => {
+    throw new TypeError('network unavailable');
+  };
+  t.after(() => {
+    globalThis.fetch = oldFetch;
+    if (oldStorage) Object.defineProperty(globalThis, 'localStorage', oldStorage);
+    else Reflect.deleteProperty(globalThis, 'localStorage');
+  });
+
+  const center = { lat: -31.95, lon: 115.86 };
+  const failed = await loadOsmPlace(center);
+  assert.equal(failed.source, 'fallback');
+  assert.equal(storage.length, 0, 'network failures must not be cached');
+
+  globalThis.fetch = async () => new Response('{invalid json', { status: 200 });
+  const malformed = await loadOsmPlace({ lat: -31.96, lon: 115.86 });
+  assert.equal(malformed.source, 'fallback');
+  assert.equal(storage.length, 0, 'malformed upstream payloads must not be cached');
+});
+
 test('OSM cache evicts old entries and expires persistent records', async (t) => {
   const oldFetch = globalThis.fetch;
   const oldStorage = Object.getOwnPropertyDescriptor(globalThis, 'localStorage');

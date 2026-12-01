@@ -1,6 +1,6 @@
 # 018 — Consolidate hand-typed motion literals into tokens
 
-- **Status**: TODO
+- **Status**: DONE
 - **Commit**: e5b288e
 - **Severity**: LOW
 - **Category**: Cohesion & tokens (7)

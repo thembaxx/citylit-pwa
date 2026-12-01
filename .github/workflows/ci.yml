@@ -32,3 +32,9 @@ jobs:
 
       - name: Build
         run: pnpm build
+
+      - name: Verify offline PWA reload
+        run: pnpm qa:offline
+
+      - name: Browser smoke tests
+        run: pnpm qa:smoke

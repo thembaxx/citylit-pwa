@@ -4,7 +4,7 @@ import type {
   WeatherConditionKey,
   WeatherConditionSpec,
 } from '../types/citylit';
-import { LANDMARKS } from './landmarks';
+import { LANDMARKS } from './landmarks.ts';
 
 export const WEATHER_CONDITIONS: Record<WeatherConditionKey, WeatherConditionSpec> = {
   sun: { sky: '#3b6490', cover: 0.05, rain: 0, fog: 0, wind: 1, storm: 0, label: 'Sunny' },
@@ -340,24 +340,53 @@ interface HourlyWeather {
 }
 
 function buildLiveForecast(hourly: HourlyWeather | undefined, observedAt: string): ForecastSlot[] {
-  if (!hourly || !Array.isArray(hourly.time) || hourly.time.length === 0) return [];
+  if (
+    !hourly ||
+    !Array.isArray(hourly.time) ||
+    !Array.isArray(hourly.temperature_2m) ||
+    !Array.isArray(hourly.weather_code) ||
+    !Array.isArray(hourly.is_day) ||
+    hourly.time.length === 0
+  )
+    return [];
   const hourPrefix = observedAt.slice(0, 13);
-  let start = hourly.time.findIndex((t) => t.slice(0, 13) >= hourPrefix);
+  let start = hourly.time.findIndex(
+    (time) => typeof time === 'string' && time.slice(0, 13) >= hourPrefix
+  );
   if (start < 0) start = 0;
 
-  return [0, 3, 6, 9, 12].map((delta, i) => {
-    const at = Math.min(start + delta, hourly.time.length - 1);
-    const time = hourly.time[at] ?? '';
-    const hourStr = time.slice(11, 13);
-    const parsedHour = Number(hourStr);
-    return {
-      label: i === 0 ? 'Now' : `${hourStr}:00`,
-      condition: conditionFromCode(hourly.weather_code[at] ?? 0),
-      night: hourly.is_day[at] === 0,
-      temp: Math.round(hourly.temperature_2m[at] ?? 0),
-      hour: Number.isFinite(parsedHour) ? parsedHour : undefined,
-    };
-  });
+  return [0, 3, 6, 9, 12]
+    .map((delta, i) => {
+      const at = Math.min(start + delta, hourly.time.length - 1);
+      const time = hourly.time[at];
+      const temperature = hourly.temperature_2m[at];
+      const code = hourly.weather_code[at];
+      const isDay = hourly.is_day[at];
+      if (
+        typeof time !== 'string' ||
+        !Number.isFinite(Date.parse(time)) ||
+        typeof temperature !== 'number' ||
+        !Number.isFinite(temperature) ||
+        typeof code !== 'number' ||
+        !Number.isFinite(code) ||
+        (isDay !== 0 && isDay !== 1)
+      ) {
+        return null;
+      }
+      const hourStr = time.slice(11, 13);
+      const parsedHour = Number(hourStr);
+      return {
+        label: i === 0 ? 'Now' : `${hourStr}:00`,
+        condition: conditionFromCode(code),
+        night: isDay === 0,
+        temp: Math.round(temperature),
+        hour: Number.isFinite(parsedHour) ? parsedHour : undefined,
+      };
+    })
+    .reduce<ForecastSlot[]>((slots, slot) => {
+      if (slot) slots.push(slot);
+      return slots;
+    }, []);
 }
 
 export interface LiveWeatherResult {
@@ -379,7 +408,7 @@ export async function fetchLiveWeather(index: number): Promise<LiveWeatherResult
     `&current=${current}&hourly=temperature_2m,weather_code,is_day&forecast_days=2` +
     `&timezone=Africa%2FJohannesburg`;
   const res = await fetch(url, { signal: AbortSignal.timeout(5000) });
-  if (!res.ok) throw new Error('Weather fetch failed');
+  if (!res.ok) throw new Error(`Weather fetch failed (HTTP ${res.status})`);
 
   const data = (await res.json()) as {
     current: {
@@ -397,7 +426,26 @@ export async function fetchLiveWeather(index: number): Promise<LiveWeatherResult
     };
     hourly?: HourlyWeather;
   };
-  const c = data.current;
+  const c = data?.current;
+  if (
+    !c ||
+    typeof c.time !== 'string' ||
+    !Number.isFinite(Date.parse(c.time)) ||
+    ![
+      c.temperature_2m,
+      c.relative_humidity_2m,
+      c.apparent_temperature,
+      c.precipitation,
+      c.weather_code,
+      c.cloud_cover,
+      c.wind_speed_10m,
+      c.wind_direction_10m,
+      c.wind_gusts_10m,
+    ].every((value) => typeof value === 'number' && Number.isFinite(value)) ||
+    (c.is_day !== 0 && c.is_day !== 1)
+  ) {
+    throw new Error('Weather response is missing a valid current observation');
+  }
   const sample: LiveWeatherSample = {
     code: c.weather_code,
     temp: c.temperature_2m,

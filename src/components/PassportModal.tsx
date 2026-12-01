@@ -18,7 +18,7 @@ import { Bar, BarChart, CartesianGrid, ResponsiveContainer, Tooltip, XAxis, YAxi
 import { LANDMARKS, PROVINCES } from '../data/landmarks';
 import { EASTER_EGGS } from '../data/easterEggs';
 import { HERITAGE_ROUTES, routeDistanceKm } from '../data/routes';
-import { PRESS_SCALE, SPRING, revealItem, revealVariants } from '../lib/motion';
+import { DURATION, PRESS_SCALE, SPRING, revealItem, revealVariants } from '../lib/motion';
 import type { LandmarkNote, NoteCategory } from '../types/citylit';
 import { PillNavigation, type PillOption } from './ui/PillNavigation';
 import { AdaptiveDialog } from './ui/AdaptiveDialog';
@@ -193,8 +193,8 @@ export function PassportModal({
   const totalEggs = LANDMARKS.length;
   const eggRows = useMemo(
     () =>
-      LANDMARKS.map((lm, index) => ({ lm, index, egg: EASTER_EGGS[lm.k] })).filter(
-        (row) => Boolean(row.egg)
+      LANDMARKS.map((lm, index) => ({ lm, index, egg: EASTER_EGGS[lm.k] })).filter((row) =>
+        Boolean(row.egg)
       ),
     []
   );
@@ -302,7 +302,10 @@ export function PassportModal({
         <div className="px-4 py-2.5 rounded-xl bg-white/[0.03] border border-white/10 flex items-center justify-between gap-3">
           <div className="min-w-0">
             <div className="text-[12.5px] text-[#f3efe6]">
-              Hidden details <span className="font-mono tabular-nums text-[#e8b04a]">{foundEggs.size}/{totalEggs}</span>
+              Hidden details{' '}
+              <span className="font-mono tabular-nums text-[#e8b04a]">
+                {foundEggs.size}/{totalEggs}
+              </span>
             </div>
             <div className="text-[11px] text-[#a9a69e] mt-0.5">
               Tiny props, one per diorama. Find them in the 3D scene.
@@ -313,7 +316,7 @@ export function PassportModal({
               className="h-full bg-[#7dffb0]"
               initial={reducedMotion ? false : { width: 0 }}
               animate={{ width: `${(foundEggs.size / Math.max(1, totalEggs)) * 100}%` }}
-              transition={reducedMotion ? { duration: 0 } : { duration: 0.5 }}
+              transition={reducedMotion ? { duration: 0 } : { duration: DURATION.emphasis }}
             />
           </div>
         </div>
@@ -335,8 +338,8 @@ export function PassportModal({
               : activeTab === 'notes'
                 ? `${flatNotes.length} note${flatNotes.length === 1 ? '' : 's'}`
                 : activeTab === 'routes'
-                ? `${HERITAGE_ROUTES.length} curated trails`
-                : `${provinces.length - unexploredProvinces.length}/${provinces.length} provinces`}
+                  ? `${HERITAGE_ROUTES.length} curated trails`
+                  : `${provinces.length - unexploredProvinces.length}/${provinces.length} provinces`}
           </span>
         </div>
 
@@ -476,9 +479,7 @@ export function PassportModal({
                         <div className="text-[12.5px] text-[#f3efe6]">
                           {lm.k}
                           {found && (
-                            <span className="ml-2 text-[11px] text-[#7dffb0]">
-                              · {egg.label}
-                            </span>
+                            <span className="ml-2 text-[11px] text-[#7dffb0]">· {egg.label}</span>
                           )}
                         </div>
                         <div className="text-[11px] text-[#a9a69e] mt-0.5">

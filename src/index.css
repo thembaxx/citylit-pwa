@@ -152,7 +152,7 @@ body,
 }
 
 .animate-stamp {
-  animation: stampGo 2.2s cubic-bezier(0.2, 0.9, 0.2, 1) both;
+  animation: stampGo 2.2s var(--ease-dramatic) both;
 }
 
 @keyframes shimmerSlide {
@@ -182,7 +182,7 @@ body,
 
 .boot-splash__rise {
   opacity: 0;
-  animation: bootRise 0.7s cubic-bezier(0.2, 0.9, 0.2, 1) 0.1s forwards;
+  animation: bootRise 0.7s var(--ease-dramatic) 0.1s forwards;
 }
 
 @keyframes bootRise {
@@ -221,7 +221,7 @@ body,
 
 @keyframes bootScan {
   0% {
-    top: 14%;
+    transform: translateY(0);
     opacity: 0;
   }
   12% {
@@ -232,7 +232,7 @@ body,
   }
   90%,
   100% {
-    top: 86%;
+    transform: translateY(72dvh);
     opacity: 0;
   }
 }
@@ -468,7 +468,6 @@ body,
     transform 180ms var(--ease-smooth-out);
 }
 
-.compass__dial:hover,
 .compass__dial:focus-within {
   transform: translateY(-1px) scale(1.045);
   border-color: rgba(232, 176, 74, 0.62);
@@ -479,8 +478,21 @@ body,
     inset 0 1px 0 rgba(255, 255, 255, 0.18);
 }
 
-.compass__dial:hover svg {
-  filter: drop-shadow(0 0 3px rgba(232, 176, 74, 0.35));
+/* Touch fires sticky hover on tap: reserve the lift for real pointer devices. */
+@media (hover: hover) and (pointer: fine) {
+  .compass__dial:hover {
+    transform: translateY(-1px) scale(1.045);
+    border-color: rgba(232, 176, 74, 0.62);
+    box-shadow:
+      0 12px 30px rgba(0, 0, 0, 0.58),
+      0 0 0 1px rgba(232, 176, 74, 0.24),
+      0 0 18px rgba(232, 176, 74, 0.16),
+      inset 0 1px 0 rgba(255, 255, 255, 0.18);
+  }
+
+  .compass__dial:hover svg {
+    filter: drop-shadow(0 0 3px rgba(232, 176, 74, 0.35));
+  }
 }
 
 .compass__dial[data-dragging='true'] {

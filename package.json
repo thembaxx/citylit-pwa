@@ -18,7 +18,8 @@
     "qa:stats": "node scripts/run-qa-capture.mjs --stats-only",
     "qa:renderers": "node scripts/compare-renderers.mjs",
     "qa:performance": "node scripts/benchmark-performance.mjs",
-    "qa:offline": "node scripts/check-offline.mjs"
+    "qa:offline": "node scripts/check-offline.mjs",
+    "qa:smoke": "node scripts/smoke-browser.mjs"
   },
   "dependencies": {
     "@phosphor-icons/react": "2.1.10",

@@ -1,6 +1,6 @@
 # 012 — Gate the compass dial hover lift on a fine pointer
 
-- **Status**: TODO
+- **Status**: DONE
 - **Commit**: e5b288e
 - **Severity**: MEDIUM
 - **Category**: Accessibility (6)

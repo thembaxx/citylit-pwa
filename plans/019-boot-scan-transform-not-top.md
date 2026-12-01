@@ -1,6 +1,6 @@
 # 019 — Move the boot scan line with a transform, not `top`
 
-- **Status**: TODO
+- **Status**: DONE
 - **Commit**: e5b288e
 - **Severity**: LOW
 - **Category**: Performance (5)

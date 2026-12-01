@@ -14,6 +14,7 @@ import {
 import { useEffect, useState } from 'react';
 import { AnimatePresence, motion } from 'motion/react';
 import {
+  DURATION,
   EASE_SMOOTH_OUT,
   PRESS_SCALE,
   SPRING,
@@ -423,7 +424,7 @@ export function InfoDrawer({
                       <motion.div
                         key="history-loading"
                         exit={{ opacity: 0, filter: 'blur(2px)' }}
-                        transition={{ duration: 0.25, ease: EASE_SMOOTH_OUT }}
+                        transition={{ duration: DURATION.fast, ease: EASE_SMOOTH_OUT }}
                         className="h-20 rounded-lg shimmer-bg border border-white/10"
                       />
                     ) : (
@@ -432,7 +433,9 @@ export function InfoDrawer({
                         initial={reducedMotion ? false : { opacity: 0, filter: 'blur(2px)' }}
                         animate={{ opacity: 1, filter: 'blur(0px)' }}
                         transition={
-                          reducedMotion ? { duration: 0 } : { duration: 0.4, ease: EASE_SMOOTH_OUT }
+                          reducedMotion
+                            ? { duration: 0 }
+                            : { duration: DURATION.slow, ease: EASE_SMOOTH_OUT }
                         }
                         className="text-[14px] leading-relaxed text-[#f3efe6]/90 m-0"
                       >

@@ -1,6 +1,6 @@
 # 015 — Bring the theme crossfade under the 300ms UI budget
 
-- **Status**: TODO
+- **Status**: DONE
 - **Commit**: e5b288e
 - **Severity**: MEDIUM
 - **Category**: Easing & duration (2)

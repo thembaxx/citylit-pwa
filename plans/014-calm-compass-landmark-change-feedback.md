@@ -1,6 +1,6 @@
 # 014 — Shorten and stabilize the compass landmark-change feedback
 
-- **Status**: TODO
+- **Status**: DONE
 - **Commit**: e5b288e
 - **Severity**: MEDIUM
 - **Category**: Purpose & frequency (1)

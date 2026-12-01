@@ -9,9 +9,10 @@ Files: index.html, manifest.webmanifest, sw.js, icons/.
 - Install: `pnpm install`
 - Dev server: `pnpm dev` (http://localhost:3000)
 - Lint and type-check: `pnpm lint`
-- Unit tests: `pnpm test` (Node's test runner over `src/lib/*.test.ts` and `src/data/*.test.ts`)
+- Unit tests: `pnpm test` (Node's test runner over `src/lib`, `src/data`, `src/services`, and renderer tests)
 - Production build: `pnpm build` (runs `tsc --noEmit` then `vite build`, output in `dist/`)
 - Serve the production build locally: `pnpm preview` — use this to test the service worker, since the dev SW is intentionally disabled.
+- `pnpm qa:offline` validates service-worker-controlled reloads while offline; `pnpm qa:smoke` checks landmark search/deep links and keyboard dialog behavior in a production browser.
 - `pnpm start` serves `dist/` via the Express fallback in `server.js`.
 
 ## Deploy (needs HTTPS; localhost also works)

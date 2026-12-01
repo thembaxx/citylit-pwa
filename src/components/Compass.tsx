@@ -175,10 +175,7 @@ export function Compass({
           didInitNeedleRef.current = true;
           heading.jump(target);
           angle.jump(target);
-          needleRef.current?.setAttribute(
-            'transform',
-            `rotate(${target.toFixed(1)} ${C} ${C})`
-          );
+          needleRef.current?.setAttribute('transform', `rotate(${target.toFixed(1)} ${C} ${C})`);
         } else {
           heading.set(target);
         }
@@ -577,7 +574,7 @@ export function Compass({
             {/* Bearing under the pointer: gold pip + needle spark, click to face it */}
             <g
               ref={hoverMarkerRef}
-              style={{ opacity: 0, transition: 'opacity 120ms ease' }}
+              style={{ opacity: 0, transition: 'opacity 120ms ease-out' }}
               transform={`rotate(0 ${C} ${C})`}
               aria-hidden="true"
             >
@@ -641,10 +638,7 @@ export function Compass({
                   N
                 </span>
               </span>
-              <span
-                ref={tiltTextRef}
-                className="font-mono tabular-nums text-[10px] text-[#a9a69e]"
-              >
+              <span ref={tiltTextRef} className="font-mono tabular-nums text-[10px] text-[#a9a69e]">
                 22° TILT
               </span>
             </div>

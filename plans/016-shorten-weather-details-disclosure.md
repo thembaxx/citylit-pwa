@@ -1,6 +1,6 @@
 # 016 — Shorten the weather-details disclosure to 250ms
 
-- **Status**: TODO
+- **Status**: DONE
 - **Commit**: e5b288e
 - **Severity**: MEDIUM
 - **Category**: Easing & duration (2)

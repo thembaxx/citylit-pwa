@@ -1,13 +1,9 @@
 import { CaretDown, CaretUp, Ruler, X } from '@phosphor-icons/react';
 import { useMemo, useState } from 'react';
 import { motion } from 'motion/react';
-import {
-  formatMetres,
-  REFERENCE_HEIGHTS,
-  SCALE_FACTS,
-} from '../data/scaleFacts';
+import { formatMetres, REFERENCE_HEIGHTS, SCALE_FACTS } from '../data/scaleFacts';
 import { LANDMARKS } from '../data/landmarks';
-import { PRESS_SCALE } from '../lib/motion';
+import { DURATION, EASE_SMOOTH_OUT, PRESS_SCALE, SPRING } from '../lib/motion';
 import type { ScaleReferenceKind } from '../types/citylit';
 import { PillNavigation, type PillOption } from './ui/PillNavigation';
 import { SettleModal } from './ui/SettleModal';
@@ -130,9 +126,7 @@ export function ScaleRulerModal({
           <small className="text-[#e8b04a] tracking-[0.12em] uppercase text-[11px]">
             Real-world scale
           </small>
-          <h2 className="font-serif-display italic text-[26px] text-[#f3efe6] m-0">
-            Height ruler
-          </h2>
+          <h2 className="font-serif-display italic text-[26px] text-[#f3efe6] m-0">Height ruler</h2>
           <p className="text-[12px] text-[#a9a69e] mt-1.5 m-0 leading-relaxed">
             Every curated dimension, largest first. Tap a bar to open that landmark.
           </p>
@@ -221,7 +215,11 @@ export function ScaleRulerModal({
       >
         <ul className="m-0 p-0 list-none space-y-2.5" aria-label="Landmark dimensions">
           {rows.map((row) => (
-            <li key={row.index}>
+            <motion.li
+              key={row.index}
+              layout={!reducedMotion}
+              transition={reducedMotion ? { duration: 0 } : SPRING.morph}
+            >
               <button
                 type="button"
                 onClick={() => onSelectLandmark(row.index)}
@@ -238,23 +236,28 @@ export function ScaleRulerModal({
                 </div>
                 <div className="h-2 rounded-full bg-white/[0.07] overflow-hidden">
                   <motion.div
-                    className={`h-full rounded-full ${row.visited ? 'bg-[#7dffb0]' : 'bg-[#e8b04a]'}`}
-                    initial={reducedMotion ? false : { width: 0 }}
-                    animate={{ width: `${row.width * 100}%` }}
-                    transition={reducedMotion ? { duration: 0 } : { duration: 0.55, ease: 'easeOut' }}
+                    className={`h-full w-full rounded-full ${row.visited ? 'bg-[#7dffb0]' : 'bg-[#e8b04a]'}`}
+                    style={{ transformOrigin: 'left center' }}
+                    initial={reducedMotion ? false : { scaleX: 0 }}
+                    animate={{ scaleX: row.width }}
+                    transition={
+                      reducedMotion
+                        ? { duration: 0 }
+                        : { duration: DURATION.fast, ease: EASE_SMOOTH_OUT }
+                    }
                   />
                 </div>
                 <div className="mt-1 text-[10.5px] text-[#a9a69e]/80">{row.label}</div>
               </button>
-            </li>
+            </motion.li>
           ))}
         </ul>
       </div>
 
       <p className="text-[11px] text-[#a9a69e]/80 leading-relaxed m-0 shrink-0">
-        Dimensions are the headline number recorded for each site — a summit height, arch span,
-        dam wall or crater diameter. The view uses a {scale} axis so both a 10 m pyramid and a
-        300 km impact structure can be read at once.
+        Dimensions are the headline number recorded for each site — a summit height, arch span, dam
+        wall or crater diameter. The view uses a {scale} axis so both a 10 m pyramid and a 300 km
+        impact structure can be read at once.
       </p>
     </div>
   );

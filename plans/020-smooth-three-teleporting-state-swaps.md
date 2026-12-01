@@ -1,6 +1,6 @@
 # 020 — Smooth three teleporting state swaps
 
-- **Status**: TODO
+- **Status**: DONE
 - **Commit**: e5b288e
 - **Severity**: LOW
 - **Category**: Missed opportunities (8)

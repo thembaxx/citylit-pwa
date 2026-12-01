@@ -3,7 +3,7 @@ import { AnimatePresence, motion } from 'motion/react';
 import { ambientAudio } from '../audio/ambientAudio';
 import { getForecastSlots, WEATHER_CONDITIONS } from '../data/weatherData';
 import { buildForecastCurve, resolveSlotHour, shortestHourDelta } from '../lib/forecastChart';
-import { SPRING, swapTransition, swapVariants } from '../lib/motion';
+import { DURATION, EASE_SMOOTH_OUT, SPRING, swapTransition, swapVariants } from '../lib/motion';
 import type { ForecastSlot } from '../types/citylit';
 import { WeatherIcon } from './WeatherIcon';
 
@@ -164,7 +164,7 @@ export function HourlyForecast({
           fill={`url(#area-${gradId})`}
           initial={reducedMotion ? false : { opacity: 0 }}
           animate={{ opacity: 1 }}
-          transition={{ duration: reducedMotion ? 0 : 0.35 }}
+          transition={{ duration: reducedMotion ? 0 : DURATION.medium }}
         />
         <motion.path
           d={curve.linePath}
@@ -175,7 +175,9 @@ export function HourlyForecast({
           strokeLinejoin="round"
           initial={reducedMotion ? false : { pathLength: 0.15, opacity: 0.4 }}
           animate={{ pathLength: 1, opacity: 1 }}
-          transition={reducedMotion ? { duration: 0 } : { duration: 0.45, ease: [0.16, 1, 0.3, 1] }}
+          transition={
+            reducedMotion ? { duration: 0 } : { duration: DURATION.emphasis, ease: EASE_SMOOTH_OUT }
+          }
         />
 
         {/* Vertex points & tabular temperature labels */}

@@ -13,7 +13,7 @@ import {
 } from 'react';
 import { createPortal } from 'react-dom';
 import { AnimatePresence, motion } from 'motion/react';
-import { EASE_SMOOTH_OUT, PRESS_SCALE, Z } from '../../lib/motion';
+import { DURATION, EASE_SMOOTH_OUT, PRESS_SCALE, Z } from '../../lib/motion';
 
 /**
  * Generic dropdown / bottom action menu.
@@ -135,12 +135,15 @@ export function Menu({
   useEffect(() => {
     if (!open) return undefined;
     returnTo.current = document.activeElement as HTMLElement | null;
-    const id = window.setTimeout(() => {
-      const buttons = menuRef.current?.querySelectorAll<HTMLElement>('[role="menuitem"]');
-      const first = enabledIndices.includes(activeIndex) ? activeIndex : enabledIndices[0];
-      if (first !== undefined) buttons?.[first]?.focus({ preventScroll: true });
-      else menuRef.current?.focus({ preventScroll: true });
-    }, reducedMotion ? 0 : 40);
+    const id = window.setTimeout(
+      () => {
+        const buttons = menuRef.current?.querySelectorAll<HTMLElement>('[role="menuitem"]');
+        const first = enabledIndices.includes(activeIndex) ? activeIndex : enabledIndices[0];
+        if (first !== undefined) buttons?.[first]?.focus({ preventScroll: true });
+        else menuRef.current?.focus({ preventScroll: true });
+      },
+      reducedMotion ? 0 : 40
+    );
     return () => {
       window.clearTimeout(id);
       (returnTo.current ?? anchorRef.current)?.focus({ preventScroll: true });
@@ -204,7 +207,8 @@ export function Menu({
   const move = (delta: number) => {
     if (!enabledIndices.length) return;
     const position = enabledIndices.indexOf(activeIndex);
-    const next = position === -1 ? 0 : (position + delta + enabledIndices.length) % enabledIndices.length;
+    const next =
+      position === -1 ? 0 : (position + delta + enabledIndices.length) % enabledIndices.length;
     const index = enabledIndices[next];
     setActiveIndex(index);
     const buttons = menuRef.current?.querySelectorAll<HTMLElement>('[role="menuitem"]');
@@ -309,6 +313,7 @@ export function Menu({
                       top: anchorPos?.top ?? 0,
                       left: anchorPos?.left ?? 0,
                       minWidth: anchorPos?.width,
+                      transformOrigin: align === 'end' ? 'top right' : 'top left',
                     }
               }
               className={`pointer-events-auto fixed overflow-y-auto overscroll-contain border border-white/15 bg-[#181a22] p-1.5 text-[#f3efe6] shadow-2xl outline-none no-scrollbar ${
@@ -316,11 +321,13 @@ export function Menu({
                   ? 'inset-x-2 bottom-[calc(8px+env(safe-area-inset-bottom,0px))] max-h-[70dvh] rounded-2xl'
                   : 'max-w-[calc(100vw-16px)] rounded-xl'
               } ${className}`}
-              initial={reducedMotion ? { opacity: 0 } : { opacity: 0, scale: tokens.preScale, y: -4 }}
+              initial={
+                reducedMotion ? { opacity: 0 } : { opacity: 0, scale: tokens.preScale, y: -4 }
+              }
               animate={{ opacity: 1, scale: 1, y: 0 }}
               exit={
                 reducedMotion
-                  ? { opacity: 0, transition: { duration: 0.15 } }
+                  ? { opacity: 0, transition: { duration: DURATION.quick } }
                   : {
                       opacity: 0,
                       scale: tokens.closingScale,
@@ -357,7 +364,10 @@ export function Menu({
                     } ${index === activeIndex && !item.disabled ? 'bg-white/[0.05]' : ''}`}
                   >
                     {item.emoji ? (
-                      <span className="w-[17px] shrink-0 text-center text-[15px]" aria-hidden="true">
+                      <span
+                        className="w-[17px] shrink-0 text-center text-[15px]"
+                        aria-hidden="true"
+                      >
                         {item.emoji}
                       </span>
                     ) : (

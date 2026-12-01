@@ -132,14 +132,14 @@ export const toastVariants: Variants = {
     opacity: 0,
     y: 6,
     scale: 0.97,
-    transition: { duration: 0.25, ease: EASE_SMOOTH_OUT },
+    transition: { duration: DURATION.fast, ease: EASE_SMOOTH_OUT },
   },
 };
 
 /** 18-texts-reveal — staggered blurred rise; total stagger stays under 300ms. */
 export const revealVariants: Variants = {
   initial: {},
-  animate: { transition: { staggerChildren: DURATION.stagger, delayChildren: 0.04 } },
+  animate: { transition: { staggerChildren: DURATION.stagger, delayChildren: DURATION.stagger } },
 };
 export const revealItem: Variants = {
   initial: { opacity: 0, y: 12, filter: 'blur(3px)' },

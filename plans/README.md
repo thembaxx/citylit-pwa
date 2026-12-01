@@ -4,18 +4,18 @@ Generated from the `improve-animations` audit (commit `e444ba6`). Each plan is s
 
 All plans were implemented and merged into main as commit `b379a1e` (`feat: improve app-wide motion polish and reduced-motion handling`). Review adjustments: StrictMode-safe state for the keyboard-instant search flag, restored the 2px blur on the weather-details reveal, and added reduced-motion transform opt-outs for province pills.
 
-| # | Plan | Severity | Category | Status |
-|---|------|----------|----------|--------|
-| 001 | [Replace global reduced-motion nuke](001-replace-global-reduced-motion-nuke.md) | HIGH | Accessibility | DONE |
-| 002 | [Gate component motion on reduced motion + pointer](002-gate-component-motion-on-reduced-motion-and-pointer.md) | HIGH | Accessibility | DONE |
-| 003 | [Instant search sheet for `/`](003-instant-search-sheet-for-keyboard-open.md) | HIGH | Purpose/frequency | DONE |
-| 004 | [Correct scale entrance values](004-correct-scale-entrance-values.md) | HIGH | Physicality | DONE |
-| 005 | [Replace pillJelly keyframes](005-replace-pilljelly-keyframes-with-transition.md) | MED | Interruptibility | DONE |
-| 006 | [Remove layout-property animations over canvas](006-remove-layout-property-animations-over-canvas.md) | MED | Performance | DONE |
-| 007 | [Scope card-height CSS variable](007-scope-the-card-height-css-variable.md) | MED | Performance | DONE |
-| 008 | [Promote strong ease-in-out token](008-promote-strong-ease-in-out-token.md) | MED | Easing/cohesion | DONE |
-| 009 | [Consolidate hand-typed motion values](009-consolidate-hand-typed-motion-values.md) | LOW | Cohesion | DONE |
-| 010 | [Animate offline pill + letterbox bars](010-animate-offline-pill-and-letterbox-bars.md) | LOW | Missed opportunities | DONE |
+| #   | Plan                                                                                                            | Severity | Category             | Status |
+| --- | --------------------------------------------------------------------------------------------------------------- | -------- | -------------------- | ------ |
+| 001 | [Replace global reduced-motion nuke](001-replace-global-reduced-motion-nuke.md)                                 | HIGH     | Accessibility        | DONE   |
+| 002 | [Gate component motion on reduced motion + pointer](002-gate-component-motion-on-reduced-motion-and-pointer.md) | HIGH     | Accessibility        | DONE   |
+| 003 | [Instant search sheet for `/`](003-instant-search-sheet-for-keyboard-open.md)                                   | HIGH     | Purpose/frequency    | DONE   |
+| 004 | [Correct scale entrance values](004-correct-scale-entrance-values.md)                                           | HIGH     | Physicality          | DONE   |
+| 005 | [Replace pillJelly keyframes](005-replace-pilljelly-keyframes-with-transition.md)                               | MED      | Interruptibility     | DONE   |
+| 006 | [Remove layout-property animations over canvas](006-remove-layout-property-animations-over-canvas.md)           | MED      | Performance          | DONE   |
+| 007 | [Scope card-height CSS variable](007-scope-the-card-height-css-variable.md)                                     | MED      | Performance          | DONE   |
+| 008 | [Promote strong ease-in-out token](008-promote-strong-ease-in-out-token.md)                                     | MED      | Easing/cohesion      | DONE   |
+| 009 | [Consolidate hand-typed motion values](009-consolidate-hand-typed-motion-values.md)                             | LOW      | Cohesion             | DONE   |
+| 010 | [Animate offline pill + letterbox bars](010-animate-offline-pill-and-letterbox-bars.md)                         | LOW      | Missed opportunities | DONE   |
 
 ## Second audit — 2026-11-23 (commit `e5b288e`)
 
@@ -23,28 +23,28 @@ A fresh full audit of the current code. The earlier fixes (001–010) are still 
 and were not re-reported. The plans below are self-contained: exact file paths, current
 code, target values, steps, boundaries and a feel check.
 
-| # | Plan | Severity | Category | Status |
-|---|------|----------|----------|--------|
-| 012 | [Gate compass hover on fine pointer](012-gate-compass-hover-on-fine-pointer.md) | MED | Accessibility | TODO |
-| 013 | [Anchor menu popover scale to trigger](013-anchor-menu-popover-scale-to-trigger.md) | MED | Physicality | TODO |
-| 014 | [Calm compass landmark-change feedback](014-calm-compass-landmark-change-feedback.md) | MED | Purpose/frequency | TODO |
-| 015 | [Shorten theme crossfade durations](015-shorten-theme-crossfade-durations.md) | MED | Easing/duration | TODO |
-| 016 | [Shorten weather-details disclosure](016-shorten-weather-details-disclosure.md) | MED | Easing/duration | TODO |
-| 017 | [Scale-ruler bar: transform, not width](017-scale-ruler-bar-transform-not-width.md) | LOW | Performance | TODO |
-| 018 | [Consolidate hand-typed motion literals](018-consolidate-hand-typed-motion-literals.md) | LOW | Cohesion/tokens | TODO |
-| 019 | [Boot scan: transform, not top](019-boot-scan-transform-not-top.md) | LOW | Performance | TODO |
-| 020 | [Smooth three teleporting state swaps](020-smooth-three-teleporting-state-swaps.md) | LOW | Missed opportunities | TODO |
+| #   | Plan                                                                                    | Severity | Category             | Status |
+| --- | --------------------------------------------------------------------------------------- | -------- | -------------------- | ------ |
+| 012 | [Gate compass hover on fine pointer](012-gate-compass-hover-on-fine-pointer.md)         | MED      | Accessibility        | DONE   |
+| 013 | [Anchor menu popover scale to trigger](013-anchor-menu-popover-scale-to-trigger.md)     | MED      | Physicality          | DONE   |
+| 014 | [Calm compass landmark-change feedback](014-calm-compass-landmark-change-feedback.md)   | MED      | Purpose/frequency    | DONE   |
+| 015 | [Shorten theme crossfade durations](015-shorten-theme-crossfade-durations.md)           | MED      | Easing/duration      | DONE   |
+| 016 | [Shorten weather-details disclosure](016-shorten-weather-details-disclosure.md)         | MED      | Easing/duration      | DONE   |
+| 017 | [Scale-ruler bar: transform, not width](017-scale-ruler-bar-transform-not-width.md)     | LOW      | Performance          | DONE   |
+| 018 | [Consolidate hand-typed motion literals](018-consolidate-hand-typed-motion-literals.md) | LOW      | Cohesion/tokens      | DONE   |
+| 019 | [Boot scan: transform, not top](019-boot-scan-transform-not-top.md)                     | LOW      | Performance          | DONE   |
+| 020 | [Smooth three teleporting state swaps](020-smooth-three-teleporting-state-swaps.md)     | LOW      | Missed opportunities | DONE   |
 
 ### Third pass — 2026-11-23 (rings, plinth fit, render cost)
 
 Research: [`docs/PERFORMANCE-AND-FITS-RESEARCH.md`](../docs/PERFORMANCE-AND-FITS-RESEARCH.md).
 These plans are self-contained: exact files, current code, target and checks.
 
-| # | Plan | Severity | Category | Status |
-|---|------|----------|----------|--------|
-| 021 | [Remove the semi-transparent landmark rings](021-remove-landmark-rings.md) | HIGH | Performance + visuals | DONE |
-| 022 | [Fit every landmark to the plinth](022-fit-all-landmarks-to-plinth.md) | HIGH | Correctness | DONE |
-| 023 | [Cut idle and HiDPI render cost](023-cut-idle-and-hidpi-render-cost.md) | HIGH | Performance | DONE |
+| #   | Plan                                                                       | Severity | Category              | Status |
+| --- | -------------------------------------------------------------------------- | -------- | --------------------- | ------ |
+| 021 | [Remove the semi-transparent landmark rings](021-remove-landmark-rings.md) | HIGH     | Performance + visuals | DONE   |
+| 022 | [Fit every landmark to the plinth](022-fit-all-landmarks-to-plinth.md)     | HIGH     | Correctness           | DONE   |
+| 023 | [Cut idle and HiDPI render cost](023-cut-idle-and-hidpi-render-cost.md)    | HIGH     | Performance           | DONE   |
 
 Verified 2026-11-23: atmosphere shell went from 19 to 4 scene objects; all 43
 landmarks report `fitsPlinth === true` in the live dev audit; idle render is
@@ -70,29 +70,10 @@ Status: **proposed**. It adds a WebGPU-only, kit-owned stage behind a flag; the
 three.js/WebGL stack stays the fallback. Phases: compatibility spike →
 replicate the "lit models" look → port the hero diorama → decide and consolidate.
 
-## Recommended execution order (second audit)
+## Second audit implementation status
 
-11. **012** — pure CSS gate, zero risk; do it first.
-12. **014** — compass feedback; touches the same component area as 012 but different code.
-13. **013** — menu origin; independent.
-14. **015** — theme durations; 2 files, independent.
-15. **016** — weather disclosure; imports `DURATION` (see 018's note below).
-16. **017** — scale-ruler bar; must precede 020 (both edit the import at `ScaleRulerModal.tsx:10`).
-17. **019** — boot scan; independent.
-18. **018** — token consolidation; do this after 016 so `DURATION` is already imported
-    in `WeatherWidget.tsx` (018 does not list that import, it only changes the literal
-    in `HourlyForecast`, `InfoDrawer`, `Menu`, `LandmarkCard`, `PassportModal` and CSS).
-19. **020** — missed opportunities; after 017 (shared file) and after 018 (swap tokens
-    are final).
-
-### Dependencies (second audit)
-
-- **017 → 020**: both edit `src/components/ScaleRulerModal.tsx`; apply 017 first so the
-  `../lib/motion` import already contains `DURATION, EASE_SMOOTH_OUT`, then add `SPRING`.
-- **016 → 018**: both touch `src/components/WeatherWidget.tsx` motion imports; 016 adds
-  `DURATION` first.
-- **018 → 020**: 020 consumes the final `swapVariants` / `swapTransition` token set.
-- 012, 013, 014, 015, 019 are independent of each other and of the chain above.
+Plans **012–020 are implemented**. The execution order and dependencies were followed
+where files overlapped; the individual plans retain historical implementation guidance.
 
 ## Recommended execution order (first audit)
 
@@ -123,7 +104,5 @@ replicate the "lit models" look → port the hero diorama → decide and consoli
 - `TopBar.tsx:108` 400ms header entrance — occasional surface mount (boot / globe close),
   not a high-frequency action; matches the repo's panel budget.
 - `App.tsx:2135` `ease: 'easeOut'` on the 2.2s cinematic title — a deliberate rare moment.
-- Compass pulse/settle (012/014), menu transform-origin (013), theme duration mismatch
-  (015), weather disclosure (016), scale-ruler bar (017), boot scan (019) and the three
-  state swaps (020) are the second audit's findings; drag springs and camera shortcuts
+- Second-audit findings 012–020 are implemented. Drag springs and camera shortcuts
   remain vetted and out of scope.

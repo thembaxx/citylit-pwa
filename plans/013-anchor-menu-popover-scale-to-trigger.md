@@ -1,6 +1,6 @@
 # 013 — Make the desktop menu popover scale from its trigger
 
-- **Status**: TODO
+- **Status**: DONE
 - **Commit**: e5b288e
 - **Severity**: MEDIUM
 - **Category**: Physicality & origin (3)

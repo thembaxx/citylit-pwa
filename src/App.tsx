@@ -56,7 +56,6 @@ import { SettingsModal } from './components/SettingsModal';
 import { TopBar } from './components/TopBar';
 import { MyCitylitSheet, type MyCitylitTab } from './components/MyCitylitSheet';
 import { WeatherWidget } from './components/WeatherWidget';
-import { EASTER_EGGS } from './data/easterEggs';
 import { LANDMARKS, PROVINCES, slugifyLandmark } from './data/landmarks';
 import { formatMetres, referenceHeightM, SCALE_FACTS, scaleRatio } from './data/scaleFacts';
 import { HERITAGE_ROUTES } from './data/routes';
@@ -66,6 +65,24 @@ import {
   decodeSharedCollection,
   type LandmarkCollection,
 } from './lib/tripPlanning';
+import {
+  COLLECTIONS_STORAGE_KEY,
+  EGGS_STORAGE_KEY,
+  ITINERARY_STORAGE_KEY,
+  NOTES_STORAGE_KEY,
+  SAVED_PLACES_KEY,
+  VISIT_DATES_KEY,
+  VISIT_DETAILS_KEY,
+  readSettings,
+  readStoredCollections,
+  readStoredEggs,
+  readStoredItinerary,
+  readStoredNotes,
+  readStoredSavedPlaces,
+  readStoredSet,
+  readStoredVisitDates,
+  readStoredVisitDetails,
+} from './services/appStorage';
 import { deleteJournalPhoto, saveJournalPhoto } from './services/journalPhotoService';
 import { getWeatherMoment } from './data/weatherMoments';
 import {
@@ -137,278 +154,6 @@ const PassportModal = lazy(() =>
     default: component,
   }))
 );
-
-function readStoredSet(key: string): Set<number> {
-  try {
-    const raw = localStorage.getItem(key);
-    if (!raw) return new Set();
-    const arr = JSON.parse(raw) as unknown;
-    if (!Array.isArray(arr)) return new Set();
-    return new Set(
-      arr.filter((v): v is number => typeof v === 'number' && v >= 0 && v < LANDMARKS.length)
-    );
-  } catch {
-    return new Set();
-  }
-}
-
-const EGGS_STORAGE_KEY = 'cl-eggs';
-
-function readStoredEggs(): Set<string> {
-  try {
-    const raw = localStorage.getItem(EGGS_STORAGE_KEY);
-    if (!raw) return new Set<string>();
-    const arr = JSON.parse(raw) as unknown;
-    if (!Array.isArray(arr)) return new Set<string>();
-    const valid = new Set(Object.values(EASTER_EGGS).map((egg) => egg.id));
-    return new Set(arr.filter((v): v is string => typeof v === 'string' && valid.has(v)));
-  } catch {
-    return new Set<string>();
-  }
-}
-
-const NOTES_STORAGE_KEY = 'cl-notes';
-
-function readStoredNotes(): Record<number, LandmarkNote[]> {
-  try {
-    const raw = localStorage.getItem(NOTES_STORAGE_KEY);
-    if (!raw) return {};
-    const parsed = JSON.parse(raw) as Record<string, unknown>;
-    if (!parsed || typeof parsed !== 'object') return {};
-    const out: Record<number, LandmarkNote[]> = {};
-    for (const [key, val] of Object.entries(parsed)) {
-      const idx = Number(key);
-      if (!Number.isInteger(idx) || idx < 0 || idx >= LANDMARKS.length || !Array.isArray(val)) {
-        continue;
-      }
-      const clean = val.filter((item): item is LandmarkNote => {
-        if (!item || typeof item !== 'object') return false;
-        const n = item as Partial<LandmarkNote>;
-        return (
-          typeof n.id === 'string' &&
-          typeof n.text === 'string' &&
-          n.text.trim().length > 0 &&
-          Array.isArray(n.position) &&
-          n.position.length === 3 &&
-          n.position.every((c) => typeof c === 'number' && Number.isFinite(c)) &&
-          typeof n.createdAt === 'number'
-        );
-      });
-      if (clean.length > 0) out[idx] = clean;
-    }
-    return out;
-  } catch {
-    return {};
-  }
-}
-
-const SAVED_PLACES_KEY = 'cl-saved-places';
-
-function readStoredSavedPlaces(): SavedCustomPlace[] {
-  try {
-    const raw = localStorage.getItem(SAVED_PLACES_KEY);
-    if (!raw) return [];
-    const parsed = JSON.parse(raw) as unknown;
-    if (!Array.isArray(parsed)) return [];
-    return parsed.filter((item): item is SavedCustomPlace => {
-      if (!item || typeof item !== 'object') return false;
-      const p = item as Partial<SavedCustomPlace>;
-      return (
-        typeof p.id === 'string' &&
-        typeof p.label === 'string' &&
-        typeof p.detail === 'string' &&
-        typeof p.lat === 'number' &&
-        Number.isFinite(p.lat) &&
-        typeof p.lon === 'number' &&
-        Number.isFinite(p.lon) &&
-        typeof p.savedAt === 'number'
-      );
-    });
-  } catch {
-    return [];
-  }
-}
-
-const ITINERARY_STORAGE_KEY = 'cl-itinerary';
-const COLLECTIONS_STORAGE_KEY = 'cl-collections';
-const VISIT_DATES_KEY = 'cl-visit-dates';
-const VISIT_DETAILS_KEY = 'cl-visit-details';
-
-function readStoredItinerary(): number[] {
-  try {
-    const parsed = JSON.parse(localStorage.getItem(ITINERARY_STORAGE_KEY) ?? '[]') as unknown;
-    if (!Array.isArray(parsed)) return [];
-    return [
-      ...new Set(
-        parsed.filter(
-          (index): index is number =>
-            Number.isInteger(index) && index >= 0 && index < LANDMARKS.length
-        )
-      ),
-    ].slice(0, LANDMARKS.length);
-  } catch {
-    return [];
-  }
-}
-
-function readStoredVisitDates(): Record<number, number> {
-  try {
-    const parsed = JSON.parse(localStorage.getItem(VISIT_DATES_KEY) ?? '{}') as Record<
-      string,
-      unknown
-    >;
-    if (!parsed || typeof parsed !== 'object') return {};
-    const dates: Record<number, number> = {};
-    for (const [rawIndex, time] of Object.entries(parsed)) {
-      const index = Number(rawIndex);
-      if (
-        Number.isInteger(index) &&
-        index >= 0 &&
-        index < LANDMARKS.length &&
-        typeof time === 'number' &&
-        Number.isFinite(time)
-      ) {
-        dates[index] = time;
-      }
-    }
-    return dates;
-  } catch {
-    return {};
-  }
-}
-
-function readStoredVisitDetails(): Record<number, LandmarkVisitDetails> {
-  try {
-    const parsed = JSON.parse(localStorage.getItem(VISIT_DETAILS_KEY) ?? '{}') as Record<
-      string,
-      unknown
-    >;
-    if (!parsed || typeof parsed !== 'object') return {};
-    const details: Record<number, LandmarkVisitDetails> = {};
-    for (const [rawIndex, rawValue] of Object.entries(parsed)) {
-      const index = Number(rawIndex);
-      if (
-        !Number.isInteger(index) ||
-        index < 0 ||
-        index >= LANDMARKS.length ||
-        !rawValue ||
-        typeof rawValue !== 'object'
-      )
-        continue;
-      const value = rawValue as Partial<LandmarkVisitDetails>;
-      details[index] = {
-        ...(typeof value.openingHours === 'string'
-          ? { openingHours: value.openingHours.slice(0, 240) }
-          : {}),
-        ...(typeof value.accessNotes === 'string'
-          ? { accessNotes: value.accessNotes.slice(0, 500) }
-          : {}),
-        ...(typeof value.officialUrl === 'string' && /^https:\/\//i.test(value.officialUrl)
-          ? { officialUrl: value.officialUrl.slice(0, 2048) }
-          : {}),
-        ...(typeof value.verifiedAt === 'number' && Number.isFinite(value.verifiedAt)
-          ? { verifiedAt: value.verifiedAt }
-          : {}),
-      };
-    }
-    return details;
-  } catch {
-    return {};
-  }
-}
-
-function readStoredCollections(): LandmarkCollection[] {
-  try {
-    const parsed = JSON.parse(localStorage.getItem(COLLECTIONS_STORAGE_KEY) ?? '[]') as unknown;
-    if (!Array.isArray(parsed)) return [];
-    return parsed
-      .filter((item): item is LandmarkCollection => {
-        if (!item || typeof item !== 'object') return false;
-        const value = item as Partial<LandmarkCollection>;
-        return (
-          typeof value.id === 'string' &&
-          typeof value.name === 'string' &&
-          typeof value.createdAt === 'number' &&
-          Array.isArray(value.indices) &&
-          value.indices.length > 0 &&
-          value.indices.every(
-            (index) => Number.isInteger(index) && index >= 0 && index < LANDMARKS.length
-          )
-        );
-      })
-      .slice(0, 100);
-  } catch {
-    return [];
-  }
-}
-
-function readSettings(): CitylitSettings {
-  const defaultMixer = { wind: 80, birds: 75, traffic: 40 };
-  try {
-    const raw = localStorage.getItem('cl-st');
-    if (raw) {
-      const parsed = JSON.parse(raw) as Partial<CitylitSettings>;
-      return {
-        quality: parsed.quality ?? 'auto',
-        fpsCap:
-          parsed.fpsCap === 'auto' || parsed.fpsCap === '60' || parsed.fpsCap === '30'
-            ? parsed.fpsCap
-            : 'auto',
-        renderer:
-          parsed.renderer === 'webgpu' || parsed.renderer === 'webgl' ? parsed.renderer : 'auto',
-        volume: typeof parsed.volume === 'number' ? parsed.volume : 80,
-        mixer: {
-          wind: typeof parsed.mixer?.wind === 'number' ? parsed.mixer.wind : defaultMixer.wind,
-          birds: typeof parsed.mixer?.birds === 'number' ? parsed.mixer.birds : defaultMixer.birds,
-          traffic:
-            typeof parsed.mixer?.traffic === 'number' ? parsed.mixer.traffic : defaultMixer.traffic,
-        },
-        haptics: parsed.haptics ?? true,
-        uiSounds: parsed.uiSounds ?? true,
-        motion: parsed.motion ?? 'auto',
-        tilt: parsed.tilt ?? false,
-        // Keep an explicit persisted choice (including 'auto' or 'dark'); only
-        // fall back to the first-run default when no valid theme was stored.
-        theme:
-          parsed.theme === 'auto' ||
-          parsed.theme === 'dark' ||
-          parsed.theme === 'daylight' ||
-          parsed.theme === 'studio'
-            ? parsed.theme
-            : 'daylight',
-        cinematic: parsed.cinematic ?? false,
-        scaleMode: parsed.scaleMode ?? false,
-        scaleReference:
-          parsed.scaleReference === 'person' ||
-          parsed.scaleReference === 'springbok' ||
-          parsed.scaleReference === 'eiffel'
-            ? parsed.scaleReference
-            : 'person',
-        wildlife: parsed.wildlife ?? true,
-        hiddenDetails: parsed.hiddenDetails ?? true,
-      };
-    }
-  } catch {
-    // Ignore invalid stored settings
-  }
-  return {
-    quality: 'auto',
-    fpsCap: 'auto',
-    renderer: 'auto',
-    volume: 80,
-    mixer: defaultMixer,
-    haptics: true,
-    uiSounds: true,
-    motion: 'auto',
-    tilt: false,
-    theme: 'daylight',
-    cinematic: false,
-    scaleMode: false,
-    scaleReference: 'person',
-    wildlife: true,
-    hiddenDetails: true,
-  };
-}
 
 export function App() {
   usePWARegistration();
