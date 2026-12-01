@@ -49,11 +49,9 @@ import {
   stampContactShadow,
   stampContactShadowsFromMeshes,
   stream,
-  surfaceDetail,
   swayItems,
   tree,
   yellowwood,
-  weatherVertexColors,
   windowPaneMaterial,
   type InstanceTransform,
 } from './primitives';
@@ -785,171 +783,47 @@ function getRimMaterial(): THREE.MeshStandardMaterial {
   if (!rimMaterial) {
     rimMaterial = new THREE.MeshStandardMaterial({
       vertexColors: true,
-      roughness: 0.85,
-      metalness: 0.03,
-      ...surfaceDetail('stone', 0.03),
+      roughness: 0.78,
+      metalness: 0.02,
     });
     rimMaterial.userData.sharedResource = true;
   }
   return rimMaterial;
 }
 
-function paintRadial(
-  geo: THREE.BufferGeometry,
-  inner: string,
-  outer: string,
-  edge: string,
-  rIn: number,
-  rOut: number
-): void {
-  const pos = geo.attributes.position;
-  const colors = new Float32Array(pos.count * 3);
-  const cInner = new THREE.Color(inner);
-  const cOuter = new THREE.Color(outer);
-  const cEdge = new THREE.Color(edge);
-  const c = new THREE.Color();
-  for (let i = 0; i < pos.count; i++) {
-    const x = pos.getX(i);
-    const z = pos.getZ(i);
-    const r = Math.hypot(x, z);
-    const u = Math.min(1, Math.max(0, (r - rIn) / (rOut - rIn)));
-    const grain =
-      0.05 * Math.sin(x * 3.1 + z * 2.3) +
-      0.035 * Math.sin(x * 9.7 - z * 7.1) +
-      0.02 * Math.sin((x + z) * 21.3);
-    c.copy(cInner).lerp(cOuter, u);
-    const ao = 0.84 + 0.16 * Math.min(1, u * 4.5);
-    // Broad terrain undulation plus a soft contact shadow where the ground
-    // meets the carved rim on both sides of the band.
-    const macro = 1 + 0.05 * Math.sin(x * 0.38 + z * 0.27) + 0.03 * Math.sin(x * 0.83 - z * 0.61);
-    const contact = 1 - 0.16 * Math.max(0, 1 - Math.min(u, 1 - u) * 7);
-    c.multiplyScalar((ao + grain) * macro * contact);
-    if (u > 0.9) c.lerp(cEdge, (u - 0.9) * 3.5);
-    colors[i * 3] = c.r;
-    colors[i * 3 + 1] = c.g;
-    colors[i * 3 + 2] = c.b;
+function paintStandColors(geo: THREE.BufferGeometry, topColor: string, sideColor: string): void {
+  const count = geo.attributes.position.count;
+  const normals = geo.attributes.normal;
+  const top = new THREE.Color(topColor);
+  const side = new THREE.Color(sideColor);
+  const colors = new Float32Array(count * 3);
+  for (let i = 0; i < count; i++) {
+    const color = normals.getY(i) > 0.65 ? top : side;
+    colors[i * 3] = color.r;
+    colors[i * 3 + 1] = color.g;
+    colors[i * 3 + 2] = color.b;
   }
   geo.setAttribute('color', new THREE.BufferAttribute(colors, 3));
   geo.deleteAttribute('uv');
 }
 
-function paintStrata(
-  geo: THREE.BufferGeometry,
-  bands: readonly string[],
-  seed: number,
-  seamStrength = 0.16
-): void {
-  geo.computeBoundingBox();
-  const bb = geo.boundingBox;
-  const minY = bb ? bb.min.y : 0;
-  const maxY = bb ? bb.max.y : 1;
-  const span = Math.max(0.0001, maxY - minY);
-  const pos = geo.attributes.position;
-  const colors = new Float32Array(pos.count * 3);
-  const cs = bands.map((b) => new THREE.Color(b));
-  const c = new THREE.Color();
-  for (let i = 0; i < pos.count; i++) {
-    const x = pos.getX(i);
-    const z = pos.getZ(i);
-    const y = pos.getY(i);
-    const f = ((y - minY) / span) * (cs.length - 1);
-    const i0 = Math.max(0, Math.min(cs.length - 1, Math.floor(f)));
-    const i1 = Math.min(cs.length - 1, i0 + 1);
-    c.copy(cs[i0]).lerp(cs[i1], f - i0);
-    const grain =
-      1 +
-      0.07 * Math.sin(x * 6.1 + seed) +
-      0.05 * Math.sin(z * 8.3 + y * 13) +
-      0.035 * Math.sin(y * 46 + x * 1.7) +
-      0.025 * Math.sin(x * 23 - z * 19 + y * 5);
-    // Darker seams at band boundaries and scattered pebble speckle read as real strata.
-    const bandPos = f - Math.floor(f);
-    const seam = Math.max(0, 1 - Math.min(bandPos, 1 - bandPos) * 9);
-    const pebble = Math.pow(Math.max(0, Math.sin(x * 13.7 + z * 11.3 + y * 7.1)), 16);
-    c.multiplyScalar(grain * (1 - seam * seamStrength) + pebble * 0.12);
-    colors[i * 3] = c.r;
-    colors[i * 3 + 1] = c.g;
-    colors[i * 3 + 2] = c.b;
+function paintSolidColor(geo: THREE.BufferGeometry, color: string): void {
+  const c = new THREE.Color(color);
+  const colors = new Float32Array(geo.attributes.position.count * 3);
+  for (let i = 0; i < colors.length; i += 3) {
+    colors[i] = c.r;
+    colors[i + 1] = c.g;
+    colors[i + 2] = c.b;
   }
   geo.setAttribute('color', new THREE.BufferAttribute(colors, 3));
   geo.deleteAttribute('uv');
-}
-
-/**
- * Derives a surface-feature colour for a given (x, z) position on the rim
- * top, blending the site's rock and plant palette so the rim reads as an
- * extension of the terrain rather than a uniform stone slab. Used both for
- * the top face colour and for carrying the edge colour into the wall band.
- */
-interface RimColorPalette {
-  top: THREE.Color;
-  rockMix: THREE.Color;
-  plants: THREE.Color[] | null;
-  wetMix: THREE.Color;
-  damp: THREE.Color;
-}
-
-// Parsed palette per profile, so per-vertex edge sampling does not re-create
-// colour objects for every vertex of every rim.
-const rimPaletteCache = new WeakMap<SiteProfile, RimColorPalette>();
-
-function getRimPalette(profile: SiteProfile): RimColorPalette {
-  let pal = rimPaletteCache.get(profile);
-  if (!pal) {
-    const [rock0, rock1] = profile.rock;
-    pal = {
-      top: new THREE.Color(profile.rim[0]),
-      rockMix: new THREE.Color(rock0).lerp(new THREE.Color(rock1), 0.5),
-      plants: profile.plants?.length ? profile.plants.map((c) => new THREE.Color(c)) : null,
-      wetMix: new THREE.Color(profile.biome === 'wetland' ? '#607767' : '#2d7a89'),
-      damp: new THREE.Color('#4a7060'),
-    };
-    rimPaletteCache.set(profile, pal);
-  }
-  return pal;
-}
-
-function rimEdgeColor(x: number, z: number, profile: SiteProfile, tmp: THREE.Color): THREE.Color {
-  const pal = getRimPalette(profile);
-  const isCoastalOrWet = profile.biome === 'coastal' || profile.biome === 'wetland';
-  const isWaterfall = profile.biome === 'waterfall';
-
-  // Base: the rim top colour.
-  tmp.copy(pal.top);
-
-  // Blend in terrain rock tones at the outer ring so the stone slab reads as
-  // the same geological material as the landscape edge above it.
-  const outerR = Math.max(Math.abs(x), Math.abs(z));
-  const edgeBlend = Math.max(0, (outerR - 5.5) / 2.9); // 0 at centre → 1 at rim lip
-
-  tmp.lerp(pal.rockMix, edgeBlend * 0.55);
-
-  // Blend in ground-cover green for vegetated biomes.
-  if (pal.plants && !isCoastalOrWet) {
-    const cPlant = pal.plants[Math.floor(edgeBlend * (pal.plants.length - 0.001))];
-    tmp.lerp(cPlant, edgeBlend * 0.28 * (1 - edgeBlend));
-  }
-
-  // Water-biome edge: tint toward shallow water colour so the sea/river appears
-  // to lap right against the cut slab wall.
-  if (isCoastalOrWet) {
-    tmp.lerp(pal.wetMix, edgeBlend * 0.42);
-  } else if (isWaterfall) {
-    // Waterfall sites: carry a damp, mossy tone to the perimeter.
-    tmp.lerp(pal.damp, edgeBlend * 0.28);
-  }
-
-  return tmp;
 }
 
 /** Square cutaway block with layered earth walls, used for the estate dioramas. */
 export function addSquareRim(g: THREE.Group, profile: SiteProfile): void {
-  const [top, edge, band, wall] = profile.rim;
-  // Subdivided so the carved lip and the two small ledges are real geometry,
-  // not just painted bands — still one mesh and one material.
-  // Shallower block (0.62 deep, was 1.2) so the stand reads as a thin plinth
-  // under the terrain rather than a second slab. Fewer, softer seams keep the
-  // wall from repeating the same stripe pattern all the way down.
+  const [top, , , wall] = profile.rim;
+  // Keep the stand finish clean and solid; geometry still provides the lip
+  // and shallow ledges without busy painted strata or weathering.
   const geo = new THREE.BoxGeometry(
     STAND_BLOCK_HALF * 2,
     0.62,
@@ -958,12 +832,7 @@ export function addSquareRim(g: THREE.Group, profile: SiteProfile): void {
     12,
     10
   ).translate(0, -0.31, 0);
-  paintStrata(geo, [wall, band, edge], 3.4, 0.05);
   const pos = geo.attributes.position;
-  const col = geo.attributes.color as THREE.BufferAttribute;
-  const cTop = new THREE.Color(top);
-  const cTmp = new THREE.Color();
-  const cEdge = new THREE.Color(edge);
   for (let i = 0; i < pos.count; i++) {
     const x = pos.getX(i);
     const y = pos.getY(i);
@@ -976,47 +845,13 @@ export function addSquareRim(g: THREE.Group, profile: SiteProfile): void {
       pos.setX(i, x * (1 - 0.012 * lip) + 0.035 * chip);
       pos.setZ(i, z * (1 - 0.012 * lip) + 0.021 * chip);
       pos.setY(i, y - lip * (0.018 + 0.014 * Math.sin(x * 7.3 - z * 5.9)));
-      // Macro terrain variation, a faint plaza/cross-path accent and contact
-      // darkening where the top surface meets the cut wall.
-      const macro =
-        1 + 0.045 * Math.sin(x * 0.47 + z * 0.29) + 0.03 * Math.sin(x * 0.93 - z * 0.71);
-      const plaza = Math.max(0, 1 - Math.hypot(x, z) / 3.4) * 0.09;
-      const path = Math.exp(-Math.min(Math.abs(x), Math.abs(z)) * 1.7) * 0.055;
-      const contact = 1 - 0.2 * Math.max(0, (perimeter - 0.82) / 0.18);
-      const tone = (macro + plaza + path) * contact;
-      // Blend a surface-feature colour toward the perimeter so the terrain
-      // edge continues seamlessly onto the top of the rim slab.
-      rimEdgeColor(x, z, profile, cTmp);
-      cTop.set(top);
-      cTop.lerp(cTmp, Math.max(0, (perimeter - 0.3) / 0.7) * 0.72);
-      col.setXYZ(
-        i,
-        Math.min(1, cTop.r * tone),
-        Math.min(1, cTop.g * tone),
-        Math.min(1, cTop.b * tone)
-      );
     } else if (y > -0.36) {
       // Shallow stepped ledges on the four walls give the strata relief.
       const step = y > -0.14 ? 0.055 : 0.026;
       if (Math.abs(x) > STAND_BLOCK_HALF - 0.2) pos.setX(i, x + Math.sign(x) * step);
       if (Math.abs(z) > STAND_BLOCK_HALF - 0.2) pos.setZ(i, z + Math.sign(z) * step);
-      // Contact shade just under the lip where wall meets ground.
-      const contact = 1 - 0.18 * Math.max(0, 1 - Math.abs(y + 0.02) / 0.16);
-      // Carry the terrain-edge feature colour into the top band of the wall
-      // face (y > -0.14) so rivers, roads and soil seams continue through the
-      // cut rather than stopping dead at the slab edge.
-      if (y > -0.14) {
-        const wallBlend = Math.max(0, 1 - Math.abs(y + 0.07) / 0.07); // peaks at y≈−0.07
-        rimEdgeColor(x, z, profile, cTmp);
-        cEdge.set(edge);
-        cEdge.lerp(cTmp, wallBlend * 0.6);
-        col.setXYZ(i, cEdge.r * contact, cEdge.g * contact, cEdge.b * contact);
-      } else {
-        col.setXYZ(i, col.getX(i) * contact, col.getY(i) * contact, col.getZ(i) * contact);
-      }
     }
   }
-  col.needsUpdate = true;
   pos.needsUpdate = true;
   // The carved lip and the stone ledges must never push past the stand's
   // shared outer boundary.
@@ -1029,7 +864,7 @@ export function addSquareRim(g: THREE.Group, profile: SiteProfile): void {
     else if (z < -STAND_BLOCK_HALF) pos.setZ(i, -STAND_BLOCK_HALF);
   }
   geo.computeVertexNormals();
-  weatherVertexColors(geo, { ao: 0.16, exposure: 0.06, grain: 0.05, aoSpan: 1.2 });
+  paintStandColors(geo, top, wall);
   geo.computeBoundingSphere();
   const mesh = new THREE.Mesh(geo, getRimMaterial());
   mesh.receiveShadow = true;
@@ -1040,42 +875,37 @@ export function addSquareRim(g: THREE.Group, profile: SiteProfile): void {
 }
 
 function addCraftedRim(g: THREE.Group, profile: SiteProfile): void {
-  // The square stratified block is the house style for every landmark; the old
-  // circular rim is retained only for profiles that explicitly opt back in.
+  // The square two-tone block is the house style; the circular rim is
+  // retained only for profiles that explicitly opt back in.
   if (profile.square !== false) {
     addSquareRim(g, profile);
     return;
   }
-  const [top, edge, band, wall] = profile.rim;
-  // The circular stand keeps the same proportions as before but is measured
-  // from the shared footprint, so its skirt can no longer bulge past it.
+  const [top, , , wall] = profile.rim;
+  // Keep the optional circular stand in the same solid two-tone palette.
   const rTop = STAND_HALF - 0.78;
   const rOuter = STAND_HALF - 0.18;
   const rBevel = STAND_HALF - 0.02;
   const topGeo = new THREE.RingGeometry(rTop, rOuter, 120, 2)
     .rotateX(-Math.PI / 2)
     .translate(0, 0.185, 0);
-  paintRadial(topGeo, top, edge, band, rTop, rOuter);
-
   const bevelGeo = new THREE.CylinderGeometry(rOuter, rBevel, 0.075, 120, 1, true).translate(
     0,
     0.147,
     0
   );
-  paintStrata(bevelGeo, [edge, band], 1.7);
-
   const skirtGeo = new THREE.CylinderGeometry(rBevel, STAND_HALF, 0.135, 120, 3, true).translate(
     0,
     0.045,
     0
   );
-  paintStrata(skirtGeo, [wall, band, top], 4.2);
-
   const merged = mergeGeometries([topGeo, bevelGeo, skirtGeo], false);
   topGeo.dispose();
   bevelGeo.dispose();
   skirtGeo.dispose();
   if (!merged) return;
+  merged.computeVertexNormals();
+  paintStandColors(merged, top, wall);
   merged.computeBoundingSphere();
   const mesh = new THREE.Mesh(merged, getRimMaterial());
   mesh.receiveShadow = true;
@@ -1179,7 +1009,6 @@ function addVibrantAccents(g: THREE.Group, key: string, profile: SiteProfile): v
  */
 function addRimEdgeContinuity(g: THREE.Group, profile: SiteProfile): void {
   const positions: number[] = [];
-  const colors: number[] = [];
   const indices: number[] = [];
   // Pilot plinths already carry their own skirt and strata at their real edge;
   // this band floats past that edge (a lip), so skip it for them.
@@ -1189,10 +1018,6 @@ function addRimEdgeContinuity(g: THREE.Group, profile: SiteProfile): void {
   const TOP_Y = 0.0; // just flush with the slab top
   const BOT_Y = TOP_Y - BAND_H;
   const SEG = 20; // segments along each edge
-
-  const cTmp = new THREE.Color();
-  const cBot = new THREE.Color(profile.rim[1]); // edge colour at the bottom of the band
-  const cFade = new THREE.Color();
 
   // Emit one edge of quads. `edgeFn(t)` returns the [x, z] world position on
   // the slab perimeter at parametric position t ∈ [0,1].
@@ -1205,16 +1030,7 @@ function addRimEdgeContinuity(g: THREE.Group, profile: SiteProfile): void {
       const wx = x + outX * 0.015;
       const wz = z + outZ * 0.015;
 
-      // Top vertex: colour sampled from the terrain edge feature.
-      rimEdgeColor(x, z, profile, cTmp);
-      positions.push(wx, TOP_Y, wz);
-      colors.push(cTmp.r, cTmp.g, cTmp.b);
-
-      // Bottom vertex: fades toward the strata edge colour so the band
-      // dissolves naturally into the geology below.
-      cFade.copy(cTmp).lerp(cBot, 0.65);
-      positions.push(wx, BOT_Y, wz);
-      colors.push(cFade.r, cFade.g, cFade.b);
+      positions.push(wx, TOP_Y, wz, wx, BOT_Y, wz);
     }
     for (let i = 0; i < SEG; i++) {
       const t0 = base + i * 2;
@@ -1241,9 +1057,9 @@ function addRimEdgeContinuity(g: THREE.Group, profile: SiteProfile): void {
 
   const geo = new THREE.BufferGeometry();
   geo.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
-  geo.setAttribute('color', new THREE.Float32BufferAttribute(colors, 3));
   geo.setIndex(indices);
   geo.computeVertexNormals();
+  paintSolidColor(geo, profile.rim[3]);
   geo.computeBoundingSphere();
 
   const mesh = new THREE.Mesh(geo, getRimMaterial());
