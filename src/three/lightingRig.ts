@@ -52,11 +52,42 @@ export function updateShadowMood(
   motionScale = 1
 ): void {
   const k = motionScale === 0 ? 1 : 1 - Math.exp(-Math.max(0, dt) * 2.4);
-  const outdoorIntensity = THREE.MathUtils.lerp(0.68, 0.44, THREE.MathUtils.clamp(night, 0, 1)) - hor * 0.06;
+  const outdoorIntensity =
+    THREE.MathUtils.lerp(0.68, 0.44, THREE.MathUtils.clamp(night, 0, 1)) - hor * 0.06;
   const targetIntensity = THREE.MathUtils.lerp(outdoorIntensity, 0.5, studioWeight);
   const targetRadius = THREE.MathUtils.lerp(4.0 + hor * 0.7 + night * 0.6, 5.0, studioWeight);
   light.shadow.intensity += (targetIntensity - light.shadow.intensity) * k;
   light.shadow.radius += (targetRadius - light.shadow.radius) * k;
+}
+
+/** Daylight fill targets preserve more directional contrast on pale miniatures. */
+const DAY_FILL_BASE = 1.0;
+const DAY_HEMI_BASE = 0.82;
+const NIGHT_FILL_BASE = 0.85;
+const NIGHT_HEMI_BASE = 0.7;
+const STUDIO_FILL_BASE = 1.3;
+const STUDIO_HEMI_BASE = 0.95;
+
+/** Broad, shadowless fill intensity across day, night, golden hour and Studio. */
+export function daylightFillTarget(
+  day: number,
+  seasonalWarmth: number,
+  horizon: number,
+  studioWeight: number
+): number {
+  const outdoor =
+    (DAY_FILL_BASE + 0.12 * seasonalWarmth) * day + NIGHT_FILL_BASE * (1 - day) + horizon * 0.3;
+  return THREE.MathUtils.lerp(outdoor, STUDIO_FILL_BASE, studioWeight);
+}
+
+/** Hemisphere fill intensity, preserving night readability and Studio calibration. */
+export function hemisphereLightTarget(
+  day: number,
+  seasonalWarmth: number,
+  studioWeight: number
+): number {
+  const outdoor = (DAY_HEMI_BASE + 0.12 * seasonalWarmth) * day + NIGHT_HEMI_BASE * (1 - day);
+  return THREE.MathUtils.lerp(outdoor, STUDIO_HEMI_BASE, studioWeight);
 }
 
 /** Subtle cool/warm back light that separates cliffs, domes and trees from the sky. */
@@ -175,7 +206,7 @@ export const AUTO_EXPOSURE_ADAPT_RATE = 1.6;
  */
 export const GOD_RAYS_ENABLED = true;
 /** Peak strength of the radial glow in linear HDR before tone mapping. */
-export const GOD_RAY_STRENGTH = 0.10;
+export const GOD_RAY_STRENGTH = 0.1;
 
 /**
  * Strength of the analytical time-of-day grade shift layered on top of each
@@ -292,4 +323,3 @@ export function writeTimeOfDaySunColour(hour: number, out: THREE.Color): number 
 export function middayHighlightGuard(altitude: number): number {
   return THREE.MathUtils.smoothstep(altitude, 0.55, 0.92);
 }
-

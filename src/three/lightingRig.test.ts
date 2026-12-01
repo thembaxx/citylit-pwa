@@ -2,11 +2,26 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import * as THREE from 'three';
 import {
+  daylightFillTarget,
+  hemisphereLightTarget,
   kelvinToRgb,
   middayHighlightGuard,
   sunKelvinForHour,
   writeTimeOfDaySunColour,
 } from './lightingRig.ts';
+
+test('daylight fill keeps directional contrast without changing night or Studio levels', () => {
+  assert.equal(daylightFillTarget(1, 1, 0, 0), 1.12);
+  assert.equal(daylightFillTarget(0, 1, 0, 0), 0.85);
+  assert.equal(daylightFillTarget(1, 1, 0, 1), 1.3);
+  assert.ok(daylightFillTarget(1, 1, 0.5, 0) > daylightFillTarget(1, 1, 0, 0));
+});
+
+test('hemisphere fill preserves night and Studio targets while lowering daylight ambient', () => {
+  assert.equal(hemisphereLightTarget(1, 1, 0), 0.94);
+  assert.equal(hemisphereLightTarget(0, 1, 0), 0.7);
+  assert.equal(hemisphereLightTarget(1, 1, 1), 0.95);
+});
 
 test('kelvinToRgb clamps every channel into 0..1', () => {
   for (const k of [1000, 2800, 3500, 5800, 9000, 12000, 40000]) {

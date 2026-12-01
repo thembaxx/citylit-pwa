@@ -14,6 +14,8 @@ import {
   KELVIN_KEY_MIX,
   KELVIN_LIGHTING,
   MIDDAY_HIGHLIGHT_TRIM,
+  daylightFillTarget,
+  hemisphereLightTarget,
   middayHighlightGuard,
   writeTimeOfDaySunColour,
 } from './lightingRig';
@@ -1181,11 +1183,11 @@ export function createWeatherScene(scene: THREE.Scene): WeatherSceneController {
     if (eclipseAmount > 0) keyIntensityTarget *= 1 - eclipseAmount * 0.55;
 
     seasonFillTmp.copy(winterFillCol).lerp(summerFillCol, seasonCurrent.warmth);
-    let fillTarget = (1.35 + 0.12 * seasonCurrent.warmth) * day + 0.85 * (1 - day) + hor * 0.3;
+    let fillTarget = daylightFillTarget(day, seasonCurrent.warmth, hor, wStudio);
 
     seasonHemiSkyTmp.copy(winterHemiSky).lerp(summerHemiSky, seasonCurrent.warmth);
     seasonHemiGroundTmp.copy(winterHemiGround).lerp(summerHemiGround, seasonCurrent.warmth);
-    let hemiTarget = (1.05 + 0.12 * seasonCurrent.warmth) * day + 0.7 * (1 - day);
+    let hemiTarget = hemisphereLightTarget(day, seasonCurrent.warmth, wStudio);
 
     // Fold studio preset continuously into light targets before exponential smoothing.
     if (wStudio > 0.001) {
@@ -1193,10 +1195,9 @@ export function createWeatherScene(scene: THREE.Scene): WeatherSceneController {
       keyColorTarget.lerp(studioKeyCol, wStudio);
       keyIntensityTarget = THREE.MathUtils.lerp(keyIntensityTarget, 3.1, wStudio);
       seasonFillTmp.lerp(studioFillCol, wStudio);
-      fillTarget = THREE.MathUtils.lerp(fillTarget, 1.3, wStudio);
+
       seasonHemiSkyTmp.lerp(studioHemiSky, wStudio);
       seasonHemiGroundTmp.lerp(studioHemiGround, wStudio);
-      hemiTarget = THREE.MathUtils.lerp(hemiTarget, 0.95, wStudio);
     }
 
     keyLight.position.lerp(keyPosTarget, lightLerp);
