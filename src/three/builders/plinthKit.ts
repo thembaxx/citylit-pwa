@@ -41,6 +41,94 @@ export interface BuiltPilotPlinth {
 }
 
 const rimGeoCache = new Map<string, THREE.BufferGeometry>();
+const undersideGeoCache = new Map<
+  string,
+  { panel: THREE.BufferGeometry; frame: THREE.BufferGeometry; ribs: THREE.BufferGeometry }
+>();
+const undersidePanelMat = new THREE.MeshStandardMaterial({
+  color: '#30363b',
+  roughness: 0.72,
+  metalness: 0.18,
+  side: THREE.DoubleSide,
+});
+const undersideFrameMat = new THREE.MeshStandardMaterial({
+  color: '#9b8056',
+  roughness: 0.58,
+  metalness: 0.42,
+  side: THREE.DoubleSide,
+});
+undersidePanelMat.userData.sharedResource = true;
+undersideFrameMat.userData.sharedResource = true;
+
+function buildPlinthUnderside(
+  silhouette: PlinthSilhouette,
+  half: number,
+  bottomY: number
+): THREE.Group {
+  const key = `${silhouette}_${half.toFixed(2)}_${bottomY.toFixed(2)}`;
+  let geometry = undersideGeoCache.get(key);
+  if (!geometry) {
+    const makeShape = (extent: number): THREE.Shape => {
+      const points = getPlinthOutlinePoints(silhouette, extent, 16);
+      const shape = new THREE.Shape();
+      points.forEach(([x, z], index) => {
+        if (index === 0) shape.moveTo(x, -z);
+        else shape.lineTo(x, -z);
+      });
+      shape.closePath();
+      return shape;
+    };
+
+    const panel = new THREE.ShapeGeometry(makeShape(half * 0.84))
+      .rotateX(-Math.PI / 2)
+      .translate(0, bottomY - 0.008, 0);
+    const outer = getPlinthOutlinePoints(silhouette, half * 0.93, 16);
+    const inner = getPlinthOutlinePoints(silhouette, half * 0.86, 16);
+    const framePositions: number[] = [];
+    const frameIndices: number[] = [];
+    for (let i = 0; i < outer.length; i++) {
+      const [ox, oz] = outer[i];
+      const [ix, iz] = inner[i];
+      framePositions.push(ox, bottomY - 0.009, oz, ix, bottomY - 0.009, iz);
+      const j = (i + 1) % outer.length;
+      const a = i * 2;
+      const b = a + 1;
+      const c = j * 2;
+      const d = c + 1;
+      frameIndices.push(a, b, c, b, d, c);
+    }
+    const frame = new THREE.BufferGeometry();
+    frame.setAttribute('position', new THREE.Float32BufferAttribute(framePositions, 3));
+    frame.setIndex(frameIndices);
+    frame.computeVertexNormals();
+    frame.computeBoundingSphere();
+
+    const ribs = new THREE.BoxGeometry(half * 1.2, 0.035, 0.12);
+    const crossRib = new THREE.BoxGeometry(0.12, 0.035, half * 1.2);
+    const ribsGeo = mergeGeometries([ribs, crossRib], false)!;
+    ribs.dispose();
+    crossRib.dispose();
+    ribsGeo.translate(0, bottomY - 0.026, 0);
+    ribsGeo.computeBoundingSphere();
+    geometry = { panel, frame, ribs: ribsGeo };
+    undersideGeoCache.set(key, geometry);
+    for (const geo of Object.values(geometry)) geo.userData.sharedResource = true;
+  }
+
+  const group = new THREE.Group();
+  const panel = new THREE.Mesh(geometry.panel, undersidePanelMat);
+  panel.name = 'plinth-underside-panel';
+  const frame = new THREE.Mesh(geometry.frame, undersideFrameMat);
+  frame.name = 'plinth-underside-perimeter-frame';
+  const ribs = new THREE.Mesh(geometry.ribs, undersideFrameMat);
+  ribs.name = 'plinth-underside-cross-ribs';
+  for (const mesh of [panel, frame, ribs]) {
+    mesh.userData.noContactStamp = true;
+    mesh.userData.noShadow = true;
+    group.add(mesh);
+  }
+  return group;
+}
 
 /**
  * Generates (and caches) a solid flat stand geometry matching the plinth's
@@ -1022,6 +1110,7 @@ export function buildPilotPlinth(
 
   pedestalGroup.add(buildUndergroundStories(spec.story, spec));
   pedestalGroup.add(buildNameplateMesh(spec, meta));
+  pedestalGroup.add(buildPlinthUnderside(sil, half, botY));
 
   let waterTopMesh: THREE.Mesh | undefined;
   let waterWallMesh: THREE.Mesh | undefined;

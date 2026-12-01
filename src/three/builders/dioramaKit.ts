@@ -819,6 +819,87 @@ function paintSolidColor(geo: THREE.BufferGeometry, color: string): void {
   geo.deleteAttribute('uv');
 }
 
+let standUndersidePanelGeo: THREE.BufferGeometry | null = null;
+let standUndersideFrameGeo: THREE.BufferGeometry | null = null;
+let standUndersideEdgeGeo: THREE.BufferGeometry | null = null;
+let standUndersidePanelMat: THREE.MeshStandardMaterial | null = null;
+let standUndersideFrameMat: THREE.MeshStandardMaterial | null = null;
+let standUndersideEdgeMat: THREE.MeshStandardMaterial | null = null;
+
+function getStandUndersideGeometry(): {
+  panel: THREE.BufferGeometry;
+  frame: THREE.BufferGeometry;
+  edge: THREE.BufferGeometry;
+} {
+  if (!standUndersidePanelGeo) {
+    standUndersidePanelGeo = new THREE.BoxGeometry(
+      STAND_BLOCK_HALF * 2 - 0.42,
+      0.045,
+      STAND_BLOCK_HALF * 2 - 0.42
+    ).translate(0, -0.645, 0);
+    standUndersidePanelGeo.userData.sharedResource = true;
+
+    const supports: THREE.BufferGeometry[] = [];
+    const span = STAND_BLOCK_HALF * 2 - 0.82;
+    for (const offset of [-5.1, -1.7, 1.7, 5.1]) {
+      supports.push(new THREE.BoxGeometry(0.085, 0.035, span).translate(offset, -0.674, 0));
+      supports.push(new THREE.BoxGeometry(span, 0.035, 0.085).translate(0, -0.674, offset));
+    }
+    standUndersideFrameGeo = mergeGeometries(supports, false)!;
+    supports.forEach((geo) => geo.dispose());
+    standUndersideFrameGeo.userData.sharedResource = true;
+
+    const edgeRails = [
+      new THREE.BoxGeometry(15.5, 0.04, 0.12).translate(0, -0.662, -7.72),
+      new THREE.BoxGeometry(15.5, 0.04, 0.12).translate(0, -0.662, 7.72),
+      new THREE.BoxGeometry(0.12, 0.04, 15.5).translate(-7.72, -0.662, 0),
+      new THREE.BoxGeometry(0.12, 0.04, 15.5).translate(7.72, -0.662, 0),
+    ];
+    standUndersideEdgeGeo = mergeGeometries(edgeRails, false)!;
+    edgeRails.forEach((geo) => geo.dispose());
+    standUndersideEdgeGeo.userData.sharedResource = true;
+  }
+  return {
+    panel: standUndersidePanelGeo,
+    frame: standUndersideFrameGeo!,
+    edge: standUndersideEdgeGeo!,
+  };
+}
+
+function addSquareStandUnderside(group: THREE.Group): void {
+  const geometry = getStandUndersideGeometry();
+  standUndersidePanelMat ??= new THREE.MeshStandardMaterial({
+    color: '#3b4143',
+    roughness: 0.76,
+    metalness: 0.16,
+  });
+  standUndersideFrameMat ??= new THREE.MeshStandardMaterial({
+    color: '#827d70',
+    roughness: 0.68,
+    metalness: 0.28,
+  });
+  standUndersideEdgeMat ??= new THREE.MeshStandardMaterial({
+    color: '#b18b52',
+    roughness: 0.48,
+    metalness: 0.56,
+  });
+  standUndersidePanelMat.userData.sharedResource = true;
+  standUndersideFrameMat.userData.sharedResource = true;
+  standUndersideEdgeMat.userData.sharedResource = true;
+
+  const panel = new THREE.Mesh(geometry.panel, standUndersidePanelMat);
+  panel.name = 'stand-underside-panel';
+  const frame = new THREE.Mesh(geometry.frame, standUndersideFrameMat);
+  frame.name = 'stand-underside-cross-supports';
+  const edge = new THREE.Mesh(geometry.edge, standUndersideEdgeMat);
+  edge.name = 'stand-underside-perimeter-rail';
+  for (const mesh of [panel, frame, edge]) {
+    mesh.userData.standGeometry = true;
+    mesh.userData.noContactStamp = true;
+    group.add(mesh);
+  }
+}
+
 /** Square cutaway block with layered earth walls, used for the estate dioramas. */
 export function addSquareRim(g: THREE.Group, profile: SiteProfile): void {
   const [top, , , wall] = profile.rim;
@@ -872,6 +953,7 @@ export function addSquareRim(g: THREE.Group, profile: SiteProfile): void {
   // and never counted as content that has to fit inside itself.
   mesh.userData.standGeometry = true;
   g.add(mesh);
+  addSquareStandUnderside(g);
 }
 
 function addCraftedRim(g: THREE.Group, profile: SiteProfile): void {

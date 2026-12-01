@@ -148,6 +148,17 @@ test('all curated landmark builders produce geometry without audit issues', asyn
       const audit = auditLandmarkGeometry(group);
       assert.equal(audit.ok, true, `${key} geometry audit failed:\n${audit.issues.join('\n')}`);
       const spec = PILOT_PLINTH_SPECS[key];
+      const undersidePanels: string[] = [];
+      group.traverse((obj) => {
+        if (obj.name === 'stand-underside-panel' || obj.name === 'plinth-underside-panel') {
+          undersidePanels.push(obj.name);
+        }
+      });
+      assert.equal(
+        undersidePanels.length,
+        1,
+        `${key} should have one finished stand underside panel`
+      );
       if (spec) {
         const containment = auditStandContainment(
           group,

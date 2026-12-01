@@ -229,9 +229,9 @@
     "semantic_hash": ""
   },
   "src/three/builders/dioramaKit.ts": {
-    "mtime": 1796128209.1051567,
-    "seen": 1796128314.614811,
-    "ast_hash": "acc9837f17d9227f47be3cc933d4acea",
+    "mtime": 1796142524.0874312,
+    "seen": 1796142561.7933383,
+    "ast_hash": "916aedf958561da89de8aa5a6cf0d816",
     "semantic_hash": ""
   },
   "src/three/builders/landmarksA.ts": {
@@ -643,9 +643,9 @@
     "semantic_hash": ""
   },
   "plans/README.md": {
-    "mtime": 1796140125.6233861,
-    "seen": 1796140140.2446651,
-    "ast_hash": "614f52c11c2a5e9305943cb8275fd2d1",
+    "mtime": 1796140252.5773394,
+    "seen": 1796141755.0583556,
+    "ast_hash": "ece819b619a6eee58c56d2afbe79cb39",
     "semantic_hash": ""
   },
   "probe-flicker.mjs": {
@@ -6523,9 +6523,9 @@
     "semantic_hash": ""
   },
   "src/three/builders/plinthKit.ts": {
-    "mtime": 1795932781.7588358,
-    "seen": 1795933070.54577,
-    "ast_hash": "14de02749a54f7807f607d8629e9f27f",
+    "mtime": 1796142722.7971334,
+    "seen": 1796142769.027932,
+    "ast_hash": "cba379357e09d081c487c73017f86d84",
     "semantic_hash": ""
   },
   "src/three/creatures/effects.ts": {
@@ -6751,9 +6751,9 @@
     "semantic_hash": ""
   },
   "src/three/landmarkGeometryAudit.test.ts": {
-    "mtime": 1795933091.6124697,
-    "seen": 1795933107.3328497,
-    "ast_hash": "9b3ce5fc4c3c3fa6296742f5c6b752ef",
+    "mtime": 1796142594.7765563,
+    "seen": 1796142667.0399785,
+    "ast_hash": "8f707eb7f41528e3da0c9916f53bca84",
     "semantic_hash": ""
   },
   "src/three/landmarkGeometryAudit.ts": {
