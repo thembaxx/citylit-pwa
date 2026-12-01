@@ -54,12 +54,19 @@ import { ScaleRulerModal } from './components/ScaleRulerModal';
 import { SearchSheet } from './components/SearchSheet';
 import { SettingsModal } from './components/SettingsModal';
 import { TopBar } from './components/TopBar';
+import { MyCitylitSheet, type MyCitylitTab } from './components/MyCitylitSheet';
 import { WeatherWidget } from './components/WeatherWidget';
 import { EASTER_EGGS } from './data/easterEggs';
 import { LANDMARKS, PROVINCES, slugifyLandmark } from './data/landmarks';
 import { formatMetres, referenceHeightM, SCALE_FACTS, scaleRatio } from './data/scaleFacts';
 import { HERITAGE_ROUTES } from './data/routes';
 import { getSkyEvent, getUpcomingSkyEvents } from './data/skyEvents';
+import {
+  createCollectionId,
+  decodeSharedCollection,
+  type LandmarkCollection,
+} from './lib/tripPlanning';
+import { deleteJournalPhoto, saveJournalPhoto } from './services/journalPhotoService';
 import { getWeatherMoment } from './data/weatherMoments';
 import {
   fetchLiveWeather,
@@ -81,6 +88,7 @@ import type {
   CitylitSettings,
   ForecastSlot,
   LandmarkNote,
+  LandmarkVisitDetails,
   LiveWeatherSample,
   NoteCategory,
   ResolvedTheme,
@@ -97,11 +105,31 @@ function readInitialLandmarkIndex(): number {
   const requestedIndex = LANDMARKS.findIndex((lm) => slugifyLandmark(lm.k) === hash);
   const route = HERITAGE_ROUTES.find((candidate) => candidate.id === INITIAL_ROUTE_ID);
   if (route) return resolveRouteStopIndex(route.stopIndices, requestedIndex);
-  return requestedIndex >= 0 ? requestedIndex : 0;
+  if (
+    INITIAL_SHARED_COLLECTION?.indices.length &&
+    !INITIAL_SHARED_COLLECTION.indices.includes(requestedIndex)
+  ) {
+    return INITIAL_SHARED_COLLECTION.indices[0];
+  }
+  if (requestedIndex >= 0) return requestedIndex;
+  const sharedFirst = INITIAL_SHARED_COLLECTION?.indices[0];
+  if (sharedFirst !== undefined) return sharedFirst;
+  try {
+    const lastViewed = Number(localStorage.getItem('cl-last-landmark'));
+    if (Number.isInteger(lastViewed) && lastViewed >= 0 && lastViewed < LANDMARKS.length)
+      return lastViewed;
+  } catch {
+    // Ignore storage failures.
+  }
+  return 0;
 }
 
 const INITIAL_GLOBE = readInitialGlobeState(PROVINCES);
 const INITIAL_ROUTE_ID = readInitialRouteId(HERITAGE_ROUTES.map((route) => route.id));
+const INITIAL_SHARED_COLLECTION =
+  typeof window === 'undefined'
+    ? null
+    : decodeSharedCollection(new URLSearchParams(window.location.search).get('collection') ?? '');
 
 // The passport's discovery charts are only needed after the user opens it.
 const PassportModal = lazy(() =>
@@ -196,6 +224,119 @@ function readStoredSavedPlaces(): SavedCustomPlace[] {
         typeof p.savedAt === 'number'
       );
     });
+  } catch {
+    return [];
+  }
+}
+
+const ITINERARY_STORAGE_KEY = 'cl-itinerary';
+const COLLECTIONS_STORAGE_KEY = 'cl-collections';
+const VISIT_DATES_KEY = 'cl-visit-dates';
+const VISIT_DETAILS_KEY = 'cl-visit-details';
+
+function readStoredItinerary(): number[] {
+  try {
+    const parsed = JSON.parse(localStorage.getItem(ITINERARY_STORAGE_KEY) ?? '[]') as unknown;
+    if (!Array.isArray(parsed)) return [];
+    return [
+      ...new Set(
+        parsed.filter(
+          (index): index is number =>
+            Number.isInteger(index) && index >= 0 && index < LANDMARKS.length
+        )
+      ),
+    ].slice(0, LANDMARKS.length);
+  } catch {
+    return [];
+  }
+}
+
+function readStoredVisitDates(): Record<number, number> {
+  try {
+    const parsed = JSON.parse(localStorage.getItem(VISIT_DATES_KEY) ?? '{}') as Record<
+      string,
+      unknown
+    >;
+    if (!parsed || typeof parsed !== 'object') return {};
+    const dates: Record<number, number> = {};
+    for (const [rawIndex, time] of Object.entries(parsed)) {
+      const index = Number(rawIndex);
+      if (
+        Number.isInteger(index) &&
+        index >= 0 &&
+        index < LANDMARKS.length &&
+        typeof time === 'number' &&
+        Number.isFinite(time)
+      ) {
+        dates[index] = time;
+      }
+    }
+    return dates;
+  } catch {
+    return {};
+  }
+}
+
+function readStoredVisitDetails(): Record<number, LandmarkVisitDetails> {
+  try {
+    const parsed = JSON.parse(localStorage.getItem(VISIT_DETAILS_KEY) ?? '{}') as Record<
+      string,
+      unknown
+    >;
+    if (!parsed || typeof parsed !== 'object') return {};
+    const details: Record<number, LandmarkVisitDetails> = {};
+    for (const [rawIndex, rawValue] of Object.entries(parsed)) {
+      const index = Number(rawIndex);
+      if (
+        !Number.isInteger(index) ||
+        index < 0 ||
+        index >= LANDMARKS.length ||
+        !rawValue ||
+        typeof rawValue !== 'object'
+      )
+        continue;
+      const value = rawValue as Partial<LandmarkVisitDetails>;
+      details[index] = {
+        ...(typeof value.openingHours === 'string'
+          ? { openingHours: value.openingHours.slice(0, 240) }
+          : {}),
+        ...(typeof value.accessNotes === 'string'
+          ? { accessNotes: value.accessNotes.slice(0, 500) }
+          : {}),
+        ...(typeof value.officialUrl === 'string' && /^https:\/\//i.test(value.officialUrl)
+          ? { officialUrl: value.officialUrl.slice(0, 2048) }
+          : {}),
+        ...(typeof value.verifiedAt === 'number' && Number.isFinite(value.verifiedAt)
+          ? { verifiedAt: value.verifiedAt }
+          : {}),
+      };
+    }
+    return details;
+  } catch {
+    return {};
+  }
+}
+
+function readStoredCollections(): LandmarkCollection[] {
+  try {
+    const parsed = JSON.parse(localStorage.getItem(COLLECTIONS_STORAGE_KEY) ?? '[]') as unknown;
+    if (!Array.isArray(parsed)) return [];
+    return parsed
+      .filter((item): item is LandmarkCollection => {
+        if (!item || typeof item !== 'object') return false;
+        const value = item as Partial<LandmarkCollection>;
+        return (
+          typeof value.id === 'string' &&
+          typeof value.name === 'string' &&
+          typeof value.createdAt === 'number' &&
+          Array.isArray(value.indices) &&
+          value.indices.length > 0 &&
+          value.indices.every(
+            (index) => Number.isInteger(index) && index >= 0 && index < LANDMARKS.length
+          )
+        );
+      })
+      .slice(0, 100);
   } catch {
     return [];
   }
@@ -435,6 +576,15 @@ export function App() {
   const [hintVisible, setHintVisible] = useState(true);
   const [cineKey, setCineKey] = useState<number | null>(null);
   const [stampBanner, setStampBanner] = useState<string | null>(null);
+  const [myCitylitOpen, setMyCitylitOpen] = useState(Boolean(INITIAL_SHARED_COLLECTION));
+  const [myCitylitTab, setMyCitylitTab] = useState<MyCitylitTab>('plan');
+  const [itinerary, setItinerary] = useState<number[]>(
+    () => INITIAL_SHARED_COLLECTION?.indices ?? readStoredItinerary()
+  );
+  const [visitedAt, setVisitedAt] = useState<Record<number, number>>(readStoredVisitDates);
+  const [visitDetails, setVisitDetails] =
+    useState<Record<number, LandmarkVisitDetails>>(readStoredVisitDetails);
+  const [collections, setCollections] = useState<LandmarkCollection[]>(readStoredCollections);
 
   const activeRoute = useMemo(
     () => HERITAGE_ROUTES.find((r) => r.id === activeRouteId) ?? null,
@@ -615,6 +765,11 @@ export function App() {
     (nextIndex: number, opts: { cinematic?: boolean; immediate?: boolean } = {}) => {
       const wrapped = ((nextIndex % LANDMARKS.length) + LANDMARKS.length) % LANDMARKS.length;
       setIndex(wrapped);
+      try {
+        localStorage.setItem('cl-last-landmark', String(wrapped));
+      } catch {
+        // Ignore storage failures.
+      }
       setFactText(null);
       setActiveNoteCallout(null);
       setPinDropMode(false);
@@ -1056,24 +1211,30 @@ export function App() {
   useEffect(() => {
     if (visited.has(index)) return undefined;
     const timer = window.setTimeout(() => {
-      setVisited((prev) => {
-        if (prev.has(index)) return prev;
-        const next = new Set(prev);
-        next.add(index);
+      const next = new Set(visited);
+      next.add(index);
+      setVisited(next);
+      try {
+        localStorage.setItem('cl-vs', JSON.stringify([...next]));
+      } catch {
+        // Ignore storage failures
+      }
+      if (!visitedAt[index]) {
+        const dates = { ...visitedAt, [index]: Date.now() };
+        setVisitedAt(dates);
         try {
-          localStorage.setItem('cl-vs', JSON.stringify([...next]));
+          localStorage.setItem(VISIT_DATES_KEY, JSON.stringify(dates));
         } catch {
           // Ignore storage failures
         }
-        return next;
-      });
+      }
       setStampBanner(LANDMARKS[index].k);
       launchConfetti();
       if (stampTimerRef.current) window.clearTimeout(stampTimerRef.current);
       stampTimerRef.current = window.setTimeout(() => setStampBanner(null), 2200);
     }, 3000);
     return () => window.clearTimeout(timer);
-  }, [index, visited, launchConfetti]);
+  }, [index, visited, visitedAt, launchConfetti]);
 
   // Auto-tour follows the active curated route, or the full atlas when no route is selected.
   // Pausing while the document is hidden avoids advancing through places off-screen.
@@ -1332,7 +1493,8 @@ export function App() {
       text: string,
       category: NoteCategory = 'memory',
       customPosition?: readonly [number, number, number],
-      targetIndex = index
+      targetIndex = index,
+      photoId?: string
     ) => {
       const existing = notesByLandmarkRef.current[targetIndex] ?? [];
       const position: [number, number, number] = customPosition
@@ -1349,6 +1511,7 @@ export function App() {
             : `note-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
         text,
         category,
+        ...(photoId ? { photoId } : {}),
         position,
         createdAt: Date.now(),
       };
@@ -1365,6 +1528,26 @@ export function App() {
       showToast('Pinned private note in 3D');
     },
     [index, persistNotes, showToast]
+  );
+
+  const handleAddPhotoMemory = useCallback(
+    async (file: File, caption: string, targetIndex: number) => {
+      let saved: { id: string; blob: Blob } | null = null;
+      try {
+        saved = await saveJournalPhoto(file);
+        handleAddNote(
+          caption || `Photo memory at ${LANDMARKS[targetIndex].k}`,
+          'photo',
+          undefined,
+          targetIndex,
+          saved.id
+        );
+      } catch (error) {
+        if (saved) void deleteJournalPhoto(saved.id);
+        showToast(error instanceof Error ? error.message : 'Could not save this photo');
+      }
+    },
+    [handleAddNote, showToast]
   );
 
   const handleUpdateNote = useCallback(
@@ -1384,6 +1567,8 @@ export function App() {
   const handleDeleteNote = useCallback(
     (noteId: string, targetIndex = index) => {
       const existing = notesByLandmarkRef.current[targetIndex] ?? [];
+      const removedNote = existing.find((note) => note.id === noteId);
+      if (removedNote?.photoId) void deleteJournalPhoto(removedNote.photoId);
       const updatedList = existing.filter((n) => n.id !== noteId);
       const next = { ...notesByLandmarkRef.current };
       if (updatedList.length > 0) next[targetIndex] = updatedList;
@@ -1485,6 +1670,26 @@ export function App() {
       setGlobeOpen(true);
     },
     [visited, index]
+  );
+
+  const handleShareUrl = useCallback(
+    async (url: string, title: string) => {
+      if (navigator.share) {
+        try {
+          await navigator.share({ title: `${title} · Citylit`, url });
+          return;
+        } catch {
+          // Fall through to clipboard if sharing was cancelled or unavailable.
+        }
+      }
+      try {
+        await navigator.clipboard.writeText(url);
+        showToast('Collection link copied');
+      } catch {
+        showToast('Could not copy the link');
+      }
+    },
+    [showToast]
   );
 
   const handleToggleSound = useCallback(() => {
@@ -1668,6 +1873,104 @@ export function App() {
     [showToast]
   );
 
+  const persistCollections = useCallback(
+    (next: LandmarkCollection[]) => {
+      setCollections(next);
+      try {
+        localStorage.setItem(COLLECTIONS_STORAGE_KEY, JSON.stringify(next));
+      } catch {
+        showToast('Collections could not be saved on this device');
+      }
+    },
+    [showToast]
+  );
+
+  const addItineraryStop = useCallback(
+    (stop: number) => {
+      setItinerary((previous) => {
+        if (previous.includes(stop)) return previous;
+        const next = [...previous, stop];
+        try {
+          localStorage.setItem(ITINERARY_STORAGE_KEY, JSON.stringify(next));
+        } catch {
+          showToast('Itinerary could not be saved on this device');
+        }
+        return next;
+      });
+    },
+    [showToast]
+  );
+
+  const replaceItinerary = useCallback(
+    (indices: number[]) => {
+      const next = [
+        ...new Set(
+          indices.filter((stop) => Number.isInteger(stop) && stop >= 0 && stop < LANDMARKS.length)
+        ),
+      ];
+      setItinerary(next);
+      try {
+        localStorage.setItem(ITINERARY_STORAGE_KEY, JSON.stringify(next));
+      } catch {
+        showToast('Itinerary could not be saved on this device');
+      }
+    },
+    [showToast]
+  );
+
+  const moveItineraryStop = useCallback(
+    (from: number, to: number) => {
+      setItinerary((previous) => {
+        if (from < 0 || to < 0 || from >= previous.length || to >= previous.length) return previous;
+        const next = [...previous];
+        const [stop] = next.splice(from, 1);
+        next.splice(to, 0, stop);
+        try {
+          localStorage.setItem(ITINERARY_STORAGE_KEY, JSON.stringify(next));
+        } catch {
+          showToast('Itinerary could not be saved on this device');
+        }
+        return next;
+      });
+    },
+    [showToast]
+  );
+
+  const saveVisitDetails = useCallback(
+    (targetIndex: number, details: LandmarkVisitDetails) => {
+      const next = { ...visitDetails, [targetIndex]: details };
+      setVisitDetails(next);
+      try {
+        localStorage.setItem(VISIT_DETAILS_KEY, JSON.stringify(next));
+      } catch {
+        showToast('Visit details could not be saved on this device');
+      }
+    },
+    [visitDetails, showToast]
+  );
+
+  const saveCollection = useCallback(
+    (name: string, indices: number[]) => {
+      const collection: LandmarkCollection = {
+        id: createCollectionId(),
+        name,
+        indices: [...indices],
+        createdAt: Date.now(),
+      };
+      persistCollections([collection, ...collections].slice(0, 100));
+      showToast('Collection saved on this device');
+    },
+    [collections, persistCollections, showToast]
+  );
+
+  const deleteCollection = useCallback(
+    (id: string) => {
+      persistCollections(collections.filter((collection) => collection.id !== id));
+      showToast('Collection removed');
+    },
+    [collections, persistCollections, showToast]
+  );
+
   const handleToggleSavePlace = useCallback(
     (place: { lat: number; lon: number; label: string; detail: string }) => {
       setSavedPlaces((prev) => {
@@ -1792,6 +2095,10 @@ export function App() {
           onOpenSearch={() => {
             setInstantOpen(false);
             setSearchOpen(true);
+          }}
+          onOpenMyCitylit={() => {
+            setMyCitylitTab('plan');
+            setMyCitylitOpen(true);
           }}
         />
 
@@ -2420,8 +2727,10 @@ export function App() {
               onViewRouteOnGlobe={handleViewRouteOnGlobe}
               onResetPassport={() => {
                 setVisited(new Set());
+                setVisitedAt({});
                 try {
                   localStorage.removeItem('cl-vs');
+                  localStorage.removeItem(VISIT_DATES_KEY);
                 } catch {
                   // Ignore storage errors
                 }
@@ -2474,6 +2783,44 @@ export function App() {
           onShare={handleSharePostcard}
           onDownload={handleDownloadPostcard}
           onClose={() => setPostcardOpen(false)}
+        />
+
+        <MyCitylitSheet
+          open={myCitylitOpen}
+          initialTab={myCitylitTab}
+          onTabChange={setMyCitylitTab}
+          currentIndex={index}
+          itinerary={itinerary}
+          visited={visited}
+          visitedAt={visitedAt}
+          visitDetails={visitDetails}
+          favorites={favorites}
+          notesByLandmark={notesByLandmark}
+          collections={collections}
+          reducedMotion={reducedMotion}
+          onClose={() => setMyCitylitOpen(false)}
+          onSelectLandmark={(pickedIndex) => {
+            setActiveRouteId(null);
+            activeRouteIdRef.current = null;
+            selectLandmark(pickedIndex);
+          }}
+          onAddStop={addItineraryStop}
+          onRemoveStop={(stop) =>
+            replaceItinerary(itinerary.filter((stopIndex) => stopIndex !== stop))
+          }
+          onMoveStop={moveItineraryStop}
+          onSetItinerary={replaceItinerary}
+          onSaveCollection={saveCollection}
+          onSaveVisitDetails={saveVisitDetails}
+          onDeleteCollection={deleteCollection}
+          onUseCollection={(indices) => {
+            replaceItinerary(indices);
+            setMyCitylitTab('plan');
+            showToast('Collection loaded into your itinerary');
+          }}
+          onAddPhotoNote={handleAddPhotoMemory}
+          onShare={handleShareUrl}
+          onToast={showToast}
         />
 
         {/* Boot Splash */}

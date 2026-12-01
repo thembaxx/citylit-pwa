@@ -224,9 +224,18 @@ export interface LandmarkNote {
   id: string;
   text: string;
   category?: NoteCategory;
+  /** IndexedDB key for an optional locally stored, resized journal photo. */
+  photoId?: string;
   /** Position in 3D diorama space relative to heroRoot. */
   position: readonly [x: number, y: number, z: number];
   createdAt: number;
+}
+
+export interface LandmarkVisitDetails {
+  openingHours?: string;
+  accessNotes?: string;
+  officialUrl?: string;
+  verifiedAt?: number;
 }
 
 export interface SavedCustomPlace {

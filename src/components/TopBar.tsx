@@ -1,6 +1,7 @@
 import {
   CornersIn,
   CornersOut,
+  BookOpenText,
   MagnifyingGlass,
   Ruler,
   SpeakerHigh,
@@ -27,6 +28,7 @@ interface TopBarProps {
   onToggleTod: () => void;
   onToggleFullscreen: () => void;
   onOpenSearch: () => void;
+  onOpenMyCitylit?: () => void;
 }
 
 interface IconButtonProps {
@@ -96,6 +98,7 @@ export function TopBar({
   onToggleTod,
   onToggleFullscreen,
   onOpenSearch,
+  onOpenMyCitylit,
 }: TopBarProps) {
   if (globeOpen) return null;
 
@@ -105,7 +108,9 @@ export function TopBar({
         <motion.header
           initial={reducedMotion ? false : { opacity: 0, y: -8 }}
           animate={{ opacity: 1, y: 0 }}
-          transition={reducedMotion ? { duration: 0 } : { duration: DURATION.slow, ease: EASE_SMOOTH_OUT }}
+          transition={
+            reducedMotion ? { duration: 0 } : { duration: DURATION.slow, ease: EASE_SMOOTH_OUT }
+          }
           className="topbar fixed inset-x-0 top-0 z-10 flex items-center justify-between pl-[calc(1rem+env(safe-area-inset-left,0px))] pr-[calc(1rem+env(safe-area-inset-right,0px))] pt-[calc(14px+env(safe-area-inset-top,0px))] pointer-events-none"
         >
           <div
@@ -147,6 +152,15 @@ export function TopBar({
               onClick={onToggleFullscreen}
               reducedMotion={reducedMotion}
             />
+            {onOpenMyCitylit && (
+              <IconButton
+                label="Open My Citylit: itinerary and journal"
+                title="My Citylit"
+                icon={BookOpenText}
+                onClick={onOpenMyCitylit}
+                reducedMotion={reducedMotion}
+              />
+            )}
             <IconButton
               label="Browse all landmarks"
               title="Browse landmarks (/)"
