@@ -1,4 +1,12 @@
-import { useMemo, useState, type ComponentProps, type ReactNode } from 'react';
+import {
+  createContext,
+  useContext,
+  useMemo,
+  useRef,
+  useState,
+  type ComponentProps,
+  type ReactNode,
+} from 'react';
 import {
   useNavigation,
   createStackNavigator,
@@ -16,9 +24,15 @@ import {
   useSafeAreaInsets,
   View,
 } from 'nitro-ui-renderer';
+import { MMKV } from 'nitro-mmkv';
 import { LANDMARKS, LANDMARK_TAGS } from '../../../src/data/landmarks';
 import { filterLandmarks, parseSearch } from '../../../src/lib/landmarkSearch';
 import type { LandmarkMeta, LandmarkTag } from '../../../src/types/citylit';
+import {
+  parseNativePersonalState,
+  serializeNativePersonalState,
+  type NativePersonalState,
+} from './personalState';
 import citylitIcon from './assets/citylit-icon.png';
 
 type Routes = {
@@ -27,8 +41,22 @@ type Routes = {
 };
 type NativeNavigation = StackNavigationProp<Routes>;
 type TagFilter = LandmarkTag | 'All';
+type PersonalFilter = 'All' | 'Saved' | 'Visited';
+type PersonalContextValue = {
+  state: NativePersonalState;
+  update: (updater: (state: NativePersonalState) => NativePersonalState) => void;
+};
 
 const Stack = createStackNavigator<Routes>();
+const PERSONAL_STATE_KEY = 'personal-state-v1';
+const personalStorage = new MMKV({ id: 'citylit.personal' });
+const PersonalContext = createContext<PersonalContextValue | null>(null);
+
+function usePersonalState(): PersonalContextValue {
+  const context = useContext(PersonalContext);
+  if (!context) throw new Error('Personal state is unavailable outside the app provider.');
+  return context;
+}
 const DARK = {
   background: '#101216',
   surface: '#1b1e24',
@@ -48,14 +76,24 @@ const LIGHT = {
   border: '#e0ddd4',
 };
 
-function matchingLandmarks(query: string, tag: TagFilter): number[] {
+function matchingLandmarks(
+  query: string,
+  tag: TagFilter,
+  personalFilter: PersonalFilter,
+  personal: NativePersonalState
+): number[] {
   const parsed = parseSearch(query);
+  const savedIndices = new Set(
+    LANDMARKS.flatMap((landmark, index) => (personal.saved.has(landmark.k) ? [index] : []))
+  );
   return filterLandmarks(LANDMARKS, {
-    province: 'All',
+    province: personalFilter === 'Saved' ? 'Saved' : 'All',
     tag,
-    favorites: new Set(),
+    favorites: savedIndices,
     tokens: parsed.tokens,
-  }).map(({ i }) => i);
+  })
+    .filter(({ lm }) => personalFilter !== 'Visited' || personal.visited.has(lm.k))
+    .map(({ i }) => i);
 }
 
 function Pressable({
@@ -126,9 +164,11 @@ function ExploreScreen() {
   const palette = isDark ? DARK : LIGHT;
   const insets = useSafeAreaInsets();
   const navigation = useNavigation<NativeNavigation>();
+  const { state: personal } = usePersonalState();
   const [query, setQuery] = useState('');
   const [selectedTag, setSelectedTag] = useState<TagFilter>('All');
-  const results = matchingLandmarks(query, selectedTag);
+  const [personalFilter, setPersonalFilter] = useState<PersonalFilter>('All');
+  const results = matchingLandmarks(query, selectedTag, personalFilter, personal);
 
   return (
     <View layout={{ flex: 1, paddingTop: insets.top }} style={{ background: palette.background }}>
@@ -182,11 +222,37 @@ function ExploreScreen() {
           flexWrap: 'wrap',
           gap: 8,
           marginHorizontal: 20,
+          marginBottom: 10,
+        }}
+      >
+        {(['All', 'Saved', 'Visited'] as const).map((filter) => (
+          <TagPill
+            key={filter}
+            label={
+              filter === 'All'
+                ? 'All places'
+                : filter === 'Saved'
+                  ? `Saved · ${personal.saved.size}`
+                  : `Visited · ${personal.visited.size}`
+            }
+            selected={personalFilter === filter}
+            palette={palette}
+            onPress={() => setPersonalFilter(filter)}
+          />
+        ))}
+      </View>
+
+      <View
+        layout={{
+          flexDirection: 'row',
+          flexWrap: 'wrap',
+          gap: 8,
+          marginHorizontal: 20,
           marginBottom: 14,
         }}
       >
         <TagPill
-          label="All places"
+          label="All interests"
           selected={selectedTag === 'All'}
           palette={palette}
           onPress={() => setSelectedTag('All')}
@@ -219,6 +285,8 @@ function ExploreScreen() {
                 key={landmark.k}
                 landmark={landmark}
                 palette={palette}
+                saved={personal.saved.has(landmark.k)}
+                visited={personal.visited.has(landmark.k)}
                 onPress={() => navigation.navigate('Landmark', { index })}
               />
             );
@@ -242,10 +310,14 @@ function ExploreScreen() {
 function LandmarkRow({
   landmark,
   palette,
+  saved,
+  visited,
   onPress,
 }: {
   landmark: LandmarkMeta;
   palette: typeof DARK;
+  saved: boolean;
+  visited: boolean;
   onPress: () => void;
 }) {
   return (
@@ -255,9 +327,14 @@ function LandmarkRow({
       borderColor={palette.border}
       layout={{ padding: 16, gap: 8 }}
     >
-      <Text color={palette.text} fontSize={18} fontWeight="semibold">
-        {landmark.k}
-      </Text>
+      <View layout={{ flexDirection: 'row', justifyContent: 'space-between', gap: 8 }}>
+        <Text color={palette.text} fontSize={18} fontWeight="semibold">
+          {landmark.k}
+        </Text>
+        <Text color={palette.accent} fontSize={12} fontWeight="semibold">
+          {saved ? 'SAVED' : visited ? 'VISITED' : ''}
+        </Text>
+      </View>
       <Text color={palette.muted} fontSize={13}>
         {landmark.c}
       </Text>
@@ -285,6 +362,7 @@ function LandmarkScreen({ route }: { route: { params: Routes['Landmark'] } }) {
   const isDark = useColorScheme() === 'dark';
   const palette = isDark ? DARK : LIGHT;
   const insets = useSafeAreaInsets();
+  const { state: personal, update } = usePersonalState();
   const landmark = LANDMARKS[route.params.index];
 
   if (!landmark) {
@@ -360,6 +438,59 @@ function LandmarkScreen({ route }: { route: { params: Routes['Landmark'] } }) {
               {Math.abs(landmark.coords[0]).toFixed(2)}° S · {landmark.coords[1].toFixed(2)}° E
             </Text>
           </View>
+          <View layout={{ flexDirection: 'row', gap: 10 }}>
+            <TagPill
+              label={personal.saved.has(landmark.k) ? '★ Saved' : '☆ Save place'}
+              selected={personal.saved.has(landmark.k)}
+              palette={palette}
+              onPress={() =>
+                update((current) => {
+                  const saved = new Set(current.saved);
+                  if (saved.has(landmark.k)) saved.delete(landmark.k);
+                  else saved.add(landmark.k);
+                  return { ...current, saved };
+                })
+              }
+            />
+            <TagPill
+              label={personal.visited.has(landmark.k) ? '✓ Visited' : 'Mark visited'}
+              selected={personal.visited.has(landmark.k)}
+              palette={palette}
+              onPress={() =>
+                update((current) => {
+                  const visited = new Set(current.visited);
+                  if (visited.has(landmark.k)) visited.delete(landmark.k);
+                  else visited.add(landmark.k);
+                  return { ...current, visited };
+                })
+              }
+            />
+          </View>
+          <View
+            layout={{ padding: 16, gap: 10 }}
+            style={{ background: palette.surface, cornerRadius: 16, borderColor: palette.border }}
+          >
+            <Text color={palette.text} fontSize={16} fontWeight="semibold">
+              Your field note
+            </Text>
+            <TextInput
+              key={landmark.k}
+              multiline
+              defaultValue={personal.notes[landmark.k] ?? ''}
+              placeholder="Add a memory or a note for this place"
+              onTextChanged={({ text }) =>
+                update((current) => ({
+                  ...current,
+                  notes: { ...current.notes, [landmark.k]: text },
+                }))
+              }
+              layout={{ height: 120, padding: 10 }}
+              style={{ background: palette.raised, cornerRadius: 12 }}
+            />
+            <Text color={palette.muted} fontSize={12}>
+              Notes stay on this device and are available offline.
+            </Text>
+          </View>
           <Text color={palette.muted} fontSize={12}>
             The interactive 3D diorama, live weather, and offline PWA features remain available in
             the web app.
@@ -371,20 +502,37 @@ function LandmarkScreen({ route }: { route: { params: Routes['Landmark'] } }) {
 }
 
 export function App() {
+  const [state, setState] = useState(() =>
+    parseNativePersonalState(personalStorage.getString(PERSONAL_STATE_KEY))
+  );
+  const stateRef = useRef(state);
+  const update = useMemo(
+    () => (updater: (current: NativePersonalState) => NativePersonalState) => {
+      const next = updater(stateRef.current);
+      stateRef.current = next;
+      personalStorage.set(PERSONAL_STATE_KEY, serializeNativePersonalState(next));
+      setState(next);
+    },
+    []
+  );
+  const context = useMemo<PersonalContextValue>(() => ({ state, update }), [state, update]);
+
   return (
-    <NavigationContainer>
-      <Stack.Navigator>
-        <Stack.Screen
-          name="Explore"
-          component={ExploreScreen}
-          options={{ title: 'Citylit', headerShown: false }}
-        />
-        <Stack.Screen
-          name="Landmark"
-          component={LandmarkScreen}
-          options={({ route }) => ({ title: LANDMARKS[route.params.index]?.k ?? 'Place' })}
-        />
-      </Stack.Navigator>
-    </NavigationContainer>
+    <PersonalContext.Provider value={context}>
+      <NavigationContainer>
+        <Stack.Navigator>
+          <Stack.Screen
+            name="Explore"
+            component={ExploreScreen}
+            options={{ title: 'Citylit', headerShown: false }}
+          />
+          <Stack.Screen
+            name="Landmark"
+            component={LandmarkScreen}
+            options={({ route }) => ({ title: LANDMARKS[route.params.index]?.k ?? 'Place' })}
+          />
+        </Stack.Navigator>
+      </NavigationContainer>
+    </PersonalContext.Provider>
   );
 }

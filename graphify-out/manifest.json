@@ -385,9 +385,9 @@
     "semantic_hash": ""
   },
   "README.md": {
-    "mtime": 1796208784.4576137,
-    "seen": 1796208852.8555863,
-    "ast_hash": "0a3939a140f333c25fa43b181285cdd8",
+    "mtime": 1796209978.0819676,
+    "seen": 1796210002.774033,
+    "ast_hash": "8543fa7626f0e74d1fc118a86937529f",
     "semantic_hash": ""
   },
   "docs/vite-framework-research.md": {
@@ -6907,15 +6907,15 @@
     "semantic_hash": ""
   },
   "apps/native/package.json": {
-    "mtime": 1796208736.1894245,
-    "seen": 1796208852.853777,
-    "ast_hash": "9d5db1b8aadc50b787274def98aeae20",
+    "mtime": 1796209643.6099384,
+    "seen": 1796209939.535317,
+    "ast_hash": "04e95d602c9d1ffb6387817cda345806",
     "semantic_hash": ""
   },
   "apps/native/src/App.tsx": {
-    "mtime": 1796208736.24024,
-    "seen": 1796208852.8537824,
-    "ast_hash": "485151617da0ad45fe61f4ead28f9138",
+    "mtime": 1796209826.1906452,
+    "seen": 1796209939.5353212,
+    "ast_hash": "74476a0ce6261f81d4e7f845c12734e7",
     "semantic_hash": ""
   },
   "apps/native/src/index.tsx": {
@@ -6994,6 +6994,24 @@
     "mtime": 1796207857.6660967,
     "seen": 1796208852.856012,
     "ast_hash": "c8bcdd2e8024b2b5377874fdd8cedfe4",
+    "semantic_hash": ""
+  },
+  "apps/native/src/personalState.ts": {
+    "mtime": 1796209703.6773608,
+    "seen": 1796209939.535328,
+    "ast_hash": "25a00bc7ce31e54917f57ae1eb39a144",
+    "semantic_hash": ""
+  },
+  "apps/native/tests/personalState.test.ts": {
+    "mtime": 1796209948.0513027,
+    "seen": 1796210002.7736807,
+    "ast_hash": "065c3e91e931e4de65a36347db99d2f8",
+    "semantic_hash": ""
+  },
+  "apps/native/README.md": {
+    "mtime": 1796209853.5068557,
+    "seen": 1796209939.5359726,
+    "ast_hash": "4665862f988b91e890db4e869993caeb",
     "semantic_hash": ""
   },
   "pnpm-lock.yaml": {

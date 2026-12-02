@@ -2,7 +2,7 @@
 
 NitroUI iOS and Android companion target. The existing web PWA remains at the repository root and continues to use Vite.
 
-The first native milestone is a searchable, tag-filtered landmark guide with native detail screens. The 3D Three.js diorama, PWA install/offline behavior, live weather UI, and browser storage remain web-only for now.
+The native app provides a searchable, tag-filtered landmark guide with detail screens, saved/visited filters, and per-landmark field notes. Personal data is stored locally with Nitro MMKV. The interactive Three.js diorama, PWA install/offline behavior, and live weather UI remain web-only; native 3D rendering has not yet been integrated.
 
 ## Requirements
 
@@ -20,4 +20,4 @@ bun run android --device <adb-serial>
 bun run ios --device <simulator-UDID>
 ```
 
-`ios/` and `android/` are checked in as permanent native projects. Use `bun run nitro-ui upgrade --json` before SDK/native-project work and follow the repository instructions in `AGENTS.md`.
+`ios/` and `android/` are checked in as permanent native projects. Use `bun run ./node_modules/.bin/nitro-ui upgrade --json` before SDK/native-project work and follow the repository instructions in `AGENTS.md`.

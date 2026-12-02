@@ -17,13 +17,14 @@ Files: index.html, manifest.webmanifest, sw.js, icons/.
 
 ## Native iOS and Android app
 
-The native NitroUI target lives in `apps/native/` and is developed independently from the Vite PWA. It shares the landmark catalog and search logic, and currently provides a native searchable/tag-filtered landmark guide with detail screens. The browser-only Three.js diorama and PWA install/offline features remain in the web app; they are not yet part of the native target.
+The native NitroUI target lives in `apps/native/` and is developed independently from the Vite PWA. It shares the landmark catalog and search logic, and provides a native searchable/tag-filtered landmark guide, saved/visited lists, and per-landmark notes persisted on-device with Nitro MMKV. The interactive Three.js diorama and PWA install/offline features remain in the web app; native 3D rendering has not yet been integrated.
 
 - Install native dependencies: `cd apps/native && bun install`
 - Start the NitroUI dev server: `pnpm native:start`
 - Run on iOS Simulator (macOS with Xcode): `cd apps/native && bun run ios --device <simulator-UDID>`
 - Run on Android (JDK 17, Android SDK/NDK configured): `cd apps/native && bun run android --device <adb-serial>`
 - Check native TypeScript: `pnpm native:typecheck`
+- Native guide personal state tests: `node --test apps/native/tests/personalState.test.ts`
 - Native SDK dependencies and lockfile are isolated under `apps/native/`; do not install them into the web workspace.
 
 ## Deploy (needs HTTPS; localhost also works)
