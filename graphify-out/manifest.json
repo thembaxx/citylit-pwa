@@ -397,9 +397,9 @@
     "semantic_hash": ""
   },
   "index.html": {
-    "mtime": 1795596921.9071724,
-    "seen": 1795600513.8305728,
-    "ast_hash": "a646e8fddde2ad13be70d5e24b9bc0fc",
+    "mtime": 1796225012.845932,
+    "seen": 1796225954.5643961,
+    "ast_hash": "63ba8d8c5c16802402f0f3c97d58e3f3",
     "semantic_hash": ""
   },
   "public/icons/apple-touch-icon.png": {
@@ -7012,6 +7012,12 @@
     "mtime": 1796209853.5068557,
     "seen": 1796209939.5359726,
     "ast_hash": "4665862f988b91e890db4e869993caeb",
+    "semantic_hash": ""
+  },
+  ".tmp_qa/layout-audit.mjs": {
+    "mtime": 1796225158.2396414,
+    "seen": 1796225954.5555005,
+    "ast_hash": "f418295c592ae8a783040ea7a570c1b0",
     "semantic_hash": ""
   },
   "pnpm-lock.yaml": {
