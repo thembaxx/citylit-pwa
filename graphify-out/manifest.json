@@ -19,9 +19,9 @@
     "ast_empty": true
   },
   "package.json": {
-    "mtime": 1796139586.2332914,
-    "seen": 1796139631.6770852,
-    "ast_hash": "f9160397c09c1a4c8bd7bba21c2ef317",
+    "mtime": 1796208649.5993662,
+    "seen": 1796208852.8538811,
+    "ast_hash": "e0ca60210b7d83a2df3d7e4e3a869121",
     "semantic_hash": ""
   },
   "pnpm-workspace.yaml": {
@@ -385,9 +385,9 @@
     "semantic_hash": ""
   },
   "README.md": {
-    "mtime": 1796138640.2693114,
-    "seen": 1796139631.6782603,
-    "ast_hash": "44abf4447adf7539d83f849ee6782613",
+    "mtime": 1796208784.4576137,
+    "seen": 1796208852.8555863,
+    "ast_hash": "0a3939a140f333c25fa43b181285cdd8",
     "semantic_hash": ""
   },
   "docs/vite-framework-research.md": {
@@ -6844,6 +6844,156 @@
     "mtime": 1796150336.7728598,
     "seen": 1796150924.254868,
     "ast_hash": "abdfd7f16394e2f9c44440c9c4b86390",
+    "semantic_hash": ""
+  },
+  "apps/native/android/app/build.gradle.kts": {
+    "mtime": 1796208481.3120544,
+    "seen": 1796208852.8537114,
+    "ast_hash": "bd1dbeaa7339d7b42b188a01a5ce0675",
+    "semantic_hash": ""
+  },
+  "apps/native/android/app/src/main/java/com/citylit/app/MainActivity.kt": {
+    "mtime": 1796208542.2102304,
+    "seen": 1796208852.853721,
+    "ast_hash": "3f5707cef652bbd65ff549e6f807ab59",
+    "semantic_hash": ""
+  },
+  "apps/native/android/build.gradle.kts": {
+    "mtime": 1796207857.8454683,
+    "seen": 1796208852.8537276,
+    "ast_hash": "f56a818addab0f18ffc5eebf7d3e9972",
+    "semantic_hash": ""
+  },
+  "apps/native/android/gradlew": {
+    "mtime": 1796207858.4673407,
+    "seen": 1796208852.8537335,
+    "ast_hash": "65578da0358a01f31a6a78dfcf47e2bf",
+    "semantic_hash": ""
+  },
+  "apps/native/android/nitro-ui.json": {
+    "mtime": 1796207858.5204418,
+    "seen": 1796208852.85374,
+    "ast_hash": "8fa34da9f620e4738117305a8448e06b",
+    "semantic_hash": ""
+  },
+  "apps/native/android/settings.gradle.kts": {
+    "mtime": 1796208582.0600743,
+    "seen": 1796208852.8537457,
+    "ast_hash": "8fb78a1c71ff8145adb36e00f1e24dec",
+    "semantic_hash": ""
+  },
+  "apps/native/app.json": {
+    "mtime": 1796208460.2010727,
+    "seen": 1796208852.8537512,
+    "ast_hash": "81436f92c1456b704a8ed26e7a18bac3",
+    "semantic_hash": ""
+  },
+  "apps/native/ios/NitroUI/AppDelegate.swift": {
+    "mtime": 1796207858.5531547,
+    "seen": 1796208852.8537576,
+    "ast_hash": "5f6cc652f699080ac1295dd0d30c0dbf",
+    "semantic_hash": ""
+  },
+  "apps/native/ios/NitroUI/SceneDelegate.swift": {
+    "mtime": 1796207858.5674706,
+    "seen": 1796208852.853764,
+    "ast_hash": "eefee1302d0e01f4dbc1d1589bac02f9",
+    "semantic_hash": ""
+  },
+  "apps/native/ios/nitro-ui.json": {
+    "mtime": 1796207858.5968232,
+    "seen": 1796208852.8537707,
+    "ast_hash": "8fa34da9f620e4738117305a8448e06b",
+    "semantic_hash": ""
+  },
+  "apps/native/package.json": {
+    "mtime": 1796208736.1894245,
+    "seen": 1796208852.853777,
+    "ast_hash": "9d5db1b8aadc50b787274def98aeae20",
+    "semantic_hash": ""
+  },
+  "apps/native/src/App.tsx": {
+    "mtime": 1796208736.24024,
+    "seen": 1796208852.8537824,
+    "ast_hash": "485151617da0ad45fe61f4ead28f9138",
+    "semantic_hash": ""
+  },
+  "apps/native/src/index.tsx": {
+    "mtime": 1796207857.6824307,
+    "seen": 1796208852.853788,
+    "ast_hash": "7633923b28adf6466222bd9997d15786",
+    "semantic_hash": ""
+  },
+  "apps/native/tsconfig.json": {
+    "mtime": 1796207857.6974282,
+    "seen": 1796208852.8537934,
+    "ast_hash": "92a5c20cab59875d06ace959907ef923",
+    "semantic_hash": ""
+  },
+  "apps/native/.agents/skills/nitro-ui-migrate-react-native/SKILL.md": {
+    "mtime": 1796207858.693462,
+    "seen": 1796208852.855598,
+    "ast_hash": "b42f1fcc749d2903a35e6abefb191289",
+    "semantic_hash": ""
+  },
+  "apps/native/.agents/skills/nitro-ui-missing-api/SKILL.md": {
+    "mtime": 1796207858.6178303,
+    "seen": 1796208852.8556044,
+    "ast_hash": "565fbb9b80358fe492ccc668476eda57",
+    "semantic_hash": ""
+  },
+  "apps/native/.agents/skills/nitro-ui-native-code/SKILL.md": {
+    "mtime": 1796207858.6378336,
+    "seen": 1796208852.8556101,
+    "ast_hash": "b7e351ac04153e6dbf08a1dd23523279",
+    "semantic_hash": ""
+  },
+  "apps/native/.agents/skills/nitro-ui-performance/SKILL.md": {
+    "mtime": 1796207858.6591706,
+    "seen": 1796208852.855617,
+    "ast_hash": "4268c8b3712e32600b788a05057bd130",
+    "semantic_hash": ""
+  },
+  "apps/native/.agents/skills/nitro-ui-upgrade/SKILL.md": {
+    "mtime": 1796207858.676169,
+    "seen": 1796208852.8556309,
+    "ast_hash": "f663dbbbb6b2155c80cd9de29171c020",
+    "semantic_hash": ""
+  },
+  "apps/native/.agents/skills/nitro-ui/SKILL.md": {
+    "mtime": 1796207858.71169,
+    "seen": 1796208852.8556366,
+    "ast_hash": "a024326221298d98770936f34ff7fde7",
+    "semantic_hash": ""
+  },
+  "apps/native/AGENTS.md": {
+    "mtime": 1796207857.592621,
+    "seen": 1796208852.8556416,
+    "ast_hash": "57c1cdf697c7bb322c51399021a3f8a0",
+    "semantic_hash": ""
+  },
+  "apps/native/src/assets/citylit-icon.png": {
+    "mtime": 1796208350.9320393,
+    "seen": 1796208852.855996,
+    "ast_hash": "cf5a154bb9d6b61eecb2e7b656498382",
+    "semantic_hash": ""
+  },
+  "apps/native/src/assets/icons/explore.svg": {
+    "mtime": 1796207857.6331036,
+    "seen": 1796208852.856002,
+    "ast_hash": "4838fd688b10462dc80457cb1e58d430",
+    "semantic_hash": ""
+  },
+  "apps/native/src/assets/icons/home.svg": {
+    "mtime": 1796207857.6480994,
+    "seen": 1796208852.856007,
+    "ast_hash": "8e53f58ac5fdde0c1272d4c0561c7900",
+    "semantic_hash": ""
+  },
+  "apps/native/src/assets/logo.svg": {
+    "mtime": 1796207857.6660967,
+    "seen": 1796208852.856012,
+    "ast_hash": "c8bcdd2e8024b2b5377874fdd8cedfe4",
     "semantic_hash": ""
   },
   "pnpm-lock.yaml": {

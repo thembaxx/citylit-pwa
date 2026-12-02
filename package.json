@@ -19,7 +19,11 @@
     "qa:renderers": "node scripts/compare-renderers.mjs",
     "qa:performance": "node scripts/benchmark-performance.mjs",
     "qa:offline": "node scripts/check-offline.mjs",
-    "qa:smoke": "node scripts/smoke-browser.mjs"
+    "qa:smoke": "node scripts/smoke-browser.mjs",
+    "native:start": "cd apps/native && bun run start",
+    "native:ios": "cd apps/native && bun run ios",
+    "native:android": "cd apps/native && bun run android",
+    "native:typecheck": "cd apps/native && bun run typecheck"
   },
   "dependencies": {
     "@phosphor-icons/react": "2.1.10",
