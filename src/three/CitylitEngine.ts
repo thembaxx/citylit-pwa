@@ -69,7 +69,10 @@ import {
   Mc,
   MCascade,
   MWater,
+  finalizeContactShadows,
   resetSceneDynamicLists,
+  settleVehicles,
+  stampContactShadowsFromMeshes,
   setContactShadowFade,
   SwayItem,
   swayItems,
@@ -135,6 +138,17 @@ import {
 import { detectSoftwareGl as detectSoftwareGlBackend } from './renderer/detectSoftwareGl';
 import { createWebGLRendererSelection, selectRenderer } from './renderer/createRenderer';
 import { createSceneRenderer } from './renderer/SceneRenderer';
+import { setMicroDetailEnabled } from './detailPass';
+import { bakeGroupSurfaces } from './surfaceBakePass';
+import { auditOpenShells } from '../lib/openShellAudit';
+import {
+  auditGrounding,
+  settleOffset,
+  type GroundAnchor,
+  type GroundProbe,
+  type GroundSample,
+  type GroundingReport,
+} from '../lib/groundAudit';
 import type {
   PMREMGeneratorLike,
   RendererBackend,
@@ -230,6 +244,36 @@ const LAMP_IGNITE_FLICKER_SECONDS = 0.1;
 const SKY_COLOR = new THREE.Color('#0e0f13');
 
 type VisualReviewMode = 'none' | 'neutral' | 'silhouette' | 'normals' | 'wireframe';
+
+/**
+ * A downward surface probe for anything standing in the group.
+ *
+ * The caller supplies the contact points it cares about; the probe answers
+ * what is under a point. Every prop in `ignore` is excluded from the ray, so
+ * the answer is always terrain or deck and never another prop's roof.
+ */
+function makeGroundProbe(group: THREE.Object3D, ignore: Iterable<THREE.Object3D>): GroundProbe {
+  const ignored = new Set<THREE.Object3D>(ignore);
+  const targets: THREE.Object3D[] = [];
+  group.traverse((object) => {
+    if (!(object as THREE.Mesh).isMesh) return;
+    if (ignored.has(object) || object.userData.noGroundHit) return;
+    targets.push(object);
+  });
+  const raycaster = new THREE.Raycaster();
+  raycaster.far = 12;
+  const down = new THREE.Vector3(0, -1, 0);
+  const origin = new THREE.Vector3();
+  return (x: number, z: number, fromY: number): number | null => {
+    // The cast starts at the prop, not above it: starting high lets a hairpin
+    // deck or a tunnel roof swallow the ray and report a surface the prop is
+    // not standing on, which is the false "buried" reading this replaces.
+    origin.set(x, fromY + 0.4, z);
+    raycaster.set(origin, down);
+    const hits = raycaster.intersectObjects(targets, false);
+    return hits.length > 0 ? hits[0].point.y : null;
+  };
+}
 
 export class CitylitEngine {
   readonly container: HTMLElement;
@@ -650,6 +694,9 @@ export class CitylitEngine {
       selection ?? createWebGLRendererSelection(this.isSoftwareGl, 'default WebGL renderer');
     this.renderer = createSceneRenderer(resolved);
     this.rendererBackend = resolved.backend;
+    // GLSL material patches only run on the WebGL2 backend; keep WebGPU on the
+    // unpatched materials rather than risking a broken program.
+    setMicroDetailEnabled(resolved.backend === 'webgl');
     // three's shader diagnostics call getProgramInfoLog on first link, which
     // synchronously stalls the frame that first draws a landmark. Keep them in
     // development, drop them in production (all shaders are exercised in dev).
@@ -2341,15 +2388,137 @@ export class CitylitEngine {
   /** Dev-only: run geometry integrity checks on every built landmark. */
   geometryAuditEnabled = false;
 
+ /**
+  * Dev-only (?ground=1): prove every tyred, footed and legged prop actually
+  * touches the surface under it. Off by default: the gate ray-casts every
+  * contact point of every prop each time a landmark is built.
+  */
+ groundAuditEnabled = new URLSearchParams(location.search).has('ground');
+
   /** Dev-only: the last containment audit for the mounted landmark. */
   get standAudit(): StandAudit | undefined {
     return this.currentGroup?.userData.standAudit as StandAudit | undefined;
   }
 
-  private buildLandmarkGroup(index: number): THREE.Group {
+ /**
+ * Dev-only grounding audit: what does every prop actually stand on?
+ *
+ * A prop's origin is not its contact patch, so anything that declared contact
+ * points is sampled at those points. Older builders that never declared any
+ * fall back to their origin so they still get checked. The report is the same
+ * shape the settle stage reads, so "settled" and "grounded" cannot disagree.
+ */
+ private auditLandmarkGrounding(group: THREE.Group): GroundingReport {
+ group.updateMatrixWorld(true);
+ const anchored: THREE.Object3D[] = [];
+ const samples: GroundSample[] = [];
+ const world = new THREE.Vector3();
+ group.traverse((object) => {
+ if (object.userData.groundAnchor || object.userData.isVehicle) anchored.push(object);
+ });
+ if (!anchored.length) return auditGrounding(samples, () => null);
+ // Exclude the props themselves from the ray targets, not the whole group:
+ // ignoring everything leaves the probe with nothing to hit and reports every
+ // prop as unsupported, which is exactly how this audit lied the first time.
+ const probe = makeGroundProbe(group, anchored);
+ for (const object of anchored) {
+ const anchor = object.userData.groundAnchor as GroundAnchor | undefined;
+ if (!anchor) {
+ object.getWorldPosition(world);
+ samples.push({ label: object.name || `vehicle#${object.id}`, x: world.x, y: world.y, z: world.z });
+ continue;
+ }
+ // Sample the contact points, not the origin: a figure's origin is the middle
+ // of its stride, so an origin test calls a person hovering even when their
+ // soles are exactly on the plaza.
+ const label = object.name || anchor.label;
+ for (const point of anchor.points) {
+ world.set(point.x, point.y, point.z).applyMatrix4(object.matrixWorld);
+ samples.push({ label, x: world.x, y: world.y, z: world.z });
+ }
+ }
+ return auditGrounding(samples, probe, { spreadByLabel: { person: 0.55 } });
+ }
+
+ /**
+ * Drop every prop that declared contact points onto the surface beneath it.
+ *
+ * The correction is the median offset across all of a prop's points, so one
+ * foot over a kerb does not drag the whole figure under the road. Returns the
+ * number of props moved, which the diagnostics report and the audit both read.
+ */
+ private settleGroundedProps(group: THREE.Object3D, maxSnap = 2): number {
+ const anchored: THREE.Object3D[] = [];
+ group.traverse((object) => {
+ if (object.userData.groundAnchor) anchored.push(object);
+ });
+ if (!anchored.length) return 0;
+ group.updateMatrixWorld(true);
+ // Exclude the props themselves, not every object: excluding the whole group
+ // leaves the probe with no targets and nothing would ever be measured.
+ const probe = makeGroundProbe(group, anchored);
+ const deltas: number[] = [];
+ const world = new THREE.Vector3();
+ const scale = new THREE.Vector3();
+ const pending: { object: THREE.Object3D; delta: number }[] = [];
+ for (const object of anchored) {
+ const anchor = object.userData.groundAnchor as GroundAnchor;
+ deltas.length = 0;
+ for (const point of anchor.points) {
+ world.set(point.x, point.y, point.z).applyMatrix4(object.matrixWorld);
+ const surface = probe(world.x, world.z, world.y + maxSnap);
+ if (surface === null) continue;
+ const delta = surface - world.y;
+ if (Math.abs(delta) <= maxSnap) deltas.push(delta);
+ }
+ const delta = settleOffset(deltas);
+ if (delta === null || Math.abs(delta) < 1e-3) continue;
+ const parent = object.parent ?? group;
+ parent.updateMatrixWorld(true);
+ scale.setFromMatrixScale(parent.matrixWorld);
+ const sy = scale.y > 1e-6 ? scale.y : 1;
+ pending.push({ object, delta: delta / sy });
+ }
+ for (const { object, delta } of pending) object.position.y += delta;
+ if (pending.length) group.updateMatrixWorld(true);
+ return pending.length;
+ }
+ private buildLandmarkGroup(index: number): THREE.Group {
     const meta = LANDMARKS[index];
     const builder = LANDMARK_BUILDERS[meta.k];
     const group = builder ? builder() : new THREE.Group();
+    // Contact first, then everything else. A tyre, a foot or a bench leg that
+    // floats is dropped onto the surface under it before the audit and the
+    // light bake read the layout: settlement is a build gate, not an afterthought.
+    group.userData.groundedProps = this.settleGroundedProps(group);
+    // Vehicles that never declared contact points still get the wider sweep,
+    // so no hand-typed Y can leave a car standing in the air.
+    settleVehicles(group);
+    // Depth cue: bake pocket occlusion + sky exposure into the vertex colours.
+    group.userData.surfaceBake = bakeGroupSurfaces(group);
+    // Contact pooling: every prop that has just been placed drops a soft dark
+    // patch at its footprint. At diorama scale this is the cheap trick that
+    // glues a hundred small things to the ground; without it every figure
+    // reads as a decal pasted on the plaza, however good the mesh is.
+    stampContactShadowsFromMeshes(group);
+    finalizeContactShadows(group);
+    if (this.groundAuditEnabled) {
+      // Tick-driven props only reach their real pose after one animation step:
+      // a car that follows a route sits at the origin until the first tick, and
+      // auditing that build-time pose reports a floating car that the player
+      // never sees. Step the group once so the audit judges the layout on
+      // screen rather than the layout before it was moved into place.
+      const tick = group.userData.tick as ((t: number, lit: number) => void) | undefined;
+      if (tick) tick(0, 0);
+      const grounding = this.auditLandmarkGrounding(group);
+      group.userData.groundAudit = grounding;
+      if (!grounding.ok) {
+        console.warn(
+          `[citylit] grounding audit failed for ${meta.k} — ${grounding.offenders.length} contact points off the ground`,
+          grounding.offenders.slice(0, 8),
+        );
+      }
+    }
     group.traverse((obj) => {
       if (obj instanceof THREE.Mesh && !obj.userData.noShadow) {
         const mat = Array.isArray(obj.material) ? obj.material[0] : obj.material;
@@ -2371,6 +2540,24 @@ export class CitylitEngine {
     if (this.geometryAuditEnabled) {
       const audit = auditLandmarkGeometry(group);
       group.userData.geometryAudit = audit;
+      const openShells: { label: string; edges: number }[] = [];
+      group.traverse((object) => {
+        if (!(object as THREE.Mesh).isMesh) return;
+        if (object.userData.openShellAllowed) return;
+        const geometry = (object as THREE.Mesh).geometry;
+        if (!geometry?.index || geometry.index.count > 600_000) return;
+        const shell = auditOpenShells(geometry.index.array, geometry.attributes.position.count);
+        if (shell.boundaryEdges > 0) {
+          openShells.push({ label: object.name || `mesh#${object.id}`, edges: shell.boundaryEdges });
+        }
+      });
+      group.userData.openShells = openShells;
+      if (openShells.length > 0) {
+        console.warn(
+          `[citylit] ${openShells.length} open shells in ${meta.k} (uncapped ribbon ends):`,
+          openShells.slice(0, 8)
+        );
+      }
       if (!audit.ok) {
         console.warn(
           `[citylit] geometry audit failed for ${meta.k} (${audit.triangles.toLocaleString()} triangles) —`,

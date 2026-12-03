@@ -23,7 +23,9 @@
     "native:start": "cd apps/native && bun run start",
     "native:ios": "cd apps/native && bun run ios",
     "native:android": "cd apps/native && bun run android",
-    "native:typecheck": "cd apps/native && bun run typecheck"
+    "native:typecheck": "cd apps/native && bun run typecheck",
+    "assets:gemsbok": "npx -y forma-3d eval --out tools/forma/gemsbok.glb --render tools/forma/gemsbok_render.png tools/forma/gemsbok.forma",
+    "assets:spec": "npx -y forma-3d spec"
   },
   "dependencies": {
     "@phosphor-icons/react": "2.1.10",

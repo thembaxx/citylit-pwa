@@ -14,6 +14,7 @@ import {
   mergeByMaterial,
   type InstanceTransform,
 } from './primitives';
+import { footprint, markGrounded } from './grounding';
 
 /**
  * Small reusable human-scale props for diorama sites. Every helper returns a
@@ -36,7 +37,12 @@ export function bench(): THREE.Group {
   for (const x of [-0.55, 0.55]) {
     add(g, B(0.07, 0.42, 0.28), fr, x, 0.21, 0);
   }
-  return mergeByMaterial(g);
+  
+ const merged = mergeByMaterial(g);
+ // All four legs describe where this bench touches the world, so the settle
+ // stage can sit it on a kerb instead of guessing from the seat's centre.
+ markGrounded(merged, 'bench', footprint(0.6, 0.14));
+ return merged;
 }
 
 /**

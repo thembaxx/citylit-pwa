@@ -1,0 +1,43 @@
+vite v8.3.8 building client environment for production...
+transforming...
+✓ 5693 modules transformed.
+rendering chunks...
+computing gzip size...
+dist/manifest.webmanifest                            0.88 kB
+dist/index.html                                      2.60 kB │ gzip:   0.84 kB
+dist/assets/index-Wrc51JGY.css                      80.16 kB │ gzip:  14.86 kB
+dist/assets/DepthOfFieldNode-DAORqGEM.js             0.06 kB │ gzip:   0.07 kB
+dist/assets/SSAONode-CUAYp-tF.js                     0.06 kB │ gzip:   0.08 kB
+dist/assets/BloomNode-B74I1jYG.js                    0.06 kB │ gzip:   0.08 kB
+dist/assets/announce-Bgi2X_K2.js                     0.72 kB │ gzip:   0.45 kB
+dist/assets/rolldown-runtime-XKyaHtl9.js             0.72 kB │ gzip:   0.42 kB
+dist/assets/primitives-ClSGdVZX.js                   1.56 kB │ gzip:   0.81 kB
+dist/assets/workbox-window.prod.es5-Bd17z0YL.js      5.65 kB │ gzip:   2.20 kB
+dist/assets/three.tsl-98b0YKsD.js                   15.97 kB │ gzip:   5.14 kB
+dist/assets/three.webgpu-Dx_HyPzX.js                19.43 kB │ gzip:   7.50 kB
+dist/assets/sheet-presentation-Ovn5tuhR.js          26.84 kB │ gzip:  10.19 kB
+dist/assets/routes-BUdJH6WU.js                      30.70 kB │ gzip:  12.41 kB
+dist/assets/landmarks-otN8wQgH.js                   57.26 kB │ gzip:  18.65 kB
+dist/assets/primitives-B7jDm98Z.js                  96.74 kB │ gzip:  34.04 kB
+dist/assets/ui-Dd5k89Z8.js                         148.99 kB │ gzip:  50.18 kB
+dist/assets/placesSliceBuilders-D8LRREeG.js        274.11 kB │ gzip:  90.11 kB
+dist/assets/index-Pp6WRBfZ.js                      289.91 kB │ gzip:  82.65 kB
+dist/assets/PassportModal-CbBNFZiR.js              429.96 kB │ gzip: 121.94 kB
+dist/assets/CitylitEngine-CPPDGW2m.js              523.64 kB │ gzip: 168.14 kB
+dist/assets/react-hm7319Oq.js                      533.36 kB │ gzip: 151.74 kB
+dist/assets/three-webgpu-B_7ST7Qo.js               743.01 kB │ gzip: 206.90 kB
+dist/assets/three-rMwXG-Nb.js                    1,050.05 kB │ gzip: 341.18 kB
+
+[plugin builtin:vite-reporter] 
+(!) Some chunks are larger than 500 kB after minification. Consider:
+- Using dynamic import() to code-split the application
+- Use build.rolldownOptions.output.codeSplitting to improve chunking: https://rolldown.rs/reference/OutputOptions.codeSplitting
+- Adjust chunk size limit for this warning via build.chunkSizeWarningLimit.
+✓ built in 4.07s
+
+PWA v2.0.0
+mode      generateSW
+precache  40 entries (6050.56 KiB)
+files generated
+  dist/sw.js
+  dist/workbox-835c8c05.js

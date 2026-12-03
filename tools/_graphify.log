@@ -1,0 +1,10 @@
+Updating code graph in . (no LLM needed)...
+[graphify watch] 35 file(s) not classified (no supported extension or shebang), skipped: .gitignore, .graphifyignore, AndroidManifest.xml, Goeist-Italic-Variable.woff2, Goeist-Variable.woff2, GoeistMono-Variable.woff2 (+29 more)
+[graphify watch] Incremental: re-extracting 20 of 1204 scanned files that changed since the last build.
+  AST cache: 0/11 files served from cache (0%); 11 to extract
+  warning: 2 code file(s) yielded no symbols (0.01 MB) — a data file, or source this extractor models no symbols for: src/lib/groundAudit.test.ts, src/three/builders/grounding.test.ts
+[graphify watch] community set changed since labeling (0 saved labels, 128 communities now; renamed 18 community(ies) by their hub). Run `graphify label` to refresh names with the LLM.
+[graphify watch] Rebuilt: 2932 nodes, 8113 edges, 128 communities
+[graphify watch] graph.json, graph.html and GRAPH_REPORT.md updated in graphify-out
+Code graph updated. For doc/paper/image changes run /graphify --update in your AI assistant.
+Tip: set GEMINI_API_KEY or GOOGLE_API_KEY to use Gemini for semantic extraction.

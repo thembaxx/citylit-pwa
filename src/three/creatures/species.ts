@@ -17,6 +17,7 @@
  */
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
+import { taperedTube, type TubePoint } from '../../lib/tubeMath.ts';
 import type { CreatureAnimation, SpeciesId } from './habitat';
 
 export const PART = {
@@ -221,6 +222,41 @@ function cone(radius: number, height: number, segments = 6, lod: SpeciesLod = 0)
 }
 
 const INK = '#221f1c';
+
+interface TubeGeoOptions {
+  readonly tubular?: number;
+  readonly radial?: number;
+  readonly waist?: number;
+  readonly radiusCurve?: (t: number) => number;
+}
+
+/**
+ * Tapered tube along a hand-authored spine (Z forward, Y up, feet at y = 0).
+ * Tubes replaced the old stacked primitives for every limb, neck and horn:
+ * a mammal silhouette is almost entirely a set of tapering tubes.
+ */
+function tubeGeo(
+  points: readonly (readonly [number, number, number])[],
+  r0: number,
+  r1: number,
+  opts: TubeGeoOptions = {}
+): THREE.BufferGeometry {
+  const tubePoints: TubePoint[] = points.map(([x, y, z]) => ({ x, y, z }));
+  const data = taperedTube(tubePoints, {
+    radiusStart: r0,
+    radiusEnd: r1,
+    tubularSegments: opts.tubular ?? 8,
+    radialSegments: opts.radial ?? 7,
+    waist: opts.waist ?? 1,
+    radiusCurve: opts.radiusCurve,
+  });
+  if (!data) return ball(r0, 8, 0);
+  const geo = new THREE.BufferGeometry();
+  geo.setAttribute('position', new THREE.BufferAttribute(data.positions, 3));
+  geo.setAttribute('normal', new THREE.BufferAttribute(data.normals, 3));
+  geo.setIndex(new THREE.BufferAttribute(data.indices, 1));
+  return geo;
+}
 const GLINT = '#fffdf7';
 
 interface EyeOptions {
@@ -552,51 +588,207 @@ function buildWhale(lod: SpeciesLod): SpeciesBuild {
 }
 
 function buildGemsbok(lod: SpeciesLod): SpeciesBuild {
-  const tan = '#b7a184';
-  const white = '#ece7da';
-  const dark = '#3d332a';
-  const headPivot: [number, number, number] = [0, 0.36, 0.32];
+  const tan = '#c2ab8c';
+  const white = '#efe9db';
+  const dark = '#1e1b1c';
+  const hornCol = '#2b2724';
+  const headPivot: [number, number, number] = [0, 0.4, 0.24];
+  const tailPivot: [number, number, number] = [0, 0.355, -0.245];
+  const head = {
+    part: PART.head,
+    pivot: headPivot,
+    axis: [1, 0, 0] as const,
+    weight: 0.2,
+    freq: 1.1,
+  };
   const parts: PartInput[] = [
-    { geo: ball(0.11, 9, lod), color: tan, y: 0.3, z: 0, sx: 0.86, sy: 0.9, sz: 1.9 },
-    // Pale flank band.
-    { geo: ball(0.08, 7, lod), color: white, y: 0.27, z: -0.02, sx: 0.9, sy: 0.9, sz: 1.7 },
-    // Neck and head.
-    { geo: cone(0.055, 0.24, 7, lod), color: tan, y: 0.39, z: 0.24, rx: 0.52, part: PART.head, pivot: headPivot, axis: [1, 0, 0], weight: 0.24, freq: 1.1 },
-    { geo: box(0.09, 0.09, 0.17), color: white, y: 0.44, z: 0.34, part: PART.head, pivot: headPivot, axis: [1, 0, 0], weight: 0.24, freq: 1.1 },
-    { geo: box(0.072, 0.028, 0.12), color: dark, y: 0.42, z: 0.365, part: PART.head, pivot: headPivot, axis: [1, 0, 0], weight: 0.24, freq: 1.1 },
-    // The long straight horns: the defining silhouette cue.
-    { geo: cone(0.016, 0.42, 6, lod), color: '#2f2a25', x: 0.032, y: 0.63, z: 0.32, rx: -0.34, part: PART.head, pivot: headPivot, axis: [1, 0, 0], weight: 0.24, freq: 1.1 },
-    { geo: cone(0.016, 0.42, 6, lod), color: '#2f2a25', x: -0.032, y: 0.63, z: 0.32, rx: -0.34, part: PART.head, pivot: headPivot, axis: [1, 0, 0], weight: 0.24, freq: 1.1 },
-    // Tail.
-    { geo: box(0.02, 0.12, 0.02), color: dark, y: 0.3, z: -0.22, part: PART.tail, pivot: [0, 0.36, -0.2], axis: [0, 0, 1], weight: 0.5, freq: 2.2 },
+    // One continuous barrel from rump to chest: overlapping spheres left a
+    // crease down each flank, which is what made the old animals look glued
+    // together. A single tapered tube has no seam, and the radius curve puts
+    // the belly bulge where it belongs.
+    {
+      geo: tubeGeo(
+        [
+          [0, 0.338, -0.3],
+          [0, 0.302, -0.16],
+          [0, 0.296, 0.02],
+          [0, 0.318, 0.17],
+          [0, 0.334, 0.232],
+        ],
+        0.058,
+        0.066,
+        {
+          tubular: 12,
+          radial: 12,
+          radiusCurve: (t: number) => 0.058 + 0.062 * Math.sin(Math.PI * t),
+        }
+      ),
+      color: tan,
+      sx: 0.95,
+    },
+    // Rounded croup and chest caps close the tube ends.
+    { geo: ball(0.072, 11, lod), color: tan, y: 0.336, z: -0.296, sx: 0.95, sy: 1.0, sz: 1.1 },
+    { geo: ball(0.08, 11, lod), color: tan, y: 0.322, z: 0.226, sx: 0.95, sy: 1.05, sz: 0.95 },
+    // Pale, tucked underside.
+    { geo: ball(0.101, 10, lod), color: white, y: 0.214, z: 0.0, sx: 0.87, sy: 0.62, sz: 1.5 },
+    // Brisket fills the gap between the shoulder and the front legs.
+    { geo: ball(0.078, 10, lod), color: tan, y: 0.262, z: 0.185, sx: 0.82, sy: 1.15, sz: 0.9 },
+    // Neck, springing from the withers instead of a stuck-on cone.
+    {
+      geo: tubeGeo([[0, 0.3, 0.02], [0, 0.35, 0.14], [0, 0.42, 0.24], [0, 0.49, 0.32], [0, 0.522, 0.352]], 0.104, 0.045, {
+        tubular: 10,
+        radial: 9,
+        waist: 0.92,
+      }),
+      color: tan,
+    },
+    // Skull.
+    { geo: ball(0.056, 12, lod), color: tan, y: 0.523, z: 0.385, sx: 0.94, sy: 1.0, sz: 1.2, ...head },
+    // The muzzle starts inside the skull and grows out of it, so the pale
+    // blaze emerges from the face instead of being stuck on as a white cone.
+    {
+      geo: tubeGeo([[0, 0.518, 0.355], [0, 0.514, 0.425]], 0.05, 0.042, {
+        tubular: 5,
+        radial: 9,
+      }),
+      color: tan,
+      ...head,
+    },
+    {
+      geo: tubeGeo([[0, 0.516, 0.412], [0, 0.512, 0.45], [0, 0.503, 0.51], [0, 0.496, 0.552]], 0.043, 0.026, {
+        tubular: 7,
+        radial: 9,
+        waist: 0.95,
+      }),
+      color: white,
+      ...head,
+    },
+    { geo: ball(0.014, 9, lod), color: dark, y: 0.492, z: 0.556, sx: 1.0, sy: 0.85, sz: 0.8, ...head },
+    // Mouth line and the jowl mass under the jaw.
+    { geo: box(0.03, 0.008, 0.075), color: dark, y: 0.478, z: 0.5, ...head },
+    { geo: ball(0.03, 9, lod), color: '#e2dbcc', y: 0.487, z: 0.404, sx: 0.95, sy: 0.7, sz: 1.3, ...head },
+    { geo: ball(0.024, 9, lod), color: tan, x: 0.032, y: 0.508, z: 0.4, sx: 0.7, sy: 0.85, sz: 1.2, ...head },
+    { geo: ball(0.024, 9, lod), color: tan, x: -0.032, y: 0.508, z: 0.4, sx: 0.7, sy: 0.85, sz: 1.2, ...head },
+    // Eyes: a dark bead with a slim brow, no oversized socket.
+    { geo: ball(0.0105, 9, lod), color: dark, x: 0.048, y: 0.529, z: 0.409, sx: 0.8, sy: 1.0, sz: 1.0, ...head },
+    { geo: ball(0.0105, 9, lod), color: dark, x: -0.048, y: 0.529, z: 0.409, sx: 0.8, sy: 1.0, sz: 1.0, ...head },
+    { geo: box(0.024, 0.007, 0.026), color: dark, x: 0.045, y: 0.553, z: 0.404, rz: -0.22, ...head },
+    { geo: box(0.024, 0.007, 0.026), color: dark, x: -0.045, y: 0.553, z: 0.404, rz: 0.22, ...head },
+    // Ears: leaf blades standing up and swept back off the crown.
+    { geo: ball(0.024, 9, lod), color: tan, x: 0.04, y: 0.566, z: 0.36, sx: 0.22, sy: 1.55, sz: 0.75, rz: 0.55, rx: -0.35, ...head },
+    { geo: ball(0.024, 9, lod), color: tan, x: -0.04, y: 0.566, z: 0.36, sx: 0.22, sy: 1.55, sz: 0.75, rz: -0.55, rx: -0.35, ...head },
+    { geo: ball(0.015, 8, lod), color: white, x: 0.042, y: 0.566, z: 0.365, sx: 0.14, sy: 1.3, sz: 0.48, rz: 0.55, rx: -0.35, ...head },
+    { geo: ball(0.015, 8, lod), color: white, x: -0.042, y: 0.566, z: 0.365, sx: 0.14, sy: 1.3, sz: 0.48, rz: -0.55, rx: -0.35, ...head },
   ];
-  // Four legs, diagonal pairs share a phase offset.
-  const legs: Array<[number, number, number, number]> = [
-    [0.06, 0.17, 1, 0],
-    [-0.06, 0.17, 1, Math.PI],
-    [0.06, -0.17, -1, Math.PI],
-    [-0.06, -0.17, -1, 0],
-  ];
-  for (const [x, z, side, phase] of legs) {
+
+  // The spear horns: long, swept back, almost straight. This is the oryx's
+  // whole silhouette cue, so they get a real taper instead of a cone.
+  for (const s of [-1, 1]) {
     parts.push({
-      geo: box(0.035, 0.3, 0.04),
-      color: '#8d7a63',
-      x,
-      y: 0.15,
-      z,
-      part: side > 0 ? PART.legL : PART.legR,
-      pivot: [x, 0.3, z],
-      axis: [1, 0, 0],
-      weight: 0.34,
-      freq: 5.6,
-      phase,
+      geo: tubeGeo(
+        [
+          [s * 0.017, 0.548, 0.372],
+          [s * 0.032, 0.63, 0.345],
+          [s * 0.05, 0.71, 0.297],
+          [s * 0.066, 0.782, 0.233],
+        ],
+        0.0135,
+        0.0022,
+        { tubular: 9, radial: 6 }
+      ),
+      color: hornCol,
+      ...head,
     });
   }
+
+  // Legs: one tapering tube per limb from hip to fetlock, then a dark hoof
+  // whose underside is exactly y = 0 so the herd never floats.
+  const legs: Array<[number, number, number, number, number]> = [
+    [0.074, 0.135, 1, 0, 1],
+    [-0.074, 0.135, 1, Math.PI, -1],
+    [0.08, -0.155, -1, Math.PI, 1],
+    [-0.08, -0.155, -1, 0, -1],
+  ];
+  for (const [hx, hz, front, phase, side] of legs) {
+    const leg = {
+      part: side > 0 ? PART.legL : PART.legR,
+      pivot: [hx, 0.335, hz] as [number, number, number],
+      axis: [1, 0, 0] as const,
+      weight: 0.3,
+      freq: 5.6,
+      phase,
+    };
+    const kneeZ = hz + front * 0.016;
+    const hoofZ = hz + front * 0.017;
+    parts.push({
+      geo: tubeGeo(
+        [
+          [hx, 0.345, hz],
+          [hx * 0.98, 0.245, kneeZ],
+          [hx * 0.96, 0.19, kneeZ],
+          [hx, 0.1, hoofZ],
+          [hx * 0.98, 0.05, hoofZ],
+        ],
+        0.038,
+        0.017,
+        { tubular: 9, radial: 7, waist: 0.78 }
+      ),
+      color: tan,
+      ...leg,
+    });
+    parts.push({
+      geo: ball(0.023, 7, lod),
+      color: tan,
+      x: hx * 0.96,
+      y: 0.19,
+      z: kneeZ,
+      sx: 0.9,
+      sy: 1.15,
+      sz: 1.0,
+      ...leg,
+    });
+    parts.push({
+      geo: tubeGeo([[hx * 0.98, 0.052, hoofZ], [hx * 0.98, 0.038, hoofZ], [hx * 0.98, 0.0, hoofZ]], 0.018, 0.02, {
+        tubular: 4,
+        radial: 7,
+      }),
+      color: dark,
+      ...leg,
+    });
+  }
+
+  // Tail with a dark tuft.
+  const tail = {
+    part: PART.tail,
+    pivot: tailPivot,
+    axis: [1, 0, 0] as const,
+    weight: 0.32,
+    freq: 2.4,
+  };
+  parts.push({
+    geo: tubeGeo([[0, 0.355, -0.245], [0, 0.3, -0.3], [0, 0.245, -0.325]], 0.013, 0.005, {
+      tubular: 6,
+      radial: 6,
+    }),
+    color: dark,
+    ...tail,
+  });
+  parts.push({ geo: ball(0.018, 7, lod), color: dark, y: 0.235, z: -0.33, sy: 1.7, ...tail });
+
   const assembled = assembleParts(parts);
   const eyes =
     lod < 2
       ? assembleParts(
-          eyePair({ x: 0.043, y: 0.455, z: 0.39, radius: 0.011, pivot: headPivot, weight: 0.24, freq: 1.1, lod }),
+          eyePair({
+            x: 0.05,
+            y: 0.527,
+            z: 0.413,
+            radius: 0.0095,
+            pivot: headPivot,
+            weight: 0.2,
+            freq: 1.1,
+            lod,
+          }),
           assembled
         )
       : null;

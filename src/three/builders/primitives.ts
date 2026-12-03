@@ -32,6 +32,8 @@ import { createWindowFacade } from '../windowLights';
 import { conditionSurfaceHex } from '../../lib/albedoAudit';
 import { getSeasonMonth, isSpeciesBlooming } from '../../lib/season';
 import { rockBeddingTone } from '../rockSurface';
+import { buildQuadruped } from './quadruped';
+import { markGrounded } from './grounding';
 
 export interface SwayItem {
   o: THREE.Object3D;
@@ -2569,7 +2571,73 @@ export function car(col: string, sc = 0.5, withLights = true): THREE.Group {
   c.userData.isVehicle = true;
   c.userData.vehicleHasLights = withLights;
   c.scale.setScalar(sc);
+  // Four tyre contact patches instead of the body centre: a car on a camber
+  // should land on the low set of wheels, not hang between them.
+  markGrounded(c, 'car', [
+    { x: -0.3, y: 0, z: -0.2 },
+    { x: -0.3, y: 0, z: 0.2 },
+    { x: 0.32, y: 0, z: -0.2 },
+    { x: 0.32, y: 0, z: 0.2 },
+  ]);
   return c;
+}
+
+/**
+ * Drop vehicles onto whatever surface is directly beneath them.
+ *
+ * Road decks, plazas and terrain all change height along their length, so a
+ * hand-authored Y for a car can leave it hovering over the asphalt (the
+ * classic "cars flying in the air" look). This runs once per landmark build:
+ * one downward ray per vehicle, snapped to the first surface it hits, so the
+ * wheels always touch the road. Returns the number of vehicles moved.
+ */
+export function settleVehicles(root: THREE.Object3D, maxSnap = 1.2): number {
+  const vehicles: THREE.Object3D[] = [];
+  root.traverse((o) => {
+    if (o.userData && o.userData.isVehicle) vehicles.push(o);
+  });
+  if (!vehicles.length) return 0;
+  root.updateMatrixWorld(true);
+  const skip = new Set<THREE.Object3D>();
+  for (const v of vehicles) v.traverse((o) => skip.add(o));
+  const targets: THREE.Mesh[] = [];
+  root.traverse((o) => {
+    const m = o as THREE.Mesh;
+    if (m.isMesh && o.visible && !skip.has(o) && !o.userData.noGroundHit) targets.push(m);
+  });
+  if (!targets.length) return 0;
+  const ray = new THREE.Raycaster();
+  ray.far = maxSnap * 2;
+  const down = new THREE.Vector3(0, -1, 0);
+  const origin = new THREE.Vector3();
+  const worldPos = new THREE.Vector3();
+  const parentScale = new THREE.Vector3();
+  let moved = 0;
+  for (const v of vehicles) {
+    v.getWorldPosition(worldPos);
+    origin.set(worldPos.x, worldPos.y + maxSnap, worldPos.z);
+    ray.set(origin, down);
+    const hits = ray.intersectObjects(targets, false);
+    // Take the first hit at or below the wheels. Starting the cast `maxSnap`
+    // above the car means a hairpin deck, a tunnel roof or an overhang above
+    // it is found first, and settling onto that would lift the car into the
+    // air — the exact defect this function exists to remove.
+    let support: number | null = null;
+    for (const hit of hits) {
+      if (hit.point.y <= worldPos.y + 0.05) { support = hit.point.y; break; }
+    }
+    if (support === null) continue;
+    const delta = support - worldPos.y;
+    if (Math.abs(delta) < 1e-4) continue;
+    const parent = v.parent ?? root;
+    parent.updateMatrixWorld(true);
+    parentScale.setFromMatrixScale(parent.matrixWorld);
+    const sy = parentScale.y > 1e-6 ? parentScale.y : 1;
+    v.position.y += delta / sy;
+    moved++;
+  }
+  if (moved) root.updateMatrixWorld(true);
+  return moved;
 }
 
 export function gondola(col: string): THREE.Group {
@@ -2629,28 +2697,12 @@ export function train(col: string): THREE.Group {
 }
 
 export function animal(col: string): THREE.Group {
-  const a = new THREE.Group();
-  const m = M(col, 0.88);
-  const dk = M('#2a2420', 0.9);
-  add(a, new THREE.SphereGeometry(0.07, 12, 10), m, 0, 0.13, 0).scale.set(1.5, 0.85, 0.75);
-  add(a, new THREE.SphereGeometry(0.04, 10, 8), m, 0.12, 0.17, 0).scale.set(1.4, 1, 0.8);
-  add(a, C(0.02, 0.03, 0.08, 8), m, 0.09, 0.15, 0).rotation.z = -0.7;
-  for (const [x, z] of [
-    [0.06, 0.035],
-    [0.06, -0.035],
-    [-0.06, 0.035],
-    [-0.06, -0.035],
-  ]) {
-    add(a, C(0.008, 0.012, 0.1, 6), dk, x, 0.05, z);
-  }
-  add(a, C(0.004, 0.006, 0.08, 6), dk, -0.11, 0.12, 0).rotation.z = 0.5;
-  for (const s of [-1, 1]) {
-    add(a, new THREE.ConeGeometry(0.01, 0.05, 6), dk, 0.15, 0.22, s * 0.025).rotation.z = -0.4;
-    // Eyes: dark sphere joins the existing `dk` batch, glint uses the shared dot.
-    add(a, new THREE.SphereGeometry(0.009, 6, 5), dk, 0.152, 0.185, s * 0.022);
-    add(a, new THREE.SphereGeometry(0.004, 5, 4), EYE_GLINT, 0.158, 0.187, s * 0.024);
-  }
-  mergeByMaterial(a);
+  // Anatomy-driven quadruped (see builders/quadruped.ts). The old version was
+  // a body ellipsoid on four straight cylinders with a box for a head, which
+  // is exactly why the herds read as toys at close range.
+  // Stands of grey-brown plains game read as impala-sized antelope.
+  const a = buildQuadruped('impala', col).group;
+  a.scale.setScalar(0.5);
   return a;
 }
 
@@ -3201,35 +3253,11 @@ export function gemsbok(
   sc = 1,
   ry = 0
 ): THREE.Group {
-  const gm = new THREE.Group();
+  // Full anatomical build with spear horns, black flank stripe and face mask.
+  const gm = buildQuadruped('gemsbok').group;
   gm.position.set(x, y, z);
   gm.rotation.y = ry;
   gm.scale.setScalar(sc);
-  const coat = MBark('#c2ab8c', 0.88);
-  const blk = M('#1b1a1c', 0.78);
-  const wht = M('#ded9cf', 0.78);
-
-  add(gm, new THREE.SphereGeometry(0.11, 10, 8), coat, 0, 0.24, 0).scale.set(1.75, 0.85, 0.68);
-  add(gm, CB(0.24, 0.03, 0.16, 0.01), blk, -0.01, 0.21, 0);
-  add(gm, C(0.036, 0.055, 0.15, 8), coat, 0.14, 0.31, 0).rotation.z = -0.58;
-  add(gm, new THREE.SphereGeometry(0.045, 8, 6), wht, 0.22, 0.38, 0).scale.set(1.5, 0.85, 0.75);
-  add(gm, CB(0.075, 0.025, 0.062, 0.01), blk, 0.24, 0.38, 0);
-  for (const s of [-1, 1]) {
-    add(gm, C(0.005, 0.011, 0.26, 6), blk, 0.14, 0.5, s * 0.02).rotation.z = 0.68;
-    // Eyes sit on the black face mask; the white coat batch supplies the glint.
-    add(gm, new THREE.SphereGeometry(0.009, 6, 5), blk, 0.253, 0.384, s * 0.023);
-    add(gm, new THREE.SphereGeometry(0.0045, 5, 4), wht, 0.258, 0.386, s * 0.025);
-  }
-  for (const [lx, lz] of [
-    [0.11, 0.045],
-    [0.11, -0.045],
-    [-0.12, 0.045],
-    [-0.12, -0.045],
-  ]) {
-    add(gm, C(0.01, 0.014, 0.18, 6), coat, lx, 0.09, lz);
-    add(gm, C(0.012, 0.014, 0.08, 6), blk, lx, 0.14, lz);
-  }
-  mergeByMaterial(gm);
   g.add(gm);
   return gm;
 }
@@ -3487,10 +3515,18 @@ function kitHolder(
 }
 
 /**
- * Static charcoal human silhouette. Three poses are selected
- * deterministically from `ry`/`sc` (no extra argument, no animation state):
- * 0 = standing, 1 = walking, 2 = pointing. One shared material → one draw
- * call no matter how many figures a site places.
+ * A low-poly person whose silhouette survives being a hundred pixels tall.
+ *
+ * At diorama framing a 1.7 m figure is barely 100 px and the head is about 15,
+ * so anatomy is worthless and *silhouette* is everything: the shoulder line,
+ * the gap under an arm, the taper of a trouser leg, the lean of a stride.
+ * The old figure was a barrel on four cylinders with one pose. This one follows
+ * the 7.5-head canon, pivots at separate hip and shoulder joints, carries five
+ * poses, and has a sole that actually sits on Y = 0.
+ *
+ * Every part shares one cached material, so a whole crowd still collapses to a
+ * single mesh per site. `markGrounded()` hands the soles to the engine's settle
+ * stage, so a figure placed on a terraced plaza stands on the terrace.
  */
 export function person(
   g: THREE.Object3D,
@@ -3501,27 +3537,113 @@ export function person(
   ry = 0
 ): THREE.Group {
   const h = kitHolder(g, x, y, z, sc, ry);
-  const charcoal = M('#292c30', 0.94);
-  const pose = Math.floor(Math.abs(ry) * 9 + sc * 31) % 3;
-  const stride = pose === 1 ? 0.055 : pose === 2 ? -0.02 : 0;
+  // A crowd of identical coat-and-trouser clones is the strongest same-asset
+  // tell in a wide shot, so each figure draws from a small fixed palette. M()
+  // caches by colour and roughness, so six coats still merge into six material
+  // batches per site rather than one batch per figure.
+  const seed = Math.abs(x * 31.7 + z * 17.3 + sc * 97.1 + ry * 13.9);
+  const vi = Math.floor(seed) % 6;
+  const u = Math.floor(seed * 0.37);
+  const SKINS = ['#c08a63', '#8d5a3b', '#e0b48c', '#a8714b'];
+  const COATS = ['#2f3237', '#3d4a60', '#6b3a33', '#4b5546', '#8b7f6a', '#24262b'];
+  const TROUSERS = ['#3b3f45', '#2a2d33', '#57534a', '#33384a'];
+  const HAIRS = ['#221a14', '#4a3524', '#6b6157', '#141414'];
+  const skin = M(SKINS[vi % SKINS.length], 0.72);
+  const coat = M(COATS[vi], 0.88);
+  const trouser = M(TROUSERS[u % TROUSERS.length], 0.9);
+  const shoe = M('#17181a', 0.55);
+  const hairMat = M(HAIRS[(vi + u) % HAIRS.length], 0.82);
+  // Deterministic pose: the same site always casts the same crowd, so a
+  // screenshot is reproducible and nothing twitches between reloads.
+  const pose = Math.floor(Math.abs(ry) * 13 + sc * 47) % 5;
+  const walk = pose === 1 ? 1 : 0;
+  const stride = walk ? 0.115 : 0;
 
-  add(h, CB(0.22, 0.4, 0.14, 0.05), charcoal, 0, 0.74, 0);
-  add(h, new THREE.SphereGeometry(0.105, 8, 6), charcoal, 0, 1.04, 0);
-  add(h, C(0.052, 0.058, 0.12, 6), charcoal, 0, 0.95, 0);
-  add(h, CB(0.19, 0.06, 0.13, 0.02), charcoal, 0, 0.92, 0);
-  add(h, C(0.048, 0.052, 0.36, 6), charcoal, -0.062, 0.19, stride);
-  add(h, C(0.048, 0.052, 0.36, 6), charcoal, 0.062, 0.19, -stride);
-  add(h, CB(0.1, 0.045, 0.18, 0.015), charcoal, -0.062, 0.035, stride + 0.03);
-  add(h, CB(0.1, 0.045, 0.18, 0.015), charcoal, 0.062, 0.035, -stride + 0.03);
-  const armL = add(h, C(0.038, 0.042, 0.34, 6), charcoal, -0.15, 0.66, pose === 1 ? -0.06 : 0);
-  armL.rotation.x = pose === 2 ? -2.1 : pose === 1 ? -0.5 : 0.04;
-  const armR = add(h, C(0.038, 0.042, 0.34, 6), charcoal, 0.15, 0.66, pose === 1 ? 0.06 : 0);
-  armR.rotation.x = pose === 1 ? 0.5 : -0.04;
-  add(h, new THREE.SphereGeometry(0.045, 6, 5), charcoal, -0.15, 0.47, pose === 1 ? -0.15 : 0);
-  add(h, new THREE.SphereGeometry(0.045, 6, 5), charcoal, 0.15, 0.47, pose === 1 ? 0.15 : 0);
-  return mergeByMaterial(h);
+  // Torso: hips, a chest that tapers in at the waist, then the shoulder yoke.
+  // The taper is what reads as a human instead of a barrel; the yoke is what
+  // gives the shoulder line its width without turning the back into a box.
+  add(h, CB(0.24, 0.15, 0.17, 0.04), trouser, 0, 0.93, 0);
+  add(h, C(0.155, 0.195, 0.3, 10), coat, 0, 1.14, 0);
+  // Coat hem and belt: without a break at the waist a figure is one smooth
+  // tube from shoulders to hips, which is what reads as a mannequin up close.
+  const hem = add(h, C(0.185, 0.205, 0.11, 10), coat, 0, 1.0, 0);
+  hem.scale.set(1.02, 1, 0.92);
+  add(h, CB(0.205, 0.028, 0.15, 0.012), M('#1b1c1f', 0.6), 0, 0.978, 0);
+  add(h, new THREE.SphereGeometry(0.2, 12, 8), coat, 0, 1.3, 0).scale.set(1, 0.5, 0.72);
+  add(h, C(0.046, 0.05, 0.1, 8), skin, 0, 1.43, 0.008);
+
+  // Head: a skull sphere plus a jaw and a nose. At diorama scale the face is
+  // fifteen pixels of silhouette, and a profile with a nose reads as a person
+  // far more strongly than any amount of surface detail could.
+  const head = add(h, new THREE.SphereGeometry(0.098, 12, 10), skin, 0, 1.555, 0.006);
+  head.scale.set(0.92, 1.1, 0.98);
+  const jaw = add(h, new THREE.SphereGeometry(0.062, 10, 8), skin, 0, 1.487, 0.022);
+  jaw.scale.set(0.86, 0.7, 0.9);
+  const nose = add(h, new THREE.ConeGeometry(0.02, 0.045, 6), skin, 0, 1.552, 0.098);
+  nose.rotation.x = Math.PI / 2;
+  // Hair is its own palette: painting it in the coat colour turns every figure
+  // into the same bald silhouette from behind.
+  const hair = add(h, new THREE.SphereGeometry(0.097, 12, 9), hairMat, 0, 1.566, -0.012);
+  hair.scale.set(1.01, 0.92, 1.02);
+  hair.rotation.x = -0.16;
+  if (vi % 3 === 0) {
+    const bun = add(h, new THREE.SphereGeometry(0.034, 8, 6), hairMat, 0, 1.612, -0.082);
+    bun.scale.set(1, 1, 1.1);
+  }
+  // Ears break the egg-shape of a bare head in profile.
+  for (const side of [-1, 1]) {
+    const ear = add(h, new THREE.SphereGeometry(0.024, 8, 6), skin, side * 0.088, 1.556, -0.004);
+    ear.scale.set(0.45, 1, 0.75);
+  }
+
+  for (const side of [-1, 1]) {
+    // Legs hang from the hip. Rotating the hip pivot is what makes a stride
+    // look like a stride instead of a lean; the knee bends back the reach.
+    const hip = new THREE.Group();
+    hip.position.set(side * 0.082, 0.9, 0);
+    h.add(hip);
+    hip.rotation.x = side > 0 ? stride : -stride;
+    add(hip, C(0.072, 0.058, 0.44, 8), trouser, 0, -0.22, 0);
+    const knee = new THREE.Group();
+    knee.position.set(0, -0.44, 0);
+    hip.add(knee);
+    knee.rotation.x = walk ? -stride * 1.4 : 0;
+    add(knee, C(0.054, 0.041, 0.4, 8), trouser, 0, -0.2, 0);
+    const foot = add(knee, CB(0.088, 0.115, 0.062, 0.024), shoe, 0, -0.418, 0.038);
+    foot.rotation.y = side * 0.06;
+
+    // Arms from the shoulder joint, with a real elbow. The bend stops the hand
+    // reading as a lump stuck to the thigh.
+    const shoulder = new THREE.Group();
+    shoulder.position.set(side * 0.195, 1.3, 0);
+    h.add(shoulder);
+    const swing = walk ? (side > 0 ? -stride * 1.5 : stride * 1.5) : 0;
+    const carry = pose === 4 ? 0.55 : 0;
+    shoulder.rotation.x = swing + carry;
+    shoulder.rotation.z = side * (pose === 3 ? 0.16 : 0.07);
+    add(shoulder, C(0.05, 0.043, 0.3, 8), coat, 0, -0.15, 0);
+    const elbow = new THREE.Group();
+    elbow.position.set(0, -0.3, 0);
+    shoulder.add(elbow);
+    elbow.rotation.x = pose === 2 && side > 0 ? -1.9 : walk ? -0.35 : -0.12;
+    elbow.rotation.z = side * (pose === 3 ? 0.12 : 0);
+    add(elbow, C(0.041, 0.034, 0.28, 8), coat, 0, -0.14, 0);
+    add(elbow, new THREE.SphereGeometry(0.043, 8, 6), skin, 0, -0.3, 0);
+  }
+
+  // Collapse to one mesh per material, then hand the footprint to the settle
+  // stage as contact points rather than as a single guessed centre.
+  const merged = mergeByMaterial(h);
+  merged.name = 'person';
+  markGrounded(merged, 'person', [
+    { x: -0.085, y: 0, z: -0.055 },
+    { x: 0.085, y: 0, z: -0.055 },
+    { x: -0.085, y: 0, z: 0.075 },
+    { x: 0.085, y: 0, z: 0.075 },
+  ]);
+  merged.userData.personPose = pose;
+  return merged;
 }
-
 /** Low Peninsula fynbos shrub: clustered restios with ochre flower tips. */
 export function fynbos(
   g: THREE.Object3D,
@@ -3700,14 +3822,21 @@ export function jacaranda(
     const b = add(h, C(0.02, 0.034, 0.4, 6), bark, Math.cos(a) * 0.09, 0.6, Math.sin(a) * 0.09);
     b.rotation.set(Math.sin(a) * 0.6, 0, -Math.cos(a) * 0.6);
   }
-  for (let i = 0; i < 4; i++) {
-    const a = (i / 4) * Math.PI * 2 + 0.3;
-    add(h, new THREE.IcosahedronGeometry(0.22, 0), leaf, Math.cos(a) * 0.17, 0.84 + (i % 2) * 0.08, Math.sin(a) * 0.17);
+  // Crown: a broad, flat canopy of leaf clumps with the bloom riding the same
+  // volume. A sprig of gem-like balls reads as a bush on a stick; a wide, low
+  // spread over a visible trunk reads as a street tree from across the plaza.
+  for (let i = 0; i < 9; i++) {
+    const a = (i / 9) * Math.PI * 2 + 0.3;
+    const r = 0.26 + (i % 3) * 0.11;
+    add(h, new THREE.IcosahedronGeometry(0.24 - (i % 3) * 0.03, 0), leaf, Math.cos(a) * r, 0.86 + (i % 2) * 0.14, Math.sin(a) * r);
   }
-  for (let i = 0; i < 5; i++) {
-    const a = (i / 5) * Math.PI * 2;
-    add(h, new THREE.IcosahedronGeometry(0.2, 0), bloom, Math.cos(a) * 0.24, 0.94 + (i % 2) * 0.1, Math.sin(a) * 0.24);
+  for (let i = 0; i < 7; i++) {
+    const a = (i / 7) * Math.PI * 2 + 0.9;
+    const r = 0.2 + (i % 2) * 0.16;
+    add(h, new THREE.IcosahedronGeometry(0.19, 0), bloom, Math.cos(a) * r, 0.98 + (i % 3) * 0.09, Math.sin(a) * r);
   }
+  const crownCore = add(h, new THREE.IcosahedronGeometry(0.3, 0), bloom, 0, 1.1, 0);
+  crownCore.scale.set(1, 0.7, 1);
   // Fallen petal carpets read as two flat violet patches at the trunk base.
   for (let i = 0; i < 2; i++) {
     add(h, C(0.24, 0.24, 0.008, 10), bloom, i ? 0.14 : -0.15, 0.012, i ? 0.1 : -0.12);

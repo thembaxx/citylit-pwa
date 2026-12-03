@@ -2069,7 +2069,7 @@ export function sani(): THREE.Group {
       const tg = cv.getTangentAt(u);
       if (d < 0) tg.negate();
       const lane = leftLaneOffset(tg.x, tg.z, 0.14);
-      c.position.set(p.x + lane.x, p.y + 0.06, p.z + lane.z);
+ c.position.set(p.x + lane.x, c.position.y, p.z + lane.z);
       c.rotation.y = headingYaw(tg.x, tg.z);
     });
     csLights.sync();

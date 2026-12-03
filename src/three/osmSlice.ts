@@ -45,34 +45,58 @@ function polygonShape(points: readonly LocalPoint[], units: number): THREE.Shape
   return shape;
 }
 
+/**
+ * A road deck that follows the terrain across its width as well as along its
+ * length, with buried skirts and closed ends.
+ *
+ * The old version sampled the height only at the two edges and lifted the whole
+ * quad to the higher of them, so on any cross-slope the downhill edge hung in
+ * the air; and because the strip ended open, the last piece read as a road
+ * that stops mid-air. Each ring now drapes both edges onto the ground, drops a
+ * skirt below it and the two ends are capped.
+ */
 function createRibbon(path: readonly LocalPoint[], width: number, units: number, heightAt: (x: number, z: number) => number): THREE.BufferGeometry | null {
   if (path.length < 2) return null;
+  const half = (width * units) / 2;
+  const lift = 0.018;
+  const skirt = Math.max(0.06, width * units * 0.5);
+  const count = path.length;
   const positions: number[] = [];
   const indices: number[] = [];
-  const half = (width * units) / 2;
 
-  for (let i = 0; i < path.length - 1; i++) {
-    const a = { x: path[i].x * units, z: path[i].z * units };
-    const b = { x: path[i + 1].x * units, z: path[i + 1].z * units };
-    const dx = b.x - a.x;
-    const dz = b.z - a.z;
-    const len = Math.hypot(dx, dz);
-    if (len < 1e-4) continue;
+  for (let i = 0; i < count; i++) {
+    const prev = path[Math.max(0, i - 1)];
+    const next = path[Math.min(count - 1, i + 1)];
+    const dx = next.x - prev.x;
+    const dz = next.z - prev.z;
+    const len = Math.hypot(dx, dz) || 1;
     const px = (-dz / len) * half;
     const pz = (dx / len) * half;
-    const yA = Math.max(heightAt(a.x + px, a.z + pz), heightAt(a.x - px, a.z - pz)) + 0.018;
-    const yB = Math.max(heightAt(b.x + px, b.z + pz), heightAt(b.x - px, b.z - pz)) + 0.018;
-    const base = positions.length / 3;
+    const x = path[i].x * units;
+    const z = path[i].z * units;
+    const yl = heightAt(x + px, z + pz) + lift;
+    const yr = heightAt(x - px, z - pz) + lift;
     positions.push(
-      a.x + px, yA, a.z + pz,
-      a.x - px, yA, a.z - pz,
-      b.x + px, yB, b.z + pz,
-      b.x - px, yB, b.z - pz
+      x + px, yl, z + pz,
+      x - px, yr, z - pz,
+      x + px, yl - skirt, z + pz,
+      x - px, yr - skirt, z - pz
     );
-    indices.push(base, base + 2, base + 1, base + 1, base + 2, base + 3);
+    if (i > 0) {
+      const a = (i - 1) * 4;
+      const b = i * 4;
+      // Deck, then the left and right skirts hanging off it.
+      indices.push(a, b, a + 1, a + 1, b, b + 1);
+      indices.push(a + 2, b + 2, a, a, b + 2, b);
+      indices.push(a + 3, b + 3, a + 1, a + 1, b + 3, b + 1);
+    }
   }
 
   if (!positions.length) return null;
+  // Close both ends so the deck never shows an open underside.
+  const last = (count - 1) * 4;
+  indices.push(0, 1, 2, 1, 3, 2, last, last + 1, last + 2, last + 1, last + 3, last + 2);
+
   const geo = new THREE.BufferGeometry();
   geo.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
   geo.setIndex(indices);

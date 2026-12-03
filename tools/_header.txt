@@ -1,0 +1,69 @@
+export interface EngineCallbacks {
+  onSelectLandmarkFromGlobe?: (index: number) => void;
+  onLandmarkMounted?: (index: number) => void;
+  onGlobePinHover?: (index: number | null, clientX?: number, clientY?: number) => void;
+  onGlobeReset?: () => void;
+  onSelectPlaceSlice?: (info: PlacesSelectionInfo) => void;
+  onOpenLandmarkFromPlaces?: (index: number) => void;
+  onFactDot?: (text: string) => void;
+  onUserNotePin?: (noteId: string) => void;
+  onWildlifeTap?: (id: string, fact: string) => void;
+  onHiddenDetailFound?: (id: string, label: string, fact: string) => void;
+  onPinDropPosition?: (pos: [number, number, number] | null) => void;
+  onFirstInteract?: () => void;
+  onThunder?: () => void;
+  onSwipeLandmark?: (dir: 1 | -1) => void;
+}
+
+const audioRight = new THREE.Vector3();
+const audioForward = new THREE.Vector3();
+const compassOffset = new THREE.Vector3();
+const compassDir = new THREE.Vector3();
+
+// Reused every frame: ambientAudio retains the listener object, so mutate one
+// instance instead of allocating position/right/forward tuples on each tick.
+const spatialPosition: [number, number, number] = [0, 0, 0];
+const spatialRight: [number, number, number] = [0, 0, 0];
+const spatialForward: [number, number, number] = [0, 0, 0];
+const spatialListener: SpatialListener = {
+  position: spatialPosition,
+  right: spatialRight,
+  forward: spatialForward,
+};
+function setSpatialListener(
+  camera: THREE.Camera,
+  right: THREE.Vector3,
+  forward: THREE.Vector3
+): void {
+  spatialPosition[0] = camera.position.x;
+  spatialPosition[1] = camera.position.y;
+  spatialPosition[2] = camera.position.z;
+  spatialRight[0] = right.x;
+  spatialRight[1] = right.y;
+  spatialRight[2] = right.z;
+  spatialForward[0] = forward.x;
+  spatialForward[1] = forward.y;
+  spatialForward[2] = forward.z;
+  ambientAudio.updateSpatialListener(spatialListener);
+}
+
+/**
+ * Camera preset spring — a local equivalent of
+ * `noBounce(springFromResponse(0.46, 1))` from `src/lib/motion.ts`. Keeping the
+ * maths here avoids pulling the React `motion` package into the dynamically
+ * imported engine chunk. response = 0.46 s gives stiffness ≈ 186.6 and a
+ * critically damped rate omega ≈ 13.66 /s (no overshoot, velocity handoff).
+ */
+const CAMERA_SPRING_RESPONSE = 0.46;
+// springFromResponse -> stiffness (2*pi/response)^2 ~= 186.6, mass 1;
+// noBounce -> damping 2*sqrt(stiffness) ~= 27.3, i.e. omega ~= 13.66 /s.
+const CAMERA_SPRING_OMEGA = (2 * Math.PI) / CAMERA_SPRING_RESPONSE;
+
+/** Duration of the archetype-flavoured lamp ignition envelope (seconds). */
+const LAMP_IGNITE_FLICKER_SECONDS = 0.1;
+
+/** Default night sky. Shared by the background, fog and particles so they stay in sync. */
+const SKY_COLOR = new THREE.Color('#0e0f13');
+
+type VisualReviewMode = 'none' | 'neutral' | 'silhouette' | 'normals' | 'wireframe';
+

@@ -1,6 +1,6 @@
 import * as THREE from 'three';
-import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { LANDMARKS } from '../data/landmarks';
+import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { getSeasonMonth, isSpeciesBlooming, PLANT_SPECIES, type PlantSpecies } from '../lib/season';
 import {
   computeTerrainContactLift,
@@ -680,7 +680,30 @@ function addInstancedTrees(
     [];
   const puffItems: TreePuff[] = [];
   const blossomItems: TreePuff[] = [];
-
+  // A limb is just a trunk tapered to its child radius and tilted toward the
+  // crown; the instanced trunk mesh can only scale, so the tilt is baked into
+  // the rotation while the length absorbs the slope.
+  const addLimb = (
+    x0: number,
+    y0: number,
+    z0: number,
+    x1: number,
+    y1: number,
+    z1: number,
+    radius: number
+  ): { x: number; y: number; z: number; sx: number; sy: number; r: number } => {
+    const dx = x1 - x0;
+    const dy = y1 - y0;
+    const dz = z1 - z0;
+    return {
+      x: (x0 + x1) / 2,
+      y: (y0 + y1) / 2,
+      z: (z0 + z1) / 2,
+      sx: radius,
+      sy: Math.hypot(dx, dy, dz),
+      r: Math.atan2(dz, dx) / 6.28,
+    };
+  };
   for (let i = 0; i < trees.length; i++) {
     const t = trees[i];
     const st = t.style ?? 'bush';
@@ -723,7 +746,64 @@ function addInstancedTrees(
         ry: seedB * Math.PI * 2,
         color: t.color,
       });
-    } else if (st === 'acacia') {
+    } else if (st === 'oak' || st === 'jacaranda') {
+      // Parkland hardwood: a clear trunk, two limbs reaching into the crown,
+      // then the crown as a skewed tetrahedral mass with a lumpy dome top.
+      // The irregular outline is the whole trick -- a symmetric dome of puffs
+      // reads as a cotton ball, and a cotton ball reads as a toy.
+      const isJacaranda = st === 'jacaranda';
+      const th = t.scale * (isJacaranda ? 1.35 : 1.55);
+      trunkItems.push({ x: t.x, y: t.y + th * 0.48, z: t.z, sx: t.scale * 0.4, sy: th, r: seedA });
+      const crown = t.y + th + t.scale * 0.62;
+      for (let k = 0; k < 2; k++) {
+        const ang = seedB * 6.28 + k * Math.PI;
+        const limb = addLimb(
+          t.x,
+          t.y + th * 0.86,
+          t.z,
+          t.x + Math.cos(ang) * t.scale * 0.4,
+          crown - t.scale * 0.14,
+          t.z + Math.sin(ang) * t.scale * 0.4,
+          t.scale * 0.15
+        );
+        trunkItems.push(limb);
+      }
+      const lobes: Array<[number, number, number, number]> = [
+        // offset x, offset z, radius, lift
+        [0, 0, 0.7, 0.06],
+        [0.52, 0.16, 0.52, -0.08],
+        [-0.46, 0.3, 0.5, -0.1],
+        [0.08, -0.55, 0.5, -0.05],
+        [-0.2, -0.1, 0.56, 0.34],
+        [0.26, 0.28, 0.4, 0.42],
+      ];
+      for (let k = 0; k < lobes.length; k++) {
+        const [ox, oz, rad, lift] = lobes[k];
+        const puff: TreePuff = {
+          x: t.x + ox * t.scale,
+          y: crown + lift * t.scale,
+          z: t.z + oz * t.scale,
+          sx: t.scale * rad,
+          sy: t.scale * rad * 0.74,
+          sz: t.scale * rad,
+          rx: (hashSeed(t.z, k) - 0.5) * 0.5,
+          ry: seedB * Math.PI * 2 + k,
+          color: isJacaranda ? PLANT_SPECIES.jacaranda.foliageColor : t.color,
+        };
+        puffItems.push(puff);
+        if (isJacaranda) {
+          // A slightly larger shell wraps every lobe; it only becomes visible
+          // inside the Oct/Nov flowering window, so the tree stays leafy the
+          // rest of the year without a second build path.
+          blossomItems.push({
+            ...puff,
+            sx: puff.sx * 1.07,
+            sy: puff.sy * 1.07,
+            sz: puff.sz * 1.07,
+            color: t.color,
+          });
+        }
+      }    } else if (st === 'acacia') {
       const th = t.scale * 1.45;
       trunkItems.push({ x: t.x, y: t.y + th * 0.46, z: t.z, sx: t.scale * 0.38, sy: th, r: seedA });
       // Flat spreading umbrella canopy made of 3 overlapping flat domes
@@ -1184,6 +1264,27 @@ function addRoadRibbon(
         edgeIndices.push(a, b, a + 1, a + 1, b, b + 1);
       }
     }
+  }
+
+  // Cap both ends of the deck with a short buried wall. Without it the ribbon
+  // finished on an open edge, which is what made roads look like they stopped
+  // in mid-air.
+  if (samples.length >= 2) {
+    const capDepth = 0.09;
+    const firstRing = 0;
+    const lastRing = (samples.length - 1) * 2;
+    const capBase = positions.length / 3;
+    for (const ring of [firstRing, lastRing]) {
+      const lx = positions[ring * 3];
+      const ly = positions[ring * 3 + 1];
+      const lz = positions[ring * 3 + 2];
+      const rx = positions[ring * 3 + 3];
+      const ry = positions[ring * 3 + 4];
+      const rz = positions[ring * 3 + 5];
+      positions.push(lx, ly - capDepth, lz, rx, ry - capDepth, rz);
+    }
+    indices.push(firstRing, firstRing + 1, capBase, firstRing + 1, capBase + 1, capBase);
+    indices.push(lastRing, lastRing + 1, capBase + 2, lastRing + 1, capBase + 3, capBase + 2);
   }
 
   const makeRibbonMesh = (

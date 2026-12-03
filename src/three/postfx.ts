@@ -169,7 +169,11 @@ const MiniatureShader = {
       float vig = 1.0 - smoothstep(0.18, 0.68, r2) * uVignette;
       col.rgb *= vig;
 
-      gl_FragColor = col;
+      // The canvas context is created with alpha, so the composite must own the
+      // alpha channel: the blur stage writes the blur amount into .a, and letting
+      // that reach the framebuffer made partially-blurred pixels see-through
+      // (the page background showed through as a white radial wash).
+      gl_FragColor = vec4(col.rgb, 1.0);
       // Local tone mapping: ACES filmic with an exposure that widens slightly
       // where the local luma gradient (fwidth of luma) is strong, keeping open
       // water breathing and compressing high-contrast textured areas.
@@ -306,7 +310,7 @@ const DitherShader = {
       // Ordered-value dither: kicks posterization bands of the 8-bit grid up
       // by a half-step per pixel. Cheap at full resolution, visible only at 1/4.
       float u = fract(sin(dot(vUv, vec2(127.1, 311.7))) * 43758.5453);
-      gl_FragColor = vec4(c.rgb + vec3(u * 0.0078 - 0.0039), c.a);
+      gl_FragColor = vec4(c.rgb + vec3(u * 0.0078 - 0.0039), 1.0);
     }
   `,
 };
