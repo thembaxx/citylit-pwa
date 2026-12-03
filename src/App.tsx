@@ -724,7 +724,7 @@ export function App() {
                 }
               }
             );
-          }, 80);
+          }, 2200);
         });
       })
       .catch((error: unknown) => {
@@ -2109,7 +2109,7 @@ export function App() {
         {/* Hover label for globe pins, which live inside the WebGL canvas. */}
         {globeOpen && globeHover && LANDMARKS[globeHover.index] && (
           <div
-            className="pointer-events-none fixed z-30 max-w-[220px] -translate-y-full rounded-lg border border-white/15 bg-[#121319]/95 px-2.5 py-1.5 text-[12px] leading-tight text-[#f3efe6] shadow-xl backdrop-blur-sm"
+            className="pointer-events-none fixed z-30 max-w-[220px] -translate-y-full rounded-lg border border-white/15 bg-[#121319]/95 px-2.5 py-1.5 text-[12px] leading-tight text-[#f3efe6] shadow-xl"
             style={{ left: globeHover.x + 14, top: globeHover.y - 6 }}
             role="status"
           >

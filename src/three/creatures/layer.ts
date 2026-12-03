@@ -26,6 +26,7 @@ import {
 } from './habitat';
 import { updateCreatureUniforms } from './material';
 import { getSpeciesBuild, type SpeciesLod } from './species';
+import { getPilotGroundHeightFn } from '../../lib/plinthProfiles';
 import type { LandmarkBiome } from '../../types/citylit';
 
 export interface CreatureLayerOptions {
@@ -129,6 +130,7 @@ export function createCreatureLayer(options: CreatureLayerOptions): CreatureLaye
       wind: CREATURE_ENV.wind,
       storm: CREATURE_ENV.storm,
     });
+    const siteGroundFn = getPilotGroundHeightFn(options.key);
     for (const entry of entries) {
       const requested = tierDensity(entry.density, tier);
       if (requested < 1) continue;
@@ -136,6 +138,36 @@ export function createCreatureLayer(options: CreatureLayerOptions): CreatureLaye
       const granted = budget.reserve(entry.species, entry.priority, requested, trianglesEach);
       if (granted < 1) continue;
       const placement = ZONE_PLACEMENT[entry.zone];
+      const groundHeightAt =
+        siteGroundFn && entry.zone !== 'water'
+          ? (x: number, z: number): number =>
+              entry.zone === 'ground' ? Math.max(0.165, siteGroundFn(x, z)) : siteGroundFn(x, z)
+          : undefined;
+      const canOccupy =
+        entry.zone !== 'ground' || !siteGroundFn
+          ? undefined
+          : options.key === 'Kruger National Park'
+            ? (x: number, z: number): boolean => siteGroundFn(x, z) >= 0.165
+            : options.key === 'Boulders Beach'
+              ? (x: number, z: number): boolean => {
+                  const h = siteGroundFn(x, z);
+                  if (h < 0.175 || h > 0.35) return false;
+                  // Keep clear of Foxy Beach timber boardwalk & main granite boulder clusters
+                  if (Math.abs(x - 1.2) < 1.1 && z > -3.95 && z < 1.85) return false;
+                  const boulders: ReadonlyArray<readonly [number, number, number]> = [
+                    [-2.85, -1.85, 1.8],
+                    [2.75, -1.55, 1.7],
+                    [-1.15, 2.55, 1.65],
+                    [-2.05, 0.45, 1.35],
+                    [-0.2, -2.55, 1.35],
+                  ];
+                  for (const [bx, bz, br] of boulders) {
+                    if (Math.hypot(x - bx, z - bz) < br) return false;
+                  }
+                  return true;
+                }
+              : undefined;
+
       const field = new CreatureField({
         species: entry.species,
         count: granted,
@@ -151,6 +183,8 @@ export function createCreatureLayer(options: CreatureLayerOptions): CreatureLaye
         lod,
         effects,
         minSeparation: entry.species === 'whale' ? 2.2 : 0.2,
+        groundHeightAt,
+        canOccupy,
       });
       fields.push(field);
       group.add(field.group);

@@ -6,8 +6,13 @@ export interface VehicleLightPose {
   readonly x: number;
   readonly y: number;
   readonly z: number;
-  /** Yaw in the car() convention: local forward is +X. */
+  /** Yaw in the car() convention: local forward is +X (fallback when quat omitted). */
   readonly yaw: number;
+  /** Optional full orientation quaternion in world/parent space. */
+  readonly qx?: number;
+  readonly qy?: number;
+  readonly qz?: number;
+  readonly qw?: number;
   /** Optional uniform scale; defaults to 1. */
   readonly scale?: number;
 }
@@ -34,7 +39,27 @@ export function attachVehicleLights(
   cars: readonly THREE.Object3D[]
 ): VehicleLightRig {
   const batch = createVehicleLightBatch(cars.length);
-  const poses = cars.map(() => ({ x: 0, y: 0, z: 0, yaw: 0, scale: 1 }));
+  const poses: Array<{
+    x: number;
+    y: number;
+    z: number;
+    yaw: number;
+    qx: number;
+    qy: number;
+    qz: number;
+    qw: number;
+    scale: number;
+  }> = cars.map(() => ({
+    x: 0,
+    y: 0,
+    z: 0,
+    yaw: 0,
+    qx: 0,
+    qy: 0,
+    qz: 0,
+    qw: 1,
+    scale: 1,
+  }));
   parent.add(batch.root);
   const sync = (): void => {
     for (let i = 0; i < cars.length; i++) {
@@ -44,6 +69,10 @@ export function attachVehicleLights(
       pose.y = car.position.y;
       pose.z = car.position.z;
       pose.yaw = car.rotation.y;
+      pose.qx = car.quaternion.x;
+      pose.qy = car.quaternion.y;
+      pose.qz = car.quaternion.z;
+      pose.qw = car.quaternion.w;
       pose.scale = car.scale.x;
     }
     batch.update(poses);
@@ -61,7 +90,10 @@ interface LightGeometries {
 let lightGeometries: LightGeometries | null = null;
 
 const tmpPos = new THREE.Vector3();
-const tmpQuat = new THREE.Quaternion();
+const tmpLocalOffset = new THREE.Vector3();
+const tmpCarQuat = new THREE.Quaternion();
+const tmpLocalQuat = new THREE.Quaternion();
+const tmpFinalQuat = new THREE.Quaternion();
 const tmpEuler = new THREE.Euler();
 const tmpScale = new THREE.Vector3();
 const tmpMatrix = new THREE.Matrix4();
@@ -98,25 +130,33 @@ function placeInstance(
   localX: number,
   localY: number,
   localZ: number,
-  rx: number,
-  ry: number,
-  rz: number,
+  localRz: number,
   scaleX: number,
   scaleY: number,
-  scaleZ: number,
-  cos: number,
-  sin: number
+  scaleZ: number
 ): void {
   const scale = pose.scale ?? 1;
+  if (pose.qw !== undefined) {
+    tmpCarQuat.set(pose.qx ?? 0, pose.qy ?? 0, pose.qz ?? 0, pose.qw);
+  } else {
+    tmpEuler.set(0, pose.yaw, 0);
+    tmpCarQuat.setFromEuler(tmpEuler);
+  }
+  tmpLocalOffset.set(localX * scale, localY * scale, localZ * scale).applyQuaternion(tmpCarQuat);
   tmpPos.set(
-    pose.x + (localX * cos + localZ * sin) * scale,
-    pose.y + localY * scale,
-    pose.z + (-localX * sin + localZ * cos) * scale
+    pose.x + tmpLocalOffset.x,
+    pose.y + tmpLocalOffset.y,
+    pose.z + tmpLocalOffset.z
   );
-  tmpEuler.set(rx, ry, rz);
-  tmpQuat.setFromEuler(tmpEuler);
+  if (Math.abs(localRz) > 1e-5) {
+    tmpEuler.set(0, 0, localRz);
+    tmpLocalQuat.setFromEuler(tmpEuler);
+    tmpFinalQuat.multiplyQuaternions(tmpCarQuat, tmpLocalQuat);
+  } else {
+    tmpFinalQuat.copy(tmpCarQuat);
+  }
   tmpScale.set(scaleX, scaleY, scaleZ);
-  tmpMatrix.compose(tmpPos, tmpQuat, tmpScale);
+  tmpMatrix.compose(tmpPos, tmpFinalQuat, tmpScale);
   mesh.setMatrixAt(index, tmpMatrix);
 }
 
@@ -145,30 +185,13 @@ export function createVehicleLightBatch(maxVehicles: number): VehicleLightBatch 
     const count = Math.min(poses.length, maxVehicles);
     for (let i = 0; i < count; i++) {
       const pose = poses[i];
-      const cos = Math.cos(pose.yaw);
-      const sin = Math.sin(pose.yaw);
       const s = pose.scale ?? 1;
       for (let side = 0; side < 2; side++) {
-        const z = side === 0 ? -0.13 : 0.13;
-        placeInstance(
-          beams,
-          i * 2 + side,
-          pose,
-          0.53,
-          0.13,
-          z,
-          0,
-          pose.yaw,
-          -0.09,
-          s,
-          s,
-          s,
-          cos,
-          sin
-        );
-        placeInstance(tails, i * 2 + side, pose, -0.55, 0.15, z, 0, pose.yaw, 0, s, s, s, cos, sin);
+        const z = side === 0 ? -0.145 : 0.145;
+        placeInstance(beams, i * 2 + side, pose, 0.53, 0.16, z, -0.09, s, s, s);
+        placeInstance(tails, i * 2 + side, pose, -0.54, 0.18, z, 0, s, s, s);
       }
-      placeInstance(pools, i, pose, 1.02, 0.006, 0, 0, pose.yaw, 0, 1.5 * s, 1, 0.8 * s, cos, sin);
+      placeInstance(pools, i, pose, 1.02, 0.006, 0, 0, 1.5 * s, 1, 0.8 * s);
     }
     beams.count = count * 2;
     tails.count = count * 2;

@@ -1,7 +1,15 @@
 import * as THREE from 'three';
 import { orlandoGroundHeight } from '../../lib/plinthProfiles';
+import { computeRoadBasis } from '../../lib/roadKinematics';
 import { headingYaw, leftLaneOffset } from '../../lib/trafficMath';
 import { registerBeacons } from '../beacons';
+import {
+  addTunnelPortal,
+  createDetailedVehicle,
+  createSculptedRoad,
+  driveVehicleAlongCurve,
+  spinAndBounceVehicle,
+} from './roadKit';
 import {
   agulhas,
   amphi,
@@ -35,17 +43,20 @@ import {
   C,
   cableBatch,
   capeDutchGableGeo,
-  car,
   catenaryTube,
   CB,
   colonialHouse,
   drift,
+  elephant,
+  flamingo,
   fynbos,
   G,
   gableRoofGeo,
   gondola,
+  gemsbok,
   grassTufts,
   halfmensTree,
+  hippo,
   instancedMeshes,
   M,
   MBark,
@@ -566,11 +577,12 @@ export function bloukrans(): THREE.Group {
   const jp = add(g, new THREE.SphereGeometry(0.1, 10, 8), M('#b23a2c', 0.4), 0, 4.1, 0);
   const cd = add(g, B(0.02, 1, 0.02), M('#222'), 0, 4.1, 0);
   const bd = birds(g, 3, 4, 7);
+  const bridgeKinds = ['sedan', 'suv', 'bakkie', 'sedan'] as const;
   const cr = [0, 1, 2, 3].map((i) => {
     const d = i % 2 ? 1 : -1;
     const lane = leftLaneOffset(d, 0, 0.2);
-    const c = car(['#c33', '#fff', '#36c', '#222'][i], 0.5, false);
-    c.position.set(0, 4.84, lane.z);
+    const c = createDetailedVehicle(bridgeKinds[i], ['#c33', '#fff', '#36c', '#222'][i], 0.48, false);
+    c.position.set(0, 4.82, lane.z);
     c.rotation.y = headingYaw(d, 0);
     g.add(c);
     return c;
@@ -588,7 +600,7 @@ export function bloukrans(): THREE.Group {
     ],
     0.42
   );
-  g.userData.tick = (t: number) => {
+  g.userData.tick = (t: number, dt = 0.016) => {
     const y = 4.15 - 3.65 * Math.abs(Math.sin(t * 0.9));
     jp.position.y = y;
     cd.scale.y = 4.15 - y + 0.01;
@@ -596,7 +608,10 @@ export function bloukrans(): THREE.Group {
     bd(t);
     mist(t);
     cr.forEach((c, i) => {
-      c.position.x = ((((t * (0.9 + i * 0.15) * (i % 2 ? 1 : -1) + i * 3.7) % 11) + 11) % 11) - 5.5;
+      const spd = 0.9 + i * 0.15;
+      c.position.x = ((((t * spd * (i % 2 ? 1 : -1) + i * 3.7) % 11) + 11) % 11) - 5.5;
+      c.position.y = 4.82;
+      spinAndBounceVehicle(c, spd, t, dt, i * 1.2);
     });
     crLights.sync();
   };
@@ -684,6 +699,14 @@ export function pilanesberg(): THREE.Group {
   lakeGeo.computeVertexNormals();
   add(g, lakeGeo, MWater('#587670', 0.1, 0.24));
 
+  const craterGroundY = (x: number, z: number): number => {
+    const r = Math.hypot(x, z);
+    const baseY = 0.06 + Math.max(0, Math.min(1, (r - 1.85) / 1.25)) * 0.36;
+    const a = Math.atan2(z, x);
+    const kloof = Math.pow(Math.abs(Math.sin(a * 5 + 0.4)), 2.2) * 0.34;
+    const secondary = 0.18 * Math.sin(a * 9 - 0.6);
+    return baseY * (1 + 0.28 * Math.sin(a * 3) + secondary - kloof * 0.55);
+  };
   const an = Array.from({ length: 9 }, (_, i) => {
     const o = animal(i % 3 ? '#777664' : '#8a7f6a');
     g.add(o);
@@ -705,12 +728,16 @@ export function pilanesberg(): THREE.Group {
     0.6 + ((R(i + 3) * 4 + t * 0.2) % 3.5),
     Math.sin(i * 2.4 + t * 0.1) * (1 + R(i) * 5.5),
   ]);
-  g.userData.tick = (t: number) => {
+  g.userData.tick = (t: number, dt = 0.016) => {
     an.forEach((o, i) => {
-      const a = t * 0.05 * (i % 2 ? 1 : -1) + i * 0.7;
+      const dir = i % 2 ? 1 : -1;
+      const a = t * 0.05 * dir + i * 0.7;
       const r = 2.2 + R(i) * 0.5;
-      o.position.set(r * Math.cos(a), 0.2, r * Math.sin(a));
-      o.rotation.y = -a + (i % 2 ? -1.57 : 1.57);
+      const px = r * Math.cos(a);
+      const pz = r * Math.sin(a);
+      o.position.set(px, craterGroundY(px, pz) - 0.008, pz);
+      o.rotation.y = -a - (dir * Math.PI) / 2;
+      o.userData.animate?.(t * 0.9 + i * 0.95, dt === 0);
     });
     dd(t);
   };
@@ -1000,68 +1027,115 @@ export function chapman(): THREE.Group {
   for (let i = 0; i < 40; i++) {
     const a = -1.3 + (i * 2.6) / 39;
     const y = 2.4 + 0.46 * Math.sin(i * 0.48);
-    const r = 4.68 - 0.23 * y + 0.52;
+    // Hug the sandstone shelf contour while keeping enough bench clearance for cars & piers
+    const r = 4.65 - 0.23 * y + 0.34;
     pts.push(new THREE.Vector3(r * Math.sin(a), y, -1.8 + r * Math.cos(a)));
   }
   const cv = new THREE.CatmullRomCurve3(pts);
-  add(g, new THREE.TubeGeometry(cv, 140, 0.14, 6), M('#545a55', 0.85));
+  const cvLen = cv.getLength();
+  createSculptedRoad(g, cv, {
+    segments: 88,
+    halfWidth: 0.34,
+    shoulderWidth: 0.06,
+    crownHeight: 0.014,
+    skirtDepth: 0.95,
+    batter: 0.16,
+    deckColor: '#4b5054',
+    curbColor: '#9b917f',
+    skirtColor: '#6d6456',
+    centerLineColor: '#f0d68a',
+    centerLineDash: [0.22, 0.24],
+    guardrailSide: 'outer',
+    outerOriginXZ: [0, -1.8],
+    guardrailColor: '#7a8086',
+    retainingPiers: true,
+    pierCount: 8,
+    pierBottomY: 0.14,
+    pierColor: '#645b4f',
+  });
 
-  // Stone masonry roadside parapet & Cantilevered Half-Tunnel concrete canopy supported on outer piers
+  // Two masonry rockfall tunnel portals so Chapman's Peak Drive enters & exits cliff tunnels cleanly
+  addTunnelPortal(g, cv.getPointAt(0.01), cv.getTangentAt(0.01), {
+    stoneColor: '#6d6456',
+    trimColor: '#9b917f',
+    scale: 0.92,
+    roadWidth: 0.72,
+  });
+  addTunnelPortal(g, cv.getPointAt(0.99), cv.getTangentAt(0.99).negate(), {
+    stoneColor: '#6d6456',
+    trimColor: '#9b917f',
+    scale: 0.92,
+    roadWidth: 0.72,
+  });
+
+  // Stone masonry roadside parapet & Cantilevered Half-Tunnel concrete canopy anchored into road curbs
   const canopyP = cv.getPointAt(0.38);
   const canopyT = cv.getTangentAt(0.38);
+  const canopyBasis = computeRoadBasis(canopyT, 0);
   const canopyYaw = Math.atan2(-canopyT.z, canopyT.x);
   add(
     g,
-    CB(1.38, 0.12, 0.95, 0.02),
+    CB(1.42, 0.12, 0.96, 0.02),
     MStone('#6d695f', 0.92),
     canopyP.x,
-    canopyP.y + 0.85,
+    canopyP.y + 0.76,
     canopyP.z
   ).rotation.y = canopyYaw;
-  for (const d of [-0.45, 0.45]) {
-    add(
+  for (const d of [-0.46, 0.46]) {
+    const colMesh = add(
       g,
-      CB(0.14, 0.85, 0.14, 0.02),
+      CB(0.14, 0.76, 0.14, 0.02),
       MStone('#8c8678', 0.9),
-      canopyP.x + Math.cos(canopyYaw) * d,
-      canopyP.y + 0.42,
-      canopyP.z - Math.sin(canopyYaw) * d + 0.35
+      canopyP.x + canopyBasis.forward.x * d + canopyBasis.right.x * 0.37,
+      canopyP.y + 0.38,
+      canopyP.z + canopyBasis.forward.z * d + canopyBasis.right.z * 0.37
     );
+    colMesh.rotation.y = canopyYaw;
   }
 
-  // 3D volumetric rockfall catch-fence posts & upper tension rails (ZERO lines()!)
+  // Radially offset uphill rockfall catch-fence anchored to the inner cliff curb (ZERO fixed +Z drift!)
   const fenceSegs: Array<readonly [[number, number, number], [number, number, number]]> = [];
   for (let i = 10; i <= 28; i++) {
-    const a = cv.getPointAt(i / 39);
-    const b = cv.getPointAt((i + 1) / 39);
+    const ua = i / 39;
+    const ub = (i + 1) / 39;
+    const a = cv.getPointAt(ua);
+    const b = cv.getPointAt(ub);
+    const ba = computeRoadBasis(cv.getTangentAt(ua), 0);
+    const bb = computeRoadBasis(cv.getTangentAt(ub), 0);
+    // Negative right = inner cliff edge opposite outer guardrail
+    const inOff = -0.37;
+    const ax = a.x + ba.right.x * inOff;
+    const az = a.z + ba.right.z * inOff;
+    const bx = b.x + bb.right.x * inOff;
+    const bz = b.z + bb.right.z * inOff;
     fenceSegs.push([
-      [a.x, a.y + 0.44, a.z + 0.24],
-      [b.x, b.y + 0.44, b.z + 0.24],
+      [ax, a.y + 0.36, az],
+      [bx, b.y + 0.36, bz],
     ]);
     fenceSegs.push([
-      [a.x, a.y + 0.28, a.z + 0.24],
-      [b.x, b.y + 0.28, b.z + 0.24],
+      [ax, a.y + 0.21, az],
+      [bx, b.y + 0.21, bz],
     ]);
     fenceSegs.push([
-      [a.x, a.y + 0.08, a.z + 0.24],
-      [a.x, a.y + 0.46, a.z + 0.24],
+      [ax, a.y + 0.02, az],
+      [ax, a.y + 0.4, az],
     ]);
   }
   cableBatch(g, fenceSegs, 0.015, M('#50565c', 0.5, 0.6));
   const chapmanLamps: StreetLampSpec[] = [
     {
-      x: canopyP.x - Math.cos(canopyYaw) * 0.35,
-      y: canopyP.y + 0.08,
-      z: canopyP.z + Math.sin(canopyYaw) * 0.35,
+      x: canopyP.x - canopyBasis.forward.x * 0.35 + canopyBasis.right.x * 0.36,
+      y: canopyP.y + 0.04,
+      z: canopyP.z - canopyBasis.forward.z * 0.35 + canopyBasis.right.z * 0.36,
       kind: 'lantern',
       scale: 0.72,
       color: '#ffaa4a',
       poolRadius: 0.72,
     },
     {
-      x: canopyP.x + Math.cos(canopyYaw) * 0.35,
-      y: canopyP.y + 0.08,
-      z: canopyP.z - Math.sin(canopyYaw) * 0.35,
+      x: canopyP.x + canopyBasis.forward.x * 0.35 + canopyBasis.right.x * 0.36,
+      y: canopyP.y + 0.04,
+      z: canopyP.z + canopyBasis.forward.z * 0.35 + canopyBasis.right.z * 0.36,
       kind: 'lantern',
       scale: 0.72,
       color: '#ffaa4a',
@@ -1070,10 +1144,11 @@ export function chapman(): THREE.Group {
   ];
   for (const u of [0.16, 0.56, 0.78]) {
     const pt = cv.getPointAt(u);
+    const lb = computeRoadBasis(cv.getTangentAt(u), 0);
     chapmanLamps.push({
-      x: pt.x,
-      y: pt.y + 0.08,
-      z: pt.z + 0.16,
+      x: pt.x + lb.right.x * 0.36,
+      y: pt.y + 0.04,
+      z: pt.z + lb.right.z * 0.36,
       kind: 'bollard',
       scale: 0.74,
       color: '#ffc670',
@@ -1082,8 +1157,9 @@ export function chapman(): THREE.Group {
   }
   addStreetLampSet(g, chapmanLamps);
 
+  const chapKinds = ['sedan', 'suv', 'sedan'] as const;
   const cs = [0, 1, 2].map((i) => {
-    const c = car(['#c33', '#fff', '#36c'][i], 0.35, false);
+    const c = createDetailedVehicle(chapKinds[i], ['#c33', '#fff', '#36c'][i], 0.35, false);
     g.add(c);
     return c;
   });
@@ -1131,16 +1207,20 @@ export function chapman(): THREE.Group {
     0.45
   );
   const bd = birds(g, 4, 3.5, 7);
-  g.userData.tick = (t: number) => {
+  g.userData.tick = (t: number, dt = 0.016) => {
     cs.forEach((c, i) => {
       const d = i % 2 ? 1 : -1;
       const u = (((t * 0.025 * d + i / 3) % 1) + 1) % 1;
-      const p = cv.getPointAt(u);
-      const tg = cv.getTangentAt(u);
-      if (d < 0) tg.negate();
-      const lane = leftLaneOffset(tg.x, tg.z, 0.14);
-      c.position.set(p.x + lane.x, p.y + 0.1, p.z + lane.z);
-      c.rotation.y = headingYaw(tg.x, tg.z);
+      driveVehicleAlongCurve(c, cv, u, {
+        laneOffsetLeft: 0.14,
+        deckHeightOffset: 0.012,
+        dt,
+        curveLength: cvLen,
+        duPerSec: 0.025 * d,
+        reverse: d < 0,
+        time: t,
+        phase: i * 1.4,
+      });
     });
     csLights.sync();
     spray(t);
@@ -1602,15 +1682,25 @@ export function kgalagadi(): THREE.Group {
     );
   });
 
-  // The gemsbok herd is supplied by the data-driven wildlife layer
-  // (src/data/wildlife.ts), so this builder only sets the dry riverbed.
+  // Articulated Gemsbok herd grounded cleanly along the pale calcrete riverbed & red dune flanks
+  const kgalagadiHerd = (
+    [
+      [0.12, -0.28, 0.72, 0.45],
+      [0.85, 0.42, 0.68, -0.85],
+      [-0.48, 0.95, 0.6, 1.15],
+    ] as const
+  ).map(([gx, gz, sc, ry]) => gemsbok(g, gx, hf(gx, -gz) - 0.006, gz, sc, ry));
+
   const sn = drift(g, 80, '#e6a870', 0.08, (i, t) => [
     ((((R(i) * 14 - 7 + t * 0.8) % 14) + 14) % 14) - 7,
     0.5 + R(i + 3) * 1.2,
     R(i + 5) * 12 - 6,
   ]);
-  g.userData.tick = (t: number) => {
+  g.userData.tick = (t: number, dt = 0.016) => {
     sn(t);
+    kgalagadiHerd.forEach((gm, i) => {
+      gm.userData.animate?.(t * 0.85 + i * 1.35, dt === 0);
+    });
   };
   return g;
 }
@@ -1899,14 +1989,26 @@ export function groot(): THREE.Group {
   ]);
   instancedMeshes(g, C(0.02, 0.025, 0.36, 5), MWood('#5c442d', 0.9), stakeT);
 
-  const roadT: InstanceTransform[] = [];
-  for (let i = 0; i < 26; i++) {
-    const t = i / 25;
-    const x = -6.6 + t * 6.4;
+  const drivePts: THREE.Vector3[] = [];
+  for (let i = 0; i <= 26; i++) {
+    const t = i / 26;
+    const x = -7.52 + t * 7.3;
     const z = -1.5 + 0.85 * Math.sin(t * Math.PI * 0.9);
-    roadT.push({ x, y: 0.23 + hAt(x, z), z, ry: -0.12 * Math.cos(t * Math.PI * 0.9) });
+    drivePts.push(new THREE.Vector3(x, 0.215 + hAt(x, z), z));
   }
-  instancedMeshes(g, CB(0.3, 0.03, 0.17, 0.01), MStone('#b8a98c', 0.95), roadT);
+  const grootCurve = new THREE.CatmullRomCurve3(drivePts);
+  createSculptedRoad(g, grootCurve, {
+    segments: 48,
+    halfWidth: 0.22,
+    shoulderWidth: 0.04,
+    crownHeight: 0.008,
+    skirtBottomY: 0.16,
+    batter: 0.08,
+    deckColor: '#b8a98c',
+    curbColor: '#9b8b6d',
+    skirtColor: '#766c55',
+    centerLineColor: false,
+  });
   const grootLamps: StreetLampSpec[] = [
     { x: -0.62, y: 0.315, z: 0.88, kind: 'lantern', scale: 0.88, color: '#ffd584' },
     { x: 0.62, y: 0.315, z: 0.88, kind: 'lantern', scale: 0.88, color: '#ffd584' },
@@ -1927,12 +2029,12 @@ export function groot(): THREE.Group {
   }
   addStreetLampSet(g, grootLamps);
 
-  const truck = car('#8d2f2b', 0.34, false);
-  truck.position.set(-6.2, 0.36, -1.5);
+  const truck = createDetailedVehicle('suv', '#8d2f2b', 0.34, false);
   g.add(truck);
-  const bakkie = car('#d8d3c4', 0.3, false);
-  bakkie.position.set(-2.5, 0.34, -0.9);
+  driveVehicleAlongCurve(truck, grootCurve, 0.18, { laneOffsetLeft: 0.07, deckHeightOffset: 0.008, dt: 0 });
+  const bakkie = createDetailedVehicle('bakkie', '#d8d3c4', 0.3, false);
   g.add(bakkie);
+  driveVehicleAlongCurve(bakkie, grootCurve, 0.66, { laneOffsetLeft: 0.06, deckHeightOffset: 0.008, dt: 0 });
   attachVehicleLights(g, [truck, bakkie]);
   const picnic = picnicTable();
   picnic.position.set(3.2, 0.2 + hAt(3.2, 3.6), 3.6);
@@ -2165,17 +2267,20 @@ export function hermanus(): THREE.Group {
   viewBench.rotation.y = -0.5;
   g.add(viewBench);
 
-  g.userData.tick = (t: number) => {
+  g.userData.tick = (t: number, dt = 0.016) => {
     const a = t * 0.12;
     const sn = Math.sin(a);
     const cs = Math.cos(a);
     wa.position.set(2.4 * cs + 0.4, 0.1 + Math.sin(t * 1.1) * 0.03, 2.4 * sn + 0.9);
     wa.rotation.y = -a - Math.PI / 2;
+    wa.userData.animate?.(t * 1.1, dt === 0);
     const u = (t % 11) / 11;
     if (u < 0.28) {
       const v = u / 0.28;
       wb.position.set(1.4 + v * 1.5, Math.sin(Math.PI * v) * 1.9 - 0.1, -0.4);
-      wb.rotation.z = Math.cos(Math.PI * v);
+      wb.rotation.z = Math.cos(Math.PI * v) * 0.85;
+      wb.rotation.x = Math.sin(Math.PI * v * 2) * 0.42;
+      wb.userData.animate?.(t * 1.4 + 1.4, dt === 0);
     } else {
       wb.position.y = -3;
     }
@@ -2273,8 +2378,24 @@ export function isimangaliso(): THREE.Group {
     },
   ]);
 
-  // The hippo pod is supplied by the season-gated, LOD'd wildlife layer
-  // (src/data/wildlife.ts), which absorbs the five former builder positions.
+  // Pod of articulated estuary hippos & wading greater flamingos in St. Lucia shallows
+  const lagHippos = (
+    [
+      [-0.65, 1.35, 1.05, 0.45],
+      [0.32, 1.85, 0.92, -0.8],
+      [-0.12, 0.58, 0.85, 1.2],
+      [0.95, 1.15, 0.72, -1.65],
+    ] as const
+  ).map(([hx, hz, sc, ry]) => hippo(g, hx, 0.18, hz, sc, ry));
+
+  const lagFlamingos = (
+    [
+      [1.75, 1.42, 0.95, 0.3],
+      [2.12, 1.08, 0.9, -0.75],
+      [1.48, 1.85, 0.85, 1.1],
+      [2.32, 1.62, 0.88, -0.25],
+    ] as const
+  ).map(([fx, fz, sc, ry]) => flamingo(g, fx, 0.2, fz, sc, ry));
 
   const bd = birds(g, 4, 3.5, 5);
   const mist = drift(g, 40, '#eaf6ff', 0.12, (i, t) => [
@@ -2282,9 +2403,15 @@ export function isimangaliso(): THREE.Group {
     0.5 + R(i + 3) * 1.2,
     0.6 + Math.sin(i * 2.4 + t * 0.05) * 4,
   ]);
-  g.userData.tick = (t: number) => {
+  g.userData.tick = (t: number, dt = 0.016) => {
     bd(t);
     mist(t);
+    lagHippos.forEach((hp, i) => {
+      hp.userData.animate?.(t * 0.9 + i * 1.4, dt === 0);
+    });
+    lagFlamingos.forEach((fl, i) => {
+      fl.userData.animate?.(t * 0.85 + i * 1.2, dt === 0);
+    });
   };
   return g;
 }
@@ -2307,27 +2434,41 @@ export function sani(): THREE.Group {
   );
   add(g, C(0.95, 0.95, 0.05, 28), MWater('#4d5e59', 0.1, 0.25), -2.0, 0.22, 1.65);
 
-  // Switchback gravel track with stacked dry-stone masonry retaining walls
+  // Switchback gravel mountain pass rising cleanly from valley floor to snowy summit plateau
   const pts: THREE.Vector3[] = [];
-  for (let i = 0; i < 60; i++) {
-    const y = 0.5 + i * 0.09;
-    const a = 0.7 * Math.sin(i * 0.5);
-    const r = 4.4 - (1.8 * y) / 6.2 + 0.4;
+  for (let i = 0; i < 64; i++) {
+    const u = i / 63;
+    const y = 0.22 + u * 6.02;
+    const a = 0.72 * Math.sin(u * Math.PI * 6.4);
+    const r = 4.65 - (2.1 * y) / 6.2 + 0.28;
     pts.push(new THREE.Vector3(r * Math.sin(a), y, -2 + r * Math.cos(a)));
   }
   const cv = new THREE.CatmullRomCurve3(pts);
-  add(g, new THREE.TubeGeometry(cv, 200, 0.085, 5), MStone('#a8936e', 0.95));
-  const wallSegs: InstanceTransform[] = [];
-  for (let i = 3; i < 56; i += 3) {
-    const p = pts[i];
-    wallSegs.push({
-      x: p.x,
-      y: p.y - 0.16,
-      z: p.z,
-      ry: Math.atan2(p.x, p.z + 2),
-    });
-  }
-  instancedMeshes(g, CB(0.46, 0.28, 0.16, 0.02), basalt, wallSegs);
+  const cvLen = cv.getLength();
+  createSculptedRoad(g, cv, {
+    segments: 112,
+    halfWidth: 0.27,
+    shoulderWidth: 0.055,
+    crownHeight: 0.012,
+    skirtDepth: 0.9,
+    batter: 0.16,
+    deckColor: '#a28f6c',
+    curbColor: '#786e5a',
+    skirtColor: '#56554e',
+    centerLineColor: false,
+    guardrailSide: 'outer',
+    outerOriginXZ: [0, -2],
+    guardrailColor: '#767978',
+    retainingPiers: true,
+    pierCount: 11,
+    pierBottomY: 0.18,
+    pierColor: '#56554e',
+  });
+  // Base valley entrance culvert apron & summit border turnaround pad
+  const basePt = cv.getPointAt(0);
+  const topPt = cv.getPointAt(1);
+  add(g, C(0.68, 0.86, 0.14, 20), MStone('#8c7d5e', 0.94), basePt.x, 0.15, basePt.z);
+  add(g, C(0.68, 0.82, 0.16, 20), MStone('#8c7d5e', 0.94), topPt.x, topPt.y - 0.07, topPt.z);
 
   // Gully-drifted snow patches along summit plateau + stone/iron Sani Mountain Lodge + Basotho mokhoro rondavels
   const snowCap = tint(new THREE.CylinderGeometry(2.45, 2.55, 0.12, 36), (k, X, _Y, Z) => {
@@ -2385,8 +2526,9 @@ export function sani(): THREE.Group {
     tuftT.push({ x: r * Math.cos(a), y: 0.2, z: r * Math.sin(a), ry: R(i * 7) * 6.28, sy: 1.1 });
   }
   grassTufts(g, tuftT, ['#85855e', '#a79a69', '#8f9154']);
+  const saniKinds = ['safari', 'suv', 'bakkie'] as const;
   const cs = [0, 1, 2].map((i) => {
-    const c = car(['#a6382e', '#b7b3a6', '#2e5d84'][i], 0.28, false);
+    const c = createDetailedVehicle(saniKinds[i], ['#a6382e', '#d6d0c0', '#2e5d84'][i], 0.32, false);
     g.add(c);
     return c;
   });
@@ -2396,16 +2538,20 @@ export function sani(): THREE.Group {
     2 + R(i + 3) * 4 + Math.sin(t * 0.3 + i) * 0.3,
     -2 + Math.sin(i * 2.4 + t * 0.05) * 4,
   ]);
-  g.userData.tick = (t: number) => {
+  g.userData.tick = (t: number, dt = 0.016) => {
     cs.forEach((c, i) => {
       const d = i % 2 ? 1 : -1;
       const u = (((t * 0.02 * d + i / 3) % 1) + 1) % 1;
-      const p = cv.getPointAt(u);
-      const tg = cv.getTangentAt(u);
-      if (d < 0) tg.negate();
-      const lane = leftLaneOffset(tg.x, tg.z, 0.14);
-      c.position.set(p.x + lane.x, c.position.y, p.z + lane.z);
-      c.rotation.y = headingYaw(tg.x, tg.z);
+      driveVehicleAlongCurve(c, cv, u, {
+        laneOffsetLeft: 0.115,
+        deckHeightOffset: 0.011,
+        dt,
+        curveLength: cvLen,
+        duPerSec: 0.02 * d,
+        reverse: d < 0,
+        time: t,
+        phase: i * 1.4,
+      });
     });
     csLights.sync();
     mist(t);
@@ -3376,9 +3522,6 @@ export function captureSite(): THREE.Group {
 export function addo(): THREE.Group {
   const g = new THREE.Group();
   const ground = M('#9b8a51', 0.98);
-  const skin = M('#756347', 0.92);
-  const ear = M('#8e7657', 0.9);
-  const tusk = MPlaster('#e6d7b7', 0.66);
   const treeMat = MBark('#53432c', 0.94);
   const leafMat = M('#697344', 0.94);
   add(g, C(5.3, 5.5, 0.2, 64), ground, 0, 0.1, 0);
@@ -3392,60 +3535,13 @@ export function addo(): THREE.Group {
   add(g, C(0.14, 0.22, 1.5, 8), treeMat, 3.1, 0.85, 1.7);
   add(g, new THREE.SphereGeometry(0.9, 18, 12), leafMat, 3.1, 1.8, 1.7).scale.set(1.35, 0.6, 0.9);
 
-  // A compact elephant family silhouette with broad ears, trunks and ivory tusks.
-  const makeElephant = (x: number, z: number, scale: number) => {
-    const body = add(g, new THREE.SphereGeometry(0.72, 20, 16), skin, x, 0.92 * scale, z);
-    body.scale.set(1.0 * scale, 0.82 * scale, 0.72 * scale);
-    const head = add(
-      g,
-      new THREE.SphereGeometry(0.4, 16, 12),
-      skin,
-      x + 0.55 * scale,
-      1.25 * scale,
-      z
-    );
-    head.scale.set(0.78 * scale, 0.9 * scale, 0.75 * scale);
-    for (const side of [-1, 1]) {
-      const e = add(
-        g,
-        new THREE.SphereGeometry(0.34, 14, 10),
-        ear,
-        x + 0.43 * scale,
-        1.22 * scale,
-        z + side * 0.38 * scale
-      );
-      e.scale.set(0.38 * scale, 0.72 * scale, 0.24 * scale);
-      add(
-        g,
-        C(0.055 * scale, 0.075 * scale, 0.34 * scale, 8),
-        tusk,
-        x + 0.82 * scale,
-        0.98 * scale,
-        z + side * 0.14 * scale
-      );
-    }
-    const trunk = add(
-      g,
-      C(0.13 * scale, 0.1 * scale, 0.58 * scale, 10),
-      skin,
-      x + 0.84 * scale,
-      0.88 * scale,
-      z
-    );
-    trunk.rotation.z = -0.48;
-    for (let i = 0; i < 4; i++) {
-      add(
-        g,
-        CB(0.2 * scale, 0.52 * scale, 0.22 * scale, 0.025),
-        skin,
-        x + (i < 2 ? -0.4 : 0.38) * scale,
-        0.36 * scale,
-        z + (i % 2 ? 0.25 : -0.25) * scale
-      );
-    }
+  // Articulated Bush Elephant bull & calf grounded cleanly at disc top (y = 0.20)
+  const addoMatriarch = elephant(g, -0.7, 0.2, 0.1, 1.9, 0.35);
+  const addoCalf = elephant(g, 1.5, 0.2, -1.55, 1.12, -0.7);
+  g.userData.tick = (t: number, dt = 0.016) => {
+    addoMatriarch.userData.animate?.(t * 0.85, dt === 0);
+    addoCalf.userData.animate?.(t * 0.9 + 1.6, dt === 0);
   };
-  makeElephant(-0.7, 0.1, 1.0);
-  makeElephant(1.6, -1.7, 0.58);
   return g;
 }
 
@@ -4166,13 +4262,14 @@ export function orlando(): THREE.Group {
   catenaryTube(g, [-6.2, 2.7, 2.6], [5.8, 2.5, 3.4], 0.45, 0.012, darkSteel, 18, 6);
   catenaryTube(g, [-6.2, 2.35, 2.6], [5.8, 2.15, 3.4], 0.45, 0.012, darkSteel, 18, 6);
 
-  const parkedCars = [
-    [-3.6, -3.4, 0.5],
-    [3.7, -2.6, -0.7],
-    [0.2, -4.4, 1.2],
-  ].map(([x, z, ry]) => {
-    const c = car('#e2ded2', 0.42, false);
-    c.position.set(x, orlandoGroundHeight(x, z) + 0.02, z);
+  const parkedSpecs: Array<readonly [number, number, number, 'suv' | 'bakkie' | 'sedan', string]> = [
+    [-3.6, -3.4, 0.5, 'suv', '#e2ded2'],
+    [3.7, -2.6, -0.7, 'bakkie', '#3a6289'],
+    [0.2, -4.4, 1.2, 'sedan', '#b5483a'],
+  ];
+  const parkedCars = parkedSpecs.map(([x, z, ry, kind, col]) => {
+    const c = createDetailedVehicle(kind, col, 0.42, false);
+    c.position.set(x, orlandoGroundHeight(x, z), z);
     c.rotation.y = ry;
     g.add(c);
     return c;

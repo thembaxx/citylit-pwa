@@ -4978,7 +4978,7 @@ export class CitylitEngine {
     onBatch: (batch: Record<number, string>) => void,
     onDone?: () => void
   ): () => void {
-    if (!this.renderer.supportsReadback && !this.renderer.supportsAsyncReadback) {
+    if (this.isSoftwareGl || (!this.renderer.supportsReadback && !this.renderer.supportsAsyncReadback)) {
       onDone?.();
       return () => {};
     }
@@ -5945,12 +5945,12 @@ export class CitylitEngine {
         performance.now() - start > 100
       ) {
         gl.deleteSync(sync);
-        cb();
+        this.afterDrawTimer = window.setTimeout(cb, 80);
       } else {
         this.afterDrawTimer = window.setTimeout(poll, 8);
       }
     };
-    this.afterDrawTimer = window.setTimeout(poll, 4);
+    this.afterDrawTimer = window.setTimeout(poll, 8);
   }
 
   /**
@@ -6231,7 +6231,7 @@ export class CitylitEngine {
         this.heroRoot.scale.setScalar(1 - 0.025 * settleEase);
 
         // Warm upcoming & previous landmarks in the LRU pool between transitions
-        if (this.dissolvePhase === 0 && this.elapsed - this.lastSwitchAt > 2.5) {
+        if (!this.isSoftwareGl && this.dissolvePhase === 0 && this.elapsed - this.lastSwitchAt > 2.5) {
           this.prewarmNextLandmark();
         }
 

@@ -10,6 +10,12 @@ import {
 } from '../lib/terrainHeight';
 import { sampleRoadRibbon } from '../lib/roadRibbon';
 import { addStreetLampSet, type StreetLampSpec } from './builders/dioramaKit';
+import {
+  buildHeroElephant,
+  buildHeroHippo,
+  buildHeroPenguin,
+  buildHeroWhale,
+} from './builders/heroAnimals';
 import { BESPOKE_INTERIORS, type BespokeInteriorKind } from './placesInteriors';
 import { createCloudPuffMesh, createSliceCloudLayer } from './placesClouds';
 import { grassWindy, windy, WU } from './shaders';
@@ -1829,13 +1835,7 @@ export function buildPlaceSlice(
       }));
       addInstancedRocks(root, shared, coastRocks, localMaterials);
 
-      // Sculpted Southern Right Whales (body + pectoral fins + wide tail fluke + animated spout)
-      const whaleMat = trackMat(
-        new THREE.MeshStandardMaterial({ color: '#27323f', roughness: 0.36 })
-      );
-      const bellyMat = trackMat(
-        new THREE.MeshStandardMaterial({ color: '#8e99a4', roughness: 0.45 })
-      );
+      // Sculpted Southern Right Whales (rostrum callosities, paddle pectorals, undulating V-fluke + spout)
       const spoutMat = trackMat(
         new THREE.MeshStandardMaterial({
           color: '#e8f7ff',
@@ -1849,30 +1849,17 @@ export function buildPlaceSlice(
         { x: 0.68, z: 0.54, s: 1.05, rot: -0.65 },
         { x: 0.96, z: -0.18, s: 0.75, rot: 0.42 },
       ].forEach((w) => {
-        const wg = new THREE.Group();
+        const wg = buildHeroWhale(w.s * 0.36);
         wg.position.set(w.x, 0.83, w.z);
-        wg.rotation.y = w.rot;
-        const body = new THREE.Mesh(shared.sphereGeo, whaleMat);
-        body.scale.set(0.08 * w.s, 0.068 * w.s, 0.23 * w.s);
-        const belly = new THREE.Mesh(shared.sphereGeo, bellyMat);
-        belly.scale.set(0.065 * w.s, 0.03 * w.s, 0.17 * w.s);
-        belly.position.y = -0.04 * w.s;
-        const finL = new THREE.Mesh(shared.boxGeo, whaleMat);
-        finL.scale.set(0.11 * w.s, 0.012 * w.s, 0.045 * w.s);
-        finL.position.set(0.075 * w.s, -0.01, 0.03 * w.s);
-        finL.rotation.z = -0.35;
-        const finR = new THREE.Mesh(shared.boxGeo, whaleMat);
-        finR.scale.set(0.11 * w.s, 0.012 * w.s, 0.045 * w.s);
-        finR.position.set(-0.075 * w.s, -0.01, 0.03 * w.s);
-        finR.rotation.z = 0.35;
-        const fluke = new THREE.Mesh(shared.boxGeo, whaleMat);
-        fluke.scale.set(0.165 * w.s, 0.014 * w.s, 0.065 * w.s);
-        fluke.position.z = -0.22 * w.s;
+        wg.rotation.y = w.rot - Math.PI / 2;
+        wg.traverse((o) => {
+          if (o instanceof THREE.Mesh && o.geometry) localGeometries.push(o.geometry);
+        });
         const spout = new THREE.Mesh(shared.coneGeo, spoutMat);
         spout.scale.set(0.045 * w.s, 0.18 * w.s, 0.045 * w.s);
         spout.rotation.x = Math.PI;
-        spout.position.set(0, 0.14 * w.s, 0.09 * w.s);
-        wg.add(body, belly, finL, finR, fluke, spout);
+        spout.position.set(0.14 * w.s, 0.09 * w.s, 0);
+        wg.add(spout);
         root.add(wg);
         whales.push({ g: wg, spout });
       });
@@ -1884,8 +1871,9 @@ export function buildPlaceSlice(
         whales.forEach(({ g, spout }, idx) => {
           const phase = t * 1.25 + idx * 2.4;
           const arc = Math.sin(phase);
-          g.position.y = 0.8 + Math.max(-0.04, arc) * 0.15;
-          g.rotation.x = -Math.cos(phase) * 0.36;
+          g.position.y = 0.81 + Math.max(-0.04, arc) * 0.15;
+          g.rotation.z = Math.cos(phase) * 0.36;
+          g.userData.animate?.(t * 1.1 + idx * 1.4, false);
           const spoutPulse = Math.max(0, Math.sin(phase * 0.8 + 0.5));
           spout.scale.y = (0.04 + spoutPulse * 0.18) * (idx === 0 ? 1 : 0.75);
           spout.visible = spoutPulse > 0.15;
@@ -1934,28 +1922,22 @@ export function buildPlaceSlice(
       }
       addInstancedTrees(root, shared, trees, localMaterials);
 
-      // Hippos with heads/ears + Nile crocodiles on estuary banks + awning tour boat
-      const hippoMat = trackMat(
-        new THREE.MeshStandardMaterial({ color: '#6b5e63', roughness: 0.65 })
-      );
+      // Sculpted wet hippos + Nile crocodiles on estuary banks + awning tour boat
       const crocMat = trackMat(
         new THREE.MeshStandardMaterial({ color: '#424c36', roughness: 0.78 })
       );
-      [
-        [-0.08, -0.22, 0.3],
-        [-0.14, 0.34, -0.5],
-        [0.05, 0.55, 1.1],
-      ].forEach(([hx, hz, rot]) => {
-        const hg = new THREE.Group();
-        hg.position.set(hx, 0.82, hz);
-        hg.rotation.y = rot;
-        const body = new THREE.Mesh(shared.sphereGeo, hippoMat);
-        body.scale.set(0.055, 0.042, 0.082);
-        const snout = new THREE.Mesh(shared.sphereGeo, hippoMat);
-        snout.scale.set(0.036, 0.03, 0.044);
-        snout.position.set(0, 0.015, 0.07);
-        hg.add(body, snout);
-        root.add(hg);
+      const sliceHippos = (
+        [
+          [-0.08, -0.22, 0.3],
+          [-0.14, 0.34, -0.5],
+          [0.05, 0.55, 1.1],
+        ] as const
+      ).map(([hx, hz, rot]) => {
+        const hg = buildHeroHippo(root, hx, 0.805, hz, 0.32, rot - Math.PI / 2);
+        hg.traverse((o) => {
+          if (o instanceof THREE.Mesh && o.geometry) localGeometries.push(o.geometry);
+        });
+        return hg;
       });
       [
         [0.24, -0.18, 0.6],
@@ -1990,6 +1972,9 @@ export function buildPlaceSlice(
       sliceTicks.push((t) => {
         boatGroup.position.z = -0.58 + Math.sin(t * 0.45) * 0.42;
         boatGroup.position.x = Math.sin(boatGroup.position.z * 1.8) * 0.24 - 0.1;
+        sliceHippos.forEach((hg, i) => {
+          hg.userData.animate?.(t * 0.9 + i * 1.3, false);
+        });
       });
     });
   } else if (name === 'Kruger National Park') {
@@ -2050,41 +2035,33 @@ export function buildPlaceSlice(
         )
       );
 
-      // Detailed Elephant herd (curved trunks, ivory tusks, ears) around waterhole
-      const eleMat = trackMat(
-        new THREE.MeshStandardMaterial({ color: '#787470', roughness: 0.85 })
-      );
-      const tuskMat = trackMat(
-        new THREE.MeshStandardMaterial({ color: '#f5efe2', roughness: 0.4 })
-      );
-      [
-        [-0.25, 0.65, 0.6, 1.05],
-        [0.06, 0.42, -0.2, 0.9],
-        [0.44, 0.48, -0.8, 1.0],
-        [0.74, 0.68, -1.4, 0.72],
-        [-0.36, 0.96, 1.1, 0.95],
-      ].forEach(([ex, ez, rot, sc]) => {
-        const eg = new THREE.Group();
-        eg.position.set(ex, Math.max(0.76, hFn(ex, ez)) + 0.042, ez);
-        eg.rotation.y = rot;
-        eg.scale.setScalar(sc);
-        const body = new THREE.Mesh(shared.sphereGeo, eleMat);
-        body.scale.set(0.052, 0.056, 0.084);
-        const head = new THREE.Mesh(shared.sphereGeo, eleMat);
-        head.scale.setScalar(0.038);
-        head.position.set(0, 0.022, 0.07);
-        const trunk = new THREE.Mesh(shared.cylinderGeo, eleMat);
-        trunk.scale.set(0.011, 0.062, 0.011);
-        trunk.position.set(0, -0.012, 0.095);
-        trunk.rotation.x = 0.25;
-        const tuskL = new THREE.Mesh(shared.coneGeo, tuskMat);
-        tuskL.scale.set(0.005, 0.032, 0.005);
-        tuskL.rotation.x = Math.PI * 0.42;
-        tuskL.position.set(0.016, 0.005, 0.096);
-        const tuskR = tuskL.clone();
-        tuskR.position.x = -0.016;
-        eg.add(body, head, trunk, tuskL, tuskR);
-        root.add(eg);
+      // Sculpted articulated Bush Elephant herd around the waterhole
+      const sliceElephants = (
+        [
+          [-0.25, 0.65, 0.6, 1.05],
+          [0.06, 0.42, -0.2, 0.9],
+          [0.44, 0.48, -0.8, 1.0],
+          [0.74, 0.68, -1.4, 0.72],
+          [-0.36, 0.96, 1.1, 0.95],
+        ] as const
+      ).map(([ex, ez, rot, sc]) => {
+        const eg = buildHeroElephant(
+          root,
+          ex,
+          Math.max(0.76, hFn(ex, ez)) - 0.004,
+          ez,
+          sc * 0.25,
+          rot - Math.PI / 2
+        );
+        eg.traverse((o) => {
+          if (o instanceof THREE.Mesh && o.geometry) localGeometries.push(o.geometry);
+        });
+        return eg;
+      });
+      sliceTicks.push((t) => {
+        sliceElephants.forEach((eg, i) => {
+          eg.userData.animate?.(t * 0.85 + i * 1.25, false);
+        });
       });
 
       const trees: TreePlacement[] = [];
@@ -3447,29 +3424,36 @@ export function buildPlaceSlice(
         localMaterials
       );
 
-      // African penguins (black back + white front belly)
-      const pDark = trackMat(new THREE.MeshStandardMaterial({ color: '#1b2028', roughness: 0.6 }));
-      const pWhite = trackMat(
-        new THREE.MeshStandardMaterial({ color: '#f3f2ed', roughness: 0.65 })
-      );
-      [
-        [-0.08, 0.05],
-        [0.06, -0.12],
-        [-0.18, 0.22],
-        [0.14, 0.16],
-        [-0.04, 0.38],
-        [0.24, 0.36],
-        [0.08, 0.56],
-        [-0.22, 0.46],
-      ].forEach(([px, pz]) => {
-        const py = Math.max(0.84, hFn(px, pz)) + 0.028;
-        const pen = new THREE.Mesh(shared.cylinderGeo, pDark);
-        pen.scale.set(0.022, 0.056, 0.022);
-        pen.position.set(px, py, pz);
-        const belly = new THREE.Mesh(shared.boxGeo, pWhite);
-        belly.scale.set(0.022, 0.036, 0.016);
-        belly.position.set(px + 0.008, py, pz + 0.008);
-        root.add(pen, belly);
+      // Sculpted articulated African penguins grounded along boulder shore
+      const slicePenguins = (
+        [
+          [-0.08, 0.05],
+          [0.06, -0.12],
+          [-0.18, 0.22],
+          [0.14, 0.16],
+          [-0.04, 0.38],
+          [0.24, 0.36],
+          [0.08, 0.56],
+          [-0.22, 0.46],
+        ] as const
+      ).map(([px, pz], idx) => {
+        const pg = buildHeroPenguin(
+          root,
+          px,
+          Math.max(0.84, hFn(px, pz)) - 0.003,
+          pz,
+          0.42,
+          ((idx * 1.45) % 6.28) - 1.2
+        );
+        pg.traverse((o) => {
+          if (o instanceof THREE.Mesh && o.geometry) localGeometries.push(o.geometry);
+        });
+        return pg;
+      });
+      sliceTicks.push((t) => {
+        slicePenguins.forEach((pg, i) => {
+          pg.userData.animate?.(t * 0.85 + i * 1.1, false);
+        });
       });
 
       addInstancedTrees(

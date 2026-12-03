@@ -131,7 +131,7 @@ function SheetScrim({ reducedMotion, onClose }: SheetScrimProps) {
   return (
     <m.div
       aria-hidden="true"
-      className="absolute inset-0 bg-black/60 backdrop-blur-[2px]"
+      className="absolute inset-0 bg-black/72"
       initial={{ opacity: 0 }}
       animate={{ opacity: 1 }}
       exit={{ opacity: 0 }}

@@ -1,0 +1,770 @@
+import * as THREE from 'three';
+import {
+  buildRoadRibbonBuffers,
+  computeCorneringDynamics,
+  computeRoadBasis,
+  computeVehicleRoadPose,
+  type RoadRibbonBuildOptions,
+  type Vec3,
+} from '../../lib/roadKinematics';
+import { markGrounded } from './grounding';
+import {
+  add,
+  C,
+  CB,
+  G,
+  getCarHeadlightMat,
+  getCarPoolMat,
+  getCarTaillightMat,
+  instancedMeshes,
+  M,
+  MStone,
+  surfaceDetail,
+  type InstanceTransform,
+} from './primitives';
+
+export type VehicleKind = 'sedan' | 'suv' | 'bakkie' | 'safari';
+
+export interface SculptedRoadOptions extends RoadRibbonBuildOptions {
+  /** Number of samples along the spline curve. Default 72. */
+  readonly segments?: number;
+  /** Asphalt / roadbed surface roughness. Default 0.78. */
+  readonly roughness?: number;
+  /** Centerline dashed markings hex color, or omit/false to skip. Default '#f0d68a'. */
+  readonly centerLineColor?: string | false;
+  /** Dash / gap lengths in world units. Default [0.22, 0.24]. */
+  readonly centerLineDash?: readonly [number, number];
+  /** Radial guardrails along edge. Default 'none'. */
+  readonly guardrailSide?: 'none' | 'left' | 'right' | 'outer' | 'both';
+  /** Center [x, z] for resolving 'outer' guardrail side radially away from peak. Default [0, 0]. */
+  readonly outerOriginXZ?: readonly [number, number];
+  /** Guardrail color. Default '#8f949a'. */
+  readonly guardrailColor?: string;
+  /** Add battered masonry buttress piers beneath elevated spans. Default false. */
+  readonly retainingPiers?: boolean;
+  /** Number of retaining piers along curve. Default 7. */
+  readonly pierCount?: number;
+  /** Bottom Y for retaining piers when retainingPiers is true. Default 0.14. */
+  readonly pierBottomY?: number;
+  /** Stone hex for piers. Default '#6a6156'. */
+  readonly pierColor?: string;
+}
+
+const tmpFwd = new THREE.Vector3();
+const tmpUp = new THREE.Vector3();
+const tmpRight = new THREE.Vector3();
+const tmpMat4 = new THREE.Matrix4();
+const tmpQuat = new THREE.Quaternion();
+const tmpEuler = new THREE.Euler();
+
+const dashGeoCache = new Map<string, THREE.BufferGeometry>();
+const postGeoCache = new Map<string, THREE.BufferGeometry>();
+const railGeoCache = new Map<string, THREE.BufferGeometry>();
+
+function cachedBox(
+  cache: Map<string, THREE.BufferGeometry>,
+  key: string,
+  w: number,
+  h: number,
+  d: number
+): THREE.BufferGeometry {
+  let g = cache.get(key);
+  if (!g) {
+    g = new THREE.BoxGeometry(w, h, d);
+    g.userData.sharedResource = true;
+    cache.set(key, g);
+  }
+  return g;
+}
+
+/**
+ * Create a solid, flat-crowned 3D road deck with curbs, chamfered shoulders,
+ * continuous retaining embankment skirt, optional center dashes, radial
+ * guardrails, and masonry buttress piers.
+ */
+export function createSculptedRoad(
+  group: THREE.Object3D,
+  curve: THREE.Curve<THREE.Vector3>,
+  options: SculptedRoadOptions = {}
+): {
+  readonly mesh: THREE.Mesh;
+  readonly samples: Vec3[];
+} {
+  const segs = Math.max(8, Math.round(options.segments ?? 72));
+  const samples: Vec3[] = [];
+  const curvePts: THREE.Vector3[] = [];
+  for (let i = 0; i <= segs; i++) {
+    const u = i / segs;
+    const p = curve.getPointAt(u);
+    curvePts.push(p);
+    samples.push({ x: p.x, y: p.y, z: p.z });
+  }
+
+  const buffers = buildRoadRibbonBuffers(samples, options);
+  const geo = new THREE.BufferGeometry();
+  geo.setAttribute('position', new THREE.BufferAttribute(buffers.positions, 3));
+  geo.setAttribute('normal', new THREE.BufferAttribute(buffers.normals, 3));
+  geo.setAttribute('color', new THREE.BufferAttribute(buffers.colors, 3));
+  geo.setAttribute('uv', new THREE.BufferAttribute(buffers.uvs, 2));
+  geo.setIndex(new THREE.BufferAttribute(buffers.indices, 1));
+  geo.computeBoundingSphere();
+
+  const mat = new THREE.MeshPhysicalMaterial({
+    vertexColors: true,
+    roughness: options.roughness ?? 0.78,
+    metalness: 0.03,
+    clearcoat: 0.04,
+    clearcoatRoughness: 0.32,
+    ...surfaceDetail('stone', 0.02),
+  });
+  mat.userData.naturalSurface = true;
+
+  const mesh = add(group, geo, mat);
+  mesh.castShadow = true;
+  mesh.receiveShadow = true;
+  mesh.name = 'sculpted-road';
+
+  const hw = options.halfWidth ?? 0.34;
+  const sw = options.shoulderWidth ?? 0.065;
+  const crown = options.crownHeight ?? 0.014;
+  const curbH = options.curbHeight ?? 0.025;
+
+  // Optional dashed center markings aligned to full 3D road tangent & deck normal.
+  const lineColor = options.centerLineColor === undefined ? '#f0d68a' : options.centerLineColor;
+  if (lineColor) {
+    const [dashLen, gapLen] = options.centerLineDash ?? [0.22, 0.24];
+    const step = dashLen + gapLen;
+    const totalLen = curve.getLength();
+    const dashCount = Math.max(2, Math.floor(totalLen / step));
+    const dashGeo = cachedBox(dashGeoCache, `dash_${dashLen.toFixed(2)}`, dashLen, 0.008, 0.03);
+    const dashMat = M(lineColor, 0.65);
+    const im = new THREE.InstancedMesh(dashGeo, dashMat, dashCount);
+    for (let i = 0; i < dashCount; i++) {
+      const u = Math.min(0.985, Math.max(0.015, (i + 0.5) / dashCount));
+      const p = curve.getPointAt(u);
+      const t = curve.getTangentAt(u);
+      const bank = options.bankAt ? options.bankAt(u) : 0;
+      const basis = computeRoadBasis(t, bank);
+      tmpFwd.set(basis.forward.x, basis.forward.y, basis.forward.z);
+      tmpUp.set(basis.up.x, basis.up.y, basis.up.z);
+      tmpRight.set(basis.right.x, basis.right.y, basis.right.z);
+      tmpMat4.makeBasis(tmpFwd, tmpUp, tmpRight);
+      tmpMat4.setPosition(
+        p.x + basis.up.x * (crown + 0.004),
+        p.y + basis.up.y * (crown + 0.004),
+        p.z + basis.up.z * (crown + 0.004)
+      );
+      im.setMatrixAt(i, tmpMat4);
+    }
+    im.instanceMatrix.needsUpdate = true;
+    im.receiveShadow = true;
+    im.userData.noShadow = true;
+    group.add(im);
+  }
+
+  // Optional radial guardrails along true lateral road curb shoulders.
+  const guardrailSide = options.guardrailSide ?? 'none';
+  if (guardrailSide !== 'none') {
+    const totalLen = curve.getLength();
+    const postSpacing = 0.42;
+    const postCount = Math.max(4, Math.floor(totalLen / postSpacing));
+    const postGeo = cachedBox(postGeoCache, 'guard_post', 0.032, 0.14, 0.032);
+    const railUnitGeo = cachedBox(railGeoCache, 'guard_rail_unit', 1, 0.032, 0.022);
+    const railMat = MStone(options.guardrailColor ?? '#8f949a', 0.56, 0.012, 0.25);
+    const originX = options.outerOriginXZ?.[0] ?? 0;
+    const originZ = options.outerOriginXZ?.[1] ?? 0;
+
+    const sidesToBuild: Array<-1 | 1> =
+      guardrailSide === 'left'
+        ? [-1]
+        : guardrailSide === 'right'
+          ? [1]
+          : guardrailSide === 'both'
+            ? [-1, 1]
+            : [];
+
+    if (guardrailSide === 'outer') {
+      const midP = curve.getPointAt(0.5);
+      const midT = curve.getTangentAt(0.5);
+      const basis = computeRoadBasis(midT, 0);
+      const radialX = midP.x - originX;
+      const radialZ = midP.z - originZ;
+      const dotR = radialX * basis.right.x + radialZ * basis.right.z;
+      sidesToBuild.push(dotR >= 0 ? 1 : -1);
+    }
+
+    const postCountTotal = postCount * sidesToBuild.length;
+    const railCountTotal = Math.max(1, (postCount - 1) * sidesToBuild.length);
+    const postIM = new THREE.InstancedMesh(postGeo, railMat, postCountTotal);
+    const railIM = new THREE.InstancedMesh(railUnitGeo, railMat, railCountTotal);
+    let postIdx = 0;
+    let railIdx = 0;
+    const postTops: THREE.Vector3[] = [];
+    const segDelta = new THREE.Vector3();
+    const segMid = new THREE.Vector3();
+    const segScale = new THREE.Vector3();
+
+    for (const sgn of sidesToBuild) {
+      postTops.length = 0;
+      const latOffset = sgn * (hw + sw * 0.5);
+      for (let i = 0; i < postCount; i++) {
+        const u = 0.02 + (i / Math.max(1, postCount - 1)) * 0.96;
+        const p = curve.getPointAt(u);
+        const t = curve.getTangentAt(u);
+        const bank = options.bankAt ? options.bankAt(u) : 0;
+        const basis = computeRoadBasis(t, bank);
+
+        const px = p.x + basis.right.x * latOffset + basis.up.x * (curbH + 0.055);
+        const py = p.y + basis.right.y * latOffset + basis.up.y * (curbH + 0.055);
+        const pz = p.z + basis.right.z * latOffset + basis.up.z * (curbH + 0.055);
+        tmpEuler.set(0, Math.atan2(-basis.forward.z, basis.forward.x), 0);
+        tmpQuat.setFromEuler(tmpEuler);
+        tmpMat4.compose(tmpFwd.set(px, py, pz), tmpQuat, tmpUp.set(1, 1, 1));
+        postIM.setMatrixAt(postIdx++, tmpMat4);
+
+        postTops.push(
+          new THREE.Vector3(
+            p.x + basis.right.x * (latOffset - sgn * 0.01) + basis.up.x * (curbH + 0.1),
+            p.y + basis.right.y * (latOffset - sgn * 0.01) + basis.up.y * (curbH + 0.1),
+            p.z + basis.right.z * (latOffset - sgn * 0.01) + basis.up.z * (curbH + 0.1)
+          )
+        );
+      }
+      for (let i = 0; i < postTops.length - 1; i++) {
+        const a = postTops[i];
+        const b = postTops[i + 1];
+        segDelta.subVectors(b, a);
+        const segLen = Math.max(0.05, segDelta.length());
+        tmpFwd.copy(segDelta).divideScalar(segLen);
+        tmpRight.crossVectors(tmpFwd, tmpUp.set(0, 1, 0));
+        if (tmpRight.lengthSq() < 1e-6) tmpRight.set(0, 0, 1);
+        else tmpRight.normalize();
+        tmpUp.crossVectors(tmpRight, tmpFwd).normalize();
+        tmpMat4.makeBasis(tmpFwd, tmpUp, tmpRight);
+        tmpQuat.setFromRotationMatrix(tmpMat4);
+        segMid.addVectors(a, b).multiplyScalar(0.5);
+        segScale.set(segLen + 0.02, 1, 1);
+        tmpMat4.compose(segMid, tmpQuat, segScale);
+        railIM.setMatrixAt(railIdx++, tmpMat4);
+      }
+    }
+    postIM.instanceMatrix.needsUpdate = true;
+    railIM.instanceMatrix.needsUpdate = true;
+    group.add(postIM, railIM);
+  }
+
+  // Optional masonry retaining piers anchored recessed beneath elevated sections
+  if (options.retainingPiers) {
+    const pCount = Math.max(3, options.pierCount ?? 7);
+    const botY = options.pierBottomY ?? 0.14;
+    const pierTransforms: InstanceTransform[] = [];
+    for (let i = 0; i < pCount; i++) {
+      const u = 0.08 + (i / (pCount - 1)) * 0.84;
+      const p = curve.getPointAt(u);
+      const t = curve.getTangentAt(u);
+      const topY = p.y - 0.11;
+      const h = topY - botY;
+      if (h <= 0.15) continue;
+      pierTransforms.push({
+        x: p.x,
+        y: botY + h * 0.5,
+        z: p.z,
+        ry: Math.atan2(-t.z, t.x),
+        sx: 0.22,
+        sy: h,
+        sz: (hw + sw * 0.42) * 2,
+      });
+    }
+    if (pierTransforms.length) {
+      instancedMeshes(
+        group,
+        CB(1, 1, 1, 0.05),
+        MStone(options.pierColor ?? '#6d6356', 0.92, 0.032),
+        pierTransforms
+      );
+    }
+  }
+
+  return { mesh, samples };
+}
+
+/**
+ * Stone masonry mountain tunnel portal anchored flush where a scenic road
+ * enters or exits a cliff face so roads never terminate dangling in midair.
+ */
+export function addTunnelPortal(
+  group: THREE.Object3D,
+  point: THREE.Vector3,
+  tangent: THREE.Vector3,
+  opts?: {
+    stoneColor?: string;
+    trimColor?: string;
+    scale?: number;
+    roadWidth?: number;
+  }
+): THREE.Group {
+  const portal = new THREE.Group();
+  portal.position.copy(point);
+  const basis = computeRoadBasis({ x: tangent.x, y: 0, z: tangent.z }, 0);
+  tmpFwd.set(basis.forward.x, basis.forward.y, basis.forward.z);
+  tmpUp.set(0, 1, 0);
+  tmpRight.set(basis.right.x, basis.right.y, basis.right.z);
+  tmpMat4.makeBasis(tmpFwd, tmpUp, tmpRight);
+  portal.quaternion.setFromRotationMatrix(tmpMat4);
+
+  const sc = opts?.scale ?? 1;
+  const rw = opts?.roadWidth ?? 0.78;
+  portal.scale.setScalar(sc);
+
+  const stone = MStone(opts?.stoneColor ?? '#72685b', 0.92, 0.036);
+  const trim = MStone(opts?.trimColor ?? '#9a8f7e', 0.86, 0.024);
+  const bore = M('#0a0c10', 0.95);
+
+  // Masonry headwall piers + arch ring + parapet coping + battered wing walls
+  const halfSpan = rw * 0.58;
+  const archR = rw * 0.5;
+  add(portal, CB(0.38, 0.72, 0.24, 0.03), stone, 0, 0.34, -halfSpan - 0.04);
+  add(portal, CB(0.38, 0.72, 0.24, 0.03), stone, 0, 0.34, halfSpan + 0.04);
+  // Headwall surround & stepped parapet cap
+  add(portal, CB(0.36, 0.32, rw + 0.42, 0.03), stone, 0, 0.68, 0);
+  add(portal, CB(0.42, 0.08, rw + 0.5, 0.02), trim, 0, 0.85, 0);
+  // Wing walls flaring slightly along road entrance
+  for (const s of [-1, 1]) {
+    const wing = add(portal, CB(0.54, 0.52, 0.16, 0.02), stone, 0.26, 0.2, s * (halfSpan + 0.12));
+    wing.rotation.y = -s * 0.28;
+  }
+  // Voussoir arch trim ring & dark deep bore recess
+  const archRing = add(
+    portal,
+    new THREE.TorusGeometry(archR, 0.065, 8, 18, Math.PI),
+    trim,
+    0.16,
+    0.42,
+    0
+  );
+  archRing.rotation.y = Math.PI / 2;
+
+  const boreCyl = add(
+    portal,
+    C(archR * 0.92, archR * 0.92, 0.52, 16, 1, false, 0, Math.PI),
+    bore,
+    -0.06,
+    0.34,
+    0
+  );
+  boreCyl.rotation.z = Math.PI / 2;
+  add(portal, CB(0.5, 0.42, archR * 1.82, 0.01), bore, -0.06, 0.21, 0);
+
+  // Subtle warm portal beacons mounted inside tunnel lip
+  const lampMat = G('#ffcf78', 1.25);
+  for (const s of [-1, 1]) {
+    add(portal, new THREE.SphereGeometry(0.034, 8, 6), lampMat, 0.18, 0.52, s * (archR * 0.86));
+  }
+
+  group.add(portal);
+  return portal;
+}
+
+/* ------------------------------------------------------------------ */
+/* Pixar-craft articulated vehicles                                   */
+/* ------------------------------------------------------------------ */
+
+let sharedWheelTireGeo: THREE.BufferGeometry | null = null;
+let sharedWheelRimGeo: THREE.BufferGeometry | null = null;
+let sharedWheelHubGeo: THREE.BufferGeometry | null = null;
+let sharedLampLensGeo: THREE.BufferGeometry | null = null;
+let sharedPoolPlaneGeo: THREE.BufferGeometry | null = null;
+
+function ensureWheelGeos(): {
+  tire: THREE.BufferGeometry;
+  rim: THREE.BufferGeometry;
+  hub: THREE.BufferGeometry;
+} {
+  if (!sharedWheelTireGeo) {
+    // Radius = 0.088 so wheel bottom at y=0 places axle center cleanly at y=0.088
+    sharedWheelTireGeo = new THREE.CylinderGeometry(0.088, 0.088, 0.072, 16).rotateX(Math.PI / 2);
+    sharedWheelTireGeo.userData.sharedResource = true;
+    sharedWheelRimGeo = new THREE.CylinderGeometry(0.056, 0.056, 0.076, 12).rotateX(Math.PI / 2);
+    sharedWheelRimGeo.userData.sharedResource = true;
+    sharedWheelHubGeo = new THREE.CylinderGeometry(0.02, 0.02, 0.082, 8).rotateX(Math.PI / 2);
+    sharedWheelHubGeo.userData.sharedResource = true;
+  }
+  return {
+    tire: sharedWheelTireGeo,
+    rim: sharedWheelRimGeo!,
+    hub: sharedWheelHubGeo!,
+  };
+}
+
+export interface DetailedVehicleOptions {
+  readonly kind?: VehicleKind;
+  readonly color?: string;
+  readonly scale?: number;
+  readonly withLights?: boolean;
+}
+
+/**
+ * Create a Pixar-grade miniature vehicle with clearcoat metallic lacquer paint,
+ * recessed dark blue-slate glass & pillars, grilles/bumpers/mirrors/racks,
+ * a sprung `bodyPivot` for cornering lean + suspension bounce, and 4 rotating
+ * `wheels` (+ `frontSteerPivots`) grounded accurately at y = 0.
+ */
+export function createDetailedVehicle(
+  kind: VehicleKind = 'sedan',
+  col = '#c84b3a',
+  sc = 0.5,
+  withLights = true
+): THREE.Group {
+  const root = new THREE.Group();
+  root.name = `vehicle:${kind}`;
+
+  const bodyPivot = new THREE.Group();
+  bodyPivot.name = 'vehicle:bodyPivot';
+  root.add(bodyPivot);
+
+  const paintMat = new THREE.MeshPhysicalMaterial({
+    color: col,
+    roughness: 0.28,
+    metalness: 0.24,
+    clearcoat: 0.85,
+    clearcoatRoughness: 0.12,
+    envMapIntensity: 1.35,
+  });
+  const glassMat = new THREE.MeshPhysicalMaterial({
+    color: '#16202c',
+    roughness: 0.08,
+    metalness: 0.42,
+    clearcoat: 0.9,
+    clearcoatRoughness: 0.06,
+    envMapIntensity: 1.6,
+  });
+  const trimMat = M('#1f2328', 0.72, 0.15);
+  const chromeMat = M('#d0d5db', 0.22, 0.88);
+  const rubberMat = M('#14161a', 0.86, 0.05);
+  const alloyMat = M('#b8c0c8', 0.32, 0.78);
+  const bedMat = M('#2d3036', 0.82);
+
+  // Dimensions around local +X forward, local +Y up, wheels at y=0 (axle y=0.088)
+  const wheelX = kind === 'bakkie' || kind === 'safari' ? 0.33 : 0.31;
+  const trackZ = 0.215;
+
+  // Lower rocker chassis sill + matte bumpers + flared wheel-arch trim
+  add(bodyPivot, CB(0.96, 0.08, 0.43, 0.02), trimMat, 0, 0.1, 0);
+  // Front & rear bumpers
+  add(bodyPivot, CB(0.065, 0.075, 0.45, 0.02), trimMat, 0.505, 0.125, 0);
+  add(bodyPivot, CB(0.06, 0.075, 0.45, 0.02), trimMat, -0.505, 0.125, 0);
+  // Radiator grille + chrome bar
+  add(bodyPivot, CB(0.024, 0.07, 0.24, 0.008), trimMat, 0.515, 0.175, 0);
+  add(bodyPivot, CB(0.015, 0.02, 0.2, 0.004), chromeMat, 0.522, 0.18, 0);
+
+  if (kind === 'sedan') {
+    // Sleek sculpted lower body + raised beltline hood + fastback greenhouse
+    add(bodyPivot, CB(0.98, 0.135, 0.435, 0.036), paintMat, 0, 0.18, 0);
+    // Gentle curved hood & trunk deck highlights
+    add(bodyPivot, CB(0.32, 0.04, 0.39, 0.018), paintMat, 0.31, 0.245, 0);
+    add(bodyPivot, CB(0.19, 0.036, 0.38, 0.016), paintMat, -0.37, 0.245, 0);
+    // Greenhouse cabin (painted pillars + recessed tinted glass core)
+    add(bodyPivot, CB(0.46, 0.125, 0.36, 0.034), paintMat, -0.05, 0.305, 0);
+    // Windshield rake & rear window rake via sloped rounded boxes
+    const wind = add(bodyPivot, CB(0.14, 0.115, 0.345, 0.016), glassMat, 0.15, 0.295, 0);
+    wind.rotation.z = 0.46;
+    const rearW = add(bodyPivot, CB(0.14, 0.11, 0.345, 0.016), glassMat, -0.25, 0.295, 0);
+    rearW.rotation.z = -0.44;
+    // Side window ribbon slightly protruding outside glass box cleanly
+    add(bodyPivot, CB(0.41, 0.09, 0.376, 0.012), glassMat, -0.05, 0.302, 0);
+    // Painted roof crown
+    add(bodyPivot, CB(0.34, 0.032, 0.35, 0.014), paintMat, -0.055, 0.365, 0);
+  } else if (kind === 'suv') {
+    // Muscular 4x4 wagon: taller lower stance, boxy touring cabin, roof rack + rear spare
+    add(bodyPivot, CB(1.0, 0.16, 0.45, 0.038), paintMat, 0, 0.2, 0);
+    add(bodyPivot, CB(0.3, 0.04, 0.41, 0.018), paintMat, 0.32, 0.275, 0);
+    // Tall touring cabin + glass surround
+    add(bodyPivot, CB(0.62, 0.155, 0.4, 0.032), paintMat, -0.14, 0.345, 0);
+    const wind = add(bodyPivot, CB(0.12, 0.135, 0.385, 0.016), glassMat, 0.15, 0.335, 0);
+    wind.rotation.z = 0.34;
+    add(bodyPivot, CB(0.56, 0.105, 0.414, 0.012), glassMat, -0.14, 0.345, 0);
+    add(bodyPivot, CB(0.56, 0.032, 0.39, 0.014), paintMat, -0.14, 0.422, 0);
+    // Expedition roof rack rails + spare tire on tailgate
+    for (const s of [-1, 1]) {
+      add(bodyPivot, CB(0.48, 0.016, 0.018, 0.004), trimMat, -0.15, 0.445, s * 0.155);
+    }
+    add(bodyPivot, CB(0.06, 0.012, 0.32, 0.004), trimMat, -0.02, 0.445, 0);
+    add(bodyPivot, CB(0.06, 0.012, 0.32, 0.004), trimMat, -0.28, 0.445, 0);
+    const spare = add(bodyPivot, C(0.088, 0.088, 0.055, 14).rotateZ(Math.PI / 2), rubberMat, -0.525, 0.24, 0);
+    spare.add(new THREE.Mesh(C(0.048, 0.048, 0.06, 10).rotateZ(Math.PI / 2), alloyMat));
+  } else if (kind === 'bakkie' || kind === 'safari') {
+    // Rugged double-cab South African bakkie / safari game viewer
+    add(bodyPivot, CB(1.02, 0.15, 0.45, 0.035), paintMat, 0, 0.2, 0);
+    // Double cab forward greenhouse
+    add(bodyPivot, CB(0.42, 0.15, 0.41, 0.03), paintMat, 0.03, 0.34, 0);
+    const wind = add(bodyPivot, CB(0.11, 0.13, 0.395, 0.015), glassMat, 0.22, 0.33, 0);
+    wind.rotation.z = 0.32;
+    add(bodyPivot, CB(0.36, 0.1, 0.424, 0.012), glassMat, 0.03, 0.34, 0);
+    add(bodyPivot, CB(0.36, 0.03, 0.4, 0.012), paintMat, 0.02, 0.415, 0);
+    // Open cargo bed + chrome/dark roll bar
+    add(bodyPivot, CB(0.36, 0.05, 0.38, 0.01), bedMat, -0.32, 0.255, 0);
+    for (const s of [-1, 1]) {
+      add(bodyPivot, CB(0.38, 0.03, 0.025, 0.008), paintMat, -0.32, 0.285, s * 0.205);
+    }
+    const rollBar = add(bodyPivot, CB(0.04, 0.13, 0.38, 0.01), trimMat, -0.19, 0.345, 0);
+    rollBar.rotation.z = 0.08;
+    // Safari bullbar + canvas canopy over rear bed for 'safari'
+    if (kind === 'safari') {
+      add(bodyPivot, CB(0.035, 0.12, 0.32, 0.008), trimMat, 0.54, 0.2, 0);
+      const canopyMat = M('#d8ccb2', 0.85);
+      add(bodyPivot, CB(0.42, 0.036, 0.4, 0.014), canopyMat, -0.28, 0.42, 0);
+      for (const s of [-1, 1]) {
+        add(bodyPivot, CB(0.022, 0.15, 0.022, 0.005), trimMat, -0.46, 0.34, s * 0.18);
+      }
+    }
+  }
+
+  // Side wing mirrors + door handles for authentic miniature detail
+  for (const s of [-1, 1]) {
+    add(bodyPivot, CB(0.035, 0.026, 0.052, 0.008), paintMat, 0.16, 0.275, s * 0.245);
+    add(bodyPivot, CB(0.042, 0.012, 0.014, 0.003), trimMat, 0.02, 0.22, s * 0.22);
+    // Wheel-arch flare eyebrow
+    add(bodyPivot, CB(0.21, 0.036, 0.036, 0.012), trimMat, wheelX, 0.165, s * 0.218);
+    add(bodyPivot, CB(0.21, 0.036, 0.036, 0.012), trimMat, -wheelX, 0.165, s * 0.218);
+  }
+
+  // Four separately articulated wheels + front steering knuckles resting at y=0
+  const { tire, rim, hub } = ensureWheelGeos();
+  const wheels: THREE.Group[] = [];
+  const frontSteerPivots: THREE.Group[] = [];
+
+  for (const [wx, isFront] of [
+    [-wheelX, false],
+    [wheelX, true],
+  ] as const) {
+    for (const side of [-1, 1] as const) {
+      const steerPivot = new THREE.Group();
+      steerPivot.position.set(wx, 0.088, side * trackZ);
+      root.add(steerPivot);
+      if (isFront) frontSteerPivots.push(steerPivot);
+
+      const spinHub = new THREE.Group();
+      steerPivot.add(spinHub);
+      add(spinHub, tire, rubberMat);
+      add(spinHub, rim, alloyMat);
+      add(spinHub, hub, trimMat);
+      wheels.push(spinHub);
+    }
+  }
+
+  // Flush headlight / taillight lens jewels mounted to sprung bodyPivot
+  if (!sharedLampLensGeo) {
+    sharedLampLensGeo = new THREE.BoxGeometry(0.022, 0.036, 0.075);
+    sharedLampLensGeo.userData.sharedResource = true;
+  }
+  const hlLensMat = G('#fff2c0', 1.5);
+  const tlLensMat = G('#ff2a2a', 1.5);
+  for (const z of [-0.155, 0.155]) {
+    add(bodyPivot, sharedLampLensGeo, hlLensMat, 0.515, 0.17, z);
+    add(bodyPivot, sharedLampLensGeo, tlLensMat, -0.515, 0.185, z);
+  }
+
+  if (withLights) {
+    const beamGeo = new THREE.ConeGeometry(0.24, 1.35, 10, 1, true)
+      .rotateZ(Math.PI / 2)
+      .translate(0.675, 0, 0);
+    beamGeo.userData.sharedResource = true;
+    const tailGeo = new THREE.PlaneGeometry(0.26, 0.26).rotateY(Math.PI / 2);
+    tailGeo.userData.sharedResource = true;
+
+    const hBeamMat = getCarHeadlightMat();
+    const tGlowMat = getCarTaillightMat();
+    for (const z of [-0.145, 0.145]) {
+      const beam = add(bodyPivot, beamGeo, hBeamMat, 0.53, 0.16, z);
+      beam.rotation.z = -0.09;
+      beam.castShadow = false;
+      beam.receiveShadow = false;
+      beam.renderOrder = 4;
+      beam.userData.noShadow = true;
+      beam.userData.cannotReceiveAO = true;
+      beam.userData.noDissolve = true;
+
+      const tGlow = add(bodyPivot, tailGeo, tGlowMat, -0.54, 0.18, z);
+      tGlow.castShadow = false;
+      tGlow.receiveShadow = false;
+      tGlow.renderOrder = 4;
+      tGlow.userData.noShadow = true;
+      tGlow.userData.cannotReceiveAO = true;
+      tGlow.userData.noDissolve = true;
+    }
+
+    if (!sharedPoolPlaneGeo) {
+      sharedPoolPlaneGeo = new THREE.PlaneGeometry(1, 1).rotateX(-Math.PI / 2);
+      sharedPoolPlaneGeo.userData.sharedResource = true;
+    }
+    const pool = add(root, sharedPoolPlaneGeo, getCarPoolMat(), 1.02, 0.006, 0);
+    pool.scale.set(1.5, 1, 0.8);
+    pool.castShadow = false;
+    pool.receiveShadow = false;
+    pool.renderOrder = 3;
+    pool.userData.noShadow = true;
+    pool.userData.cannotReceiveAO = true;
+    pool.userData.noDissolve = true;
+  }
+
+  root.userData.isVehicle = true;
+  root.userData.vehicleHasLights = withLights;
+  root.userData.wheels = wheels;
+  root.userData.frontSteerPivots = frontSteerPivots;
+  root.userData.bodyPivot = bodyPivot;
+  root.userData.wheelSpin = 0;
+
+  root.scale.setScalar(sc);
+  markGrounded(root, 'car', [
+    { x: -wheelX, y: 0, z: -trackZ },
+    { x: -wheelX, y: 0, z: trackZ },
+    { x: wheelX, y: 0, z: -trackZ },
+    { x: wheelX, y: 0, z: trackZ },
+  ]);
+  return root;
+}
+
+const drvCurPt = new THREE.Vector3();
+const drvCurTan = new THREE.Vector3();
+const drvPrevTan = new THREE.Vector3();
+const drvNextTan = new THREE.Vector3();
+
+export interface DriveCurveOptions {
+  /** Lane offset to the LEFT of travel direction in world units. Default 0.14. */
+  readonly laneOffsetLeft?: number;
+  /** Vertical offset above the centerline curve point (e.g. crownHeight 0.012). Default 0.012. */
+  readonly deckHeightOffset?: number;
+  /** Optional banking function matching road's bankAt. */
+  readonly bankAt?: (u: number) => number;
+  /** Delta-time in seconds for wheel spin integration. Default 0.016. */
+  readonly dt?: number;
+  /** Curve length if precomputed (saves recalculation per frame). */
+  readonly curveLength?: number;
+  /** Parametric speed du/dt for estimating linear wheel rotation speed. */
+  readonly duPerSec?: number;
+  /** Reverse car direction along the curve (travel backward). Default false. */
+  readonly reverse?: boolean;
+  /** Animation clock time `t` for subtle engine/suspension micro-bounce. */
+  readonly time?: number;
+  /** Phase offset per vehicle so adjacent cars don't bounce in lockstep. */
+  readonly phase?: number;
+}
+
+/**
+ * Drive a vehicle smoothly along a 3D spline road curve with full pitch/slope
+ * alignment, radial left-hand lane offset, dynamic cornering body roll, front
+ * wheel steering, and ground-matched wheel spin.
+ */
+export function driveVehicleAlongCurve(
+  vehicle: THREE.Object3D,
+  curve: THREE.Curve<THREE.Vector3>,
+  u: number,
+  opts: DriveCurveOptions = {}
+): void {
+  const clampedU = ((u % 1) + 1) % 1;
+  curve.getPointAt(clampedU, drvCurPt);
+  curve.getTangentAt(clampedU, drvCurTan);
+  const uPrev = Math.max(0, clampedU - 0.02);
+  const uNext = Math.min(1, clampedU + 0.02);
+  curve.getTangentAt(uPrev, drvPrevTan);
+  curve.getTangentAt(uNext, drvNextTan);
+
+  if (opts.reverse) {
+    drvCurTan.negate();
+    drvPrevTan.negate();
+    drvNextTan.negate();
+  }
+
+  const bank = (opts.bankAt ? opts.bankAt(clampedU) : 0) * (opts.reverse ? -1 : 1);
+  const lane = opts.laneOffsetLeft ?? 0.14;
+  const deckH = opts.deckHeightOffset ?? 0.012;
+
+  const pose = computeVehicleRoadPose(
+    { x: drvCurPt.x, y: drvCurPt.y, z: drvCurPt.z },
+    { x: drvCurTan.x, y: drvCurTan.y, z: drvCurTan.z },
+    lane,
+    deckH,
+    bank
+  );
+
+  vehicle.position.set(pose.position.x, pose.position.y, pose.position.z);
+
+  tmpFwd.set(pose.basis.forward.x, pose.basis.forward.y, pose.basis.forward.z);
+  tmpUp.set(pose.basis.up.x, pose.basis.up.y, pose.basis.up.z);
+  tmpRight.set(pose.basis.right.x, pose.basis.right.y, pose.basis.right.z);
+  tmpMat4.makeBasis(tmpFwd, tmpUp, tmpRight);
+  vehicle.quaternion.setFromRotationMatrix(tmpMat4);
+
+  const curveLen = opts.curveLength ?? curve.getLength();
+  const dt = opts.dt ?? 0.016;
+  const speedUnitsPerSec = Math.abs(opts.duPerSec ?? 0.06) * curveLen;
+  const wheelRadiusWorld = 0.088 * (vehicle.scale.x || 1);
+  const angularStep = wheelRadiusWorld > 1e-4 ? (speedUnitsPerSec * dt) / wheelRadiusWorld : 0;
+
+  const dynamics = computeCorneringDynamics(
+    { x: drvPrevTan.x, y: drvPrevTan.y, z: drvPrevTan.z },
+    { x: drvNextTan.x, y: drvNextTan.y, z: drvNextTan.z },
+    Math.min(1.4, speedUnitsPerSec * 0.9)
+  );
+
+  applyWheelAndSuspension(
+    vehicle,
+    angularStep,
+    dynamics.frontSteer,
+    dynamics.bodyRoll,
+    opts.time ?? 0,
+    opts.phase ?? 0
+  );
+}
+
+/**
+ * Animate wheels and suspension micro-motion for cars moving on linear lanes
+ * or bridge decks (Union Buildings, Nelson Mandela Bridge, Bloukrans, Ponte, Orlando).
+ */
+export function spinAndBounceVehicle(
+  vehicle: THREE.Object3D,
+  speedUnitsPerSec: number,
+  time: number,
+  dt: number,
+  phase = 0,
+  frontSteer = 0
+): void {
+  const wheelRadiusWorld = 0.088 * (vehicle.scale.x || 1);
+  const angularStep = wheelRadiusWorld > 1e-4 ? (speedUnitsPerSec * dt) / wheelRadiusWorld : 0;
+  applyWheelAndSuspension(vehicle, angularStep, frontSteer, 0, time, phase);
+}
+
+function applyWheelAndSuspension(
+  vehicle: THREE.Object3D,
+  angularStep: number,
+  frontSteer: number,
+  bodyRoll: number,
+  time: number,
+  phase: number
+): void {
+  // Forward rotation along local +X spins wheels around local -Z
+  const nextSpin = ((vehicle.userData.wheelSpin as number | undefined) ?? 0) - angularStep;
+  vehicle.userData.wheelSpin = nextSpin;
+
+  const wheels = vehicle.userData.wheels as THREE.Object3D[] | undefined;
+  if (wheels) {
+    for (let i = 0; i < wheels.length; i++) {
+      wheels[i].rotation.z = nextSpin;
+    }
+  }
+
+  const steerPivots = vehicle.userData.frontSteerPivots as THREE.Object3D[] | undefined;
+  if (steerPivots) {
+    for (let i = 0; i < steerPivots.length; i++) {
+      steerPivots[i].rotation.y = frontSteer;
+    }
+  }
+
+  const bodyPivot = vehicle.userData.bodyPivot as THREE.Object3D | undefined;
+  if (bodyPivot) {
+    const roadJitter = Math.sin(time * 9.5 + phase) * 0.0024 + Math.sin(time * 4.3 + phase * 1.7) * 0.0014;
+    bodyPivot.position.y = roadJitter;
+    bodyPivot.rotation.x = bodyRoll;
+    bodyPivot.rotation.z = Math.cos(time * 6.2 + phase) * 0.007;
+  }
+}

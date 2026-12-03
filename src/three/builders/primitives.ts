@@ -33,10 +33,19 @@ import { conditionSurfaceHex } from '../../lib/albedoAudit';
 import { getSeasonMonth, isSpeciesBlooming } from '../../lib/season';
 import { rockBeddingTone } from '../rockSurface';
 import { buildQuadruped } from './quadruped';
+import {
+  buildHeroDassie,
+  buildHeroElephant,
+  buildHeroFlamingo,
+  buildHeroHippo,
+  buildHeroPenguin,
+  buildHeroSeabird,
+  buildHeroSugarbird,
+  buildHeroVulture,
+  buildHeroWhale,
+} from './heroAnimals';
+import { createDetailedVehicle } from './roadKit';
 import { markGrounded } from './grounding';
-import { mergeByMaterial, mergeDescendantMeshesByMaterial } from './geometryMerge';
-
-export { mergeByMaterial, mergeDescendantMeshesByMaterial };
 
 export interface SwayItem {
   o: THREE.Object3D;
@@ -517,12 +526,6 @@ export function M(c: THREE.ColorRepresentation, r = 0.7, m = 0): THREE.MeshStand
   return cacheMat(key, finalMat);
 }
 
-/**
- * One tiny specular dot shared by every animal eye. `M()` caches by colour, so
- * all glints resolve to a single material and merge/instance into one batch.
- */
-const EYE_GLINT = M('#fbfaf6', 0.22);
-
 export function MStone(
   c: THREE.ColorRepresentation,
   r = 0.9,
@@ -751,6 +754,159 @@ export function add<T extends THREE.BufferGeometry, U extends THREE.Material>(
   mesh.position.set(x, y, z);
   g.add(mesh);
   return mesh;
+}
+
+/**
+ * Collapse a group's plain-coloured child meshes into one mesh per material.
+ * Lets builders add fine architectural detail without paying a draw call per part.
+ */
+export function mergeByMaterial(g: THREE.Group, roundedBoxSegments?: number): THREE.Group {
+  g.updateMatrixWorld(true);
+  const buckets = new Map<THREE.Material, THREE.Mesh[]>();
+  for (const child of [...g.children]) {
+    if (!(child instanceof THREE.Mesh) || child instanceof THREE.InstancedMesh) continue;
+    const mat = child.material as THREE.Material & { vertexColors?: boolean };
+    if (mat.vertexColors) continue;
+    const list = buckets.get(mat) ?? [];
+    list.push(child);
+    buckets.set(mat, list);
+  }
+  buckets.forEach((meshes, mat) => {
+    if (meshes.length < 2) return;
+    const stdMat = mat as THREE.MeshStandardMaterial;
+    const usesMaps = Boolean(
+      stdMat.map || stdMat.bumpMap || stdMat.roughnessMap || stdMat.normalMap || stdMat.emissiveMap
+    );
+    const geos: THREE.BufferGeometry[] = [];
+    for (const m of meshes) {
+      const src = m.geometry;
+      const params = (
+        src as THREE.BufferGeometry & {
+          parameters?: { width?: number; height?: number; depth?: number; radius?: number };
+        }
+      ).parameters;
+      const geo =
+        roundedBoxSegments !== undefined &&
+        src.type === 'RoundedBoxGeometry' &&
+        params?.width !== undefined &&
+        params.height !== undefined &&
+        params.depth !== undefined
+          ? new RoundedBoxGeometry(
+              params.width,
+              params.height,
+              params.depth,
+              roundedBoxSegments,
+              params.radius
+            )
+          : src.index
+            ? src.toNonIndexed()
+            : src.clone();
+      if (!geo.attributes.normal) geo.computeVertexNormals();
+      if (usesMaps && !geo.attributes.uv) {
+        const count = geo.attributes.position.count;
+        const pos = geo.attributes.position;
+        const uvArr = new Float32Array(count * 2);
+        for (let i = 0; i < count; i++) {
+          uvArr[i * 2] = pos.getX(i) * 2.0 + pos.getZ(i) * 0.5;
+          uvArr[i * 2 + 1] = pos.getY(i) * 2.0 + pos.getZ(i) * 0.5;
+        }
+        geo.setAttribute('uv', new THREE.BufferAttribute(uvArr, 2));
+      } else if (!usesMaps) {
+        geo.deleteAttribute('uv');
+      }
+      geo.deleteAttribute('uv1');
+      geo.deleteAttribute('uv2');
+      m.updateMatrix();
+      geo.applyMatrix4(m.matrix);
+      geos.push(geo);
+    }
+    const commonAttrs = new Set(Object.keys(geos[0].attributes));
+    for (let i = 1; i < geos.length; i++) {
+      const keys = geos[i].attributes;
+      for (const name of [...commonAttrs]) {
+        if (!keys[name]) commonAttrs.delete(name);
+      }
+    }
+    for (const geo of geos) {
+      for (const name of Object.keys(geo.attributes)) {
+        if (!commonAttrs.has(name)) geo.deleteAttribute(name);
+      }
+    }
+    const merged = mergeGeometries(geos, false);
+    geos.forEach((geo) => geo.dispose());
+    if (!merged) return;
+    meshes.forEach((m) => m.removeFromParent());
+    merged.computeBoundingSphere();
+    g.add(new THREE.Mesh(merged, mat));
+  });
+  return g;
+}
+
+/**
+ * Merge plain meshes from nested groups into the supplied group's local space.
+ * Useful for repeated assemblies whose parts have already been grouped by instance.
+ */
+export function mergeDescendantMeshesByMaterial(root: THREE.Group): THREE.Group {
+  root.updateMatrixWorld(true);
+  const inverseRoot = root.matrixWorld.clone().invert();
+  const buckets = new Map<THREE.Material, THREE.Mesh[]>();
+  root.traverse((child) => {
+    if (!(child instanceof THREE.Mesh) || child instanceof THREE.InstancedMesh) return;
+    const mat = child.material as THREE.Material & { vertexColors?: boolean };
+    if (mat.vertexColors) return;
+    const list = buckets.get(mat) ?? [];
+    list.push(child);
+    buckets.set(mat, list);
+  });
+
+  buckets.forEach((meshes, mat) => {
+    if (meshes.length < 2) return;
+    const stdMat = mat as THREE.MeshStandardMaterial;
+    const usesMaps = Boolean(
+      stdMat.map || stdMat.bumpMap || stdMat.roughnessMap || stdMat.normalMap || stdMat.emissiveMap
+    );
+    const geos: THREE.BufferGeometry[] = [];
+    for (const mesh of meshes) {
+      const src = mesh.geometry;
+      const geo = src.index ? src.toNonIndexed() : src.clone();
+      if (!geo.attributes.normal) geo.computeVertexNormals();
+      if (usesMaps && !geo.attributes.uv) {
+        const count = geo.attributes.position.count;
+        const pos = geo.attributes.position;
+        const uvArr = new Float32Array(count * 2);
+        for (let i = 0; i < count; i++) {
+          uvArr[i * 2] = pos.getX(i) * 2.0 + pos.getZ(i) * 0.5;
+          uvArr[i * 2 + 1] = pos.getY(i) * 2.0 + pos.getZ(i) * 0.5;
+        }
+        geo.setAttribute('uv', new THREE.BufferAttribute(uvArr, 2));
+      } else if (!usesMaps) {
+        geo.deleteAttribute('uv');
+      }
+      geo.deleteAttribute('uv1');
+      geo.deleteAttribute('uv2');
+      geo.applyMatrix4(inverseRoot.clone().multiply(mesh.matrixWorld));
+      geos.push(geo);
+    }
+    const commonAttrs = new Set(Object.keys(geos[0].attributes));
+    for (let i = 1; i < geos.length; i++) {
+      const keys = geos[i].attributes;
+      for (const name of [...commonAttrs]) {
+        if (!keys[name]) commonAttrs.delete(name);
+      }
+    }
+    for (const geo of geos) {
+      for (const name of Object.keys(geo.attributes)) {
+        if (!commonAttrs.has(name)) geo.deleteAttribute(name);
+      }
+    }
+    const merged = mergeGeometries(geos, false);
+    geos.forEach((geo) => geo.dispose());
+    if (!merged) return;
+    meshes.forEach((mesh) => mesh.removeFromParent());
+    merged.computeBoundingSphere();
+    root.add(new THREE.Mesh(merged, mat));
+  });
+  return root;
 }
 
 export const B = (w: number, h: number, d: number): THREE.BoxGeometry =>
@@ -2230,18 +2386,9 @@ export function birds(g: THREE.Object3D, count: number, r: number, y: number): (
   };
 }
 
-let carGeos: {
-  body: THREE.BufferGeometry;
-  glass: THREE.BufferGeometry;
-  wheel: THREE.BufferGeometry;
-  lamp: THREE.BufferGeometry;
-  beam: THREE.BufferGeometry;
-  tail: THREE.BufferGeometry;
-} | null = null;
 let carHeadlightMat: THREE.ShaderMaterial | null = null;
 let carTaillightMat: THREE.ShaderMaterial | null = null;
 let carPoolMat: THREE.ShaderMaterial | null = null;
-let carPoolGeo: THREE.BufferGeometry | null = null;
 
 /**
  * Headlight light pooling on a wet road. Gated on rain so dry scenes pay a
@@ -2377,116 +2524,7 @@ export function getCarTaillightMat(): THREE.ShaderMaterial {
 }
 
 export function car(col: string, sc = 0.5, withLights = true): THREE.Group {
-  if (!carGeos) {
-    const extrude = (sh: THREE.Shape, d: number, bs: number) =>
-      new THREE.ExtrudeGeometry(sh, {
-        depth: d,
-        bevelEnabled: true,
-        bevelSize: bs,
-        bevelThickness: 0.03,
-        bevelSegments: 2,
-        curveSegments: 8,
-      }).translate(0, 0, -d / 2);
-    const s = new THREE.Shape();
-    s.moveTo(-0.5, 0.06);
-    s.lineTo(-0.5, 0.16);
-    s.quadraticCurveTo(-0.5, 0.21, -0.44, 0.22);
-    s.lineTo(-0.3, 0.23);
-    s.lineTo(-0.2, 0.33);
-    s.lineTo(0.07, 0.33);
-    s.lineTo(0.22, 0.24);
-    s.lineTo(0.42, 0.2);
-    s.quadraticCurveTo(0.5, 0.19, 0.5, 0.12);
-    s.lineTo(0.5, 0.06);
-    s.closePath();
-    const w = new THREE.Shape();
-    w.moveTo(-0.25, 0.24);
-    w.lineTo(-0.18, 0.315);
-    w.lineTo(0.06, 0.315);
-    w.lineTo(0.19, 0.24);
-    w.closePath();
-    carGeos = {
-      body: extrude(s, 0.4, 0.02),
-      glass: extrude(w, 0.43, 0.005),
-      wheel: new THREE.CylinderGeometry(0.075, 0.075, 0.08, 16).rotateX(Math.PI / 2),
-      lamp: new THREE.BoxGeometry(0.02, 0.035, 0.08),
-      // Forward (+X) additive headlight cone; tip sits at headlight lens, flares smoothly outward
-      beam: new THREE.ConeGeometry(0.24, 1.35, 10, 1, true)
-        .rotateZ(Math.PI / 2)
-        .translate(0.675, 0, 0),
-      tail: new THREE.PlaneGeometry(0.26, 0.26).rotateY(Math.PI / 2),
-    };
-    carGeos.body.userData.sharedResource = true;
-    carGeos.glass.userData.sharedResource = true;
-    carGeos.wheel.userData.sharedResource = true;
-    carGeos.lamp.userData.sharedResource = true;
-    carGeos.beam.userData.sharedResource = true;
-    carGeos.tail.userData.sharedResource = true;
-  }
-  const c = new THREE.Group();
-  const b = M(col, 0.35, 0.55);
-  const gl = M('#1a2230', 0.1, 0.6);
-  const wh = M('#15161a', 0.8);
-  add(c, carGeos.body, b);
-  add(c, carGeos.glass, gl);
-  for (const [x, z] of [
-    [-0.3, -0.2],
-    [-0.3, 0.2],
-    [0.32, -0.2],
-    [0.32, 0.2],
-  ]) {
-    add(c, carGeos.wheel, wh, x, 0.075, z);
-  }
-  if (withLights) {
-    const hl = G('#fff2c0', 1.5);
-    const tl = G('#ff2a2a', 1.5);
-    const hBeamMat = getCarHeadlightMat();
-    const tGlowMat = getCarTaillightMat();
-    for (const z of [-0.13, 0.13]) {
-      add(c, carGeos.lamp, hl, 0.53, 0.13, z);
-      add(c, carGeos.lamp, tl, -0.53, 0.15, z);
-      const beam = add(c, carGeos.beam, hBeamMat, 0.53, 0.13, z);
-      beam.rotation.z = -0.09;
-      beam.castShadow = false;
-      beam.receiveShadow = false;
-      beam.renderOrder = 4;
-      beam.userData.noShadow = true;
-      beam.userData.cannotReceiveAO = true;
-      beam.userData.noDissolve = true;
-      const tGlow = add(c, carGeos.tail, tGlowMat, -0.55, 0.15, z);
-      tGlow.castShadow = false;
-      tGlow.receiveShadow = false;
-      tGlow.renderOrder = 4;
-      tGlow.userData.noShadow = true;
-      tGlow.userData.cannotReceiveAO = true;
-      tGlow.userData.noDissolve = true;
-    }
-    if (!carPoolGeo) {
-      carPoolGeo = new THREE.PlaneGeometry(1, 1).rotateX(-Math.PI / 2);
-      carPoolGeo.userData.sharedResource = true;
-    }
-    const pool = add(c, carPoolGeo, getCarPoolMat(), 1.02, 0.006, 0);
-    pool.scale.set(1.5, 1, 0.8);
-    pool.castShadow = false;
-    pool.receiveShadow = false;
-    pool.renderOrder = 3;
-    pool.userData.noShadow = true;
-    pool.userData.cannotReceiveAO = true;
-    pool.userData.noDissolve = true;
-  }
-
-  c.userData.isVehicle = true;
-  c.userData.vehicleHasLights = withLights;
-  c.scale.setScalar(sc);
-  // Four tyre contact patches instead of the body centre: a car on a camber
-  // should land on the low set of wheels, not hang between them.
-  markGrounded(c, 'car', [
-    { x: -0.3, y: 0, z: -0.2 },
-    { x: -0.3, y: 0, z: 0.2 },
-    { x: 0.32, y: 0, z: -0.2 },
-    { x: 0.32, y: 0, z: 0.2 },
-  ]);
-  return c;
+  return createDetailedVehicle('sedan', col, sc, withLights);
 }
 
 /**
@@ -2616,7 +2654,7 @@ export function animal(col: string): THREE.Group {
   return a;
 }
 
-/** Greater flamingo (Phoenicopterus roseus): stilt biped, S-neck, down-bent bill. */
+/** Greater flamingo (Phoenicopterus roseus): sculpted plumage, articulated S-neck, down-bent bill. */
 export function flamingo(
   g: THREE.Object3D,
   x: number,
@@ -2625,52 +2663,10 @@ export function flamingo(
   sc = 1,
   ry = 0
 ): THREE.Group {
-  const fl = new THREE.Group();
-  fl.position.set(x, y, z);
-  fl.rotation.y = ry;
-  fl.scale.setScalar(sc);
-  const pink = M('#e8868a', 0.8);
-  const pale = M('#f3c9c4', 0.82);
-  const blk = M('#24202a', 0.7);
-  const leg = M('#c47b78', 0.72);
-
-  add(fl, new THREE.SphereGeometry(0.13, 12, 10), pink, 0, 0.34, 0).scale.set(1.12, 0.82, 0.86);
-  add(fl, new THREE.ConeGeometry(0.07, 0.2, 6).rotateZ(Math.PI / 2), pink, -0.17, 0.36, 0);
-  // Black flight feathers folded along the flanks.
-  for (const s of [-1, 1]) {
-    const feather = add(fl, CB(0.12, 0.012, 0.045, 0.004), blk, -0.11, 0.37, s * 0.055);
-    feather.rotation.z = -0.2;
-  }
-  // Signature S-curve neck.
-  const neckCurve = new THREE.CatmullRomCurve3([
-    new THREE.Vector3(0.1, 0.4, 0),
-    new THREE.Vector3(0.18, 0.53, 0),
-    new THREE.Vector3(0.1, 0.66, 0),
-    new THREE.Vector3(0.18, 0.63, 0),
-  ]);
-  add(fl, new THREE.TubeGeometry(neckCurve, 10, 0.026, 6, false), pink);
-  add(fl, new THREE.SphereGeometry(0.045, 8, 6), pale, 0.19, 0.63, 0);
-  const bill = add(
-    fl,
-    new THREE.ConeGeometry(0.022, 0.14, 6).rotateZ(-Math.PI / 2),
-    blk,
-    0.26,
-    0.59,
-    0
-  );
-  bill.rotation.z = -0.45;
-  for (const s of [-1, 1]) {
-    add(fl, new THREE.SphereGeometry(0.009, 6, 5), blk, 0.205, 0.645, s * 0.03);
-    add(fl, new THREE.SphereGeometry(0.004, 5, 4), EYE_GLINT, 0.212, 0.647, s * 0.033);
-    add(fl, C(0.008, 0.01, 0.32, 6), leg, s * 0.035, 0.16, 0);
-    add(fl, CB(0.05, 0.008, 0.04, 0.003), blk, s * 0.035, 0.012, 0.015);
-  }
-  mergeByMaterial(fl);
-  g.add(fl);
-  return fl;
+  return buildHeroFlamingo(g, x, y, z, sc, ry);
 }
 
-/** Gannet-like seabird: white body, black wingtips, golden head, pointed bill. */
+/** Cape gannet seabird: sculpted golden head, tapered white body, articulated airfoil wings. */
 export function seabird(
   g: THREE.Object3D,
   x: number,
@@ -2679,44 +2675,10 @@ export function seabird(
   sc = 1,
   ry = 0
 ): THREE.Group {
-  const sb = new THREE.Group();
-  sb.position.set(x, y, z);
-  sb.rotation.y = ry;
-  sb.scale.setScalar(sc);
-  const wht = M('#f2f1ea', 0.72);
-  const gold = M('#d8a94e', 0.72);
-  const blk = M('#22262c', 0.66);
-  const billMat = M('#cf9a52', 0.6);
-
-  add(sb, new THREE.SphereGeometry(0.12, 12, 10), wht, 0, 0.3, 0).scale.set(1, 0.8, 1.5);
-  add(sb, new THREE.SphereGeometry(0.06, 10, 8), gold, 0, 0.42, 0.14);
-  add(sb, new THREE.ConeGeometry(0.016, 0.11, 6).rotateX(Math.PI / 2), billMat, 0, 0.41, 0.22);
-  add(
-    sb,
-    new THREE.ConeGeometry(0.05, 0.16, 6).rotateX(-Math.PI / 2),
-    wht,
-    0,
-    0.3,
-    -0.19
-  ).scale.set(1, 0.25, 1);
-  for (const s of [-1, 1]) {
-    const wing = add(sb, CB(0.26, 0.02, 0.085, 0.008), wht, s * 0.16, 0.33, 0);
-    wing.rotation.z = s * 0.16;
-    const tip = add(sb, CB(0.08, 0.02, 0.085, 0.006), blk, s * 0.31, 0.33, 0);
-    tip.rotation.z = s * 0.16;
-    add(sb, new THREE.SphereGeometry(0.008, 6, 5), blk, s * 0.035, 0.44, 0.18);
-    add(sb, new THREE.SphereGeometry(0.004, 5, 4), EYE_GLINT, s * 0.037, 0.445, 0.183);
-    add(sb, C(0.007, 0.009, 0.16, 6), blk, s * 0.03, 0.1, 0.02);
-  }
-  mergeByMaterial(sb);
-  g.add(sb);
-  return sb;
+  return buildHeroSeabird(g, x, y, z, sc, ry);
 }
 
-/**
- * Cape Sugarbird (Promerops cafer): fynbos nectarivore with the species'
- * unmistakable long tail, amber breast, dark cap and fine down-curved bill.
- */
+/** Cape sugarbird: sculpted olive/amber plumage, down-curved bill, articulated tail plumes. */
 export function sugarbird(
   g: THREE.Object3D,
   x: number,
@@ -2725,36 +2687,10 @@ export function sugarbird(
   sc = 1,
   ry = 0
 ): THREE.Group {
-  const sg = new THREE.Group();
-  sg.position.set(x, y, z);
-  sg.rotation.y = ry;
-  sg.scale.setScalar(sc);
-  const olive = M('#8a8f52', 0.9);
-  const amber = M('#c98a3c', 0.86);
-  const cap = M('#3c3529', 0.9);
-  const bill = M('#3a3026', 0.72);
-
-  add(sg, new THREE.SphereGeometry(0.095, 12, 9), olive, 0, 0.28, 0).scale.set(1, 0.9, 1.35);
-  add(sg, new THREE.SphereGeometry(0.058, 10, 8), olive, 0, 0.4, 0.1);
-  add(sg, new THREE.SphereGeometry(0.042, 10, 7), cap, 0, 0.44, 0.09).scale.set(1, 0.65, 1);
-  add(sg, new THREE.SphereGeometry(0.05, 10, 8), amber, 0, 0.31, 0.075);
-  add(sg, new THREE.ConeGeometry(0.011, 0.13, 6).rotateX(Math.PI / 2), bill, 0, 0.39, 0.19);
-  // The elongated tail pair is the silhouette that reads at diorama scale.
-  for (const s of [-1, 1]) {
-    const feather = add(sg, CB(0.035, 0.012, 0.44, 0.004), olive, s * 0.022, 0.25, -0.36);
-    feather.rotation.x = -0.08;
-    const wing = add(sg, CB(0.2, 0.016, 0.075, 0.006), olive, s * 0.11, 0.3, -0.01);
-    wing.rotation.z = s * 0.2;
-    add(sg, new THREE.SphereGeometry(0.008, 6, 5), cap, s * 0.032, 0.42, 0.14);
-    add(sg, new THREE.SphereGeometry(0.004, 5, 4), EYE_GLINT, s * 0.034, 0.425, 0.145);
-    add(sg, C(0.006, 0.008, 0.11, 6), bill, s * 0.03, 0.09, 0.02);
-  }
-  mergeByMaterial(sg);
-  g.add(sg);
-  return sg;
+  return buildHeroSugarbird(g, x, y, z, sc, ry);
 }
 
-/** Bearded vulture: hunched shoulders, bare neck, hooked bill, broad wings. */
+/** Bearded vulture: sculpted hooded ruff, hooked bill, articulated broad soaring wings. */
 export function vulture(
   g: THREE.Object3D,
   x: number,
@@ -2763,44 +2699,10 @@ export function vulture(
   sc = 1,
   ry = 0
 ): THREE.Group {
-  const vu = new THREE.Group();
-  vu.position.set(x, y, z);
-  vu.rotation.y = ry;
-  vu.scale.setScalar(sc);
-  const body = M('#6b5b4a', 0.88);
-  const feather = M('#3a332d', 0.84);
-  const bare = M('#9a7868', 0.86);
-  const beak = M('#c9a24b', 0.55);
-
-  add(vu, new THREE.SphereGeometry(0.15, 12, 10), body, 0, 0.3, 0).scale.set(1.05, 0.95, 0.82);
-  add(vu, new THREE.SphereGeometry(0.1, 10, 8), feather, -0.02, 0.42, -0.01).scale.set(
-    1.2,
-    0.7,
-    0.95
-  );
-  const neck = add(vu, C(0.032, 0.045, 0.18, 7), bare, 0.13, 0.5, 0);
-  neck.rotation.z = -0.5;
-  add(vu, new THREE.SphereGeometry(0.05, 8, 6), bare, 0.2, 0.57, 0);
-  const hook = new THREE.CatmullRomCurve3([
-    new THREE.Vector3(0.23, 0.55, 0),
-    new THREE.Vector3(0.28, 0.53, 0),
-    new THREE.Vector3(0.28, 0.49, 0),
-  ]);
-  add(vu, new THREE.TubeGeometry(hook, 8, 0.014, 6, false), beak);
-  for (const s of [-1, 1]) {
-    const wing = add(vu, CB(0.32, 0.022, 0.15, 0.01), feather, -0.02, 0.34, s * 0.19);
-    wing.rotation.z = s * 0.2;
-    add(vu, new THREE.SphereGeometry(0.009, 6, 5), feather, 0.215, 0.58, s * 0.032);
-    add(vu, new THREE.SphereGeometry(0.0045, 5, 4), EYE_GLINT, 0.222, 0.582, s * 0.035);
-    add(vu, C(0.012, 0.014, 0.14, 6), beak, s * 0.04, 0.1, 0);
-  }
-  add(vu, CB(0.16, 0.02, 0.24, 0.01), feather, -0.18, 0.28, 0);
-  mergeByMaterial(vu);
-  g.add(vu);
-  return vu;
+  return buildHeroVulture(g, x, y, z, sc, ry);
 }
 
-/** Rock dassie (Procavia capensis): small rounded hyrax sprawled in the sun. */
+/** Rock dassie (Procavia capensis): sculpted basking hyrax with animated ears & breath. */
 export function dassie(
   g: THREE.Object3D,
   x: number,
@@ -2809,27 +2711,7 @@ export function dassie(
   sc = 1,
   ry = 0
 ): THREE.Group {
-  const ds = new THREE.Group();
-  ds.position.set(x, y, z);
-  ds.rotation.y = ry;
-  ds.scale.setScalar(sc);
-  const fur = M('#9a8f7c', 0.9);
-  const dk = M('#5c5347', 0.86);
-
-  add(ds, new THREE.SphereGeometry(0.14, 12, 10), fur, 0, 0.12, 0).scale.set(1.3, 0.72, 1);
-  add(ds, new THREE.SphereGeometry(0.085, 10, 8), fur, 0.17, 0.11, 0).scale.set(1, 0.85, 0.95);
-  for (const s of [-1, 1]) {
-    add(ds, new THREE.SphereGeometry(0.025, 6, 5), dk, 0.16, 0.17, s * 0.05).scale.set(0.5, 1, 0.8);
-    add(ds, new THREE.SphereGeometry(0.009, 6, 5), dk, 0.23, 0.125, s * 0.04);
-    add(ds, new THREE.SphereGeometry(0.004, 5, 4), EYE_GLINT, 0.236, 0.128, s * 0.042);
-    for (const lx of [-0.1, 0.1]) {
-      add(ds, C(0.016, 0.02, 0.08, 6), fur, lx, 0.05, s * 0.09).rotation.x = s * 0.7;
-    }
-  }
-  add(ds, new THREE.SphereGeometry(0.014, 6, 5), dk, 0.25, 0.1, 0);
-  mergeByMaterial(ds);
-  g.add(ds);
-  return ds;
+  return buildHeroDassie(g, x, y, z, sc, ry);
 }
 
 /** Dichotomous-branching Namaqua/Karoo Quiver Tree (Aloidendron dichotomum). */
@@ -2942,7 +2824,7 @@ export function halfmensTree(
   return hm;
 }
 
-/** Authentic African bush elephant (Loxodonta africana): concave saddle back, domed head, curved tusks. */
+/** African bush elephant: seamless concave back, domed skull, ivory tusks, articulated trunk & ears. */
 export function elephant(
   g: THREE.Object3D,
   x: number,
@@ -2951,72 +2833,10 @@ export function elephant(
   sc = 1,
   ry = 0
 ): THREE.Group {
-  const el = new THREE.Group();
-  el.position.set(x, y, z);
-  el.rotation.y = ry;
-  el.scale.setScalar(sc);
-  const hide = MBark('#6c6862', 0.9, 0.025);
-  const legMud = MBark('#544c44', 0.94, 0.03);
-  const tusk = M('#dcd5c2', 0.36);
-
-  // Rear quarters + concave saddle dip + prominent shoulder hump
-  add(el, new THREE.SphereGeometry(0.22, 12, 10), hide, -0.18, 0.44, 0).scale.set(1.15, 0.92, 0.88);
-  add(el, new THREE.SphereGeometry(0.24, 12, 10), hide, 0.04, 0.42, 0).scale.set(1.2, 0.92, 0.92);
-  add(el, new THREE.SphereGeometry(0.21, 12, 10), hide, 0.22, 0.48, 0).scale.set(0.95, 1.02, 0.86);
-
-  // Sloped domed skull
-  add(el, new THREE.SphereGeometry(0.16, 12, 10), hide, 0.39, 0.56, 0).scale.set(0.92, 1.08, 0.86);
-
-  // Large flared African fan ears
-  for (const s of [-1, 1]) {
-    const ear = add(el, new THREE.SphereGeometry(0.15, 10, 8), hide, 0.32, 0.55, s * 0.16);
-    ear.scale.set(0.18, 1.15, 0.86);
-    ear.rotation.y = -s * 0.36;
-  }
-
-  // Articulated S-curve trunk via TubeGeometry
-  const trunkPts = [
-    new THREE.Vector3(0.49, 0.5, 0),
-    new THREE.Vector3(0.57, 0.35, 0),
-    new THREE.Vector3(0.55, 0.18, 0),
-    new THREE.Vector3(0.61, 0.09, 0),
-  ];
-  add(el, new THREE.TubeGeometry(new THREE.CatmullRomCurve3(trunkPts), 12, 0.036, 7, false), hide);
-
-  // Curved ivory tusks
-  for (const s of [-1, 1]) {
-    const tCurve = new THREE.CatmullRomCurve3([
-      new THREE.Vector3(0.47, 0.45, s * 0.065),
-      new THREE.Vector3(0.61, 0.39, s * 0.085),
-      new THREE.Vector3(0.71, 0.43, s * 0.065),
-    ]);
-    add(el, new THREE.TubeGeometry(tCurve, 10, 0.017, 6, false), tusk);
-  }
-
-  // Eyes: reuse the existing darker mud batch; the tusk batch supplies the glint.
-  for (const s of [-1, 1]) {
-    add(el, new THREE.SphereGeometry(0.013, 7, 6), legMud, 0.46, 0.61, s * 0.09);
-    add(el, new THREE.SphereGeometry(0.0055, 5, 4), tusk, 0.468, 0.613, s * 0.094);
-  }
-
-  // Columnar mud-caked legs with subtle knee bulge
-  for (const [lx, lz] of [
-    [0.2, 0.11],
-    [0.2, -0.11],
-    [-0.19, 0.1],
-    [-0.19, -0.1],
-  ]) {
-    add(el, C(0.068, 0.072, 0.34, 10), legMud, lx, 0.17, lz);
-    add(el, new THREE.SphereGeometry(0.072, 8, 6), hide, lx, 0.24, lz);
-  }
-  add(el, C(0.01, 0.018, 0.22, 6), hide, -0.39, 0.37, 0).rotation.z = 0.38;
-
-  mergeByMaterial(el);
-  g.add(el);
-  return el;
+  return buildHeroElephant(g, x, y, z, sc, ry);
 }
 
-/** African Penguin (Spheniscus demersus): pink supraorbital patch, black horseshoe band, black feet. */
+/** African Penguin (Spheniscus demersus): seamless plumage, eye gland, articulated flippers. */
 export function penguin(
   g: THREE.Object3D,
   x: number,
@@ -3025,97 +2845,15 @@ export function penguin(
   sc = 1,
   ry = 0
 ): THREE.Group {
-  const pg = new THREE.Group();
-  pg.position.set(x, y, z);
-  pg.rotation.y = ry;
-  pg.scale.setScalar(sc);
-  const blk = M('#1b2029', 0.58);
-  const wht = M('#e3e1d9', 0.68);
-  const pink = M('#d47c80', 0.62);
-
-  add(pg, new THREE.SphereGeometry(0.06, 10, 8), blk, 0, 0.095, 0).scale.set(0.85, 1.55, 0.85);
-  add(pg, new THREE.SphereGeometry(0.052, 10, 8), wht, 0, 0.09, 0.018).scale.set(0.78, 1.38, 0.72);
-  // Characteristic black horseshoe chest band
-  const band = add(
-    pg,
-    new THREE.TorusGeometry(0.048, 0.0085, 6, 14, Math.PI * 1.15),
-    blk,
-    0,
-    0.135,
-    0.02
-  );
-  band.rotation.x = 0.22;
-  band.rotation.z = -0.07;
-
-  // Head + bill + pink supraorbital eye glands
-  add(pg, new THREE.SphereGeometry(0.036, 10, 8), blk, 0, 0.195, 0.008);
-  add(pg, new THREE.ConeGeometry(0.012, 0.042, 6).rotateX(Math.PI / 2), blk, 0, 0.19, 0.055);
-  for (const s of [-1, 1]) {
-    add(pg, new THREE.SphereGeometry(0.009, 6, 6), pink, s * 0.022, 0.205, 0.026).scale.set(
-      0.7,
-      0.8,
-      1.1
-    );
-    // Dark eye on the black head; the white chest material gives it a glint.
-    add(pg, new THREE.SphereGeometry(0.008, 6, 5), blk, s * 0.016, 0.193, 0.037);
-    add(pg, new THREE.SphereGeometry(0.004, 5, 4), wht, s * 0.017, 0.195, 0.041);
-    // Wing flippers
-    const w = add(pg, CB(0.012, 0.09, 0.035, 0.004), blk, s * 0.052, 0.105, 0);
-    w.rotation.z = s * 0.18;
-    // Black webbed feet (distinctly black, not orange!)
-    add(pg, CB(0.024, 0.01, 0.042, 0.003), blk, s * 0.022, 0.005, 0.022);
-  }
-  mergeByMaterial(pg);
-  g.add(pg);
-  return pg;
+  return buildHeroPenguin(g, x, y, z, sc, ry);
 }
 
-/** Southern Right Whale (Eubalaena australis): bowed jaw, callosities, paddle flippers, NO dorsal fin. */
+/** Southern Right Whale (Eubalaena australis): seamless rostrum, callosities, undulating fluke. */
 export function whale(sc = 1): THREE.Group {
-  const wh = new THREE.Group();
-  const body = M('#28313b', 0.34, 0.12);
-  const callosity = M('#cfc9ba', 0.88);
-  const belly = M('#b5b7b6', 0.45);
-
-  // Stocky teardrop body with bowed lower jawline (no dorsal fin!)
-  add(wh, new THREE.SphereGeometry(0.28, 14, 10), body, 0, 0, 0).scale.set(2.15, 0.84, 0.92);
-  add(wh, new THREE.SphereGeometry(0.18, 12, 8), body, -0.45, -0.02, 0).scale.set(1.6, 0.52, 0.56);
-  add(wh, new THREE.SphereGeometry(0.16, 12, 8), body, 0.42, -0.02, 0).scale.set(1.25, 0.88, 0.84);
-  add(wh, new THREE.SphereGeometry(0.18, 10, 8), belly, 0.08, -0.15, 0).scale.set(1.3, 0.38, 0.65);
-
-  // Broad square paddle pectoral flippers
-  for (const s of [-1, 1]) {
-    const fl = add(wh, CB(0.28, 0.035, 0.22, 0.012), body, 0.22, -0.09, s * 0.28);
-    fl.rotation.y = s * 0.32;
-    fl.rotation.x = s * 0.18;
-  }
-
-  // Broad V-notched horizontal tail fluke
-  for (const s of [-1, 1]) {
-    const fk = add(wh, CB(0.22, 0.028, 0.32, 0.01), body, -0.78, 0.01, s * 0.14);
-    fk.rotation.y = s * 0.42;
-  }
-
-  // Crusty pale-cream callosity bonnets on the rostrum & brow
-  add(wh, new THREE.SphereGeometry(0.055, 8, 6), callosity, 0.56, 0.08, 0).scale.set(
-    1.3,
-    0.65,
-    0.7
-  );
-  for (const s of [-1, 1]) {
-    add(wh, new THREE.SphereGeometry(0.032, 6, 5), callosity, 0.43, 0.11, s * 0.09);
-    add(wh, new THREE.SphereGeometry(0.024, 6, 5), callosity, 0.3, 0.13, s * 0.05);
-    // Small dark eye on each side of the rostrum; callosity cream reads as the glint.
-    add(wh, new THREE.SphereGeometry(0.012, 7, 6), body, 0.46, 0.01, s * 0.125);
-    add(wh, new THREE.SphereGeometry(0.0055, 5, 4), callosity, 0.468, 0.014, s * 0.129);
-  }
-
-  mergeByMaterial(wh);
-  wh.scale.setScalar(sc);
-  return wh;
+  return buildHeroWhale(sc);
 }
 
-/** St. Lucia Estuary Hippopotamus (Hippopotamus amphibius). */
+/** St. Lucia Estuary Hippopotamus (Hippopotamus amphibius): sculpted wet muzzle & flicking ears. */
 export function hippo(
   g: THREE.Object3D,
   x: number,
@@ -3124,27 +2862,7 @@ export function hippo(
   sc = 1,
   ry = 0
 ): THREE.Group {
-  const hp = new THREE.Group();
-  hp.position.set(x, y, z);
-  hp.rotation.y = ry;
-  hp.scale.setScalar(sc);
-  const skin = M('#5c4c4f', 0.42, 0.08);
-  const dark = M('#3d3234', 0.48);
-
-  add(hp, new THREE.SphereGeometry(0.18, 12, 10), skin, 0, 0.02, 0).scale.set(1.6, 0.72, 0.88);
-  add(hp, new THREE.SphereGeometry(0.11, 10, 8), skin, 0.28, 0.06, 0).scale.set(1.25, 0.78, 0.86);
-  add(hp, CB(0.12, 0.08, 0.15, 0.03), skin, 0.37, 0.04, 0);
-  // Periscope eyes, ears & nostrils above waterline. Glints go on the eyes of
-  // the visible head only — the ears and nostrils stay plain dark.
-  for (const s of [-1, 1]) {
-    add(hp, new THREE.SphereGeometry(0.022, 6, 5), dark, 0.24, 0.145, s * 0.055);
-    add(hp, new THREE.SphereGeometry(0.006, 5, 4), EYE_GLINT, 0.246, 0.149, s * 0.058);
-    add(hp, new THREE.SphereGeometry(0.016, 6, 5), dark, 0.19, 0.155, s * 0.068);
-    add(hp, new THREE.SphereGeometry(0.014, 6, 5), dark, 0.41, 0.085, s * 0.036);
-  }
-  mergeByMaterial(hp);
-  g.add(hp);
-  return hp;
+  return buildHeroHippo(g, x, y, z, sc, ry);
 }
 
 /** Kgalagadi Gemsbok / Oryx (Oryx gazella) with spear horns & black flank stripe. */

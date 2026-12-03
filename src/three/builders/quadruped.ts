@@ -1,26 +1,31 @@
 import * as THREE from 'three';
+import {
+  buildLoftedBody,
+  buildSculptedBlade,
+  hexToRgbNorm,
+  mixRgb,
+  smoothstep01,
+  type AnimalColorSampler,
+  type AnimalSection,
+  type LoftMeshData,
+} from '../../lib/animalLoft.ts';
 import { gaitPose } from '../../lib/gait.ts';
-import { add, CB, M, MBark, mergeByMaterial } from './primitives';
 import { taperedTube, type TubePoint } from '../../lib/tubeMath.ts';
+import { add, M, MBark, mergeByMaterial } from './primitives';
 
 /**
- * Anatomy-driven quadruped builder.
+ * Pixar-craft anatomy-driven quadruped builder.
  *
- * The previous animals were a body ellipsoid, four straight cylinders and a
- * box for a head. This module models the parts that actually make a large
- * mammal read as alive at diorama scale:
- *
- *  - a barrel with a shoulder mass, a rump mass and a tucked, paler belly
- *  - a tapered neck that springs from the withers instead of a stuck-on cone
- *  - a skull + muzzle + jaw + brow + inset eyes + ears, all on one head pivot
- *  - jointed legs (upper, knee/hock, cannon, fetlock, hoof) with the hoof
- *    exactly on y = 0 so nothing ever hovers
- *  - species horns built as tapered tubes along a real curve
- *  - a separate tail pivot for idle swish
- *
- * Every dimension is authored in "withers = 1.0" units and multiplied by
- * `K`, because callers overwrite `group.scale` to place the herd. Baking the
- * size into the geometry (rather than the group scale) keeps that contract.
+ * Every quadruped (gemsbok, impala, kudu, zebra, buffalo, generic) is sculpted
+ * as:
+ *  - a single seamless lofted torso -> withers -> arched neck skin with baked
+ *    per-vertex coat markings (countershading, gemsbok flank stripe & mask,
+ *    zebra striping, kudu flank chevrons) — zero protruding marking boxes;
+ *  - a sculpted skull -> muzzle head pivot with glossy inset eyes + glints,
+ *    species horns, and independently pivoting leaf ears;
+ *  - four two-segment articulated legs (shoulder/hip + knee/hock + hoof strictly
+ *    grounded at y = 0) driven by the stance/swing walk gait;
+ *  - a separate weighted tail pivot with follow-through swish.
  */
 
 const K = 0.44;
@@ -33,9 +38,7 @@ interface Profile {
   readonly belly: string;
   readonly accent: string;
   readonly hoof: string;
-  /** Body length multiplier around the shoulder. */
   readonly len: number;
-  /** Flank width multiplier. */
   readonly bulk: number;
   readonly neck: number;
   readonly head: number;
@@ -63,9 +66,9 @@ const PROFILES: Record<QuadrupedSpecies, Profile> = {
     markings: 'none',
   },
   gemsbok: {
-    coat: '#c2ab8c',
-    belly: '#efe9db',
-    accent: '#1e1b1c',
+    coat: '#c4ac8d',
+    belly: '#f1ebdd',
+    accent: '#1d1a1c',
     hoof: '#1b1719',
     len: 1.02,
     bulk: 0.94,
@@ -78,14 +81,14 @@ const PROFILES: Record<QuadrupedSpecies, Profile> = {
     markings: 'gemsbok',
   },
   impala: {
-    coat: '#b07a43',
-    belly: '#efe2c8',
+    coat: '#b57b42',
+    belly: '#f1e4c9',
     accent: '#2b211a',
     hoof: '#241c16',
-    len: 0.94,
+    len: 0.95,
     bulk: 0.88,
-    neck: 0.94,
-    head: 0.94,
+    neck: 0.96,
+    head: 0.95,
     horns: 'lyre',
     hornLen: 1,
     ears: 'pointed',
@@ -93,13 +96,13 @@ const PROFILES: Record<QuadrupedSpecies, Profile> = {
     markings: 'impala',
   },
   kudu: {
-    coat: '#8a7864',
-    belly: '#cbbca4',
-    accent: '#d9cfbc',
+    coat: '#8c7a66',
+    belly: '#d5cab6',
+    accent: '#e2d8c5',
     hoof: '#241d18',
     len: 1.04,
     bulk: 0.92,
-    neck: 1.02,
+    neck: 1.04,
     head: 1,
     horns: 'spiral',
     hornLen: 1,
@@ -108,14 +111,14 @@ const PROFILES: Record<QuadrupedSpecies, Profile> = {
     markings: 'kudu',
   },
   zebra: {
-    coat: '#e6e1d6',
-    belly: '#f4f0e7',
-    accent: '#24222a',
+    coat: '#ece6da',
+    belly: '#f5f1e8',
+    accent: '#211f26',
     hoof: '#1c1a1e',
     len: 1,
     bulk: 1.02,
-    neck: 1.1,
-    head: 1.1,
+    neck: 1.08,
+    head: 1.08,
     horns: 'none',
     hornLen: 1,
     ears: 'pointed',
@@ -124,11 +127,11 @@ const PROFILES: Record<QuadrupedSpecies, Profile> = {
   },
   buffalo: {
     coat: '#3f3831',
-    belly: '#4a423a',
-    accent: '#241f1b',
+    belly: '#4e453d',
+    accent: '#211c19',
     hoof: '#181514',
     len: 0.98,
-    bulk: 1.12,
+    bulk: 1.14,
     neck: 0.94,
     head: 1.08,
     horns: 'boss',
@@ -138,6 +141,44 @@ const PROFILES: Record<QuadrupedSpecies, Profile> = {
     markings: 'buffalo',
   },
 };
+
+export function loftDataToGeometry(data: LoftMeshData): THREE.BufferGeometry {
+  const geo = new THREE.BufferGeometry();
+  geo.setAttribute('position', new THREE.BufferAttribute(data.positions, 3));
+  geo.setAttribute('normal', new THREE.BufferAttribute(data.normals, 3));
+  geo.setAttribute('uv', new THREE.BufferAttribute(data.uvs, 2));
+  geo.setAttribute('color', new THREE.BufferAttribute(data.colors, 3));
+  geo.setIndex(new THREE.BufferAttribute(data.indices, 1));
+  geo.computeBoundingSphere();
+  geo.computeBoundingBox();
+  return geo;
+}
+
+const coatMatCache = new Map<string, THREE.MeshPhysicalMaterial>();
+
+export function getVertexCoatMaterial(
+  key: string,
+  roughness = 0.84,
+  sheen = 0.28,
+  clearcoat = 0
+): THREE.MeshPhysicalMaterial {
+  const fullKey = `vc_${key}_${roughness.toFixed(2)}_${sheen.toFixed(2)}_${clearcoat.toFixed(2)}`;
+  const cached = coatMatCache.get(fullKey);
+  if (cached) return cached;
+  const mat = new THREE.MeshPhysicalMaterial({
+    vertexColors: true,
+    roughness,
+    metalness: 0.0,
+    sheen,
+    sheenRoughness: 0.72,
+    clearcoat,
+    clearcoatRoughness: clearcoat > 0 ? 0.18 : 0.6,
+  });
+  mat.userData.naturalSurface = true;
+  mat.userData.sharedResource = true;
+  coatMatCache.set(fullKey, mat);
+  return mat;
+}
 
 interface PutSpec {
   x?: number;
@@ -151,7 +192,6 @@ interface PutSpec {
   sz?: number;
 }
 
-/** Place a normalized-unit mesh at a normalized-unit location. */
 function put(
   parent: THREE.Object3D,
   geo: THREE.BufferGeometry,
@@ -172,10 +212,8 @@ interface TubeSpec {
   readonly radial?: number;
   readonly tubular?: number;
   readonly waist?: number;
-  readonly cap?: boolean;
 }
 
-/** Tapered organic tube from normalized-unit control points and radii. */
 function tube(
   parent: THREE.Object3D,
   mat: THREE.Material,
@@ -196,6 +234,7 @@ function tube(
   const geo = new THREE.BufferGeometry();
   geo.setAttribute('position', new THREE.BufferAttribute(data.positions, 3));
   geo.setAttribute('normal', new THREE.BufferAttribute(data.normals, 3));
+  geo.setAttribute('uv', new THREE.BufferAttribute(data.uvs, 2));
   geo.setIndex(new THREE.BufferAttribute(data.indices, 1));
   geo.computeBoundingSphere();
   return add(parent, geo, mat);
@@ -204,47 +243,45 @@ function tube(
 const v3 = (x: number, y: number, z: number): TubePoint => ({ x, y, z });
 
 /* ------------------------------------------------------------------ */
-/* Horns */
+/* Horns                                                               */
 /* ------------------------------------------------------------------ */
 
 function buildHorns(head: THREE.Group, style: HornStyle, len: number, mat: THREE.Material): void {
   if (style === 'none') return;
   for (const s of [-1, 1]) {
     if (style === 'spear') {
-      // Oryx horns: long, almost straight, swept back with a subtle recurve.
       tube(
         head,
         mat,
         [
-          v3(0.02 * s + 0.01, 0.09, s * 0.032),
-          v3(0.0, 0.34 * len, s * 0.07 * len),
-          v3(-0.08, 0.6 * len, s * 0.105 * len),
-          v3(-0.17, 0.82 * len, s * 0.135 * len),
+          v3(0.015, 0.088, s * 0.032),
+          v3(-0.01, 0.34 * len, s * 0.068 * len),
+          v3(-0.085, 0.6 * len, s * 0.105 * len),
+          v3(-0.175, 0.82 * len, s * 0.135 * len),
         ],
-        0.028,
+        0.027,
         0.005,
-        { radial: 7, tubular: 10 }
+        { radial: 7, tubular: 11 }
       );
     } else if (style === 'lyre') {
       tube(
         head,
         mat,
         [
-          v3(0.015, 0.09, s * 0.03),
+          v3(0.015, 0.088, s * 0.03),
           v3(-0.02, 0.2 * len, s * 0.1 * len),
           v3(0.02, 0.31 * len, s * 0.145 * len),
           v3(0.09, 0.4 * len, s * 0.12 * len),
         ],
-        0.025,
+        0.024,
         0.005,
         { radial: 6, tubular: 9 }
       );
     } else if (style === 'spiral') {
-      // Greater kudu: two and a half open twists up and back.
       const pts: TubePoint[] = [];
       const turns = 2.4;
-      for (let i = 0; i <= 9; i++) {
-        const t = i / 9;
+      for (let i = 0; i <= 10; i++) {
+        const t = i / 10;
         const a = t * Math.PI * 2 * turns;
         const spread = 0.06 + t * 0.09;
         pts.push(
@@ -255,9 +292,8 @@ function buildHorns(head: THREE.Group, style: HornStyle, len: number, mat: THREE
           )
         );
       }
-      tube(head, mat, pts, 0.027, 0.005, { radial: 6, tubular: 14 });
+      tube(head, mat, pts, 0.026, 0.005, { radial: 6, tubular: 14 });
     } else {
-      // Cape buffalo: heavy boss that sweeps out, down, then hooks up.
       tube(
         head,
         mat,
@@ -268,7 +304,7 @@ function buildHorns(head: THREE.Group, style: HornStyle, len: number, mat: THREE
           v3(-0.06, 0.24, s * 0.25 * len),
           v3(-0.05, 0.32, s * 0.19 * len),
         ],
-        0.045,
+        0.046,
         0.011,
         { radial: 7, tubular: 10, waist: 1.05 }
       );
@@ -277,132 +313,328 @@ function buildHorns(head: THREE.Group, style: HornStyle, len: number, mat: THREE
 }
 
 /* ------------------------------------------------------------------ */
-/* Head */
+/* Vertex-Baked Color Samplers                                         */
 /* ------------------------------------------------------------------ */
 
-function buildHead(profile: Profile, head: THREE.Group): void {
-  const coat = MBark(profile.coat, 0.86, 0.02);
-  const belly = MBark(profile.belly, 0.82, 0.018);
-  const accent = M(profile.accent, 0.72);
-  const glint = M('#fffdf7', 0.2);
-  const horn = MBark(profile.markings === 'gemsbok' ? '#2c2724' : '#332e28', 0.62, 0.03);
-  const h = profile.head;
+function bodyColorSampler(
+  profile: Profile,
+  coatHex: string
+): AnimalColorSampler {
+  const coat = hexToRgbNorm(coatHex);
+  const belly = hexToRgbNorm(profile.belly);
+  const accent = hexToRgbNorm(profile.accent);
 
-  // Skull tapers into the muzzle: three overlapping masses read as one form.
-  put(head, sphere(0.115, 14, 11), coat, { x: 0.015, y: 0.01, z: 0, sx: 1.22, sy: 1.0, sz: 0.9 });
-  put(head, sphere(0.09, 12, 9), coat, { x: 0.075, y: -0.012, z: 0, sx: 1.0, sy: 0.86, sz: 0.86 });
-  put(head, sphere(0.075, 12, 9), coat, { x: 0.135, y: -0.03, z: 0, sx: 1.05, sy: 0.78, sz: 0.8 });
-  // Muzzle bridge.
-  tube(head, coat, [v3(0.1, 0.015, 0), v3(0.21, 0.005, 0), v3(0.3, -0.035, 0)], 0.072, 0.05, {
-    radial: 8,
-    tubular: 6,
-    waist: 0.94,
-  });
-  // Nose pad + nostril dimples.
-  put(head, sphere(0.046, 12, 9), accent, {
-    x: 0.315,
-    y: -0.045,
-    z: 0,
-    sx: 0.9,
-    sy: 0.78,
-    sz: 0.95,
-  });
-  for (const s of [-1, 1]) {
-    put(head, sphere(0.013, 6, 5), M('#120f0e', 0.9), { x: 0.338, y: -0.038, z: s * 0.021 });
-  }
-  // Lower jaw, slightly paler underside.
-  put(head, CB(0.19, 0.052, 0.1, 0.022), belly, { x: 0.17, y: -0.088, z: 0, rx: 0.03 });
-  // Cheek mass so the skull is not a bare sphere.
-  for (const s of [-1, 1]) {
-    put(head, sphere(0.062, 10, 8), coat, { x: 0.055, y: -0.03, z: s * 0.052, sy: 0.92, sz: 0.9 });
-  }
+  return (u, sinUp) => {
+    let col: [number, number, number] = [...coat];
 
-  // Eyes sit in a socket: dark bead, then a brow ridge above and a glint.
-  for (const s of [-1, 1]) {
-    put(head, sphere(0.029, 9, 7), M('#100e0d', 0.5), { x: 0.088, y: 0.026, z: s * 0.073 });
-    put(head, sphere(0.0105, 6, 5), glint, { x: 0.098, y: 0.036, z: s * 0.086 });
-    put(head, sphere(0.038, 8, 6), coat, {
-      x: 0.076,
-      y: 0.062,
-      z: s * 0.068,
-      sx: 1.1,
-      sy: 0.6,
-      sz: 0.9,
-    });
-  }
+    // Universal countershading: warm highlight along spine, pale tucked underside.
+    const bellyMask = smoothstep01(-0.14, -0.62, sinUp);
+    col = mixRgb(col, belly, bellyMask * 0.85);
 
-  // Ears: real ears are thin blades with a conch; a flattened sphere + a
-  // darker inner scoop reads far better than a cone.
-  const earLen = profile.ears === 'wide' ? 1.5 : profile.ears === 'round' ? 1.15 : 1.35;
-  const earOut = profile.ears === 'wide' ? 1.05 : 0.72;
-  for (const s of [-1, 1]) {
-    put(head, sphere(0.06, 10, 8), coat, {
-      x: -0.025,
-      y: 0.085,
-      z: s * 0.082,
-      rx: s * 0.22,
-      ry: s * -0.25,
-      rz: s * earOut * 0.5,
-      sx: 0.42,
-      sy: earLen,
-      sz: 0.85,
-    });
-    put(head, sphere(0.042, 8, 6), belly, {
-      x: -0.017,
-      y: 0.082,
-      z: s * 0.092,
-      rx: s * 0.22,
-      ry: s * -0.25,
-      rz: s * earOut * 0.5,
-      sx: 0.3,
-      sy: earLen * 0.85,
-      sz: 0.6,
-    });
-  }
+    if (profile.markings === 'gemsbok') {
+      // Iconic black lateral flank band separating tan back from cream belly
+      const bandTop = smoothstep01(-0.06, -0.14, sinUp);
+      const bandBot = 1 - smoothstep01(-0.33, -0.42, sinUp);
+      const along = smoothstep01(0.14, 0.24, u) * (1 - smoothstep01(0.68, 0.78, u));
+      const flankStripe = bandTop * bandBot * along;
+      col = mixRgb(col, accent, flankStripe * 0.92);
 
-  if (profile.markings === 'gemsbok') {
-    // Black face mask bisected by a white blaze, exactly the field mark.
-    put(head, CB(0.17, 0.075, 0.086, 0.026), accent, { x: 0.2, y: -0.005, z: 0, ry: 0 });
-    put(head, CB(0.2, 0.032, 0.032, 0.012), belly, { x: 0.185, y: 0.019, z: 0 });
-    for (const s of [-1, 1]) {
-      put(head, CB(0.06, 0.05, 0.02, 0.008), accent, {
-        x: 0.03,
-        y: 0.03,
-        z: s * 0.072,
-        ry: s * 0.5,
-      });
+      // Black spinal stripe + dark chest brisket trim
+      const spineStripe = smoothstep01(0.84, 0.95, sinUp) * smoothstep01(0.08, 0.16, u);
+      const brisket = smoothstep01(0.55, 0.68, u) * (1 - smoothstep01(0.75, 0.84, u)) * smoothstep01(-0.2, -0.75, sinUp);
+      col = mixRgb(col, accent, Math.min(1, spineStripe * 0.88 + brisket * 0.85));
+    } else if (profile.markings === 'impala') {
+      // Rich rufous top with golden tan flank transition band & dark tail-base shadow
+      const sideBand = smoothstep01(-0.12, 0.12, sinUp) * (1 - smoothstep01(0.28, 0.52, sinUp));
+      col = mixRgb(col, mixRgb(coat, belly, 0.42), sideBand * 0.55);
+      const dorsal = smoothstep01(0.86, 0.96, sinUp) * (1 - smoothstep01(0.65, 0.85, u));
+      col = mixRgb(col, accent, dorsal * 0.52);
+    } else if (profile.markings === 'kudu') {
+      // Pale dorsal crest with delicate vertical cream flank chevrons
+      const flankZone = smoothstep01(-0.35, 0.05, sinUp) * (1 - smoothstep01(0.6, 0.88, sinUp));
+      const midZone = smoothstep01(0.18, 0.28, u) * (1 - smoothstep01(0.62, 0.72, u));
+      const wave = Math.sin(u * Math.PI * 26);
+      const stripe = smoothstep01(0.76, 0.92, wave) * flankZone * midZone;
+      col = mixRgb(col, accent, stripe * 0.88);
+      const dorsal = smoothstep01(0.88, 0.97, sinUp);
+      col = mixRgb(col, accent, dorsal * 0.55);
+    } else if (profile.markings === 'zebra') {
+      // Bold wrap-around black & warm-ivory stripes softening under belly
+      const flankVisibility = smoothstep01(-0.55, -0.22, sinUp);
+      const phase = u * Math.PI * 19 + (1 - Math.abs(sinUp)) * 0.55;
+      const stripe = smoothstep01(0.05, 0.32, Math.sin(phase)) * flankVisibility;
+      col = mixRgb(col, accent, stripe * 0.94);
+    } else if (profile.markings === 'buffalo') {
+      // Rugged darker shoulders and slate mud underbelly
+      const shoulderDark = smoothstep01(0.35, 0.75, u) * smoothstep01(-0.2, 0.65, sinUp);
+      col = mixRgb(col, accent, shoulderDark * 0.35);
     }
-  } else if (profile.markings === 'buffalo') {
-    // Broad dark muzzle and heavy brows.
-    put(head, sphere(0.055, 10, 8), accent, {
-      x: 0.29,
-      y: -0.05,
-      z: 0,
-      sx: 0.95,
-      sy: 0.72,
-      sz: 1.05,
-    });
-  } else if (profile.markings === 'zebra') {
-    // Pale muzzle and a dark forelock between the ears.
-    put(head, sphere(0.05, 10, 8), M('#2a272d', 0.8), {
-      x: 0.3,
-      y: -0.04,
-      z: 0,
-      sx: 0.95,
-      sy: 0.8,
-      sz: 0.95,
-    });
-    put(head, CB(0.1, 0.03, 0.06, 0.012), accent, { x: -0.02, y: 0.105, z: 0 });
-  } else if (profile.markings === 'impala') {
-    // Black nose bridge and dark ear tips.
-    put(head, CB(0.13, 0.02, 0.05, 0.008), accent, { x: 0.2, y: 0.028, z: 0 });
-  }
 
-  buildHorns(head, profile.horns, profile.hornLen * h, horn);
+    return col;
+  };
+}
+
+function headColorSampler(profile: Profile, coatHex: string): AnimalColorSampler {
+  const coat = hexToRgbNorm(coatHex);
+  const belly = hexToRgbNorm(profile.belly);
+  const accent = hexToRgbNorm(profile.accent);
+
+  return (u, sinUp, cosSide) => {
+    let col: [number, number, number] = [...coat];
+    const chin = smoothstep01(-0.25, -0.68, sinUp);
+    col = mixRgb(col, belly, chin * 0.85);
+
+    if (profile.markings === 'gemsbok') {
+      // Iconic black cheek/muzzle mask bisected by crisp white frontal blaze
+      const topCenter = smoothstep01(0.45, 0.72, sinUp) * smoothstep01(0.28, 0.92, u);
+      const sideCheek = (1 - topCenter) * smoothstep01(0.24, 0.65, u) * smoothstep01(-0.3, 0.45, sinUp);
+      const noseBand = smoothstep01(0.75, 0.94, u);
+      col = mixRgb(col, accent, Math.min(1, sideCheek * 0.92 + noseBand * 0.9));
+      col = mixRgb(col, belly, topCenter * (1 - noseBand) * 0.95);
+    } else if (profile.markings === 'impala') {
+      const bridge = smoothstep01(0.5, 0.85, sinUp) * smoothstep01(0.45, 0.9, u);
+      col = mixRgb(col, accent, bridge * 0.75);
+    } else if (profile.markings === 'zebra') {
+      const stripe = smoothstep01(0.2, 0.55, Math.sin(u * Math.PI * 12 + Math.abs(cosSide) * 0.6));
+      const muzzle = smoothstep01(0.74, 0.95, u);
+      col = mixRgb(col, accent, stripe * (1 - muzzle) * 0.9 + muzzle * 0.85);
+    } else if (profile.markings === 'buffalo') {
+      const muzzle = smoothstep01(0.62, 0.95, u);
+      col = mixRgb(col, accent, muzzle * 0.85);
+    }
+
+    return col;
+  };
 }
 
 /* ------------------------------------------------------------------ */
-/* Assembly */
+/* Sculpted Head + Independent Ear Pivots                            */
+/* ------------------------------------------------------------------ */
+
+function buildHead(
+  profile: Profile,
+  coatHex: string,
+  head: THREE.Group,
+  coatMat: THREE.Material
+): { earL: THREE.Group; earR: THREE.Group } {
+  const belly = MBark(profile.belly, 0.82, 0.018);
+  const accent = M(profile.accent, 0.72);
+  const glint = M('#fffdf7', 0.2);
+  const hornMat = MBark(profile.markings === 'gemsbok' ? '#2c2724' : '#332e28', 0.58, 0.025);
+  const h = profile.head;
+
+  // Seamless sculpted skull -> bridge -> tapered muzzle loft
+  const headSections: AnimalSection[] = [
+    { x: -0.05 * h, y: 0.0, z: 0, rx: 0.068 * h, ryTop: 0.068 * h, ryBottom: 0.056 * h, ridge: 1.05 },
+    { x: 0.035 * h, y: 0.014 * h, z: 0, rx: 0.098 * h, ryTop: 0.108 * h, ryBottom: 0.092 * h, ridge: 1.1 },
+    { x: 0.125 * h, y: -0.01 * h, z: 0, rx: 0.072 * h, ryTop: 0.076 * h, ryBottom: 0.078 * h, ridge: 1.12 },
+    { x: 0.23 * h, y: -0.032 * h, z: 0, rx: 0.05 * h, ryTop: 0.05 * h, ryBottom: 0.054 * h, ridge: 1.08 },
+    { x: 0.315 * h, y: -0.048 * h, z: 0, rx: 0.036 * h, ryTop: 0.034 * h, ryBottom: 0.038 * h, ridge: 1.0 },
+  ].map((s) => ({
+    x: s.x * K,
+    y: s.y * K,
+    z: s.z * K,
+    rx: s.rx * K,
+    ryTop: s.ryTop * K,
+    ryBottom: s.ryBottom * K,
+    ridge: s.ridge,
+  }));
+
+  const headLoft = buildLoftedBody(headSections, {
+    spineSegments: 14,
+    radialSegments: 14,
+    closed: true,
+    capDomeStart: 0.32,
+    capDomeEnd: 0.42,
+    colorAt: headColorSampler(profile, coatHex),
+  });
+  add(head, loftDataToGeometry(headLoft), coatMat);
+
+  // Subtle glossy dark nose tip + nostrils
+  put(head, sphere(0.031 * h, 10, 8), accent, {
+    x: 0.32 * h,
+    y: -0.049 * h,
+    z: 0,
+    sx: 0.88,
+    sy: 0.78,
+    sz: 0.94,
+  });
+
+  // Inset eyes + catchlights + subtle brow
+  for (const s of [-1, 1]) {
+    put(head, sphere(0.024 * h, 9, 7), M('#100e0d', 0.42), {
+      x: 0.088 * h,
+      y: 0.028 * h,
+      z: s * 0.074 * h,
+    });
+    put(head, sphere(0.0088 * h, 6, 5), glint, {
+      x: 0.097 * h,
+      y: 0.036 * h,
+      z: s * 0.086 * h,
+    });
+  }
+
+  // Sculpted leaf-blade ears on independent pivots
+  const earLen = profile.ears === 'wide' ? 0.165 : profile.ears === 'round' ? 0.13 : 0.155;
+  const earCoatRgb = hexToRgbNorm(coatHex);
+  const earInnerRgb = hexToRgbNorm(profile.belly);
+  const earData = buildSculptedBlade(
+    [
+      { span: 0, sweep: 0, camber: 0, halfChord: 0.016 * K, halfThick: 0.01 * K },
+      { span: earLen * 0.42 * K, sweep: 0.012 * K, camber: 0.01 * K, halfChord: 0.042 * K, halfThick: 0.009 * K },
+      { span: earLen * 0.78 * K, sweep: 0.005 * K, camber: 0.006 * K, halfChord: 0.03 * K, halfThick: 0.006 * K },
+      { span: earLen * K, sweep: -0.006 * K, camber: 0, halfChord: 0.008 * K, halfThick: 0.003 * K },
+    ],
+    {
+      axis: 'x',
+      spanSegments: 8,
+      radialSegments: 8,
+      baseRgb: earCoatRgb,
+      tipRgb: profile.markings === 'impala' ? hexToRgbNorm(profile.accent) : earCoatRgb,
+    }
+  );
+  const earGeo = loftDataToGeometry(earData);
+  const earL = new THREE.Group();
+  const earR = new THREE.Group();
+  for (const s of [-1, 1]) {
+    const ep = s > 0 ? earL : earR;
+    ep.position.set(-0.012 * K, 0.068 * K, s * 0.064 * K);
+    const blade = add(ep, earGeo, coatMat);
+    blade.rotation.set(s * 0.25, -s * 0.42, 0.95);
+    const inner = add(
+      ep,
+      new THREE.SphereGeometry(0.025 * K, 7, 5),
+      belly,
+      0.01 * K,
+      0.045 * K,
+      s * 0.018 * K
+    );
+    inner.scale.set(0.32, 1.35, 0.55);
+    inner.rotation.set(s * 0.25, -s * 0.42, 0.95);
+    if (s > 0) void earInnerRgb;
+    head.add(ep);
+  }
+
+  buildHorns(head, profile.horns, profile.hornLen * h, hornMat);
+  return { earL, earR };
+}
+
+/* ------------------------------------------------------------------ */
+/* Sculpted Two-Segment Articulated Limb Builder                       */
+/* ------------------------------------------------------------------ */
+
+function buildArticulatedLimb(
+  parent: THREE.Group,
+  profile: Profile,
+  coatHex: string,
+  coatMat: THREE.Material,
+  hoofMat: THREE.Material,
+  isFront: boolean,
+  side: number,
+  x: number,
+  z: number
+): { hip: THREE.Group; knee: THREE.Group } {
+  const coatRgb = hexToRgbNorm(coatHex);
+  const accentRgb = hexToRgbNorm(profile.accent);
+  const bellyRgb = hexToRgbNorm(profile.belly);
+  const legGarterCol =
+    profile.markings === 'gemsbok' || profile.markings === 'impala' || profile.markings === 'zebra'
+      ? accentRgb
+      : profile.markings === 'kudu'
+        ? bellyRgb
+        : coatRgb;
+
+  // Hip/shoulder pivot sits directly under shoulder blades/croup in normalized units
+  const hipY = isFront ? 0.56 : 0.57;
+  const kneeY = isFront ? 0.30 : 0.31;
+  const hip = new THREE.Group();
+  hip.position.set(x * K, hipY * K, z * K);
+  parent.add(hip);
+
+  // Upper limb (origin at hip = [0, 0, 0], reaching down to knee at dy = kneeY - hipY)
+  const upperDy = kneeY - hipY;
+  const upperForward = isFront ? 0.028 : 0.045;
+  const upperSections: AnimalSection[] = [
+    { x: 0, y: 0.02 * K, z: 0, rx: (isFront ? 0.072 : 0.088) * K, ryTop: (isFront ? 0.085 : 0.1) * K, ryBottom: (isFront ? 0.085 : 0.1) * K },
+    { x: upperForward * 0.55 * K, y: upperDy * 0.5 * K, z: 0, rx: 0.052 * K, ryTop: 0.056 * K, ryBottom: 0.056 * K },
+    { x: upperForward * K, y: upperDy * K, z: 0, rx: 0.041 * K, ryTop: 0.042 * K, ryBottom: 0.042 * K },
+  ];
+  const upperLoft = buildLoftedBody(upperSections, {
+    spineSegments: 8,
+    radialSegments: 10,
+    upHint: [1, 0, 0],
+    closed: true,
+    capDomeStart: 0.45,
+    capDomeEnd: 0.35,
+    colorAt: (u) => {
+      if (profile.markings === 'gemsbok' && u > 0.58) {
+        return mixRgb(coatRgb, legGarterCol, smoothstep01(0.58, 0.72, u));
+      }
+      if (profile.markings === 'zebra') {
+        const zBand = smoothstep01(0.15, 0.55, Math.sin(u * Math.PI * 6));
+        return mixRgb(coatRgb, accentRgb, zBand * 0.85);
+      }
+      return coatRgb;
+    },
+  });
+  add(hip, loftDataToGeometry(upperLoft), coatMat);
+
+  // Lower cannon + fetlock + grounded hoof at y = 0 in animal local coordinates!
+  const knee = new THREE.Group();
+  knee.position.set(upperForward * K, upperDy * K, 0);
+  hip.add(knee);
+
+  const cannonBottom = -kneeY + 0.068;
+  const lowerSections: AnimalSection[] = [
+    { x: 0, y: 0.015 * K, z: 0, rx: 0.04 * K, ryTop: 0.041 * K, ryBottom: 0.041 * K },
+    { x: -0.012 * K, y: cannonBottom * 0.55 * K, z: 0, rx: 0.028 * K, ryTop: 0.03 * K, ryBottom: 0.03 * K },
+    { x: -0.014 * K, y: cannonBottom * K, z: 0, rx: 0.026 * K, ryTop: 0.027 * K, ryBottom: 0.027 * K },
+  ];
+  const lowerLoft = buildLoftedBody(lowerSections, {
+    spineSegments: 7,
+    radialSegments: 9,
+    upHint: [1, 0, 0],
+    closed: true,
+    capDomeStart: 0.35,
+    capDomeEnd: 0.25,
+    colorAt: (u) => {
+      if (profile.markings === 'gemsbok' || profile.markings === 'impala') {
+        // Dark upper garter/hock fading cleanly to crisp white/cream lower cannon
+        const whiteLower = smoothstep01(0.35, 0.55, u);
+        return mixRgb(legGarterCol, bellyRgb, whiteLower * 0.9);
+      }
+      if (profile.markings === 'kudu') {
+        return mixRgb(coatRgb, bellyRgb, smoothstep01(0.2, 0.5, u) * 0.8);
+      }
+      if (profile.markings === 'zebra') {
+        const zBand = smoothstep01(0.2, 0.55, Math.sin(u * Math.PI * 5));
+        return mixRgb(coatRgb, accentRgb, zBand * 0.78);
+      }
+      return coatRgb;
+    },
+  });
+  add(knee, loftDataToGeometry(lowerLoft), coatMat);
+
+  // Hoof planted flush at animal local y = 0 (offset from kneeY = 0.30/0.31)
+  tube(
+    knee,
+    hoofMat,
+    [
+      v3(-0.014, -kneeY + 0.072, 0),
+      v3(-0.01, -kneeY + 0.03, 0),
+      v3(-0.006, -kneeY, 0),
+    ],
+    0.028,
+    0.034,
+    { radial: 7, tubular: 3 }
+  );
+
+  void side;
+  return { hip, knee };
+}
+
+/* ------------------------------------------------------------------ */
+/* Main Assembly                                                       */
 /* ------------------------------------------------------------------ */
 
 export interface QuadrupedBuild {
@@ -420,330 +652,149 @@ export function buildQuadruped(
   const group = new THREE.Group();
   group.name = `quadruped:${species}`;
 
-  const coat = MBark(coatHex, 0.87, 0.022);
-  const belly = MBark(profile.belly, 0.83, 0.016);
+  const coatMat = getVertexCoatMaterial(`${species}_${coatHex}`, 0.85, 0.26, 0);
   const accent = M(profile.accent, 0.74);
-  const hoof = MBark(profile.hoof, 0.5, 0.02);
+  const hoof = MBark(profile.hoof, 0.48, 0.02);
   const len = profile.len;
   const bulk = profile.bulk;
+  const neckTop = 0.88 + 0.06 * (profile.neck - 1);
 
   const body = new THREE.Group();
   body.name = 'quadruped:body';
   group.add(body);
 
-  // Barrel: chest, mid, rump. The belly sags between the two masses.
-  put(body, sphere(0.3, 14, 11), coat, {
-    x: 0.02 * len,
-    y: 0.62,
-    z: 0,
-    sx: 1.24 * len,
-    sy: 0.84,
-    sz: 0.72 * bulk,
-  });
-  put(body, sphere(0.26, 13, 10), coat, {
-    x: 0.26 * len,
-    y: 0.6,
-    z: 0,
-    sx: 0.96,
-    sy: 0.94,
-    sz: 0.8 * bulk,
-  });
-  put(body, sphere(0.27, 13, 10), coat, {
-    x: -0.3 * len,
-    y: 0.63,
-    z: 0,
-    sx: 0.94,
-    sy: 0.86,
-    sz: 0.78 * bulk,
-  });
-  put(body, sphere(0.255, 12, 9), belly, {
-    x: 0.0,
-    y: 0.48,
-    z: 0,
-    sx: 1.16 * len,
-    sy: 0.5,
-    sz: 0.68 * bulk,
-  });
+  // One continuous anatomical torso -> withers -> neck loft with zero sphere seams!
+  const spineSections: AnimalSection[] = [
+    { x: -0.43 * len, y: 0.61, z: 0, rx: 0.14 * bulk, ryTop: 0.11, ryBottom: 0.12, ridge: 1.0 },
+    { x: -0.29 * len, y: 0.62, z: 0, rx: 0.21 * bulk, ryTop: 0.15, ryBottom: 0.19, ridge: 1.05 },
+    { x: -0.06 * len, y: 0.59, z: 0, rx: 0.225 * bulk, ryTop: 0.16, ryBottom: 0.24, ridge: 1.06 },
+    { x: 0.19 * len, y: 0.61, z: 0, rx: 0.215 * bulk, ryTop: 0.195, ryBottom: 0.23, ridge: 1.16 },
+    { x: 0.34 * len, y: 0.67, z: 0, rx: 0.145 * bulk, ryTop: 0.135, ryBottom: 0.15, ridge: 1.14 },
+    { x: 0.45 * len, y: 0.78, z: 0, rx: 0.105 * bulk, ryTop: 0.11, ryBottom: 0.125, ridge: 1.12 },
+    { x: 0.54 * len, y: neckTop, z: 0, rx: 0.072 * bulk, ryTop: 0.082, ryBottom: 0.085, ridge: 1.05 },
+  ].map((s) => ({
+    x: s.x * K,
+    y: s.y * K,
+    z: s.z * K,
+    rx: s.rx * K,
+    ryTop: s.ryTop * K,
+    ryBottom: s.ryBottom * K,
+    ridge: s.ridge,
+  }));
 
-  // Topline: withers hump into a slightly dipped back and a rounded croup.
-  tube(
-    body,
-    coat,
-    [
-      v3(-0.36 * len, 0.7, 0),
-      v3(-0.18 * len, 0.755, 0),
-      v3(0.05 * len, 0.74, 0),
-      v3(0.24 * len, 0.755, 0),
-      v3(0.34 * len, 0.71, 0),
-    ],
-    0.115,
-    0.09,
-    { radial: 8, tubular: 10 }
-  );
+  const bodyLoft = buildLoftedBody(spineSections, {
+    spineSegments: 22,
+    radialSegments: 16,
+    closed: true,
+    capDomeStart: 0.45,
+    capDomeEnd: 0.28,
+    colorAt: bodyColorSampler(profile, coatHex),
+  });
+  add(body, loftDataToGeometry(bodyLoft), coatMat);
 
-  // Neck from the withers to the skull base.
-  const neckTop = 0.9 + 0.06 * (profile.neck - 1);
-  tube(
-    body,
-    coat,
-    [
-      v3(0.3 * len, 0.7, 0),
-      v3(0.4 * len, 0.78, 0),
-      v3(0.49 * len, 0.85, 0),
-      v3(0.55 * len, neckTop, 0),
-    ],
-    0.15,
-    0.088,
-    { radial: 9, tubular: 8, waist: 0.92 }
-  );
   if (profile.mane) {
-    // Zebras carry a stiff upright mane along the whole neck ridge.
-    for (let i = 0; i < 5; i++) {
-      const t = i / 4;
-      put(body, CB(0.05, 0.075, 0.03, 0.012), accent, {
-        x: (0.31 + 0.22 * t) * len,
-        y: 0.75 + 0.16 * t,
-        z: 0,
-        rz: -0.55 - 0.3 * t,
-      });
-    }
+    // Zebra stiff upright mane ridge built smoothly with a tapered blade
+    const maneData = buildSculptedBlade(
+      [
+        { span: 0.32 * len * K, sweep: 0, camber: 0.76 * K, halfChord: 0.016 * K, halfThick: 0.015 * K },
+        { span: 0.43 * len * K, sweep: 0, camber: 0.87 * K, halfChord: 0.02 * K, halfThick: 0.032 * K },
+        { span: 0.54 * len * K, sweep: 0, camber: (neckTop + 0.07) * K, halfChord: 0.014 * K, halfThick: 0.026 * K },
+      ],
+      {
+        axis: 'x',
+        spanSegments: 8,
+        radialSegments: 8,
+        baseRgb: hexToRgbNorm(profile.accent),
+        tipRgb: hexToRgbNorm(profile.accent),
+      }
+    );
+    add(body, loftDataToGeometry(maneData), accent);
   }
 
-  // Head on its own pivot, so idle motion can nod it without moving the body.
+  // Head + ears pivot
   const head = new THREE.Group();
   head.name = 'quadruped:head';
-  head.position.set(0.56 * len * K, neckTop * 1.0 * K, 0);
-  group.add(head);
-  buildHead(profile, head);
+  head.position.set(0.55 * len * K, neckTop * K, 0);
+  body.add(head);
+  const { earL, earR } = buildHead(profile, coatHex, head, coatMat);
 
-  // Legs. Front pair sits under the chest, rear pair under the croup.
+  // Articulated legs: FL, FR, BL, BR matching gait.ts LEG_OFFSETS order!
   const legZ = 0.115 * bulk;
-  const legX = 0.26 * len;
-  const rearX = -0.3 * len;
-  for (const s of [-1, 1]) {
-    // Front: shoulder mass, upper arm, knee, cannon, fetlock, hoof.
-    put(body, sphere(0.105, 11, 9), coat, {
-      x: legX,
-      y: 0.6,
-      z: s * legZ,
-      sx: 0.9,
-      sy: 1.0,
-      sz: 0.78,
-    });
-    tube(
-      body,
-      coat,
-      [v3(legX, 0.6, s * legZ), v3(legX + 0.035, 0.46, s * legZ), v3(legX + 0.045, 0.31, s * legZ)],
-      0.075,
-      0.046,
-      { radial: 7, tubular: 6 }
-    );
-    put(body, sphere(0.05, 8, 7), coat, { x: legX + 0.045, y: 0.31, z: s * legZ });
-    tube(
-      body,
-      coat,
-      [
-        v3(legX + 0.045, 0.31, s * legZ),
-        v3(legX + 0.028, 0.18, s * legZ),
-        v3(legX + 0.022, 0.075, s * legZ),
-      ],
-      0.043,
-      0.028,
-      { radial: 6, tubular: 5 }
-    );
-    put(body, sphere(0.032, 7, 6), coat, { x: legX + 0.022, y: 0.072, z: s * legZ });
-    tube(
-      body,
-      hoof,
-      [
-        v3(legX + 0.022, 0.075, s * legZ),
-        v3(legX + 0.026, 0.03, s * legZ),
-        v3(legX + 0.03, 0.0, s * legZ),
-      ],
-      0.031,
-      0.036,
-      { radial: 6, tubular: 3 }
-    );
+  const frontX = 0.24 * len;
+  const rearX = -0.29 * len;
+  const fl = buildArticulatedLimb(group, profile, coatHex, coatMat, hoof, true, 1, frontX, legZ);
+  const fr = buildArticulatedLimb(group, profile, coatHex, coatMat, hoof, true, -1, frontX, -legZ);
+  const bl = buildArticulatedLimb(group, profile, coatHex, coatMat, hoof, false, 1, rearX, legZ);
+  const br = buildArticulatedLimb(group, profile, coatHex, coatMat, hoof, false, -1, rearX, -legZ);
+  const limbs = [fl, fr, bl, br];
 
-    // Rear: haunch, thigh, hock, cannon, hoof.
-    put(body, sphere(0.118, 11, 9), coat, {
-      x: rearX,
-      y: 0.61,
-      z: s * legZ,
-      sx: 1.0,
-      sy: 1.02,
-      sz: 0.8,
-    });
-    tube(
-      body,
-      coat,
-      [
-        v3(rearX, 0.6, s * legZ),
-        v3(rearX + 0.05, 0.45, s * legZ),
-        v3(rearX + 0.058, 0.32, s * legZ),
-      ],
-      0.085,
-      0.05,
-      { radial: 7, tubular: 6 }
-    );
-    put(body, sphere(0.052, 8, 7), coat, { x: rearX + 0.058, y: 0.32, z: s * legZ });
-    tube(
-      body,
-      coat,
-      [
-        v3(rearX + 0.058, 0.32, s * legZ),
-        v3(rearX + 0.04, 0.2, s * legZ),
-        v3(rearX + 0.03, 0.075, s * legZ),
-      ],
-      0.046,
-      0.029,
-      { radial: 6, tubular: 5 }
-    );
-    put(body, sphere(0.033, 7, 6), coat, { x: rearX + 0.03, y: 0.072, z: s * legZ });
-    tube(
-      body,
-      hoof,
-      [
-        v3(rearX + 0.03, 0.075, s * legZ),
-        v3(rearX + 0.034, 0.03, s * legZ),
-        v3(rearX + 0.038, 0.0, s * legZ),
-      ],
-      0.032,
-      0.037,
-      { radial: 6, tubular: 3 }
-    );
-  }
-
-  // Species markings that live on the body.
-  if (profile.markings === 'gemsbok') {
-    for (const s of [-1, 1]) {
-      put(body, CB(0.46 * len, 0.055, 0.02, 0.008), accent, {
-        x: -0.02 * len,
-        y: 0.5,
-        z: s * 0.2 * bulk,
-        rx: 0.08,
-      });
-      put(body, CB(0.1 * len, 0.11, 0.075, 0.02), accent, {
-        x: 0.2 * len,
-        y: 0.4,
-        z: s * 0.185 * bulk,
-      });
-    }
-    put(body, CB(0.055, 0.1, 0.12, 0.02), accent, { x: 0.42 * len, y: 0.55, z: 0 });
-    // Black garters on the lower legs.
-    for (const s of [-1, 1]) {
-      put(body, CB(0.062, 0.1, 0.062, 0.016), accent, { x: legX + 0.03, y: 0.16, z: s * legZ });
-      put(body, CB(0.062, 0.1, 0.062, 0.016), accent, { x: rearX + 0.035, y: 0.16, z: s * legZ });
-    }
-  } else if (profile.markings === 'impala') {
-    put(body, CB(0.6 * len, 0.03, 0.03, 0.01), accent, { x: -0.02 * len, y: 0.77, z: 0 });
-    for (const s of [-1, 1]) {
-      put(body, CB(0.1, 0.09, 0.05, 0.016), accent, { x: legX + 0.03, y: 0.14, z: s * legZ });
-      put(body, CB(0.1, 0.09, 0.05, 0.016), accent, { x: rearX + 0.035, y: 0.14, z: s * legZ });
-    }
-  } else if (profile.markings === 'zebra') {
-    // Nine body bands wrap over the barrel; narrow near the spine, widening
-    // toward the belly like the real striping pattern.
-    for (let i = 0; i < 9; i++) {
-      const t = i / 8;
-      const x = (0.32 - 0.66 * t) * len;
-      const w = 0.05 + 0.03 * Math.sin(t * Math.PI);
-      put(body, CB(w, 0.42, 0.02, 0.006), accent, {
-        x,
-        y: 0.6,
-        z: 0.215 * bulk,
-        rz: 0.04,
-        rx: 0.1,
-      });
-      put(body, CB(w, 0.42, 0.02, 0.006), accent, {
-        x,
-        y: 0.6,
-        z: -0.215 * bulk,
-        rz: 0.04,
-        rx: -0.1,
-      });
-    }
-    for (const s of [-1, 1]) {
-      put(body, CB(0.058, 0.11, 0.058, 0.014), accent, {
-        x: legX + 0.032,
-        y: 0.2,
-        z: s * legZ,
-        rz: 0.06,
-      });
-      put(body, CB(0.058, 0.11, 0.058, 0.014), accent, {
-        x: rearX + 0.038,
-        y: 0.2,
-        z: s * legZ,
-        rz: 0.06,
-      });
-    }
-  } else if (profile.markings === 'kudu') {
-    // Two pale flank chevrons.
-    for (const s of [-1, 1]) {
-      for (let i = 0; i < 2; i++) {
-        put(body, CB(0.03, 0.2, 0.02, 0.006), belly, {
-          x: (0.12 - i * 0.09) * len,
-          y: 0.56,
-          z: s * 0.212 * bulk,
-          rz: s * 0.5,
-        });
-      }
-      put(body, CB(0.056, 0.1, 0.056, 0.014), belly, { x: legX + 0.03, y: 0.13, z: s * legZ });
-      put(body, CB(0.056, 0.1, 0.056, 0.014), belly, { x: rearX + 0.035, y: 0.13, z: s * legZ });
-    }
-  }
-
-  // Tail on its own pivot.
+  // Tail pivot mounted on body croup
   const tail = new THREE.Group();
   tail.name = 'quadruped:tail';
-  tail.position.set(-0.44 * len * K, 0.73 * K, 0);
-  group.add(tail);
-  tube(tail, coat, [v3(0, 0, 0), v3(-0.05, -0.14, 0), v3(-0.08, -0.28, 0.01)], 0.028, 0.012, {
+  tail.position.set(-0.44 * len * K, 0.69 * K, 0);
+  body.add(tail);
+  const tailMat = M(coatHex, 0.85);
+  tube(tail, tailMat, [v3(0, 0, 0), v3(-0.045, -0.15, 0), v3(-0.075, -0.29, 0.01)], 0.026, 0.01, {
     radial: 6,
     tubular: 5,
   });
-  put(tail, sphere(0.036, 8, 6), accent, {
-    x: -0.085,
+  put(tail, sphere(0.034, 8, 6), accent, {
+    x: -0.08,
     y: -0.33,
     z: 0.01,
-    sx: 0.8,
-    sy: 1.7,
-    sz: 0.8,
+    sx: 0.78,
+    sy: 1.65,
+    sz: 0.78,
   });
 
-  mergeByMaterial(body);
-  mergeByMaterial(head);
-  mergeByMaterial(tail);
+  mergeByMaterial(group);
 
-  // Host-side idle animation: breathing, a slow head nod and a tail swish.
-  // Everything is relative to the rest pose, so motionScale = 0 leaves the
-  // animal exactly as authored.
-  const headRest = head.rotation.x;
-  const tailRest = tail.rotation.x;
+  const headRestX = head.rotation.x;
+  const tailRestX = tail.rotation.x;
   const bodyRestY = body.position.y;
-  // Speed follows the animal's own stride so a slow walk does not bob like a
-  // gallop. The gait supplies the heave and pitch; the breath rides on top.
+  const earLRestZ = earL.rotation.z;
+  const earRRestZ = earR.rotation.z;
   const GAIT_SPEED = 0.85;
+
   group.userData.animate = (phase: number, frozen: boolean): void => {
     const t = frozen ? 0 : phase;
-    const gait = gaitPose('walk', t * 0.42, frozen ? 0 : GAIT_SPEED, {
+    const gait = gaitPose('walk', t * 0.45, frozen ? 0 : GAIT_SPEED, {
       duty: 0.62,
-      heave: 0.014,
-      pitch: 0.03,
+      heave: 0.012,
+      pitch: 0.028,
     });
-    const breath = Math.sin(t * 1.1) * 0.012;
-    body.scale.set(1 + breath, 1 + breath * 0.5, 1 + breath);
-    // The whole body rides the gait: vertical bob, a nod into each stride and a
-    // slight hip roll. Head and tail counter it so the silhouette stays readable.
+    const breath = Math.sin(t * 1.15) * 0.011;
+    body.scale.set(1 + breath * 0.4, 1 + breath * 0.6, 1 + breath);
     body.position.y = bodyRestY + gait.heave;
-    body.rotation.x = gait.pitch;
-    body.rotation.z = gait.roll;
-    head.rotation.x =
-      headRest + gait.headCounter + Math.sin(t * 0.53 + 0.6) * 0.045 + Math.sin(t * 0.17) * 0.03;
-    head.rotation.y = Math.sin(t * 0.31) * 0.09;
-    tail.rotation.x = tailRest + Math.sin(t * 1.7) * 0.13 - gait.pitch * 0.4;
-    tail.rotation.z = Math.sin(t * 1.13 + 1.1) * 0.2 + gait.roll * 0.5;
+    body.rotation.x = gait.roll;
+    body.rotation.z = -gait.pitch;
+
+    // Articulated leg stride + knee/hock fold (legs move along local +/-X in quadruped space!)
+    for (let i = 0; i < 4; i++) {
+      const stride = frozen ? 0 : gait.strides[i];
+      const lift = frozen ? 0 : gait.lifts[i];
+      limbs[i].hip.rotation.z = stride * 0.24;
+      // Front knees flex backward (-); rear hocks flex forward (+)
+      limbs[i].knee.rotation.z = (i < 2 ? -1 : 0.7) * lift * 0.38;
+    }
+
+    // Counterbalanced head nod + curious scanning gaze
+    const grazeDip = frozen ? 0 : Math.max(0, Math.sin(t * 0.22 - 0.6)) * 0.14;
+    head.rotation.z = headRestX - gait.headCounter - grazeDip + Math.sin(t * 0.55) * 0.035;
+    head.rotation.y = frozen ? 0 : Math.sin(t * 0.31) * 0.11;
+
+    // Discrete asymmetrical ear flicks
+    const cycleL = (((t * 0.27) % 1) + 1) % 1;
+    const flickL = !frozen && cycleL < 0.12 ? Math.sin((cycleL / 0.12) * Math.PI) * 0.28 : 0;
+    const cycleR = (((t * 0.27 + 0.57) % 1) + 1) % 1;
+    const flickR = !frozen && cycleR < 0.12 ? Math.sin((cycleR / 0.12) * Math.PI) * 0.28 : 0;
+    earL.rotation.z = earLRestZ + flickL;
+    earR.rotation.z = earRRestZ - flickR;
+
+    // Tail follow-through swish
+    tail.rotation.z = tailRestX + Math.sin(t * 1.65) * 0.12 + gait.pitch * 0.4;
+    tail.rotation.x = Math.sin(t * 1.13 + 0.8) * 0.18 - gait.roll * 0.5;
   };
 
-  return { group, height: neckTop * K + 0.09 * K, length: 1.0 * len * K };
+  return { group, height: neckTop * K + 0.12 * K, length: 1.0 * len * K };
 }

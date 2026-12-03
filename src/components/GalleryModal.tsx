@@ -130,7 +130,7 @@ function GalleryDialog({
       animate={{ opacity: 1, filter: 'blur(0px)' }}
       exit={{ opacity: 0 }}
       transition={{ duration: reducedMotion ? 0 : 0.35, ease: EASE_SMOOTH_OUT }}
-      className="fixed inset-0 z-50 bg-[#08090d]/98 backdrop-blur-sm flex flex-col justify-between p-4 pt-[calc(14px+env(safe-area-inset-top,0px))] pb-[calc(18px+env(safe-area-inset-bottom,0px))]"
+      className="fixed inset-0 z-50 bg-[#08090d]/98 flex flex-col justify-between p-4 pt-[calc(14px+env(safe-area-inset-top,0px))] pb-[calc(18px+env(safe-area-inset-bottom,0px))]"
     >
       <GalleryHeader
         landmarkTitle={lm.k}

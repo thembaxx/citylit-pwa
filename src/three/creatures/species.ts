@@ -17,6 +17,7 @@
  */
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
+import { buildSculptedBlade, type BladePlanPoint } from '../../lib/animalLoft.ts';
 import { taperedTube, type TubePoint } from '../../lib/tubeMath.ts';
 import type { CreatureAnimation, SpeciesId } from './habitat';
 
@@ -217,6 +218,23 @@ function box(w: number, h: number, d: number): THREE.BufferGeometry {
   return new THREE.BoxGeometry(w, h, d);
 }
 
+function bladeGeo(
+  plan: readonly BladePlanPoint[],
+  axis: 'x' | 'z' = 'x',
+  lod: SpeciesLod = 0
+): THREE.BufferGeometry {
+  const data = buildSculptedBlade(plan, {
+    axis,
+    spanSegments: segFor(8, lod, 4),
+    radialSegments: segFor(8, lod, 5),
+  });
+  const geo = new THREE.BufferGeometry();
+  geo.setAttribute('position', new THREE.BufferAttribute(data.positions, 3));
+  geo.setAttribute('normal', new THREE.BufferAttribute(data.normals, 3));
+  geo.setIndex(new THREE.BufferAttribute(data.indices, 1));
+  return geo;
+}
+
 function cone(
   radius: number,
   height: number,
@@ -321,11 +339,19 @@ function buildGull(lod: SpeciesLod): SpeciesBuild {
   const headPivot: [number, number, number] = [0, 0.055, 0.06];
   const parts: PartInput[] = [
     { geo: ball(0.08, 10, lod), color: body, sx: 1, sy: 0.92, sz: 2.4 },
-    // Tail wedge with follow-through.
+    // Sculpted tail fan wedge with follow-through.
     {
-      geo: box(0.09, 0.012, 0.12),
+      geo: bladeGeo(
+        [
+          { span: 0, sweep: 0, camber: 0, halfChord: 0.022, halfThick: 0.008 },
+          { span: -0.07, sweep: 0, camber: 0.004, halfChord: 0.044, halfThick: 0.005 },
+          { span: -0.13, sweep: 0, camber: 0.008, halfChord: 0.056, halfThick: 0.003 },
+        ],
+        'z',
+        lod
+      ),
       color: body,
-      z: -0.21,
+      z: -0.14,
       y: 0.012,
       part: PART.tail,
       pivot: [0, 0.012, -0.14],
@@ -358,13 +384,21 @@ function buildGull(lod: SpeciesLod): SpeciesBuild {
       weight: 0.08,
       freq: 1.4,
     },
-    // Wings: inner airfoil + swept dark-tipped outer primary with subtle lag.
+    // Sculpted airfoil inner wings + swept dark-tipped primaries with lag.
     {
-      geo: box(0.22, 0.009, 0.12),
+      geo: bladeGeo(
+        [
+          { span: 0, sweep: 0, camber: 0, halfChord: 0.068, halfThick: 0.01 },
+          { span: 0.12, sweep: -0.01, camber: 0.01, halfChord: 0.06, halfThick: 0.008 },
+          { span: 0.22, sweep: -0.03, camber: 0.008, halfChord: 0.048, halfThick: 0.006 },
+        ],
+        'x',
+        lod
+      ),
       color: wing,
-      x: 0.145,
+      x: 0.04,
       y: 0.035,
-      z: 0.015,
+      z: 0.02,
       part: PART.wingL,
       pivot: [0.045, 0.035, 0.03],
       axis: [0, 0, 1],
@@ -372,12 +406,19 @@ function buildGull(lod: SpeciesLod): SpeciesBuild {
       freq: 9.5,
     },
     {
-      geo: box(0.14, 0.007, 0.075),
+      geo: bladeGeo(
+        [
+          { span: 0, sweep: 0, camber: 0.008, halfChord: 0.046, halfThick: 0.005 },
+          { span: 0.08, sweep: -0.02, camber: 0.005, halfChord: 0.034, halfThick: 0.004 },
+          { span: 0.16, sweep: -0.055, camber: -0.004, halfChord: 0.014, halfThick: 0.002 },
+        ],
+        'x',
+        lod
+      ),
       color: '#34383e',
-      x: 0.31,
+      x: 0.25,
       y: 0.035,
-      z: -0.025,
-      ry: -0.22,
+      z: -0.01,
       part: PART.wingL,
       pivot: [0.045, 0.035, 0.03],
       axis: [0, 0, 1],
@@ -386,11 +427,19 @@ function buildGull(lod: SpeciesLod): SpeciesBuild {
       phase: -0.32,
     },
     {
-      geo: box(0.22, 0.009, 0.12),
+      geo: bladeGeo(
+        [
+          { span: 0, sweep: 0, camber: 0, halfChord: 0.068, halfThick: 0.01 },
+          { span: -0.12, sweep: -0.01, camber: 0.01, halfChord: 0.06, halfThick: 0.008 },
+          { span: -0.22, sweep: -0.03, camber: 0.008, halfChord: 0.048, halfThick: 0.006 },
+        ],
+        'x',
+        lod
+      ),
       color: wing,
-      x: -0.145,
+      x: -0.04,
       y: 0.035,
-      z: 0.015,
+      z: 0.02,
       part: PART.wingR,
       pivot: [-0.045, 0.035, 0.03],
       axis: [0, 0, 1],
@@ -398,12 +447,19 @@ function buildGull(lod: SpeciesLod): SpeciesBuild {
       freq: 9.5,
     },
     {
-      geo: box(0.14, 0.007, 0.075),
+      geo: bladeGeo(
+        [
+          { span: 0, sweep: 0, camber: 0.008, halfChord: 0.046, halfThick: 0.005 },
+          { span: -0.08, sweep: -0.02, camber: 0.005, halfChord: 0.034, halfThick: 0.004 },
+          { span: -0.16, sweep: -0.055, camber: -0.004, halfChord: 0.014, halfThick: 0.002 },
+        ],
+        'x',
+        lod
+      ),
       color: '#34383e',
-      x: -0.31,
+      x: -0.25,
       y: 0.035,
-      z: -0.025,
-      ry: 0.22,
+      z: -0.01,
       part: PART.wingR,
       pivot: [-0.045, 0.035, 0.03],
       axis: [0, 0, 1],
@@ -412,8 +468,8 @@ function buildGull(lod: SpeciesLod): SpeciesBuild {
       phase: -0.32,
     },
     // Folded feet tucked under the body.
-    { geo: box(0.014, 0.02, 0.05), color: '#c98f4a', x: 0.026, y: -0.055, z: -0.04 },
-    { geo: box(0.014, 0.02, 0.05), color: '#c98f4a', x: -0.026, y: -0.055, z: -0.04 },
+    { geo: ball(0.018, 5, lod), color: '#c98f4a', x: 0.026, y: -0.055, z: -0.04, sx: 0.6, sy: 0.5, sz: 1.5 },
+    { geo: ball(0.018, 5, lod), color: '#c98f4a', x: -0.026, y: -0.055, z: -0.04, sx: 0.6, sy: 0.5, sz: 1.5 },
   ];
   const assembled = assembleParts(parts);
   const eyes =
@@ -514,14 +570,22 @@ function buildPenguin(lod: SpeciesLod): SpeciesBuild {
       weight: 0.06,
       freq: 1.2,
     },
-    // Flippers tucked closer to shoulders.
+    // Sculpted airfoil flippers tucked cleanly against shoulders.
     {
-      geo: box(0.018, 0.16, 0.052),
+      geo: bladeGeo(
+        [
+          { span: 0, sweep: 0, camber: 0, halfChord: 0.026, halfThick: 0.008 },
+          { span: 0.075, sweep: -0.008, camber: 0.004, halfChord: 0.028, halfThick: 0.007 },
+          { span: 0.155, sweep: -0.02, camber: 0.002, halfChord: 0.013, halfThick: 0.003 },
+        ],
+        'x',
+        lod
+      ),
       color: body,
-      x: 0.112,
-      y: 0.195,
+      x: 0.095,
+      y: 0.262,
       z: 0.005,
-      rz: 0.18,
+      rz: -Math.PI * 0.43,
       part: PART.wingL,
       pivot: [0.09, 0.265, 0.005],
       axis: [0, 0, 1],
@@ -529,25 +593,41 @@ function buildPenguin(lod: SpeciesLod): SpeciesBuild {
       freq: 4.6,
     },
     {
-      geo: box(0.018, 0.16, 0.052),
+      geo: bladeGeo(
+        [
+          { span: 0, sweep: 0, camber: 0, halfChord: 0.026, halfThick: 0.008 },
+          { span: -0.075, sweep: -0.008, camber: 0.004, halfChord: 0.028, halfThick: 0.007 },
+          { span: -0.155, sweep: -0.02, camber: 0.002, halfChord: 0.013, halfThick: 0.003 },
+        ],
+        'x',
+        lod
+      ),
       color: body,
-      x: -0.112,
-      y: 0.195,
+      x: -0.095,
+      y: 0.262,
       z: 0.005,
-      rz: -0.18,
+      rz: Math.PI * 0.43,
       part: PART.wingR,
       pivot: [-0.09, 0.265, 0.005],
       axis: [0, 0, 1],
       weight: -0.42,
       freq: 4.6,
     },
-    // Black African penguin feet.
+    // Webbed black African penguin feet.
     {
-      geo: box(0.048, 0.02, 0.088),
+      geo: bladeGeo(
+        [
+          { span: 0, sweep: 0, camber: 0.01, halfChord: 0.016, halfThick: 0.007 },
+          { span: 0.042, sweep: 0, camber: 0.008, halfChord: 0.024, halfThick: 0.005 },
+          { span: 0.075, sweep: 0, camber: 0.006, halfChord: 0.028, halfThick: 0.003 },
+        ],
+        'z',
+        lod
+      ),
       color: '#2b2d32',
       x: 0.045,
-      y: 0.012,
-      z: 0.025,
+      y: 0.002,
+      z: 0.004,
       part: PART.legL,
       pivot: [0.045, 0.03, 0],
       axis: [1, 0, 0],
@@ -555,11 +635,19 @@ function buildPenguin(lod: SpeciesLod): SpeciesBuild {
       freq: 5.4,
     },
     {
-      geo: box(0.048, 0.02, 0.088),
+      geo: bladeGeo(
+        [
+          { span: 0, sweep: 0, camber: 0.01, halfChord: 0.016, halfThick: 0.007 },
+          { span: 0.042, sweep: 0, camber: 0.008, halfChord: 0.024, halfThick: 0.005 },
+          { span: 0.075, sweep: 0, camber: 0.006, halfChord: 0.028, halfThick: 0.003 },
+        ],
+        'z',
+        lod
+      ),
       color: '#2b2d32',
       x: -0.045,
-      y: 0.012,
-      z: 0.025,
+      y: 0.002,
+      z: 0.004,
       part: PART.legR,
       pivot: [-0.045, 0.03, 0],
       axis: [1, 0, 0],
@@ -616,12 +704,35 @@ function buildFish(lod: SpeciesLod): SpeciesBuild {
       sx: 0.55,
     },
     // Dorsal fin.
-    { geo: box(0.008, 0.06, 0.13), color: '#5d6f76', y: 0.06, z: 0.0 },
+    {
+      geo: bladeGeo(
+        [
+          { span: 0, sweep: 0, camber: 0, halfChord: 0.06, halfThick: 0.004 },
+          { span: -0.06, sweep: -0.02, camber: 0.035, halfChord: 0.042, halfThick: 0.003 },
+          { span: -0.11, sweep: -0.04, camber: 0.055, halfChord: 0.015, halfThick: 0.002 },
+        ],
+        'z',
+        lod
+      ),
+      color: '#5d6f76',
+      y: 0.04,
+      z: 0.03,
+      rz: Math.PI * 0.5,
+    },
     // Vertically-forked tail fin.
     {
-      geo: box(0.01, 0.16, 0.1),
+      geo: bladeGeo(
+        [
+          { span: 0, sweep: 0, camber: 0, halfChord: 0.03, halfThick: 0.005 },
+          { span: -0.055, sweep: 0, camber: 0.045, halfChord: 0.02, halfThick: 0.004 },
+          { span: -0.095, sweep: 0, camber: 0.085, halfChord: 0.01, halfThick: 0.002 },
+        ],
+        'z',
+        lod
+      ),
       color: '#68797f',
-      z: -0.23,
+      z: -0.17,
+      rz: Math.PI * 0.5,
       part: PART.tail,
       pivot: [0, 0, -0.17],
       axis: [0, 1, 0],
@@ -629,8 +740,36 @@ function buildFish(lod: SpeciesLod): SpeciesBuild {
       freq: 5.2,
     },
     // Pectoral fins.
-    { geo: box(0.06, 0.006, 0.035), color: '#6d7f85', x: 0.045, y: -0.005, z: 0.06, rz: -0.3 },
-    { geo: box(0.06, 0.006, 0.035), color: '#6d7f85', x: -0.045, y: -0.005, z: 0.06, rz: 0.3 },
+    {
+      geo: bladeGeo(
+        [
+          { span: 0, sweep: 0, camber: 0, halfChord: 0.018, halfThick: 0.003 },
+          { span: 0.055, sweep: -0.016, camber: -0.006, halfChord: 0.012, halfThick: 0.002 },
+        ],
+        'x',
+        lod
+      ),
+      color: '#6d7f85',
+      x: 0.03,
+      y: -0.01,
+      z: 0.06,
+      rz: -0.3,
+    },
+    {
+      geo: bladeGeo(
+        [
+          { span: 0, sweep: 0, camber: 0, halfChord: 0.018, halfThick: 0.003 },
+          { span: -0.055, sweep: -0.016, camber: -0.006, halfChord: 0.012, halfThick: 0.002 },
+        ],
+        'x',
+        lod
+      ),
+      color: '#6d7f85',
+      x: -0.03,
+      y: -0.01,
+      z: 0.06,
+      rz: 0.3,
+    },
   ];
   const assembled = assembleParts(parts);
   const eyes =
@@ -670,12 +809,52 @@ function buildDolphin(lod: SpeciesLod): SpeciesBuild {
       color: body,
       sy: 1.05,
     },
-    { geo: box(0.02, 0.11, 0.16), color: '#4c5760', y: 0.09, z: 0.02, rz: 0.25 },
-    // Horizontal flukes.
     {
-      geo: box(0.34, 0.014, 0.12),
+      geo: bladeGeo(
+        [
+          { span: 0, sweep: 0, camber: 0, halfChord: 0.075, halfThick: 0.01 },
+          { span: 0.06, sweep: -0.03, camber: 0.006, halfChord: 0.055, halfThick: 0.007 },
+          { span: 0.125, sweep: -0.075, camber: 0.003, halfChord: 0.018, halfThick: 0.003 },
+        ],
+        'x',
+        lod
+      ),
       color: '#4c5760',
-      z: -0.47,
+      y: 0.075,
+      z: 0.02,
+      rz: Math.PI * 0.5,
+    },
+    // Swept horizontal V-flukes.
+    {
+      geo: bladeGeo(
+        [
+          { span: 0, sweep: 0, camber: 0, halfChord: 0.048, halfThick: 0.008 },
+          { span: 0.1, sweep: -0.035, camber: 0.003, halfChord: 0.058, halfThick: 0.006 },
+          { span: 0.185, sweep: -0.075, camber: 0, halfChord: 0.018, halfThick: 0.003 },
+        ],
+        'x',
+        lod
+      ),
+      color: '#4c5760',
+      z: -0.44,
+      part: PART.tail,
+      pivot: [0, 0, -0.38],
+      axis: [0, 1, 0],
+      weight: 0.4,
+      freq: 4.4,
+    },
+    {
+      geo: bladeGeo(
+        [
+          { span: 0, sweep: 0, camber: 0, halfChord: 0.048, halfThick: 0.008 },
+          { span: -0.1, sweep: -0.035, camber: 0.003, halfChord: 0.058, halfThick: 0.006 },
+          { span: -0.185, sweep: -0.075, camber: 0, halfChord: 0.018, halfThick: 0.003 },
+        ],
+        'x',
+        lod
+      ),
+      color: '#4c5760',
+      z: -0.44,
       part: PART.tail,
       pivot: [0, 0, -0.38],
       axis: [0, 1, 0],
@@ -695,9 +874,37 @@ function buildDolphin(lod: SpeciesLod): SpeciesBuild {
       weight: 0.2,
       freq: 2.4,
     },
-    // Pectoral fins.
-    { geo: box(0.13, 0.012, 0.05), color: '#515d66', x: 0.09, y: -0.055, z: 0.14, rz: -0.25 },
-    { geo: box(0.13, 0.012, 0.05), color: '#515d66', x: -0.09, y: -0.055, z: 0.14, rz: 0.25 },
+    // Swept pectoral fins.
+    {
+      geo: bladeGeo(
+        [
+          { span: 0, sweep: 0, camber: 0, halfChord: 0.034, halfThick: 0.007 },
+          { span: 0.075, sweep: -0.028, camber: -0.015, halfChord: 0.025, halfThick: 0.005 },
+          { span: 0.14, sweep: -0.06, camber: -0.028, halfChord: 0.009, halfThick: 0.002 },
+        ],
+        'x',
+        lod
+      ),
+      color: '#515d66',
+      x: 0.068,
+      y: -0.045,
+      z: 0.14,
+    },
+    {
+      geo: bladeGeo(
+        [
+          { span: 0, sweep: 0, camber: 0, halfChord: 0.034, halfThick: 0.007 },
+          { span: -0.075, sweep: -0.028, camber: -0.015, halfChord: 0.025, halfThick: 0.005 },
+          { span: -0.14, sweep: -0.06, camber: -0.028, halfChord: 0.009, halfThick: 0.002 },
+        ],
+        'x',
+        lod
+      ),
+      color: '#515d66',
+      x: -0.068,
+      y: -0.045,
+      z: 0.14,
+    },
   ];
   const assembled = assembleParts(parts);
   const eyes =
@@ -741,28 +948,74 @@ function buildWhale(lod: SpeciesLod): SpeciesBuild {
     // Right-whale callosities read as pale lumps on the head.
     { geo: ball(0.03, 5, lod), color: pale, y: 0.055, z: 0.63, sx: 1.4, sy: 0.5, sz: 1 },
     { geo: ball(0.022, 5, lod), color: pale, y: 0.07, z: 0.55, x: 0.05, sx: 1.2, sy: 0.4, sz: 1 },
-    // Wide flukes.
+    // Wide sculpted V-notched flukes.
     {
-      geo: box(0.6, 0.02, 0.16),
+      geo: bladeGeo(
+        [
+          { span: 0, sweep: 0, camber: 0, halfChord: 0.085, halfThick: 0.014 },
+          { span: 0.17, sweep: -0.07, camber: 0.004, halfChord: 0.115, halfThick: 0.01 },
+          { span: 0.32, sweep: -0.15, camber: 0, halfChord: 0.036, halfThick: 0.004 },
+        ],
+        'x',
+        lod
+      ),
       color: '#333c45',
-      z: -0.97,
+      z: -0.93,
       part: PART.tail,
       pivot: [0, 0, -0.82],
       axis: [0, 1, 0],
       weight: 0.36,
       freq: 2.6,
     },
-    // Pectoral fins.
     {
-      geo: box(0.24, 0.018, 0.09),
-      color: '#343d47',
-      x: 0.2,
-      y: -0.08,
-      z: 0.2,
-      rz: -0.35,
-      ry: -0.2,
+      geo: bladeGeo(
+        [
+          { span: 0, sweep: 0, camber: 0, halfChord: 0.085, halfThick: 0.014 },
+          { span: -0.17, sweep: -0.07, camber: 0.004, halfChord: 0.115, halfThick: 0.01 },
+          { span: -0.32, sweep: -0.15, camber: 0, halfChord: 0.036, halfThick: 0.004 },
+        ],
+        'x',
+        lod
+      ),
+      color: '#333c45',
+      z: -0.93,
+      part: PART.tail,
+      pivot: [0, 0, -0.82],
+      axis: [0, 1, 0],
+      weight: 0.36,
+      freq: 2.6,
     },
-    { geo: box(0.24, 0.018, 0.09), color: '#343d47', x: -0.2, y: -0.08, z: 0.2, rz: 0.35, ry: 0.2 },
+    // Paddle pectoral fins.
+    {
+      geo: bladeGeo(
+        [
+          { span: 0, sweep: 0, camber: 0, halfChord: 0.068, halfThick: 0.012 },
+          { span: 0.12, sweep: -0.025, camber: -0.02, halfChord: 0.095, halfThick: 0.01 },
+          { span: 0.24, sweep: -0.06, camber: -0.055, halfChord: 0.065, halfThick: 0.006 },
+        ],
+        'x',
+        lod
+      ),
+      color: '#343d47',
+      x: 0.16,
+      y: -0.07,
+      z: 0.2,
+    },
+    {
+      geo: bladeGeo(
+        [
+          { span: 0, sweep: 0, camber: 0, halfChord: 0.068, halfThick: 0.012 },
+          { span: -0.12, sweep: -0.025, camber: -0.02, halfChord: 0.095, halfThick: 0.01 },
+          { span: -0.24, sweep: -0.06, camber: -0.055, halfChord: 0.065, halfThick: 0.006 },
+        ],
+        'x',
+        lod
+      ),
+      color: '#343d47',
+      x: -0.16,
+      y: -0.07,
+      z: 0.2,
+    },
   ];
   const assembled = assembleParts(parts);
   const eyes =
@@ -1335,11 +1588,19 @@ function buildVulture(lod: SpeciesLod): SpeciesBuild {
       weight: 0.08,
       freq: 1,
     },
-    // Long broad wings with separated wingtip cards.
+    // Sculpted broad soaring inner wings & fingered primaries + fanned tail.
     {
-      geo: box(0.62, 0.008, 0.2),
+      geo: bladeGeo(
+        [
+          { span: 0, sweep: 0, camber: 0, halfChord: 0.11, halfThick: 0.012 },
+          { span: 0.3, sweep: -0.015, camber: 0.015, halfChord: 0.105, halfThick: 0.009 },
+          { span: 0.56, sweep: -0.04, camber: 0.02, halfChord: 0.092, halfThick: 0.006 },
+        ],
+        'x',
+        lod
+      ),
       color: wing,
-      x: 0.36,
+      x: 0.06,
       y: 0.03,
       z: 0.02,
       part: PART.wingL,
@@ -1349,12 +1610,19 @@ function buildVulture(lod: SpeciesLod): SpeciesBuild {
       freq: 4.4,
     },
     {
-      geo: box(0.18, 0.008, 0.12),
+      geo: bladeGeo(
+        [
+          { span: 0, sweep: 0, camber: 0.02, halfChord: 0.085, halfThick: 0.006 },
+          { span: 0.14, sweep: -0.035, camber: 0.015, halfChord: 0.055, halfThick: 0.004 },
+          { span: 0.26, sweep: -0.095, camber: 0.005, halfChord: 0.02, halfThick: 0.002 },
+        ],
+        'x',
+        lod
+      ),
       color: '#332c26',
-      x: 0.72,
+      x: 0.58,
       y: 0.03,
       z: -0.01,
-      rz: 0.06,
       part: PART.wingL,
       pivot: [0.06, 0.03, 0.02],
       axis: [0, 0, 1],
@@ -1362,9 +1630,17 @@ function buildVulture(lod: SpeciesLod): SpeciesBuild {
       freq: 4.4,
     },
     {
-      geo: box(0.62, 0.008, 0.2),
+      geo: bladeGeo(
+        [
+          { span: 0, sweep: 0, camber: 0, halfChord: 0.11, halfThick: 0.012 },
+          { span: -0.3, sweep: -0.015, camber: 0.015, halfChord: 0.105, halfThick: 0.009 },
+          { span: -0.56, sweep: -0.04, camber: 0.02, halfChord: 0.092, halfThick: 0.006 },
+        ],
+        'x',
+        lod
+      ),
       color: wing,
-      x: -0.36,
+      x: -0.06,
       y: 0.03,
       z: 0.02,
       part: PART.wingR,
@@ -1374,12 +1650,19 @@ function buildVulture(lod: SpeciesLod): SpeciesBuild {
       freq: 4.4,
     },
     {
-      geo: box(0.18, 0.008, 0.12),
+      geo: bladeGeo(
+        [
+          { span: 0, sweep: 0, camber: 0.02, halfChord: 0.085, halfThick: 0.006 },
+          { span: -0.14, sweep: -0.035, camber: 0.015, halfChord: 0.055, halfThick: 0.004 },
+          { span: -0.26, sweep: -0.095, camber: 0.005, halfChord: 0.02, halfThick: 0.002 },
+        ],
+        'x',
+        lod
+      ),
       color: '#332c26',
-      x: -0.72,
+      x: -0.58,
       y: 0.03,
       z: -0.01,
-      rz: -0.06,
       part: PART.wingR,
       pivot: [-0.06, 0.03, 0.02],
       axis: [0, 0, 1],
@@ -1388,9 +1671,17 @@ function buildVulture(lod: SpeciesLod): SpeciesBuild {
     },
     // Fanned tail.
     {
-      geo: box(0.17, 0.008, 0.17),
+      geo: bladeGeo(
+        [
+          { span: 0, sweep: 0, camber: 0, halfChord: 0.04, halfThick: 0.007 },
+          { span: -0.09, sweep: 0, camber: 0.002, halfChord: 0.075, halfThick: 0.005 },
+          { span: -0.17, sweep: 0, camber: 0.004, halfChord: 0.095, halfThick: 0.003 },
+        ],
+        'z',
+        lod
+      ),
       color: '#3b332d',
-      z: -0.26,
+      z: -0.16,
       part: PART.tail,
       pivot: [0, 0, -0.17],
       axis: [0, 0, 1],
@@ -1432,10 +1723,18 @@ function buildButterfly(): SpeciesBuild {
   const wingGeos: PartInput[] = [];
   for (const side of [-1, 1]) {
     wingGeos.push({
-      geo: box(0.09, 0.003, 0.08),
+      geo: bladeGeo(
+        [
+          { span: 0, sweep: 0, camber: 0, halfChord: 0.025, halfThick: 0.0025 },
+          { span: side * 0.05, sweep: 0.008, camber: 0.003, halfChord: 0.046, halfThick: 0.002 },
+          { span: side * 0.095, sweep: -0.015, camber: 0.001, halfChord: 0.032, halfThick: 0.0015 },
+        ],
+        'x',
+        0
+      ),
       color: orange,
-      x: side * 0.045,
-      z: 0,
+      x: side * 0.005,
+      z: 0.01,
       part: side > 0 ? PART.wingL : PART.wingR,
       pivot: [0, 0, 0],
       axis: [0, 0, 1],
@@ -1443,11 +1742,18 @@ function buildButterfly(): SpeciesBuild {
       freq: 13,
     });
     wingGeos.push({
-      geo: box(0.055, 0.003, 0.05),
+      geo: bladeGeo(
+        [
+          { span: 0, sweep: 0, camber: 0, halfChord: 0.018, halfThick: 0.002 },
+          { span: side * 0.045, sweep: -0.012, camber: -0.001, halfChord: 0.03, halfThick: 0.0015 },
+          { span: side * 0.08, sweep: -0.025, camber: -0.002, halfChord: 0.016, halfThick: 0.001 },
+        ],
+        'x',
+        0
+      ),
       color: black,
-      x: side * 0.075,
-      z: -0.035,
-      rz: side * 0.3,
+      x: side * 0.005,
+      z: -0.025,
       part: side > 0 ? PART.wingL : PART.wingR,
       pivot: [0, 0, 0],
       axis: [0, 0, 1],
@@ -1455,7 +1761,10 @@ function buildButterfly(): SpeciesBuild {
       freq: 13,
     });
   }
-  const assembled = assembleParts([{ geo: box(0.012, 0.012, 0.075), color: black }, ...wingGeos]);
+  const assembled = assembleParts([
+    { geo: ball(0.014, 6, 0), color: black, sx: 0.65, sy: 0.65, sz: 3.2 },
+    ...wingGeos,
+  ]);
   return {
     body: assembled.geometry,
     eyes: null,
@@ -1479,26 +1788,23 @@ function buildBat(lod: SpeciesLod): SpeciesBuild {
   ];
   for (const side of [-1, 1]) {
     parts.push({
-      geo: box(0.11, 0.003, 0.075),
+      geo: bladeGeo(
+        [
+          { span: 0, sweep: 0, camber: 0, halfChord: 0.04, halfThick: 0.003 },
+          { span: side * 0.08, sweep: -0.01, camber: 0.008, halfChord: 0.042, halfThick: 0.0025 },
+          { span: side * 0.16, sweep: -0.04, camber: -0.006, halfChord: 0.016, halfThick: 0.0015 },
+        ],
+        'x',
+        lod
+      ),
       color: membrane,
-      x: side * 0.06,
+      x: side * 0.02,
+      y: 0.01,
       part: side > 0 ? PART.wingL : PART.wingR,
       pivot: [0, 0.01, 0],
       axis: [0, 0, 1],
       weight: side > 0 ? 1.25 : -1.25,
       freq: 12,
-    });
-    parts.push({
-      geo: box(0.05, 0.003, 0.05),
-      color: membrane,
-      x: side * 0.13,
-      z: -0.02,
-      part: side > 0 ? PART.wingL : PART.wingR,
-      pivot: [0, 0.01, 0],
-      axis: [0, 0, 1],
-      weight: side > 0 ? 1.25 : -1.25,
-      freq: 12,
-      phase: -0.5,
     });
   }
   const assembled = assembleParts(parts);

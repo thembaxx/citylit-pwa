@@ -148,7 +148,7 @@ export const WILDLIFE: readonly WildlifeSpot[] = [
     species: 'elephant',
     label: 'Elephants at the waterhole',
     fact: 'Elephants gather at Kruger’s waterholes in the dry winter months, the best season for spotting the Big Five.',
-    position: [3.4, 0, 2.8],
+    position: [1.45, 0, 1.35],
     count: 4,
     scale: 1,
     idle: 'graze',

@@ -30,6 +30,7 @@ export interface TaperedTubeOptions {
 export interface TaperedTubeData {
   readonly positions: Float32Array;
   readonly normals: Float32Array;
+  readonly uvs: Float32Array;
   readonly indices: Uint32Array;
   readonly vertices: number;
   readonly triangles: number;
@@ -141,6 +142,7 @@ export function taperedTube(
 
   const normals = new Float32Array(rings * (radial + 1) * 3);
   const positions = new Float32Array(rings * (radial + 1) * 3);
+  const uvs = new Float32Array(rings * (radial + 1) * 2);
   const curve = options.radiusCurve;
   const waist = options.waist ?? 1;
 
@@ -179,7 +181,8 @@ export function taperedTube(
     const r = Math.max(0.0001, base * (1 - (1 - waist) * Math.sin(Math.PI * t)));
     const p = spine[i];
     for (let j = 0; j <= radial; j++) {
-      const a = (j / radial) * Math.PI * 2;
+      const uFrac = j / radial;
+      const a = uFrac * Math.PI * 2;
       const ca = Math.cos(a);
       const sa = Math.sin(a);
       const ux = ca * nx + sa * bx;
@@ -192,6 +195,9 @@ export function taperedTube(
       normals[o] = ux;
       normals[o + 1] = uy;
       normals[o + 2] = uz;
+      const uvo = (i * (radial + 1) + j) * 2;
+      uvs[uvo] = uFrac;
+      uvs[uvo + 1] = t;
     }
   }
 
@@ -216,6 +222,7 @@ export function taperedTube(
   return {
     positions,
     normals,
+    uvs,
     indices,
     vertices: rings * (radial + 1),
     triangles: (rings - 1) * radial * 2,

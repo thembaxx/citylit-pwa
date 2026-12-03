@@ -36,6 +36,10 @@ export interface CreatureFieldOptions {
   effects?: CreatureEffectsPool;
   /** Extra per-instance tint multiplier, usually from season. */
   tint?: THREE.Color;
+  /** Optional surface Y sampler `(x, z) => y` so creatures stand flush on undulating terrain. */
+  groundHeightAt?: (x: number, z: number) => number;
+  /** Optional occupancy predicate `(x, z) => boolean` keeping ground agents off water/obstacles. */
+  canOccupy?: (x: number, z: number) => boolean;
 }
 
 export interface CreatureFieldStats {
@@ -103,6 +107,8 @@ export class CreatureField {
   private readonly inner: number;
   private readonly outer: number;
   private readonly groundY: number;
+  private readonly groundHeightAt: (x: number, z: number) => number;
+  private readonly canOccupy: (x: number, z: number) => boolean;
   private tier: CreatureTier;
   /** Lab-only: force one animation state instead of the seeded state machine. */
   private stateOverride: number | null = null;
@@ -118,6 +124,8 @@ export class CreatureField {
     this.inner = Math.max(0.2, options.innerRadius);
     this.outer = Math.max(this.inner + 0.1, options.outerRadius);
     this.groundY = options.groundY;
+    this.groundHeightAt = options.groundHeightAt ?? (() => this.groundY);
+    this.canOccupy = options.canOccupy ?? (() => true);
     this.tier = options.tier;
     this.lod = options.lod ?? (options.tier === 2 ? 2 : options.tier === 1 ? 1 : 0);
     this.effects = options.effects;
@@ -154,10 +162,26 @@ export class CreatureField {
     const instances = new Float32Array(count * 4);
 
     for (let i = 0; i < count; i++) {
-      const spot = placements[i];
-      this.ax[i] = spot.x;
-      this.az[i] = spot.z;
-      this.heading[i] = spot.angle + Math.PI / 2 + this.rng.jitter(0.6);
+      let sx = placements[i].x;
+      let sz = placements[i].z;
+      let sAngle = placements[i].angle;
+      if (this.zone === 'ground' && !this.canOccupy(sx, sz)) {
+        for (let attempt = 0; attempt < 28; attempt++) {
+          const candA = this.rng.range(0, TAU);
+          const candR = this.rng.range(this.inner, this.outer * 1.35);
+          const cx = Math.cos(candA) * candR;
+          const cz = Math.sin(candA) * candR;
+          if (this.canOccupy(cx, cz)) {
+            sx = cx;
+            sz = cz;
+            sAngle = candA;
+            break;
+          }
+        }
+      }
+      this.ax[i] = sx;
+      this.az[i] = sz;
+      this.heading[i] = sAngle + Math.PI / 2 + this.rng.jitter(0.6);
       this.scale[i] = this.rng.range(options.scaleRange[0], options.scaleRange[1]);
       this.wander[i] = this.rng.range(0, TAU);
       this.delay[i] = this.rng.range(0, 0.9);
@@ -165,14 +189,15 @@ export class CreatureField {
       instances[i * 4] = this.rng.next();
       instances[i * 4 + 2] = this.rng.next();
       this.state[i] = 0;
+      const localGround = this.groundHeightAt(sx, sz);
       if (this.zone === 'air') {
         const altitude = this.airAltitude(this.species);
-        this.ay[i] = this.groundY + altitude;
+        this.ay[i] = localGround + altitude;
         this.targetY[i] = this.ay[i];
         this.speed[i] = this.rng.range(0.16, 0.34);
       } else {
-        this.ay[i] = this.groundY;
-        this.targetY[i] = this.groundY;
+        this.ay[i] = localGround;
+        this.targetY[i] = localGround;
         this.speed[i] = this.zone === 'water' ? this.rng.range(0.05, 0.14) : 0;
       }
       this.targetSpeed[i] = this.speed[i];
@@ -434,8 +459,17 @@ export class CreatureField {
       }
 
       this.speed[i] += (this.targetSpeed[i] - this.speed[i]) * Math.min(1, dt * 1.6);
-      this.ax[i] += Math.sin(this.heading[i]) * this.speed[i] * dt;
-      this.az[i] += Math.cos(this.heading[i]) * this.speed[i] * dt;
+      const nextX = this.ax[i] + Math.sin(this.heading[i]) * this.speed[i] * dt;
+      const nextZ = this.az[i] + Math.cos(this.heading[i]) * this.speed[i] * dt;
+      if (this.zone === 'ground' && !this.canOccupy(nextX, nextZ)) {
+        this.heading[i] += Math.PI * 0.65;
+      } else {
+        this.ax[i] = nextX;
+        this.az[i] = nextZ;
+        if (this.zone === 'ground') {
+          this.ay[i] = this.groundHeightAt(nextX, nextZ);
+        }
+      }
 
       if (this.zone === 'air') {
         this.ay[i] += (this.targetY[i] - this.ay[i]) * Math.min(1, dt * 1.1);
@@ -455,7 +489,14 @@ export class CreatureField {
             );
             this.effectTimer[i] = this.species === 'whale' ? 2.4 : 1.6;
           } else if (this.zone === 'ground' && this.state[i] >= 1.5 && this.speed[i] > 0.12) {
-            this.effects.spawnDust(this.ax[i], this.groundY + 0.01, this.az[i], 2, 0.15, 0.045);
+            this.effects.spawnDust(
+              this.ax[i],
+              this.groundHeightAt(this.ax[i], this.az[i]) + 0.01,
+              this.az[i],
+              2,
+              0.15,
+              0.045
+            );
             this.effectTimer[i] = 0.55;
           } else {
             this.effectTimer[i] = 1.5;
@@ -496,10 +537,11 @@ export class CreatureField {
       this.mesh.setMatrixAt(i, matrix);
       if (this.eyes) this.eyes.setMatrixAt(i, matrix);
 
-      const lift = Math.max(0, this.ay[i] - this.groundY);
+      const groundLevel = this.groundHeightAt(this.ax[i], this.az[i]);
+      const lift = Math.max(0, this.ay[i] - groundLevel);
       const shadowSize =
         s * (this.build.length > 1 ? 1.5 : 2.2) * Math.min(1.9, 1 + lift * 0.35) * intro;
-      pos.set(this.ax[i], this.groundY + 0.004, this.az[i]);
+      pos.set(this.ax[i], groundLevel + 0.004, this.az[i]);
       shadowQuat.set(0, 0, 0, 1);
       shadowScale.set(Math.max(0.001, shadowSize), 1, Math.max(0.001, shadowSize));
       shadowMatrix.compose(pos, shadowQuat, shadowScale);

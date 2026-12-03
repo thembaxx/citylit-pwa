@@ -13,6 +13,7 @@ import {
   CB,
   colonialHouse,
   drift,
+  elephant,
   fynbos,
   G,
   gableRoofGeo,
@@ -34,6 +35,7 @@ import {
   MWet,
   MWood,
   n,
+  penguin,
   person,
   protea,
   R,
@@ -51,9 +53,19 @@ import {
   weatherVertexColors,
   type InstanceTransform,
 } from './primitives';
+import { buildLoftedBody, buildSculptedBlade, hexToRgbNorm, mixRgb, smoothstep01 } from '../../lib/animalLoft';
+import { loftToGeo, vertexMat } from './heroAnimals';
+import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { headingYaw, leftLaneOffset } from '../../lib/trafficMath';
 import { bridgeStayAnchors, catenaryArchHeight } from '../../lib/landmarkGeometry';
 import { getSoftTexture, prepareCanvasTexture } from '../shaders';
+import {
+  addTunnelPortal,
+  createDetailedVehicle,
+  createSculptedRoad,
+  driveVehicleAlongCurve,
+  spinAndBounceVehicle,
+} from './roadKit';
 import {
   addLighthouseSweep,
   addStreetLampSet,
@@ -793,14 +805,15 @@ export function union(): THREE.Group {
   flagpole(g, -4.5, 0.18, 3.25, 1, 0, '#007749');
   flagpole(g, 4.5, 0.18, 3.25, 1, 0, '#007749');
 
-  add(g, CB(12.4, 0.06, 0.9, 0.02), plaza, 0, 0.04, 4.6);
+  add(g, CB(13.2, 0.06, 0.96, 0.02), plaza, 0, 0.04, 4.6);
   const laneT: InstanceTransform[] = [];
-  for (let i = -7; i <= 7; i++) laneT.push({ x: i * 0.8, y: 0.08, z: 4.6 });
-  instancedMeshes(g, CB(0.32, 0.012, 0.03, 0.006), M('#d8d2c4', 0.85), laneT);
+  for (let i = -7; i <= 7; i++) laneT.push({ x: i * 0.8, y: 0.072, z: 4.6 });
+  instancedMeshes(g, CB(0.32, 0.008, 0.03, 0.004), M('#d8d2c4', 0.85), laneT);
+  const unionKinds = ['sedan', 'suv', 'sedan', 'bakkie'] as const;
   const cars = ['#8d2f2b', '#dedad2', '#2a6fd3', '#d8a53a'].map((col, i) => {
-    const c = car(col, 0.26, false);
+    const c = createDetailedVehicle(unionKinds[i], col, 0.26, false);
     const lane = leftLaneOffset(i % 2 ? 1 : -1, 0, 0.18);
-    c.position.set(0, 0.08, 4.6 + lane.z);
+    c.position.set(0, 0.07, 4.6 + lane.z);
     c.rotation.y = headingYaw(i % 2 ? 1 : -1, 0);
     g.add(c);
     return c;
@@ -815,12 +828,14 @@ export function union(): THREE.Group {
       2.6 + R(i + 5) * 1.3 + Math.cos(t * 0.7 + i) * 0.2,
     ];
   });
-  g.userData.tick = (t: number) => {
+  g.userData.tick = (t: number, dt = 0.016) => {
     pet(t);
     cars.forEach((c, i) => {
       const d = i % 2 ? 1 : -1;
       c.position.x = ((((t * 0.5 * d + i * 3.2) % 12.4) + 12.4) % 12.4) - 6.2;
+      c.position.y = 0.07;
       c.rotation.y = headingYaw(d, 0);
+      spinAndBounceVehicle(c, 0.5, t, dt, i * 1.3);
     });
     carLights.sync();
     flags.forEach((f, k) => {
@@ -1216,13 +1231,14 @@ export function bridge(): THREE.Group {
     person(g, x, 1.78, i % 2 ? 0.68 : -0.68, 0.85, i % 2 ? 0 : Math.PI)
   );
 
+  const bridgeKinds = ['sedan', 'suv', 'bakkie', 'sedan'] as const;
   const cars = [0, 1, 2, 3].map((i) => {
     // Left-hand traffic: eastbound keeps left (north, -Z), westbound keeps
     // left (south, +Z). Lights are batched below instead of per-car meshes.
     const dirX = i % 2 ? 1 : -1;
     const lane = leftLaneOffset(dirX, 0, 0.35);
-    const c = car(['#c33', '#dedad2', '#36c', '#fc3'][i], 0.5, false);
-    c.position.set(0, 1.82, lane.z);
+    const c = createDetailedVehicle(bridgeKinds[i], ['#c33', '#dedad2', '#36c', '#fc3'][i], 0.5, false);
+    c.position.set(0, 1.77, lane.z);
     c.rotation.y = headingYaw(dirX, 0);
     g.add(c);
     return c;
@@ -1239,9 +1255,12 @@ export function bridge(): THREE.Group {
   add(g, C(0.03, 0.03, 1.2, 6), wh, 6.5, 7.4, -4.6);
   for (let i = 0; i < 9; i++)
     tree(g, -6.5 + i * 1.65, 3.7 + (i % 2) * 0.4, 0.8 + R(i) * 0.3, i % 2 ? 0 : 2);
-  g.userData.tick = (t: number) => {
+  g.userData.tick = (t: number, dt = 0.016) => {
     cars.forEach((c, i) => {
-      c.position.x = ((((t * (0.9 + i * 0.15) * (i % 2 ? 1 : -1) + i * 3.7) % 14) + 14) % 14) - 7;
+      const spd = 0.9 + i * 0.15;
+      c.position.x = ((((t * spd * (i % 2 ? 1 : -1) + i * 3.7) % 14) + 14) % 14) - 7;
+      c.position.y = 1.77;
+      spinAndBounceVehicle(c, spd, t, dt, i * 1.1);
     });
     trn.forEach((m, i) => {
       m.position.x =
@@ -1907,21 +1926,45 @@ export function capePoint(): THREE.Group {
     const a = 0.4 + u * Math.PI * 3.1;
     const rad = 3.9 - u * 2.7;
     roadPts.push(
-      new THREE.Vector3(-1.6 + rad * Math.cos(a), 0.3 + u * 3.54, -0.2 + rad * Math.sin(a))
+      new THREE.Vector3(-1.6 + rad * Math.cos(a), 0.22 + u * 3.6, -0.2 + rad * Math.sin(a))
     );
   }
   const roadCurve = new THREE.CatmullRomCurve3(roadPts);
-  add(g, new THREE.TubeGeometry(roadCurve, 200, 0.16, 6), MStone('#a49b88', 0.95));
-  const dashT: InstanceTransform[] = [];
-  for (let i = 1; i < 48; i++) {
-    const u = i / 48;
-    const p = roadCurve.getPointAt(u);
-    const tg = roadCurve.getTangentAt(u);
-    dashT.push({ x: p.x, y: p.y + 0.15, z: p.z, ry: Math.atan2(-tg.z, tg.x) });
-  }
-  instancedMeshes(g, CB(0.18, 0.02, 0.04, 0.01), M('#dcd6c4', 0.85), dashT);
+  const roadLen = roadCurve.getLength();
+  createSculptedRoad(g, roadCurve, {
+    segments: 88,
+    halfWidth: 0.26,
+    shoulderWidth: 0.05,
+    crownHeight: 0.012,
+    skirtDepth: 0.76,
+    batter: 0.14,
+    deckColor: '#565a5e',
+    curbColor: '#b5ab94',
+    skirtColor: '#76705d',
+    centerLineColor: '#e4dec8',
+    centerLineDash: [0.18, 0.2],
+    guardrailSide: 'outer',
+    outerOriginXZ: [-1.6, -0.2],
+    retainingPiers: true,
+    pierCount: 9,
+    pierBottomY: 0.16,
+    pierColor: '#6d6759',
+  });
+  // Anchor base gate apron and summit turnaround plaza so the road never hangs at either end
+  const roadStart = roadCurve.getPointAt(0);
+  const roadEnd = roadCurve.getPointAt(1);
+  add(g, C(0.68, 0.82, 0.22, 24), MStone('#76705d', 0.94), roadStart.x, 0.12, roadStart.z);
+  add(g, C(0.58, 0.72, 0.22, 24), MStone('#8f8878', 0.92), roadEnd.x, roadEnd.y - 0.1, roadEnd.z);
+  addTunnelPortal(g, roadStart, roadCurve.getTangentAt(0).negate(), {
+    stoneColor: '#6d6759',
+    trimColor: '#b5ab94',
+    scale: 0.74,
+    roadWidth: 0.56,
+  });
+
+  const capeKinds = ['sedan', 'suv', 'bakkie'] as const;
   const roadCars = ['#c33', '#e8c84a', '#e3e1da'].map((col, i) => {
-    const c = car(col, i === 1 ? 0.32 : 0.26, false);
+    const c = createDetailedVehicle(capeKinds[i], col, i === 1 ? 0.3 : 0.26, false);
     g.add(c);
     return c;
   });
@@ -2069,24 +2112,36 @@ export function capePoint(): THREE.Group {
     0.45
   );
   const bd = birds(g, 4, 4, 6);
-  g.userData.tick = (t: number) => {
+  const funUp = new THREE.Vector3();
+  const funRight = new THREE.Vector3();
+  const funWorldUp = new THREE.Vector3(0, 1, 0);
+  const funMat = new THREE.Matrix4();
+  g.userData.tick = (t: number, dt = 0.016) => {
     bmNew.rotation.y = -t * 1.5;
     sweepNew.rotation.y = bmNew.rotation.y;
     const fu = 0.5 + 0.46 * Math.sin(t * 0.14);
     const fp = funicularCurve.getPointAt(fu);
-    const ftg = funicularCurve.getTangentAt(fu);
-    funicularCar.position.set(fp.x, fp.y + 0.12, fp.z);
-    funicularCar.rotation.y = Math.atan2(-ftg.z, ftg.x);
+    const ftg = funicularCurve.getTangentAt(fu).normalize();
+    funRight.crossVectors(ftg, funWorldUp).normalize();
+    funUp.crossVectors(funRight, ftg).normalize();
+    funMat.makeBasis(ftg, funUp, funRight);
+    funicularCar.quaternion.setFromRotationMatrix(funMat);
+    funicularCar.position.set(fp.x + funUp.x * 0.09, fp.y + funUp.y * 0.09, fp.z + funUp.z * 0.09);
     spray(t);
     bd(t);
     roadCars.forEach((c, i) => {
-      const u = (((t * 0.028 * (i % 2 ? 1 : -1) + i / 3) % 1) + 1) % 1;
-      const p = roadCurve.getPointAt(u);
-      const tg = roadCurve.getTangentAt(u);
-      if (i % 2) tg.negate();
-      const lane = leftLaneOffset(tg.x, tg.z, 0.2);
-      c.position.set(p.x + lane.x, p.y + 0.16, p.z + lane.z);
-      c.rotation.y = headingYaw(tg.x, tg.z);
+      const dir = i % 2 ? -1 : 1;
+      const u = (((t * 0.028 * dir + i / 3) % 1) + 1) % 1;
+      driveVehicleAlongCurve(c, roadCurve, u, {
+        laneOffsetLeft: 0.115,
+        deckHeightOffset: 0.011,
+        dt,
+        curveLength: roadLen,
+        duPerSec: 0.028 * dir,
+        reverse: dir < 0,
+        time: t,
+        phase: i * 1.5,
+      });
     });
     roadLights.sync();
     surf.forEach((r, i) => {
@@ -3345,18 +3400,29 @@ export function golden(): THREE.Group {
     ] as const
   ).forEach(([x, z, a, b, h]) => rock(g, a, b, h, x, z, '#8e544a', '#c7ab7d', 0.15));
 
-  // R712 Highland Pass curving highway around Brandwag foot + touring vehicles
+  // R712 Highland Pass curving highway spanning seamlessly edge-to-edge on the stand
   const r712 = new THREE.CatmullRomCurve3([
-    new THREE.Vector3(-7.1, 0.25, 2.2),
-    new THREE.Vector3(-2.8, 0.25, 0.45),
-    new THREE.Vector3(1.8, 0.25, 0.35),
-    new THREE.Vector3(7.1, 0.25, 2.4),
+    new THREE.Vector3(-7.56, 0.21, 2.25),
+    new THREE.Vector3(-2.8, 0.21, 0.45),
+    new THREE.Vector3(1.8, 0.21, 0.35),
+    new THREE.Vector3(7.56, 0.21, 2.45),
   ]);
-  const roadGeo = new THREE.TubeGeometry(r712, 48, 0.28, 6, false);
-  roadGeo.scale(1, 0.12, 1);
-  add(g, roadGeo, MWet('#484d52', 0.86, 0.18, 0.05, 'plaster'), 0, 0.21, 0);
+  const r712Len = r712.getLength();
+  createSculptedRoad(g, r712, {
+    segments: 64,
+    halfWidth: 0.36,
+    shoulderWidth: 0.06,
+    crownHeight: 0.012,
+    skirtBottomY: 0.16,
+    batter: 0.08,
+    deckColor: '#484d52',
+    curbColor: '#9d9078',
+    skirtColor: '#8d6334',
+    centerLineColor: '#f2d982',
+    centerLineDash: [0.22, 0.24],
+  });
   const rvCars = [0, 1].map((i) => {
-    const c = car(i === 0 ? '#d8d4c8' : '#3a6289', 0.34, false);
+    const c = createDetailedVehicle(i === 0 ? 'suv' : 'bakkie', i === 0 ? '#d8d4c8' : '#3a6289', 0.34, false);
     g.add(c);
     return c;
   });
@@ -3393,16 +3459,21 @@ export function golden(): THREE.Group {
     0.6 + ((R(i + 3) * 4 + t * 0.2) % 3.5),
     Math.sin(i * 2.4 + t * 0.1) * (1 + R(i) * 5.5),
   ]);
-  g.userData.tick = (t: number) => {
+  g.userData.tick = (t: number, dt = 0.016) => {
     dd(t);
     rvCars.forEach((c, i) => {
-      const u = (((t * 0.045 * (i % 2 ? -1 : 1) + i * 0.45) % 1) + 1) % 1;
-      const p = r712.getPointAt(u);
-      const tg = r712.getTangentAt(u);
-      if (i % 2) tg.negate();
-      const lane = leftLaneOffset(tg.x, tg.z, 0.3);
-      c.position.set(p.x + lane.x, 0.24, p.z + lane.z);
-      c.rotation.y = headingYaw(tg.x, tg.z);
+      const dir = i % 2 ? -1 : 1;
+      const u = (((t * 0.045 * dir + i * 0.45) % 1) + 1) % 1;
+      driveVehicleAlongCurve(c, r712, u, {
+        laneOffsetLeft: 0.16,
+        deckHeightOffset: 0.011,
+        dt,
+        curveLength: r712Len,
+        duPerSec: 0.045 * dir,
+        reverse: dir < 0,
+        time: t,
+        phase: i * 1.4,
+      });
     });
     rvLights.sync();
   };
@@ -3575,13 +3646,28 @@ export function kruger(): THREE.Group {
   }
   grassTufts(g, grassT, ['#bea861', '#a89a58', '#8f9154']);
 
+  // Articulated Bush Elephant herd drinking & fanning ears on the dry mudflat shore
+  const krugerEles = (
+    [
+      [1.02, 1.32, 1.24, 0.58],
+      [1.96, 0.48, 1.02, 1.12],
+      [0.62, 2.34, 0.78, 0.36],
+    ] as const
+  ).map(([ex, ez, sc, ry]) => {
+    const ey = Math.max(0.155, krugerGroundHeight(ex, ez)) - 0.008;
+    return elephant(g, ex, ey, ez, sc, ry);
+  });
+
   const dd = drift(g, 45, '#e2c88e', 0.07, (i, t) => [
     Math.cos(i * 2.4 + t * 0.15) * (1 + R(i) * 5.5),
     0.45 + ((R(i + 3) * 3 + t * 0.25) % 2.5),
     Math.sin(i * 2.4 + t * 0.15) * (1 + R(i) * 5.5),
   ]);
-  g.userData.tick = (t: number) => {
+  g.userData.tick = (t: number, dt = 0.016) => {
     dd(t);
+    krugerEles.forEach((el, i) => {
+      el.userData.animate?.(t * 0.8 + i * 1.4, dt === 0);
+    });
   };
   return g;
 }
@@ -3746,8 +3832,10 @@ export function ponte(): THREE.Group {
     }
   }
   addStreetLampSet(g, ponteLamps);
+  const ponteKinds = ['sedan', 'suv', 'bakkie', 'sedan'] as const;
   const cs = Array.from({ length: 8 }, (_, i) => {
-    const c = car(
+    const c = createDetailedVehicle(
+      ponteKinds[i % 4],
       ['#c33', '#eee', '#36c', '#fc3', '#2a9d8f', '#222', '#e76f51', '#ddd'][i],
       0.45,
       false
@@ -3756,7 +3844,7 @@ export function ponte(): THREE.Group {
     return c;
   });
   const csLights = attachVehicleLights(g, cs);
-  g.userData.tick = (t: number) => {
+  g.userData.tick = (t: number, dt = 0.016) => {
     cs.forEach((c, i) => {
       const d = i % 2 ? 1 : -1;
       const a = i * 0.8 + t * 0.22 * d;
@@ -3766,6 +3854,7 @@ export function ponte(): THREE.Group {
       const lane = leftLaneOffset(tx, tz, 0.22);
       c.position.set(r * Math.cos(a) + lane.x, 0.2, r * Math.sin(a) + lane.z);
       c.rotation.y = headingYaw(tx, tz);
+      spinAndBounceVehicle(c, r * 0.22, t, dt, i * 0.9, 0.09 * d);
     });
     csLights.sync();
   };
@@ -3956,45 +4045,106 @@ export function boulders(): THREE.Group {
     instancedMeshes(g, new THREE.SphereGeometry(0.5, 6, 4), M('#d8d0bc', 0.65), shellT);
   }
 
-  // Batched background African penguin colony seated cleanly on rocks & beach
+  // Sculpted background African penguin colony seated cleanly on dry sand clear of boulders & boardwalk
+  const isValidPenguinSpot = (px: number, pz: number): boolean => {
+    if (Math.abs(px) > 6.1 || Math.abs(pz) > 6.1) return false;
+    if (Math.abs(px - 1.2) < 1.12 && pz > -3.95 && pz < 1.88) return false;
+    const boulderClearances: ReadonlyArray<readonly [number, number, number]> = [
+      [clusterA[0], clusterA[1], 1.78],
+      [clusterB[0], clusterB[1], 1.7],
+      [clusterC[0], clusterC[1], 1.65],
+      [-2.05, 0.45, 1.32],
+      [-0.2, -2.55, 1.32],
+    ];
+    for (const [bx, bz, br] of boulderClearances) {
+      if (Math.hypot(px - bx, pz - bz) < br) return false;
+    }
+    const gy = bouldersGroundHeight(px, pz);
+    return gy >= 0.175 && gy <= 0.36;
+  };
   const penguinSpot = (i: number): [number, number, number] => {
     const c = i % 3 === 0 ? clusterA : i % 3 === 1 ? clusterB : clusterC;
-    const a = R(i + 20) * 6.28;
-    const r = 1.15 + R(i + 30) * 0.85;
-    const px = c[0] + r * Math.cos(a);
-    const pz = c[1] + r * Math.sin(a);
-    return [px, Math.max(0.16, bouldersGroundHeight(px, pz)), pz];
+    for (let attempt = 0; attempt < 18; attempt++) {
+      const a = R(i + 20 + attempt * 7) * 6.28;
+      const r = 1.78 + R(i + 30 + attempt * 11) * 1.15;
+      const px = c[0] + r * Math.cos(a);
+      const pz = c[1] + r * Math.sin(a);
+      if (isValidPenguinSpot(px, pz)) {
+        return [px, bouldersGroundHeight(px, pz), pz];
+      }
+    }
+    const fx = -0.55 + ((i % 4) - 1.5) * 0.32;
+    const fz = -0.35 + Math.floor(i / 4) * 0.24;
+    return [fx, Math.max(0.175, bouldersGroundHeight(fx, fz)), fz];
   };
   const penT: InstanceTransform[] = [];
-  for (let i = 0; i < 36; i++) {
+  for (let i = 0; i < 24; i++) {
     const [px, py, pz] = penguinSpot(i + 100);
-    const sc = 0.45 + R(i + 5) * 0.14;
+    const sc = 0.95 + R(i + 5) * 0.25;
     penT.push({ x: px, y: py, z: pz, ry: R(i + 90) * 6.28, sx: sc, sy: sc, sz: sc });
   }
-  const bk = M('#1b2029', 0.58);
-  const wt = M('#e3e1d9', 0.68);
-  const pk = M('#d47c80', 0.62);
-  instancedMeshes(
-    g,
-    new THREE.SphereGeometry(0.22, 12, 10).scale(1, 1.5, 0.9).translate(0, 0.38, 0),
-    bk,
-    penT
+  const penBlk = hexToRgbNorm('#1d222c');
+  const penWht = hexToRgbNorm('#eae6db');
+  const colonyBodyGeo = loftToGeo(
+    buildLoftedBody(
+      [
+        { x: 0, y: 0.014, z: -0.004, rx: 0.044, ryTop: 0.043, ryBottom: 0.041 },
+        { x: 0, y: 0.085, z: 0.004, rx: 0.06, ryTop: 0.062, ryBottom: 0.056 },
+        { x: 0, y: 0.155, z: 0.008, rx: 0.052, ryTop: 0.054, ryBottom: 0.046 },
+        { x: 0, y: 0.205, z: 0.01, rx: 0.035, ryTop: 0.037, ryBottom: 0.035 },
+      ],
+      {
+        spineSegments: 9,
+        radialSegments: 10,
+        upHint: [0, 0, -1],
+        closed: true,
+        capDomeStart: 0.18,
+        capDomeEnd: 0.42,
+        colorAt: (u, sinUp) => {
+          const inBelly = smoothstep01(-0.08, -0.24, sinUp);
+          const belowNeck = 1 - smoothstep01(0.72, 0.78, u);
+          const chestBand =
+            smoothstep01(0.54, 0.58, u) * (1 - smoothstep01(0.63, 0.67, u));
+          return mixRgb(penBlk, penWht, inBelly * belowNeck * (1 - chestBand));
+        },
+      }
+    )
+  ).toNonIndexed();
+  const colonyFlip = loftToGeo(
+    buildSculptedBlade(
+      [
+        { span: 0, sweep: 0, camber: 0, halfChord: 0.019, halfThick: 0.006 },
+        { span: 0.045, sweep: -0.006, camber: 0.003, halfChord: 0.022, halfThick: 0.005 },
+        { span: 0.09, sweep: -0.012, camber: 0.002, halfChord: 0.01, halfThick: 0.0025 },
+      ],
+      { axis: 'x', spanSegments: 5, radialSegments: 6, baseRgb: penBlk, tipRgb: penBlk }
+    )
+  ).toNonIndexed();
+  const flipLGeo = colonyFlip.clone().rotateZ(-Math.PI * 0.44).translate(0.053, 0.155, 0.006);
+  const flipRGeo = colonyFlip.clone().scale(1, 1, -1).rotateZ(Math.PI * 0.44).translate(-0.053, 0.155, 0.006);
+  const mergedColony = mergeGeometries([colonyBodyGeo, flipLGeo, flipRGeo], false);
+  colonyBodyGeo.dispose();
+  colonyFlip.dispose();
+  flipLGeo.dispose();
+  flipRGeo.dispose();
+  if (mergedColony) {
+    mergedColony.computeBoundingSphere();
+    instancedMeshes(g, mergedColony, vertexMat('colony_penguin', 0.62, 0.25), penT);
+  }
+
+  // Close-up articulated foreground penguins along cove boulders & sandy pockets
+  const bouldersHeroes = (
+    [
+      [-1.52, -1.65, 1.35, 0.7],
+      [-1.95, -0.82, 1.25, 1.1],
+      [-0.45, 1.38, 1.3, 0.35],
+      [2.12, -0.75, 1.2, -1.1],
+      [0.25, -2.15, 1.25, 0.2],
+      [-2.15, 1.65, 1.2, 0.85],
+    ] as const
+  ).map(([px, pz, sc, ry]) =>
+    penguin(g, px, Math.max(0.165, bouldersGroundHeight(px, pz)), pz, sc, ry)
   );
-  instancedMeshes(
-    g,
-    new THREE.SphereGeometry(0.17, 12, 10).scale(1, 1.4, 0.6).translate(0, 0.34, 0.07),
-    wt,
-    penT
-  );
-  instancedMeshes(g, new THREE.SphereGeometry(0.12, 10, 8).translate(0, 0.78, 0), bk, penT);
-  instancedMeshes(g, new THREE.SphereGeometry(0.032, 6, 5).translate(0.075, 0.81, 0.085), pk, penT);
-  instancedMeshes(
-    g,
-    new THREE.SphereGeometry(0.032, 6, 5).translate(-0.075, 0.81, 0.085),
-    pk,
-    penT
-  );
-  instancedMeshes(g, CB(0.18, 0.035, 0.16, 0.01).translate(0, 0.02, 0.06), bk, penT);
 
   const boardBaseY = bouldersGroundHeight(1.2, -1.1);
   const colonySign = interpretiveSign('#d8a64a');
@@ -4064,8 +4214,11 @@ export function boulders(): THREE.Group {
   grassTufts(g, duneGrassT, ['#7d8d5e', '#9ba373', '#66754d']);
 
   const bd = birds(g, 3, 3, 5);
-  g.userData.tick = (t: number) => {
+  g.userData.tick = (t: number, dt = 0.016) => {
     bd(t);
+    bouldersHeroes.forEach((pg, i) => {
+      pg.userData.animate?.(t * 0.85 + i * 1.15, dt === 0);
+    });
   };
   return g;
 }
@@ -4277,7 +4430,7 @@ export function orlando(): THREE.Group {
     return c;
   });
   const ocLights = attachVehicleLights(g, oc);
-  g.userData.tick = (t: number) => {
+  g.userData.tick = (t: number, dt = 0.016) => {
     const y = 5.0 - 3.6 * Math.abs(Math.sin(t * 1.2));
     jp.position.y = y;
     cd.scale.y = 5.0 - y + 0.01;
@@ -4290,6 +4443,7 @@ export function orlando(): THREE.Group {
       const lane = leftLaneOffset(tx, tz, 0.24);
       c.position.set(4.9 * Math.cos(a) + lane.x, 0.21, 4.9 * Math.sin(a) + lane.z);
       c.rotation.y = headingYaw(tx, tz);
+      spinAndBounceVehicle(c, 4.9 * 0.2, t, dt, i * 1.1, 0.1);
     });
     ocLights.sync();
   };
