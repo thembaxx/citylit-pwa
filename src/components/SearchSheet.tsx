@@ -26,6 +26,8 @@ import { PRESS_SCALE, SPRING, revealItem, revealVariants, swapTransition } from 
 import { useSideDrawerLayout } from '../lib/useMediaQuery';
 import { usePWAInstall } from '../hooks/usePWAInstall';
 import type { LandmarkTag } from '../types/citylit';
+import { BrowseViewToggle } from './BrowseViewToggle';
+import { EraResults } from './EraResults';
 import { Menu, type MenuItem } from './ui/Menu';
 import { Sheet } from './ui/Sheet';
 
@@ -232,6 +234,7 @@ export function SearchSheet({
   const [locationHint, setLocationHint] = useState('');
   const [province, setProvince] = useState('All');
   const [selectedTag, setSelectedTag] = useState<LandmarkTag | 'All'>('All');
+  const [view, setView] = useState<'grid' | 'eras'>('grid');
   const [installDismissed, setInstallDismissed] = useState(() => {
     try {
       return localStorage.getItem('cl-inst-dismissed') === '1';
@@ -240,6 +243,7 @@ export function SearchSheet({
     }
   });
   const inputRef = useRef<HTMLInputElement>(null);
+  const resultsRef = useRef<HTMLDivElement>(null);
   // Phones browse in a bottom sheet; larger screens get a right-hand drawer
   // so the diorama stays visible beside the list.
   const sideDrawer = useSideDrawerLayout(1024);
@@ -271,6 +275,12 @@ export function SearchSheet({
     setProvince('All');
     setSelectedTag('All');
     setLocationHint('');
+  };
+
+  const switchView = (next: 'grid' | 'eras') => {
+    if (next === view) return;
+    setView(next);
+    if (resultsRef.current) resultsRef.current.scrollTop = 0;
   };
 
   const pick = (i: number) => {
@@ -593,38 +603,54 @@ export function SearchSheet({
         })}
       </div>
 
-      <div className="flex items-center justify-between gap-2 text-[12px] text-[#a9a69e] pb-2.5 shrink-0 tabular-nums">
-        <span>
+      <div className="flex flex-wrap items-center justify-between gap-x-2 gap-y-1.5 pb-2.5 shrink-0">
+        <span className="min-w-0 truncate text-[12px] text-[#a9a69e] tabular-nums">
           {filteredIndices.length} of {LANDMARKS.length} landmarks · {visited.size} stamped
         </span>
-        {hasActiveFilters && (
-          <button
-            type="button"
-            onClick={resetFilters}
-            className="text-[11.5px] text-[#e8b04a] hover:underline cursor-pointer shrink-0"
-          >
-            Reset filters
-          </button>
-        )}
+        <div className="ml-auto flex items-center gap-2">
+          {hasActiveFilters && (
+            <button
+              type="button"
+              onClick={resetFilters}
+              aria-label="Reset filters"
+              className="text-[11.5px] text-[#e8b04a] hover:underline cursor-pointer shrink-0"
+            >
+              Reset
+            </button>
+          )}
+          <BrowseViewToggle view={view} reducedMotion={reducedMotion} onChange={switchView} />
+        </div>
       </div>
 
-      <div className="flex-1 min-h-0 overflow-y-auto overscroll-contain pr-0.5">
-        <SearchResults
-          results={filteredIndices}
-          activeIndex={activeIndex}
-          favorites={favorites}
-          visited={visited}
-          thumbnails={thumbnails}
-          reducedMotion={reducedMotion}
-          query={query}
-          selectedTag={selectedTag}
-          province={province}
-          hasActiveFilters={hasActiveFilters}
-          onResetFilters={resetFilters}
-          onExploreQuery={() => void exploreQuery()}
-          onPick={pick}
-          onToggleFavorite={onToggleFavorite}
-        />
+      <div ref={resultsRef} className="flex-1 min-h-0 overflow-y-auto overscroll-contain pr-0.5">
+        {view === 'eras' && filteredIndices.length > 0 ? (
+          <EraResults
+            results={filteredIndices}
+            activeIndex={activeIndex}
+            favorites={favorites}
+            visited={visited}
+            thumbnails={thumbnails}
+            reducedMotion={reducedMotion}
+            onPick={pick}
+          />
+        ) : (
+          <SearchResults
+            results={filteredIndices}
+            activeIndex={activeIndex}
+            favorites={favorites}
+            visited={visited}
+            thumbnails={thumbnails}
+            reducedMotion={reducedMotion}
+            query={query}
+            selectedTag={selectedTag}
+            province={province}
+            hasActiveFilters={hasActiveFilters}
+            onResetFilters={resetFilters}
+            onExploreQuery={() => void exploreQuery()}
+            onPick={pick}
+            onToggleFavorite={onToggleFavorite}
+          />
+        )}
       </div>
     </Sheet>
   );
