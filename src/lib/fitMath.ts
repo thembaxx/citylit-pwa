@@ -68,11 +68,7 @@ function footprintInsidePolygon(
 }
 
 /** Largest scale ≤ `maxScale` whose centred footprint still fits the polygon. */
-function shrinkToPolygon(
-  bounds: PlanarBounds,
-  polygon: StandPolygon,
-  maxScale: number
-): number {
+function shrinkToPolygon(bounds: PlanarBounds, polygon: StandPolygon, maxScale: number): number {
   let lo = 0;
   let hi = maxScale;
   for (let i = 0; i < 20; i++) {
@@ -134,7 +130,10 @@ export function fitBoundsToPlinth(
 ): PlinthFit {
   const polygon = insetStandPolygon(defaultStandPolygon(halfExtent), 0);
   const b = standPolygonBounds(polygon);
-  const usable = Math.max(0.01, Math.min(b.maxX - b.minX, b.maxZ - b.minZ) * 0.5 - Math.max(0, margin));
+  const usable = Math.max(
+    0.01,
+    Math.min(b.maxX - b.minX, b.maxZ - b.minZ) * 0.5 - Math.max(0, margin)
+  );
   const rawHalfX = Math.max(0, (bounds.maxX - bounds.minX) * 0.5);
   const rawHalfZ = Math.max(0, (bounds.maxZ - bounds.minZ) * 0.5);
   const scale = Math.min(

@@ -100,7 +100,7 @@ export interface ScatterOptions {
 /** Angle distance on the circle, 0..PI. */
 export function angularDistance(a: number, b: number): number {
   const tau = Math.PI * 2;
-  const d = Math.abs(((a - b) % tau + tau) % tau);
+  const d = Math.abs((((a - b) % tau) + tau) % tau);
   return d > Math.PI ? tau - d : d;
 }
 

@@ -116,7 +116,7 @@ function buildAdjacency(vertexCount: number, indices: ArrayLike<number> | null):
  */
 export function bakeSurface(
   input: SurfaceBakeInput,
-  options: SurfaceBakeOptions = {},
+  options: SurfaceBakeOptions = {}
 ): Float32Array {
   const settings = { ...DEFAULTS, ...options };
   const { positions, normals } = input;

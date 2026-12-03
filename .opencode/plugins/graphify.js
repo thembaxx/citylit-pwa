@@ -27,7 +27,7 @@ const hasGraph = (directory) => existsSync(join(directory, "graphify-out", "grap
 // same id ("Duplicate plugin ID"), so the id carries this file's location. The
 // copies share one record of who was reminded, so a command gets one reminder.
 const location = [...import.meta.url].reduce((hash, ch) => (Math.imul(hash, 31) + ch.charCodeAt(0)) >>> 0, 7);
-const reminded = (globalThis.__graphifyReminded ??= new Set());
+const reminded = (globalThis.graphifyReminded ??= new Set());
 
 export default {
   id: `graphify-${location.toString(16)}`,

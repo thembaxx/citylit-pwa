@@ -1,5 +1,6 @@
 import { StrictMode } from 'react';
 import { createRoot } from 'react-dom/client';
+import { LazyMotion } from 'motion/react';
 import { App } from './App';
 import './index.css';
 
@@ -13,7 +14,9 @@ if (import.meta.env.DEV && lab === 'creatures') {
 } else {
   createRoot(root).render(
     <StrictMode>
-      <App />
+      <LazyMotion features={() => import('./lib/motionFeatures').then((m) => m.default)} strict>
+        <App />
+      </LazyMotion>
     </StrictMode>
   );
 }

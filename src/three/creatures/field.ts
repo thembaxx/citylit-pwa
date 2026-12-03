@@ -186,14 +186,11 @@ export class CreatureField {
     const bodyGeo = this.build.body.clone();
     bodyGeo.setAttribute('aInstance', this.instanceAttr);
 
-    this.bodyMaterial = createCreatureMaterial(
-      this.animationFor(this.species),
-      {
-        roughness: this.build.roughness,
-        metalness: this.build.metalness,
-        rim: this.build.wet ? 0.85 : 0.5,
-      }
-    );
+    this.bodyMaterial = createCreatureMaterial(this.animationFor(this.species), {
+      roughness: this.build.roughness,
+      metalness: this.build.metalness,
+      rim: this.build.wet ? 0.85 : 0.5,
+    });
     this.mesh = new THREE.InstancedMesh(bodyGeo, this.bodyMaterial, count);
     this.mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
     this.mesh.frustumCulled = false;
@@ -314,7 +311,13 @@ export class CreatureField {
       this.targetSpeed[i] = this.zone === 'ground' ? 0.14 : 0.35;
       this.instanceAttr.array[i * 4 + 3] = -1;
       if (this.effects && this.zone === 'water') {
-        this.effects.spawnRipple(this.ax[i], this.groundY + 0.012, this.az[i], 0.32 * this.scale[i], 1.2);
+        this.effects.spawnRipple(
+          this.ax[i],
+          this.groundY + 0.012,
+          this.az[i],
+          0.32 * this.scale[i],
+          1.2
+        );
         this.effects.spawnSplash(this.ax[i], this.groundY + 0.02, this.az[i], 4, 0.42, 0.045);
       } else if (this.effects && this.zone === 'ground') {
         this.effects.spawnDust(this.ax[i], this.groundY + 0.01, this.az[i], 3, 0.18, 0.06);

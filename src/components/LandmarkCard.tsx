@@ -31,7 +31,7 @@ import {
   type Icon,
 } from '@phosphor-icons/react';
 import { useEffect, useRef, useState } from 'react';
-import { AnimatePresence, motion, useMotionValue, type Variants } from 'motion/react';
+import { AnimatePresence, m, useMotionValue, type Variants } from 'motion/react';
 import { LANDMARKS } from '../data/landmarks';
 import { resolvePlaceEditorial } from '../lib/placeEditorial';
 import { animate, DURATION, EASE_SMOOTH_OUT, PRESS_SCALE, project, SPRING } from '../lib/motion';
@@ -630,7 +630,7 @@ export function LandmarkCard({
 
     return (
       <AnimatePresence initial={false}>
-        <motion.div
+        <m.div
           key="card-compact"
           exit={
             reducedMotion
@@ -639,7 +639,7 @@ export function LandmarkCard({
           }
           className="fixed left-[var(--cl-stage-inset)] bottom-0 z-10 w-full max-w-[560px] landscape:max-w-[380px] md:max-w-[490px] lg:max-w-[560px] pl-[calc(0.875rem+env(safe-area-inset-left,0px))] pr-[calc(0.875rem+env(safe-area-inset-right,0px))] pb-[calc(14px+env(safe-area-inset-bottom,0px))] pointer-events-none"
         >
-          <motion.div
+          <m.div
             layoutId="landmark-card-shell"
             layout={!reducedMotion}
             initial={reducedMotion ? false : { opacity: 0 }}
@@ -663,20 +663,20 @@ export function LandmarkCard({
               <small className="block text-[#e8b04a] tracking-[0.12em] uppercase text-[10.5px] truncate">
                 {lm.c}
               </small>
-              <motion.div
+              <m.div
                 layoutId="landmark-title"
                 transition={reducedMotion ? { duration: 0 } : SPRING.morph}
                 className="truncate font-serif-display italic text-[19px] leading-tight text-[#f3efe6]"
               >
                 {lm.k}
-              </motion.div>
+              </m.div>
             </div>
 
             <p className="m-0 text-[13px] leading-relaxed text-[#c2beb5]">{lm.f}</p>
 
             <div className="flex items-center justify-start gap-1.5">
               {compactActions.map(({ label, ariaLabel, icon: Icon, onClick, active }) => (
-                <motion.button
+                <m.button
                   key={label}
                   type="button"
                   whileTap={reducedMotion ? undefined : { scale: PRESS_SCALE }}
@@ -687,12 +687,12 @@ export function LandmarkCard({
                   className={`${smallBtn} ${active ? 'border-[#ff6b81] text-[#ff6b81]' : ''}`}
                 >
                   <Icon size={16} weight={active ? 'fill' : 'regular'} />
-                </motion.button>
+                </m.button>
               ))}
             </div>
 
             <div className="flex items-center gap-2">
-              <motion.button
+              <m.button
                 type="button"
                 whileTap={reducedMotion ? undefined : { scale: PRESS_SCALE }}
                 onClick={onPrev}
@@ -700,9 +700,9 @@ export function LandmarkCard({
                 className={`${smallBtn} w-8 h-8`}
               >
                 <CaretLeft size={14} />
-              </motion.button>
+              </m.button>
               <div className="flex-1 h-[3px] rounded-full bg-white/15 overflow-hidden">
-                <motion.div
+                <m.div
                   className="h-full w-full origin-left bg-[#e8b04a]"
                   initial={false}
                   animate={{ scaleX: progressPct / 100 }}
@@ -712,7 +712,7 @@ export function LandmarkCard({
               <span className="text-[11.5px] font-mono tabular-nums text-[#c2beb5] shrink-0">
                 {index + 1}/{LANDMARKS.length}
               </span>
-              <motion.button
+              <m.button
                 type="button"
                 whileTap={reducedMotion ? undefined : { scale: PRESS_SCALE }}
                 onClick={onNext}
@@ -720,8 +720,8 @@ export function LandmarkCard({
                 className={`${smallBtn} w-8 h-8`}
               >
                 <CaretRight size={14} />
-              </motion.button>
-              <motion.button
+              </m.button>
+              <m.button
                 type="button"
                 whileTap={reducedMotion ? undefined : { scale: PRESS_SCALE }}
                 onClick={onToggleCompact}
@@ -730,10 +730,10 @@ export function LandmarkCard({
                 className={`${smallBtn} w-8 h-8 border-[#e8b04a]/55 text-[#e8b04a] ml-auto`}
               >
                 <CaretUp size={15} weight="bold" />
-              </motion.button>
+              </m.button>
             </div>
-          </motion.div>
-        </motion.div>
+          </m.div>
+        </m.div>
       </AnimatePresence>
     );
   }
@@ -752,7 +752,7 @@ export function LandmarkCard({
 
   return (
     <AnimatePresence initial={false}>
-      <motion.div
+      <m.div
         key="card-full"
         ref={cardWrapRef}
         exit={
@@ -762,7 +762,7 @@ export function LandmarkCard({
         }
         className="fixed left-[var(--cl-stage-inset)] bottom-0 z-10 w-full max-w-[560px] landscape:max-w-[380px] md:max-w-[490px] md:landscape:max-w-[490px] lg:max-w-[560px] lg:landscape:max-w-[560px] pl-[calc(0.875rem+env(safe-area-inset-left,0px))] pr-[calc(0.875rem+env(safe-area-inset-right,0px))] pb-[calc(14px+env(safe-area-inset-bottom,0px))] pointer-events-none"
       >
-        <motion.div
+        <m.div
           ref={cardShellRef}
           layoutId="landmark-card-shell"
           layout={!reducedMotion}
@@ -871,7 +871,7 @@ export function LandmarkCard({
             {/* Card contents re-animate with a staggered fade when the
                 landmark switches (see cardContentVariants / cardItemVariants). */}
             <AnimatePresence mode="wait" initial={false} custom={slideCustom}>
-              <motion.div
+              <m.div
                 key={index}
                 custom={slideCustom}
                 variants={cardContentVariants}
@@ -879,7 +879,7 @@ export function LandmarkCard({
                 animate="animate"
                 exit="exit"
               >
-                <motion.div
+                <m.div
                   {...headerDrag}
                   ref={cardTitleRef}
                   style={{ x: dragX }}
@@ -903,17 +903,17 @@ export function LandmarkCard({
                   <small className="block text-[#e8b04a] tracking-[0.12em] uppercase text-[11px] [@media(max-width:374px)]:text-[10px] [@media(max-width:374px)]:tracking-[0.08em]">
                     {lm.c}
                   </small>
-                  <motion.h1
+                  <m.h1
                     layoutId="landmark-title"
                     transition={reducedMotion ? { duration: 0 } : SPRING.morph}
                     className="mt-1 mb-2.5 font-serif-display italic text-[27px] landscape:text-[21px] landscape:mb-2 [@media(max-height:700px)]:text-[23px] [@media(max-height:700px)]:mb-2 leading-[1.15] text-[#f3efe6] pr-2"
                   >
                     {lm.k}
-                  </motion.h1>
-                </motion.div>
+                  </m.h1>
+                </m.div>
 
                 <div className="overflow-hidden">
-                  <motion.p
+                  <m.p
                     custom={slideCustom}
                     variants={cardItemVariants}
                     initial="initial"
@@ -922,10 +922,10 @@ export function LandmarkCard({
                     className="text-[13.5px] landscape:text-[12.5px] leading-relaxed text-[#a9a69e] m-0 landscape:line-clamp-2 [@media(max-height:700px)]:line-clamp-2"
                   >
                     {lm.f}
-                  </motion.p>
+                  </m.p>
                 </div>
 
-                <motion.div
+                <m.div
                   custom={slideCustom}
                   variants={cardItemVariants}
                   initial="initial"
@@ -933,7 +933,7 @@ export function LandmarkCard({
                   exit="exit"
                   className="mt-2.5 flex flex-wrap items-center gap-2"
                 >
-                  <motion.button
+                  <m.button
                     type="button"
                     whileTap={reducedMotion ? undefined : { scale: PRESS_SCALE }}
                     onClick={onToggleDirection}
@@ -948,8 +948,8 @@ export function LandmarkCard({
                   >
                     <NavigationArrow size={13} weight={directionActive ? 'fill' : 'regular'} />
                     {directionActive ? 'Hide Direction' : 'Show Direction'}
-                  </motion.button>
-                  <motion.button
+                  </m.button>
+                  <m.button
                     type="button"
                     whileTap={reducedMotion ? undefined : { scale: PRESS_SCALE }}
                     onClick={() => setNotesOpen((v) => !v)}
@@ -973,9 +973,9 @@ export function LandmarkCard({
                       weight={notesOpen || notes.length > 0 ? 'fill' : 'regular'}
                     />
                     {notes.length > 0 ? `Add Note (${notes.length})` : 'Add Note'}
-                  </motion.button>
+                  </m.button>
                   {onToggleCutaway && cutawaySupported && (
-                    <motion.button
+                    <m.button
                       type="button"
                       whileTap={reducedMotion ? undefined : { scale: PRESS_SCALE }}
                       onClick={onToggleCutaway}
@@ -990,10 +990,10 @@ export function LandmarkCard({
                     >
                       <Stack size={13} weight={cutawayActive ? 'fill' : 'regular'} />
                       Inspect
-                    </motion.button>
+                    </m.button>
                   )}
                   {weather && (
-                    <motion.button
+                    <m.button
                       type="button"
                       whileTap={reducedMotion ? undefined : { scale: PRESS_SCALE }}
                       onClick={() => {
@@ -1009,15 +1009,15 @@ export function LandmarkCard({
                     >
                       <Gauge size={13} />
                       Weather Insight
-                    </motion.button>
+                    </m.button>
                   )}
                   <span className="text-[11px] text-[#a9a69e] truncate">
                     {directionActive
                       ? `${cardinal} · ${km.toLocaleString()} km → ${nextLm.k}`
                       : `Next: ${nextLm.k}`}
                   </span>
-                </motion.div>
-              </motion.div>
+                </m.div>
+              </m.div>
             </AnimatePresence>
             <div className="flex items-center gap-1.5 shrink-0">
               {[
@@ -1040,7 +1040,7 @@ export function LandmarkCard({
                   active: isFavorite,
                 },
               ].map(({ label, icon: Icon, onClick, active }) => (
-                <motion.button
+                <m.button
                   key={label}
                   type="button"
                   whileTap={reducedMotion ? undefined : { scale: PRESS_SCALE }}
@@ -1051,14 +1051,14 @@ export function LandmarkCard({
                   className={`${smallBtn} ${active ? 'border-[#ff6b81] text-[#ff6b81]' : ''}`}
                 >
                   <Icon size={16} weight={active ? 'fill' : 'regular'} />
-                </motion.button>
+                </m.button>
               ))}
             </div>
           </div>
 
-          {(onApplyCameraPreset || onStepPin) && (
-            <AnimatePresence mode="wait" initial={false} custom={slideCustom}>
-              <motion.div
+          <AnimatePresence mode="wait" initial={false} custom={slideCustom}>
+            {(onApplyCameraPreset || onStepPin) && (
+              <m.div
                 key={index}
                 custom={slideCustom}
                 variants={cardContentVariants}
@@ -1100,13 +1100,13 @@ export function LandmarkCard({
                     <span>Pins ({totalInteractivePins})</span>
                   </button>
                 )}
-              </motion.div>
-            </AnimatePresence>
-          )}
+              </m.div>
+            )}
+          </AnimatePresence>
 
           <AnimatePresence initial={false}>
             {notesOpen && (
-              <motion.div
+              <m.div
                 key="notes-drawer"
                 initial={reducedMotion ? { opacity: 0 } : { opacity: 0, height: 0 }}
                 animate={reducedMotion ? { opacity: 1 } : { opacity: 1, height: 'auto' }}
@@ -1380,12 +1380,12 @@ export function LandmarkCard({
                     </ul>
                   )}
                 </div>
-              </motion.div>
+              </m.div>
             )}
           </AnimatePresence>
 
           <AnimatePresence mode="wait" initial={false} custom={slideCustom}>
-            <motion.div
+            <m.div
               key={index}
               custom={slideCustom}
               variants={cardContentVariants}
@@ -1394,7 +1394,7 @@ export function LandmarkCard({
               exit="exit"
             >
               {editorial && (
-                <motion.div
+                <m.div
                   custom={slideCustom}
                   variants={cardItemVariants}
                   initial="initial"
@@ -1420,10 +1420,10 @@ export function LandmarkCard({
                       <ArrowSquareOut size={10} />
                     </a>
                   ))}
-                </motion.div>
+                </m.div>
               )}
 
-              <motion.div
+              <m.div
                 custom={slideCustom}
                 variants={cardItemVariants}
                 initial="initial"
@@ -1431,7 +1431,7 @@ export function LandmarkCard({
                 exit="exit"
                 className="flex items-center gap-2.5 mt-3 landscape:mt-2 [@media(max-height:700px)]:mt-2"
               >
-                <motion.button
+                <m.button
                   type="button"
                   whileTap={reducedMotion ? undefined : { scale: PRESS_SCALE }}
                   onClick={onOpenInfo}
@@ -1440,8 +1440,8 @@ export function LandmarkCard({
                 >
                   <Info size={15} />
                   Details
-                </motion.button>
-                <motion.button
+                </m.button>
+                <m.button
                   type="button"
                   whileTap={reducedMotion ? undefined : { scale: PRESS_SCALE }}
                   onClick={onPrev}
@@ -1449,9 +1449,9 @@ export function LandmarkCard({
                   className={smallBtn}
                 >
                   <CaretLeft size={16} />
-                </motion.button>
+                </m.button>
                 <div className="flex-1 h-[3px] rounded-full bg-white/15 overflow-hidden">
-                  <motion.div
+                  <m.div
                     className="h-full w-full origin-left bg-[#e8b04a]"
                     initial={false}
                     animate={{ scaleX: progressPct / 100 }}
@@ -1461,7 +1461,7 @@ export function LandmarkCard({
                 <span className="text-[11px] font-mono tabular-nums text-[#a9a69e]">
                   {index + 1}/{LANDMARKS.length}
                 </span>
-                <motion.button
+                <m.button
                   type="button"
                   whileTap={reducedMotion ? undefined : { scale: PRESS_SCALE }}
                   onClick={onNext}
@@ -1469,8 +1469,8 @@ export function LandmarkCard({
                   className={smallBtn}
                 >
                   <CaretRight size={16} />
-                </motion.button>
-                <motion.button
+                </m.button>
+                <m.button
                   type="button"
                   whileTap={reducedMotion ? undefined : { scale: PRESS_SCALE }}
                   onClick={onToggleCompact}
@@ -1479,96 +1479,90 @@ export function LandmarkCard({
                   className={`${smallBtn} border-[#e8b04a]/55 text-[#e8b04a]`}
                 >
                   <CaretDown size={15} weight="bold" />
-                </motion.button>
-              </motion.div>
+                </m.button>
+              </m.div>
 
-              {weather && (
-                <AnimatePresence initial={false}>
-                  {weatherInsightOpen && (
-                    <motion.div
-                      key="weather-insight"
-                      initial={
-                        reducedMotion ? false : { opacity: 0, clipPath: 'inset(0 0 100% 0)', y: -4 }
-                      }
-                      animate={
-                        reducedMotion
-                          ? { opacity: 1 }
-                          : { opacity: 1, clipPath: 'inset(0 0 0% 0)', y: 0, filter: 'blur(0px)' }
-                      }
-                      exit={
-                        reducedMotion
-                          ? { opacity: 0 }
-                          : {
-                              opacity: 0,
-                              clipPath: 'inset(0 0 100% 0)',
-                              y: -4,
-                              filter: 'blur(2px)',
-                            }
-                      }
-                      transition={{ duration: reducedMotion ? 0 : 0.35, ease: EASE_SMOOTH_OUT }}
-                      className="overflow-hidden"
-                    >
-                      <div className="mt-3 pt-3 border-t border-white/10 space-y-2">
-                        <div className="flex items-center gap-2">
-                          <AnimatedNumber
-                            value={weather.temp}
-                            suffix="°C"
-                            className="text-[15px] font-semibold text-[#f3efe6]"
-                            reducedMotion={reducedMotion}
-                          />
-                          <span className="text-[11px] text-[#e8b04a] truncate">
-                            {weather.label}
-                          </span>
-                          <span className="ml-auto text-[10px] font-mono tabular-nums text-[#a9a69e]">
-                            {weather.timeText} · {weather.city}
+              <AnimatePresence initial={false}>
+                {weather && weatherInsightOpen && (
+                  <m.div
+                    key="weather-insight"
+                    initial={
+                      reducedMotion ? false : { opacity: 0, clipPath: 'inset(0 0 100% 0)', y: -4 }
+                    }
+                    animate={
+                      reducedMotion
+                        ? { opacity: 1 }
+                        : { opacity: 1, clipPath: 'inset(0 0 0% 0)', y: 0, filter: 'blur(0px)' }
+                    }
+                    exit={
+                      reducedMotion
+                        ? { opacity: 0 }
+                        : {
+                            opacity: 0,
+                            clipPath: 'inset(0 0 100% 0)',
+                            y: -4,
+                            filter: 'blur(2px)',
+                          }
+                    }
+                    transition={{ duration: reducedMotion ? 0 : 0.35, ease: EASE_SMOOTH_OUT }}
+                    className="overflow-hidden"
+                  >
+                    <div className="mt-3 pt-3 border-t border-white/10 space-y-2">
+                      <div className="flex items-center gap-2">
+                        <AnimatedNumber
+                          value={weather.temp}
+                          suffix="°C"
+                          className="text-[15px] font-semibold text-[#f3efe6]"
+                          reducedMotion={reducedMotion}
+                        />
+                        <span className="text-[11px] text-[#e8b04a] truncate">{weather.label}</span>
+                        <span className="ml-auto text-[10px] font-mono tabular-nums text-[#a9a69e]">
+                          {weather.timeText} · {weather.city}
+                        </span>
+                      </div>
+                      <div className="grid grid-cols-2 gap-1.5">
+                        <div className="flex items-center justify-between px-2 py-1.5 rounded-lg bg-white/[0.03]">
+                          <div className="inline-flex items-center gap-1.5">
+                            <Drop size={12} className="text-[#a9a69e] shrink-0" />
+                            <span className="text-[10px] text-[#a9a69e]">Humidity</span>
+                          </div>
+                          <span className="text-[11px] font-medium text-[#f3efe6]">
+                            {humidityText!}
                           </span>
                         </div>
-                        <div className="grid grid-cols-2 gap-1.5">
-                          <div className="flex items-center justify-between px-2 py-1.5 rounded-lg bg-white/[0.03]">
-                            <div className="inline-flex items-center gap-1.5">
-                              <Drop size={12} className="text-[#a9a69e] shrink-0" />
-                              <span className="text-[10px] text-[#a9a69e]">Humidity</span>
-                            </div>
-                            <span className="text-[11px] font-medium text-[#f3efe6]">
-                              {humidityText!}
+                        <div className="flex items-center justify-between px-2 py-1.5 rounded-lg bg-white/[0.03]">
+                          <div className="inline-flex items-center gap-1.5">
+                            <Gauge size={12} className="text-[#a9a69e] shrink-0" />
+                            <span className="text-[10px] text-[#a9a69e]">Air quality</span>
+                          </div>
+                          <div className="flex items-center gap-1 text-[11px] font-medium">
+                            <span
+                              className="w-1.5 h-1.5 rounded-full shrink-0"
+                              style={{ backgroundColor: insight!.color }}
+                            />
+                            <span className="text-[#f3efe6]">{insight!.band}</span>
+                            <span className="ml-1 text-[10px] text-[#a9a69e]">
+                              · {insight!.score}
                             </span>
                           </div>
-                          <div className="flex items-center justify-between px-2 py-1.5 rounded-lg bg-white/[0.03]">
-                            <div className="inline-flex items-center gap-1.5">
-                              <Gauge size={12} className="text-[#a9a69e] shrink-0" />
-                              <span className="text-[10px] text-[#a9a69e]">Air quality</span>
-                            </div>
-                            <div className="flex items-center gap-1 text-[11px] font-medium">
-                              <span
-                                className="w-1.5 h-1.5 rounded-full shrink-0"
-                                style={{ backgroundColor: insight!.color }}
-                              />
-                              <span className="text-[#f3efe6]">{insight!.band}</span>
-                              <span className="ml-1 text-[10px] text-[#a9a69e]">
-                                · {insight!.score}
-                              </span>
-                            </div>
-                          </div>
-                        </div>
-                        <div className="text-[10px] text-[#7f7d77]">
-                          {weather.live
-                            ? 'Live observation · Open-Meteo'
-                            : 'Typical · climate model'}{' '}
-                          · Air quality estimated
                         </div>
                       </div>
-                    </motion.div>
-                  )}
-                </AnimatePresence>
-              )}
-            </motion.div>
+                      <div className="text-[10px] text-[#7f7d77]">
+                        {weather.live ? 'Live observation · Open-Meteo' : 'Typical · climate model'}{' '}
+                        · Air quality estimated
+                      </div>
+                    </div>
+                  </m.div>
+                )}
+              </AnimatePresence>
+            </m.div>
           </AnimatePresence>
-        </motion.div>
-      </motion.div>
+        </m.div>
+      </m.div>
 
       <AnimatePresence key="radial-actions">
         {radialPos && (
-          <motion.div
+          <m.div
             key="radial-backdrop"
             initial={{ opacity: 0 }}
             animate={{ opacity: 1 }}
@@ -1581,7 +1575,7 @@ export function LandmarkCard({
               {radialActions.map((act, idx) => {
                 const Icon = act.icon;
                 return (
-                  <motion.button
+                  <m.button
                     key={act.label}
                     type="button"
                     style={{ transformOrigin: 'bottom right' }}
@@ -1599,11 +1593,11 @@ export function LandmarkCard({
                     className={`absolute left-0 top-0 w-11 h-11 rounded-full grid place-items-center bg-[#181a22] border border-[#e8b04a]/60 text-[#f3efe6] hover:bg-[#e8b04a] hover:text-[#1a1405] shadow-xl cursor-pointer ${act.posClass}`}
                   >
                     <Icon size={18} />
-                  </motion.button>
+                  </m.button>
                 );
               })}
             </div>
-          </motion.div>
+          </m.div>
         )}
       </AnimatePresence>
     </AnimatePresence>

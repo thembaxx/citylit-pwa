@@ -31,9 +31,16 @@ export interface GroundPoint {
  * the surface another prop settles onto, or two cars parked close together
  * will stand on each other's roofs.
  */
-export function markGrounded(prop: object, label: string, points: readonly GroundPoint[]): GroundAnchor {
+export function markGrounded(
+  prop: object,
+  label: string,
+  points: readonly GroundPoint[]
+): GroundAnchor {
   const anchor: GroundAnchor = { label, points: points.map((p) => ({ x: p.x, y: p.y, z: p.z })) };
-  const target = prop as { userData?: Record<string, unknown>; traverse?: (fn: (o: unknown) => void) => void };
+  const target = prop as {
+    userData?: Record<string, unknown>;
+    traverse?: (fn: (o: unknown) => void) => void;
+  };
   target.userData = target.userData ?? {};
   target.userData.groundAnchor = anchor;
   target.traverse?.((child) => {

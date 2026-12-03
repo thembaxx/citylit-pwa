@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { AnimatePresence, motion, useMotionValue, useReducedMotion, useSpring } from 'motion/react';
+import { AnimatePresence, m, useMotionValue, useReducedMotion, useSpring } from 'motion/react';
 import { ambientAudio } from '../audio/ambientAudio';
 import { DURATION, EASE_SMOOTH_OUT, PRESS_SCALE, SPRING, useSpringFor } from '../lib/motion';
 import { useCoarsePointer } from '../lib/useMediaQuery';
@@ -33,6 +33,9 @@ const CARDINAL_TARGETS: ReadonlyArray<{ label: 'N' | 'E' | 'S' | 'W'; deg: numbe
 ];
 
 /** 36 engraved ticks around the bezel (every 10°). */
+/** Stable no-op teardown so every effect returns cleanup on every branch. */
+const NOOP = () => {};
+
 const TICKS = Array.from({ length: 36 }, (_, i) => {
   const deg = i * 10;
   const angle = ((deg - 90) * Math.PI) / 180;
@@ -104,7 +107,7 @@ export function Compass({
   const lastReadoutRef = useRef({ bearing: -1, tilt: Number.NaN, mode: '', active: '' });
 
   const showReadout = hovered || focused || dragging || readoutPinned;
-  // One 100ms press cue for every compass control; dropped entirely on reduced motion.
+  // One 100ms press cue for every compass control; dropped entirely on reduced m.
   const tapFeedback = reduce
     ? {}
     : {
@@ -140,7 +143,7 @@ export function Compass({
   const didInitNeedleRef = useRef(false);
 
   useEffect(() => {
-    return angle.on('change', (deg) => {
+    const unsubscribe = angle.on('change', (deg) => {
       const dial = needleRef.current;
       if (dial) {
         const wanted = `rotate(${deg.toFixed(1)} ${C} ${C})`;
@@ -154,10 +157,11 @@ export function Compass({
         if (pip.getAttribute('transform') !== wanted) pip.setAttribute('transform', wanted);
       }
     });
+    return () => unsubscribe();
   }, [angle]);
 
   useEffect(() => {
-    if (!visible) return undefined;
+    if (!visible) return NOOP;
     let raf = 0;
     let lastTelemetryPush = 0;
 
@@ -440,7 +444,7 @@ export function Compass({
     >
       <div className="relative flex items-center justify-center">
         {!reduce && pulseState.seq > 0 && (
-          <motion.span
+          <m.span
             key={`lm-pulse-${pulseState.seq}`}
             aria-hidden="true"
             initial={{ scale: 0.92, opacity: 0.72 }}
@@ -450,7 +454,7 @@ export function Compass({
           />
         )}
         {!reduce && resetPulseSeq > 0 && (
-          <motion.span
+          <m.span
             key={`reset-pulse-${resetPulseSeq}`}
             aria-hidden="true"
             initial={{ scale: 0.94, opacity: 0.6 }}
@@ -459,7 +463,7 @@ export function Compass({
             className="pointer-events-none absolute inset-0 rounded-full border border-white/70"
           />
         )}
-        <motion.div
+        <m.div
           ref={dialRef}
           {...tapFeedback}
           className="compass__dial focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#e8b04a]"
@@ -617,13 +621,13 @@ export function Compass({
               <circle cx={C} cy={C} r="1" fill="#f6efe6" />
             </g>
           </svg>
-        </motion.div>
+        </m.div>
       </div>
 
       {/* Expandable numeric bearing & quick cardinal / reset readout on hover/drag/focus */}
       <AnimatePresence>
         {showReadout && (
-          <motion.div
+          <m.div
             initial={reduce ? { opacity: 0 } : { opacity: 0, x: -6, scale: 0.96 }}
             animate={reduce ? { opacity: 1 } : { opacity: 1, x: 0, scale: 1 }}
             exit={reduce ? { opacity: 0 } : { opacity: 0, x: -6, scale: 0.96 }}
@@ -657,7 +661,7 @@ export function Compass({
                   {CARDINAL_TARGETS.map((c) => {
                     const active = activeCardinal === c.label;
                     return (
-                      <motion.button
+                      <m.button
                         key={c.label}
                         type="button"
                         {...tapFeedback}
@@ -672,11 +676,11 @@ export function Compass({
                         }`}
                       >
                         {c.label}
-                      </motion.button>
+                      </m.button>
                     );
                   })}
                 </div>
-                <motion.button
+                <m.button
                   type="button"
                   {...tapFeedback}
                   onClick={(ev) => {
@@ -686,10 +690,10 @@ export function Compass({
                   className="w-full h-6 rounded-md text-[10.5px] font-medium bg-[#e8b04a]/12 border border-[#e8b04a]/45 text-[#e8b04a] hover:bg-[#e8b04a]/22 transition-colors cursor-pointer"
                 >
                   Reset Camera
-                </motion.button>
+                </m.button>
               </div>
             ) : (
-              <motion.button
+              <m.button
                 type="button"
                 {...tapFeedback}
                 onClick={(ev) => {
@@ -699,9 +703,9 @@ export function Compass({
                 className="h-6 px-2 rounded-md text-[10.5px] font-medium bg-white/[0.05] border border-white/12 text-[#f3efe6] hover:border-[#e8b04a]/70 hover:text-[#e8b04a] transition-colors cursor-pointer"
               >
                 Reset Globe View
-              </motion.button>
+              </m.button>
             )}
-          </motion.div>
+          </m.div>
         )}
       </AnimatePresence>
     </div>

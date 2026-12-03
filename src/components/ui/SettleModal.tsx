@@ -1,10 +1,5 @@
-import {
-  Dialog,
-  DialogBackdrop,
-  DialogContent,
-  DialogTitle,
-} from '@ui-sdk/react/dialog';
-import { motion } from 'motion/react';
+import { Dialog, DialogBackdrop, DialogContent, DialogTitle } from '@ui-sdk/react/dialog';
+import { m } from 'motion/react';
 import { useEffect, useRef, type ReactNode } from 'react';
 import { ambientAudio } from '../../audio/ambientAudio';
 import { EASE_SMOOTH_OUT } from '../../lib/motion';
@@ -64,13 +59,13 @@ export function SettleModal({
         className={`w-[calc(100%-32px)] max-w-md max-h-[calc(100dvh-32px)] overflow-y-auto bg-[#14161e] border border-white/15 rounded-3xl px-5 py-6 shadow-2xl no-scrollbar ${className}`}
       >
         {typeof title === 'string' && <DialogTitle className="sr-only">{title}</DialogTitle>}
-        <motion.div
+        <m.div
           initial={reducedMotion ? false : inner.initial}
           animate={reducedMotion ? { opacity: 1, scale: 1, y: 0 } : inner.animate}
           transition={reducedMotion ? { duration: 0 } : undefined}
         >
           {children}
-        </motion.div>
+        </m.div>
       </DialogContent>
     </Dialog>
   );

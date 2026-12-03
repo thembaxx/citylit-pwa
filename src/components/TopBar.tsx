@@ -9,7 +9,7 @@ import {
   SunHorizon,
 } from '@phosphor-icons/react';
 import type { ComponentType } from 'react';
-import { AnimatePresence, motion } from 'motion/react';
+import { AnimatePresence, m } from 'motion/react';
 import { DURATION, EASE_SMOOTH_OUT, PRESS_SCALE, SPRING, swapTransition } from '../lib/motion';
 import { resolveTheme } from '../lib/theme';
 import type { ThemeSetting } from '../types/citylit';
@@ -51,7 +51,7 @@ function IconButton({
   reducedMotion,
 }: IconButtonProps) {
   return (
-    <motion.button
+    <m.button
       type="button"
       whileTap={reducedMotion ? undefined : { scale: PRESS_SCALE }}
       transition={SPRING.snappy}
@@ -67,7 +67,7 @@ function IconButton({
       }`}
     >
       <AnimatePresence mode="wait" initial={false}>
-        <motion.span
+        <m.span
           key={label + String(active)}
           initial={
             reducedMotion ? { opacity: 0 } : { opacity: 0, scale: 0.94, filter: 'blur(2px)' }
@@ -78,9 +78,9 @@ function IconButton({
           className="grid place-items-center"
         >
           <Icon size={18} weight={accent ? 'bold' : 'regular'} />
-        </motion.span>
+        </m.span>
       </AnimatePresence>
-    </motion.button>
+    </m.button>
   );
 }
 
@@ -105,7 +105,7 @@ export function TopBar({
   return (
     <>
       {!fullscreen && (
-        <motion.header
+        <m.header
           initial={reducedMotion ? false : { opacity: 0, y: -8 }}
           animate={{ opacity: 1, y: 0 }}
           transition={
@@ -170,11 +170,11 @@ export function TopBar({
               reducedMotion={reducedMotion}
             />
           </div>
-        </motion.header>
+        </m.header>
       )}
 
       {fullscreen && (
-        <motion.button
+        <m.button
           type="button"
           whileTap={reducedMotion ? undefined : { scale: PRESS_SCALE }}
           onClick={onToggleFullscreen}
@@ -188,7 +188,7 @@ export function TopBar({
           className="fixed right-[calc(1rem+env(safe-area-inset-right,0px))] top-[calc(14px+env(safe-area-inset-top,0px))] z-20 w-10 h-10 rounded-full grid place-items-center bg-[#121319]/90 border border-white/15 text-[#f3efe6] hover:border-[#e8b04a] hover:text-[#e8b04a] cursor-pointer"
         >
           <CornersIn size={18} />
-        </motion.button>
+        </m.button>
       )}
     </>
   );

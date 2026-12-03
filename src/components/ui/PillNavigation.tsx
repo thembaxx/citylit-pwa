@@ -1,5 +1,5 @@
 import type { ReactNode } from 'react';
-import { motion } from 'motion/react';
+import { m } from 'motion/react';
 import { ambientAudio } from '../../audio/ambientAudio';
 import { PRESS_SCALE, SPRING } from '../../lib/motion';
 
@@ -40,7 +40,7 @@ export function PillNavigation<T extends string>({
       {options.map((option) => {
         const active = option.value === value;
         return (
-          <motion.button
+          <m.button
             key={option.value}
             type="button"
             role="tab"
@@ -59,14 +59,14 @@ export function PillNavigation<T extends string>({
               (reducedMotion ? (
                 <span className="absolute inset-0 rounded-lg bg-[#e8b04a]" />
               ) : (
-                <motion.span
+                <m.span
                   layoutId={layoutId}
                   className="absolute inset-0 rounded-lg bg-[#e8b04a] shadow-[0_2px_8px_rgba(0,0,0,0.35)]"
                   transition={SPRING.snappy}
                 />
               ))}
             <span className="relative z-10 inline-flex items-center gap-1">{option.label}</span>
-          </motion.button>
+          </m.button>
         );
       })}
     </div>

@@ -224,8 +224,9 @@ export function resolveHabitat(conditions: HabitatConditions): HabitatEntry[] {
   const band = timeBandForHour(conditions.hour);
   const weather = weatherBandFor(conditions.rain, conditions.wind, conditions.storm);
   const season = habitatSeasonForMonth(conditions.month);
-  const month =
-    Number.isFinite(conditions.month) ? ((((Math.floor(conditions.month) - 1) % 12) + 12) % 12) + 1 : 1;
+  const month = Number.isFinite(conditions.month)
+    ? ((((Math.floor(conditions.month) - 1) % 12) + 12) % 12) + 1
+    : 1;
   const rank: Record<HabitatEntry['priority'], number> = { hero: 0, mid: 1, ambient: 2 };
   const out: HabitatEntry[] = [];
   for (const entry of HABITATS) {

@@ -1,9 +1,5 @@
 import * as THREE from 'three';
-import {
-  getCarHeadlightMat,
-  getCarPoolMat,
-  getCarTaillightMat,
-} from './primitives';
+import { getCarHeadlightMat, getCarPoolMat, getCarTaillightMat } from './primitives';
 
 export interface VehicleLightPose {
   /** Ground position of the vehicle centre. */
@@ -172,22 +168,7 @@ export function createVehicleLightBatch(maxVehicles: number): VehicleLightBatch 
         );
         placeInstance(tails, i * 2 + side, pose, -0.55, 0.15, z, 0, pose.yaw, 0, s, s, s, cos, sin);
       }
-      placeInstance(
-        pools,
-        i,
-        pose,
-        1.02,
-        0.006,
-        0,
-        0,
-        pose.yaw,
-        0,
-        1.5 * s,
-        1,
-        0.8 * s,
-        cos,
-        sin
-      );
+      placeInstance(pools, i, pose, 1.02, 0.006, 0, 0, pose.yaw, 0, 1.5 * s, 1, 0.8 * s, cos, sin);
     }
     beams.count = count * 2;
     tails.count = count * 2;

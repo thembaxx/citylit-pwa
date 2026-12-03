@@ -4,27 +4,27 @@
  * length; a crater or quarry by depth. Keeping the measure explicit prevents a
  * diameter from being presented as a height.
  */
-export type ScaleMeasure = 'height' | 'span' | 'length' | 'depth'
+export type ScaleMeasure = 'height' | 'span' | 'length' | 'depth';
 
 /** One seeded, real-world dimension for a landmark diorama. */
 export interface ScaleFact {
   /** The real-world magnitude in metres, or null when the sources give none. */
-  magnitudeM: number | null
+  magnitudeM: number | null;
   /** What the magnitude actually measures. */
-  measure: ScaleMeasure
+  measure: ScaleMeasure;
   /** Short human label, e.g. 'summit height' or 'north pylon'. */
-  label: string
+  label: string;
   /**
    * A dot's y coordinate that clearly sits at the top of the modelled group.
    * Omitted when the engine should measure the group itself.
    */
-  modelUnits?: number
+  modelUnits?: number;
   /**
    * Explicit metres-per-unit ratio for this site, when one has been curated.
    * When absent, `siteMetresPerUnit()` derives it from `magnitudeM / modelUnits`.
    * Props stay at ~human scale; terrain compression is disclosed per site.
    */
-  metresPerUnit?: number
+  metresPerUnit?: number;
 }
 
 /**
@@ -316,32 +316,32 @@ export const SCALE_FACTS: Readonly<Record<string, ScaleFact>> = {
     measure: 'height',
     label: 'dolerite column height',
   },
-}
+};
 
 /** Reference heights used to turn a magnitude into a familiar comparison. */
 export const REFERENCE_HEIGHTS: Readonly<Record<'person' | 'springbok' | 'eiffel', number>> = {
   person: 1.7,
   springbok: 0.9,
   eiffel: 330,
-}
+};
 
 /** Read one reference height in metres. */
 export function referenceHeightM(kind: 'person' | 'springbok' | 'eiffel'): number {
-  return REFERENCE_HEIGHTS[kind]
+  return REFERENCE_HEIGHTS[kind];
 }
 
 /** Format a magnitude in metres with a deterministic en-ZA thousands separator. */
 export function formatMetres(m: number | null): string {
-  if (m == null || !Number.isFinite(m)) return '—'
-  const rounded = Math.round(m * 10) / 10
-  const [whole, fraction] = String(rounded).split('.')
-  const grouped = whole.replace(/\B(?=(\d{3})+(?!\d))/g, ',')
-  return `${grouped}${fraction ? `.${fraction}` : ''} m`
+  if (m == null || !Number.isFinite(m)) return '—';
+  const rounded = Math.round(m * 10) / 10;
+  const [whole, fraction] = String(rounded).split('.');
+  const grouped = whole.replace(/\B(?=(\d{3})+(?!\d))/g, ',');
+  return `${grouped}${fraction ? `.${fraction}` : ''} m`;
 }
 
 /** Divide a magnitude by a reference, returning 0 for unusable values. */
 export function scaleRatio(magnitudeM: number, referenceM: number): number {
-  if (!Number.isFinite(magnitudeM) || !Number.isFinite(referenceM)) return 0
-  if (magnitudeM <= 0 || referenceM <= 0) return 0
-  return magnitudeM / referenceM
+  if (!Number.isFinite(magnitudeM) || !Number.isFinite(referenceM)) return 0;
+  if (magnitudeM <= 0 || referenceM <= 0) return 0;
+  return magnitudeM / referenceM;
 }

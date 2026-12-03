@@ -78,7 +78,14 @@ import {
   type InstanceTransform,
 } from './primitives';
 import { prepareCanvasTexture } from '../shaders';
-import { awning, bench as benchProp, bin, interpretiveSign, picnicTable, taxiShelter } from './propKit';
+import {
+  awning,
+  bench as benchProp,
+  bin,
+  interpretiveSign,
+  picnicTable,
+  taxiShelter,
+} from './propKit';
 import { attachVehicleLights } from './vehicleLightKit';
 import {
   addLighthouseSweep,
@@ -122,7 +129,14 @@ export function augrabies(): THREE.Group {
     [-4.9, 4.2, 1.3, 0.55],
     [5.1, 4.0, 1.35, 0.58],
   ]) {
-    const dome = add(g, new THREE.SphereGeometry(1.1, 20, 12), MStone('#8a725d', 0.88, 0.025), dx, 0.35, dz);
+    const dome = add(
+      g,
+      new THREE.SphereGeometry(1.1, 20, 12),
+      MStone('#8a725d', 0.88, 0.025),
+      dx,
+      0.35,
+      dz
+    );
     dome.scale.set(sx, sy, 1.25);
   }
 
@@ -134,11 +148,13 @@ export function augrabies(): THREE.Group {
 
   // Wet near-black biotite-gneiss plunge apron
   const wetRock = MStone('#3d342c', 0.68, 0.025);
-  ([
-    [0.1, -3.9, 1.55],
-    [-0.88, -3.7, 0.7],
-    [0.96, -3.65, 0.65],
-  ] as const).forEach(([wx, wz, wr]) => {
+  (
+    [
+      [0.1, -3.9, 1.55],
+      [-0.88, -3.7, 0.7],
+      [0.96, -3.65, 0.65],
+    ] as const
+  ).forEach(([wx, wz, wr]) => {
     add(g, C(wr, wr * 1.12, 0.05, 28), wetRock, wx, 0.245, wz).scale.z = 0.72;
   });
 
@@ -218,11 +234,26 @@ export function augrabies(): THREE.Group {
   cableBatch(
     g,
     [
-      [[-2.9, 3.66, -2.02], [-2.9, 3.98, -2.02]],
-      [[-1.6, 3.66, -2.02], [-1.6, 3.98, -2.02]],
-      [[-1.6, 3.66, -1.28], [-1.6, 3.98, -1.28]],
-      [[-2.9, 3.98, -2.02], [-1.6, 3.98, -2.02]],
-      [[-1.6, 3.98, -2.02], [-1.6, 3.98, -1.28]],
+      [
+        [-2.9, 3.66, -2.02],
+        [-2.9, 3.98, -2.02],
+      ],
+      [
+        [-1.6, 3.66, -2.02],
+        [-1.6, 3.98, -2.02],
+      ],
+      [
+        [-1.6, 3.66, -1.28],
+        [-1.6, 3.98, -1.28],
+      ],
+      [
+        [-2.9, 3.98, -2.02],
+        [-1.6, 3.98, -2.02],
+      ],
+      [
+        [-1.6, 3.98, -2.02],
+        [-1.6, 3.98, -1.28],
+      ],
     ],
     0.022,
     railMat
@@ -240,14 +271,37 @@ export function augrabies(): THREE.Group {
     add(br, CB(1.9, 0.06, 0.48, 0.02), plank, 0, 0.46, 0);
     const segs: Array<readonly [[number, number, number], [number, number, number]]> = [];
     for (const rz of [-0.2, 0.2]) {
-      segs.push([[-0.88, 0.84, rz], [0.88, 0.84, rz]]);
-      for (const px of [-0.88, -0.3, 0.3, 0.88]) segs.push([[px, 0.48, rz], [px, 0.84, rz]]);
+      segs.push([
+        [-0.88, 0.84, rz],
+        [0.88, 0.84, rz],
+      ]);
+      for (const px of [-0.88, -0.3, 0.3, 0.88])
+        segs.push([
+          [px, 0.48, rz],
+          [px, 0.84, rz],
+        ]);
     }
     cableBatch(br, segs, 0.018, railMat);
   });
   addStreetLampSet(g, [
-    { x: -2.86, y: 3.66, z: -1.32, kind: 'lantern', scale: 0.78, color: '#ffd688', poolRadius: 0.72 },
-    { x: -1.64, y: 3.66, z: -1.98, kind: 'lantern', scale: 0.78, color: '#ffd688', poolRadius: 0.72 },
+    {
+      x: -2.86,
+      y: 3.66,
+      z: -1.32,
+      kind: 'lantern',
+      scale: 0.78,
+      color: '#ffd688',
+      poolRadius: 0.72,
+    },
+    {
+      x: -1.64,
+      y: 3.66,
+      z: -1.98,
+      kind: 'lantern',
+      scale: 0.78,
+      color: '#ffd688',
+      poolRadius: 0.72,
+    },
     { x: -0.5, y: 0.49, z: 0.98, kind: 'bollard', scale: 0.72, color: '#ffd080', poolRadius: 0.6 },
     { x: 1.2, y: 0.49, z: 0.62, kind: 'bollard', scale: 0.72, color: '#ffd080', poolRadius: 0.6 },
     { x: -0.4, y: 0.49, z: 3.18, kind: 'bollard', scale: 0.72, color: '#ffd080', poolRadius: 0.6 },
@@ -318,9 +372,18 @@ export function salt(): THREE.Group {
   cableBatch(
     en,
     [
-      [[0, 2.92, 1.18], [-0.34, 2.05, 1.38]],
-      [[0, 2.92, 1.18], [0.34, 2.05, 1.38]],
-      [[0, 2.92, 1.18], [0, 2.55, 1.32]],
+      [
+        [0, 2.92, 1.18],
+        [-0.34, 2.05, 1.38],
+      ],
+      [
+        [0, 2.92, 1.18],
+        [0.34, 2.05, 1.38],
+      ],
+      [
+        [0, 2.92, 1.18],
+        [0, 2.55, 1.32],
+      ],
     ],
     0.018,
     M('#aeb8bd', 0.35, 0.72)
@@ -354,8 +417,24 @@ export function salt(): THREE.Group {
     roof: '#465260',
   });
   addStreetLampSet(g, [
-    { x: 2.75, y: 0.18, z: -2.02, kind: 'bollard', scale: 0.82, color: '#ff7022', poolRadius: 0.56 },
-    { x: 4.45, y: 0.18, z: -2.02, kind: 'bollard', scale: 0.82, color: '#ff7022', poolRadius: 0.56 },
+    {
+      x: 2.75,
+      y: 0.18,
+      z: -2.02,
+      kind: 'bollard',
+      scale: 0.82,
+      color: '#ff7022',
+      poolRadius: 0.56,
+    },
+    {
+      x: 4.45,
+      y: 0.18,
+      z: -2.02,
+      kind: 'bollard',
+      scale: 0.82,
+      color: '#ff7022',
+      poolRadius: 0.56,
+    },
     { x: 2.15, y: 0.18, z: -1.35, kind: 'bollard', scale: 0.8, color: '#ff7022', poolRadius: 0.54 },
     { x: 1.4, y: 0.18, z: -0.7, kind: 'bollard', scale: 0.8, color: '#ff7022', poolRadius: 0.54 },
     { x: -2.55, y: 0.18, z: 1.85, kind: 'bollard', scale: 0.8, color: '#ff7022', poolRadius: 0.54 },
@@ -427,7 +506,9 @@ export function bloukrans(): THREE.Group {
     [-0.26, 0.26].forEach((zOff) => add(g, C(0.08, 0.1, 4.65 - y, 8), cn, x, (y + 4.65) / 2, zOff));
   }
   add(g, CB(11, 0.2, 0.92, 0.03), roadMat, 0, 4.72, 0);
-  [-0.4, 0.4].forEach((z) => add(g, CB(11, 0.22, 0.05, 0.01), M('#858d86', 0.42, 0.65), 0, 4.92, z));
+  [-0.4, 0.4].forEach((z) =>
+    add(g, CB(11, 0.22, 0.05, 0.01), M('#858d86', 0.42, 0.65), 0, 4.92, z)
+  );
 
   // Under-deck suspended steel mesh bungee catwalk & center-crown jump gantry
   add(g, CB(3.8, 0.04, 0.36, 0.01), M('#4f575f', 0.4, 0.72), 0, 4.18, 0);
@@ -435,7 +516,10 @@ export function bloukrans(): THREE.Group {
   const catwalkSusp: Array<readonly [[number, number, number], [number, number, number]]> = [];
   for (let i = -3; i <= 3; i++) {
     for (const z of [-0.16, 0.16]) {
-      catwalkSusp.push([[i * 0.55, 4.62, z], [i * 0.55, 4.18, z]]);
+      catwalkSusp.push([
+        [i * 0.55, 4.62, z],
+        [i * 0.55, 4.18, z],
+      ]);
     }
   }
   cableBatch(g, catwalkSusp, 0.014, M('#8c949c', 0.4, 0.7));
@@ -463,7 +547,15 @@ export function bloukrans(): THREE.Group {
     });
   }
   bloukransLamps.push(
-    { x: -0.45, y: 4.2, z: -0.22, kind: 'lantern', scale: 0.65, color: '#e2f2ff', poolRadius: 0.65 },
+    {
+      x: -0.45,
+      y: 4.2,
+      z: -0.22,
+      kind: 'lantern',
+      scale: 0.65,
+      color: '#e2f2ff',
+      poolRadius: 0.65,
+    },
     { x: 0.45, y: 4.2, z: 0.22, kind: 'lantern', scale: 0.65, color: '#e2f2ff', poolRadius: 0.65 }
   );
   addStreetLampSet(g, bloukransLamps);
@@ -722,7 +814,14 @@ export function robben(): THREE.Group {
   const keeperDetail = new THREE.Group();
   keeperDetail.position.set(-1.2, 0.51, 1.6);
   doorSurround(keeperDetail, { x: 0.18, y: -0.02, z: 0.27, width: 0.2, height: 0.3, depth: 0.08 });
-  facadeWindow(keeperDetail, { x: -0.19, y: 0.02, z: 0.27, width: 0.16, height: 0.18, depth: 0.07 });
+  facadeWindow(keeperDetail, {
+    x: -0.19,
+    y: 0.02,
+    z: 0.27,
+    width: 0.16,
+    height: 0.18,
+    depth: 0.07,
+  });
   g.add(mergeByMaterial(keeperDetail));
 
   for (let i = 0; i < 14; i++) {
@@ -796,7 +895,14 @@ export function robben(): THREE.Group {
   for (let i = 0; i < 30; i++) {
     const a = R(i) * 6.28;
     const r = 1.2 + R(i + 4) * 2.5;
-    bushT.push({ x: -0.3 + r * Math.cos(a), y: 0.35, z: 0.2 + r * Math.sin(a), sx: 0.45, sy: 0.28, sz: 0.45 });
+    bushT.push({
+      x: -0.3 + r * Math.cos(a),
+      y: 0.35,
+      z: 0.2 + r * Math.sin(a),
+      sx: 0.45,
+      sy: 0.28,
+      sz: 0.45,
+    });
   }
   instancedMeshes(g, new THREE.IcosahedronGeometry(0.3, 1), Mc('#79836a'), bushT, [
     '#79836a',
@@ -809,7 +915,10 @@ export function robben(): THREE.Group {
     const r = 2.4 + R(i + 30) * 1.2;
     tallT.push({ x: -0.3 + r * Math.cos(a), y: 0.5, z: 0.2 + r * Math.sin(a), sy: 1.5 });
   }
-  instancedMeshes(g, new THREE.ConeGeometry(0.14, 0.5, 5), Mc('#6e7f5e'), tallT, ['#6e7f5e', '#8a8a6a']);
+  instancedMeshes(g, new THREE.ConeGeometry(0.14, 0.5, 5), Mc('#6e7f5e'), tallT, [
+    '#6e7f5e',
+    '#8a8a6a',
+  ]);
 
   const bt = boat('#3d6fa8', 1.0);
   const bt2 = boat('#c8a24a', 0.7);
@@ -823,7 +932,11 @@ export function robben(): THREE.Group {
       const a = R(i) * 6.28;
       const k = (t * 0.25 + R(i + 3)) % 1;
       const rr = 3.7 + k * 0.7;
-      return [-0.3 + rr * Math.cos(a), 0.14 + Math.sin(k * Math.PI) * 0.12, 0.2 + rr * Math.sin(a) * 1.1];
+      return [
+        -0.3 + rr * Math.cos(a),
+        0.14 + Math.sin(k * Math.PI) * 0.12,
+        0.2 + rr * Math.sin(a) * 1.1,
+      ];
     },
     0.7
   );
@@ -897,8 +1010,14 @@ export function chapman(): THREE.Group {
   const canopyP = cv.getPointAt(0.38);
   const canopyT = cv.getTangentAt(0.38);
   const canopyYaw = Math.atan2(-canopyT.z, canopyT.x);
-  add(g, CB(1.38, 0.12, 0.95, 0.02), MStone('#6d695f', 0.92), canopyP.x, canopyP.y + 0.85, canopyP.z).rotation.y =
-    canopyYaw;
+  add(
+    g,
+    CB(1.38, 0.12, 0.95, 0.02),
+    MStone('#6d695f', 0.92),
+    canopyP.x,
+    canopyP.y + 0.85,
+    canopyP.z
+  ).rotation.y = canopyYaw;
   for (const d of [-0.45, 0.45]) {
     add(
       g,
@@ -915,9 +1034,18 @@ export function chapman(): THREE.Group {
   for (let i = 10; i <= 28; i++) {
     const a = cv.getPointAt(i / 39);
     const b = cv.getPointAt((i + 1) / 39);
-    fenceSegs.push([[a.x, a.y + 0.44, a.z + 0.24], [b.x, b.y + 0.44, b.z + 0.24]]);
-    fenceSegs.push([[a.x, a.y + 0.28, a.z + 0.24], [b.x, b.y + 0.28, b.z + 0.24]]);
-    fenceSegs.push([[a.x, a.y + 0.08, a.z + 0.24], [a.x, a.y + 0.46, a.z + 0.24]]);
+    fenceSegs.push([
+      [a.x, a.y + 0.44, a.z + 0.24],
+      [b.x, b.y + 0.44, b.z + 0.24],
+    ]);
+    fenceSegs.push([
+      [a.x, a.y + 0.28, a.z + 0.24],
+      [b.x, b.y + 0.28, b.z + 0.24],
+    ]);
+    fenceSegs.push([
+      [a.x, a.y + 0.08, a.z + 0.24],
+      [a.x, a.y + 0.46, a.z + 0.24],
+    ]);
   }
   cableBatch(g, fenceSegs, 0.015, M('#50565c', 0.5, 0.6));
   const chapmanLamps: StreetLampSpec[] = [
@@ -976,9 +1104,19 @@ export function chapman(): THREE.Group {
   for (let i = 0; i < 16; i++) {
     const a = R(i) * 6.28;
     const r = R(i + 5) * 2.5;
-    bushT.push({ x: r * Math.cos(a), y: 6.14, z: -1.8 + r * Math.sin(a), sx: 0.52, sy: 0.32, sz: 0.52 });
+    bushT.push({
+      x: r * Math.cos(a),
+      y: 6.14,
+      z: -1.8 + r * Math.sin(a),
+      sx: 0.52,
+      sy: 0.32,
+      sz: 0.52,
+    });
   }
-  instancedMeshes(g, new THREE.IcosahedronGeometry(0.32, 1), Mc('#74805e'), bushT, ['#74805e', '#8a8260']);
+  instancedMeshes(g, new THREE.IcosahedronGeometry(0.32, 1), Mc('#74805e'), bushT, [
+    '#74805e',
+    '#8a8260',
+  ]);
   const spray = drift(
     g,
     45,
@@ -1118,8 +1256,14 @@ export function gariep(): THREE.Group {
     // Toothed Roberts splitter flood spillway chutes on BOTH wings!
     for (let k = 0; k < 3; k++) {
       const gx = s * (3.65 + k * 0.58);
-      add(g, CB(0.36, 1.05, 0.16, 0.02), M('#6c7476', 0.45, 0.65), gx, 1.38, 1.15 - k * 0.12).rotation.y =
-        s * 0.24;
+      add(
+        g,
+        CB(0.36, 1.05, 0.16, 0.02),
+        M('#6c7476', 0.45, 0.65),
+        gx,
+        1.38,
+        1.15 - k * 0.12
+      ).rotation.y = s * 0.24;
       add(g, CB(0.28, 1.15, 0.08, 0.02), wm, gx, 0.92, 1.24 - k * 0.12).rotation.y = s * 0.24;
     }
   }
@@ -1205,10 +1349,22 @@ export function maropeng(): THREE.Group {
   cableBatch(
     g,
     [
-      [[-5.2, 0.36, 1.28], [-5.2, 0.62, 1.28]],
-      [[-4.15, 0.36, 1.05], [-4.15, 0.62, 1.05]],
-      [[-3.1, 0.36, 0.82], [-3.1, 0.62, 0.82]],
-      [[-5.2, 0.62, 1.28], [-3.1, 0.62, 0.82]],
+      [
+        [-5.2, 0.36, 1.28],
+        [-5.2, 0.62, 1.28],
+      ],
+      [
+        [-4.15, 0.36, 1.05],
+        [-4.15, 0.62, 1.05],
+      ],
+      [
+        [-3.1, 0.36, 0.82],
+        [-3.1, 0.62, 0.82],
+      ],
+      [
+        [-5.2, 0.62, 1.28],
+        [-3.1, 0.62, 0.82],
+      ],
     ],
     0.015,
     corten
@@ -1223,11 +1379,45 @@ export function maropeng(): THREE.Group {
   }));
   instancedMeshes(g, CB(0.09, 1, 0.32, 0.02), M('#79786e', 0.9), finT);
   addStreetLampSet(g, [
-    { x: -1.45, y: 0.22, z: 2.05, kind: 'uplight', scale: 0.95, color: '#ffb96e', coneHeight: 1.55, coneRadius: 0.56 },
-    { x: 1.45, y: 0.22, z: 2.05, kind: 'uplight', scale: 0.95, color: '#ffb96e', coneHeight: 1.55, coneRadius: 0.56 },
-    { x: -0.42, y: 0.34, z: 3.45, kind: 'bollard', scale: 0.82, color: '#ffd480', poolRadius: 0.72 },
+    {
+      x: -1.45,
+      y: 0.22,
+      z: 2.05,
+      kind: 'uplight',
+      scale: 0.95,
+      color: '#ffb96e',
+      coneHeight: 1.55,
+      coneRadius: 0.56,
+    },
+    {
+      x: 1.45,
+      y: 0.22,
+      z: 2.05,
+      kind: 'uplight',
+      scale: 0.95,
+      color: '#ffb96e',
+      coneHeight: 1.55,
+      coneRadius: 0.56,
+    },
+    {
+      x: -0.42,
+      y: 0.34,
+      z: 3.45,
+      kind: 'bollard',
+      scale: 0.82,
+      color: '#ffd480',
+      poolRadius: 0.72,
+    },
     { x: 0.42, y: 0.34, z: 3.45, kind: 'bollard', scale: 0.82, color: '#ffd480', poolRadius: 0.72 },
-    { x: -3.25, y: 0.37, z: 0.85, kind: 'lantern', scale: 0.78, color: '#ffd280', poolRadius: 0.72 },
+    {
+      x: -3.25,
+      y: 0.37,
+      z: 0.85,
+      kind: 'lantern',
+      scale: 0.78,
+      color: '#ffd280',
+      poolRadius: 0.72,
+    },
   ]);
   for (let i = 0; i < 7; i++) tree(g, -5.5 + i * 1.9, -5, 1, 2, 0.2);
   g.userData.tick = drift(g, 50, '#e0c890', 0.07, (i, t) => [
@@ -1274,7 +1464,14 @@ export function mapungubwe(): THREE.Group {
   add(g, CB(2.6, 0.16, 0.12, 0.02), MStone('#8e7a5a', 0.94), -0.35, 1.46, -0.6);
   add(g, CB(1.6, 0.14, 0.1, 0.02), MStone('#8e7a5a', 0.94), 0.15, 1.45, -0.25);
   for (let i = 0; i < 6; i++) {
-    add(g, CB(0.22, 0.08, 0.36, 0.01), MStone('#9e8768', 0.94), -4.5 + i * 0.24, 0.28 + i * 0.18, -0.6);
+    add(
+      g,
+      CB(0.22, 0.08, 0.36, 0.01),
+      MStone('#9e8768', 0.94),
+      -4.5 + i * 0.24,
+      0.28 + i * 0.18,
+      -0.6
+    );
   }
 
   // Sandy braided Limpopo–Shashe riverbed winding below the hill (NO giant golden rhino!)
@@ -1313,9 +1510,33 @@ export function mapungubwe(): THREE.Group {
   addStreetLampSet(
     g,
     [
-      { x: -4.5, y: 0.3, z: -0.28, kind: 'bollard', scale: 0.72, color: '#ffcf7c', poolRadius: 0.6 },
-      { x: -4.02, y: 0.66, z: -0.3, kind: 'bollard', scale: 0.72, color: '#ffcf7c', poolRadius: 0.6 },
-      { x: -3.54, y: 1.02, z: -0.32, kind: 'bollard', scale: 0.72, color: '#ffcf7c', poolRadius: 0.6 },
+      {
+        x: -4.5,
+        y: 0.3,
+        z: -0.28,
+        kind: 'bollard',
+        scale: 0.72,
+        color: '#ffcf7c',
+        poolRadius: 0.6,
+      },
+      {
+        x: -4.02,
+        y: 0.66,
+        z: -0.3,
+        kind: 'bollard',
+        scale: 0.72,
+        color: '#ffcf7c',
+        poolRadius: 0.6,
+      },
+      {
+        x: -3.54,
+        y: 1.02,
+        z: -0.32,
+        kind: 'bollard',
+        scale: 0.72,
+        color: '#ffcf7c',
+        poolRadius: 0.6,
+      },
     ],
     { anchors: false }
   );
@@ -1371,7 +1592,14 @@ export function kgalagadi(): THREE.Group {
     [3.8, 2.4],
   ].forEach(([x, z]) => {
     tree(g, x, z, 1, 2, hf(x, -z));
-    add(g, new THREE.IcosahedronGeometry(0.38, 1), Mc('#858764'), x + 0.48, hf(x, -z) + 0.16, z - 0.38);
+    add(
+      g,
+      new THREE.IcosahedronGeometry(0.38, 1),
+      Mc('#858764'),
+      x + 0.48,
+      hf(x, -z) + 0.16,
+      z - 0.38
+    );
   });
 
   // The gemsbok herd is supplied by the data-driven wildlife layer
@@ -1410,9 +1638,18 @@ export function storms(): THREE.Group {
     cableBatch(
       g,
       [
-        [[x, 1.48, -0.22], [x, 2.68, -0.14]],
-        [[x, 1.48, 0.22], [x, 2.68, 0.14]],
-        [[x, 2.66, -0.18], [x, 2.66, 0.18]],
+        [
+          [x, 1.48, -0.22],
+          [x, 2.68, -0.14],
+        ],
+        [
+          [x, 1.48, 0.22],
+          [x, 2.68, 0.14],
+        ],
+        [
+          [x, 2.66, -0.18],
+          [x, 2.66, 0.18],
+        ],
       ],
       0.045,
       M('#88483f', 0.44, 0.6)
@@ -1426,12 +1663,23 @@ export function storms(): THREE.Group {
   for (let i = 1; i < 20; i++) {
     const x = -2.6 + i * 0.26;
     for (const z of [-0.18, 0.18]) {
-      hangerSegs.push([[x, yy(x), z], [x, 1.54, z]]);
+      hangerSegs.push([
+        [x, yy(x), z],
+        [x, 1.54, z],
+      ]);
     }
   }
   cableBatch(g, hangerSegs, 0.011, steelMat);
   addStreetLampSet(g, [
-    { x: -2.6, y: 1.54, z: -0.26, kind: 'lantern', scale: 0.74, color: '#ffd080', poolRadius: 0.66 },
+    {
+      x: -2.6,
+      y: 1.54,
+      z: -0.26,
+      kind: 'lantern',
+      scale: 0.74,
+      color: '#ffd080',
+      poolRadius: 0.66,
+    },
     { x: -2.6, y: 1.54, z: 0.26, kind: 'lantern', scale: 0.74, color: '#ffd080', poolRadius: 0.66 },
     { x: 2.6, y: 1.54, z: -0.26, kind: 'lantern', scale: 0.74, color: '#ffd080', poolRadius: 0.66 },
     { x: 2.6, y: 1.54, z: 0.26, kind: 'lantern', scale: 0.74, color: '#ffd080', poolRadius: 0.66 },
@@ -1707,11 +1955,24 @@ export function groot(): THREE.Group {
   rock(g, 0.6, 0.9, 1.2, 1.5, -6.7, '#8b97a1', '#b4bec6', 0.2, 2.7);
 
   [
-    [-6.8, -4.6, 1.5, 1], [-5.1, -5.6, 1.3, 1], [-3.4, -5.9, 1.2, 4], [-1.6, -6.1, 1.1, 1],
-    [1.8, -6.1, 1.2, 1], [3.6, -5.6, 1.3, 4], [5.6, -4.8, 1.4, 1], [6.8, -2.6, 1.3, 1],
-    [-7.0, -1.2, 1.3, 1], [-6.9, 1.4, 1.2, 4], [-6.6, 4.0, 1.3, 1], [-5.6, 6.0, 1.2, 1],
-    [6.9, 4.2, 1.2, 1], [5.8, 6.0, 1.1, 4], [4.2, 6.4, 1.2, 1], [2.2, 6.6, 1.1, 1],
-    [-2.4, 5.9, 1.0, 4], [0.2, 6.5, 1.1, 1],
+    [-6.8, -4.6, 1.5, 1],
+    [-5.1, -5.6, 1.3, 1],
+    [-3.4, -5.9, 1.2, 4],
+    [-1.6, -6.1, 1.1, 1],
+    [1.8, -6.1, 1.2, 1],
+    [3.6, -5.6, 1.3, 4],
+    [5.6, -4.8, 1.4, 1],
+    [6.8, -2.6, 1.3, 1],
+    [-7.0, -1.2, 1.3, 1],
+    [-6.9, 1.4, 1.2, 4],
+    [-6.6, 4.0, 1.3, 1],
+    [-5.6, 6.0, 1.2, 1],
+    [6.9, 4.2, 1.2, 1],
+    [5.8, 6.0, 1.1, 4],
+    [4.2, 6.4, 1.2, 1],
+    [2.2, 6.6, 1.1, 1],
+    [-2.4, 5.9, 1.0, 4],
+    [0.2, 6.5, 1.1, 1],
   ].forEach(([x, z, s, k]) => tree(g, x, z, s, k, 0.2 + hAt(x, z)));
 
   const tufts: InstanceTransform[] = [];
@@ -1791,9 +2052,25 @@ export function hermanus(): THREE.Group {
     g.add(bench);
   }
   addStreetLampSet(g, [
-    { x: -2.05, y: 3.27, z: -0.95, kind: 'bollard', scale: 0.74, color: '#ffd080', poolRadius: 0.62 },
+    {
+      x: -2.05,
+      y: 3.27,
+      z: -0.95,
+      kind: 'bollard',
+      scale: 0.74,
+      color: '#ffd080',
+      poolRadius: 0.62,
+    },
     { x: -2.15, y: 3.27, z: 0.2, kind: 'bollard', scale: 0.74, color: '#ffd080', poolRadius: 0.62 },
-    { x: -2.45, y: 3.27, z: 1.35, kind: 'bollard', scale: 0.74, color: '#ffd080', poolRadius: 0.62 },
+    {
+      x: -2.45,
+      y: 3.27,
+      z: 1.35,
+      kind: 'bollard',
+      scale: 0.74,
+      color: '#ffd080',
+      poolRadius: 0.62,
+    },
   ]);
 
   // Coastal fynbos & milkwood scrub along cliff crest
@@ -1964,9 +2241,36 @@ export function isimangaliso(): THREE.Group {
   add(g, CB(0.76, 0.42, 0.62, 0.02), wood, -2.6, 0.66, 3.6);
   add(g, gableRoofGeo(0.78, 0.64, 0.22, 0.06), MBark('#685842', 0.94), -2.6, 0.87, 3.6);
   addStreetLampSet(g, [
-    { x: -2.6, y: 0.47, z: 5.95, kind: 'bollard', scale: 0.74, color: '#ffd07d', poolRadius: 0.64, reflectY: 0.205 },
-    { x: -2.6, y: 0.47, z: 4.7, kind: 'bollard', scale: 0.74, color: '#ffd07d', poolRadius: 0.64, reflectY: 0.205 },
-    { x: -2.18, y: 0.47, z: 3.65, kind: 'bollard', scale: 0.74, color: '#ffd07d', poolRadius: 0.64, reflectY: 0.205 },
+    {
+      x: -2.6,
+      y: 0.47,
+      z: 5.95,
+      kind: 'bollard',
+      scale: 0.74,
+      color: '#ffd07d',
+      poolRadius: 0.64,
+      reflectY: 0.205,
+    },
+    {
+      x: -2.6,
+      y: 0.47,
+      z: 4.7,
+      kind: 'bollard',
+      scale: 0.74,
+      color: '#ffd07d',
+      poolRadius: 0.64,
+      reflectY: 0.205,
+    },
+    {
+      x: -2.18,
+      y: 0.47,
+      z: 3.65,
+      kind: 'bollard',
+      scale: 0.74,
+      color: '#ffd07d',
+      poolRadius: 0.64,
+      reflectY: 0.205,
+    },
   ]);
 
   // The hippo pod is supplied by the season-gated, LOD'd wildlife layer
@@ -2030,7 +2334,14 @@ export function sani(): THREE.Group {
     const driftMix = 0.5 + 0.5 * Math.sin(X * 2.4 + Z * 1.9);
     k.set(driftMix > 0.42 ? '#eef3fa' : '#6c6a5e');
   });
-  add(g, snowCap, new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.76 }), 0, 6.24, -2);
+  add(
+    g,
+    snowCap,
+    new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.76 }),
+    0,
+    6.24,
+    -2
+  );
   add(g, CB(0.58, 0.3, 0.44, 0.02), basalt, 0.3, 6.4, -2.25);
   add(g, gableRoofGeo(0.6, 0.46, 0.18, 0.04), M('#757a7c', 0.55, 0.45), 0.3, 6.55, -2.25);
   add(g, CB(0.06, 0.26, 0.44, 0.01), MPlaster('#9c3c32', 0.78), 0.59, 6.42, -2.25);
@@ -2038,9 +2349,33 @@ export function sani(): THREE.Group {
   rondavel(g, -0.85, -2.35, 6.28, 0.62, '#6b6962', '#635540');
   rondavel(g, -1.45, -1.85, 6.28, 0.54, '#6b6962', '#635540');
   addStreetLampSet(g, [
-    { x: 0.05, y: 6.26, z: -1.92, kind: 'lantern', scale: 0.72, color: '#ffca72', poolRadius: 0.65 },
-    { x: 0.55, y: 6.26, z: -1.92, kind: 'lantern', scale: 0.72, color: '#ffca72', poolRadius: 0.65 },
-    { x: -0.55, y: 6.28, z: -2.05, kind: 'lantern', scale: 0.7, color: '#ffca72', poolRadius: 0.62 },
+    {
+      x: 0.05,
+      y: 6.26,
+      z: -1.92,
+      kind: 'lantern',
+      scale: 0.72,
+      color: '#ffca72',
+      poolRadius: 0.65,
+    },
+    {
+      x: 0.55,
+      y: 6.26,
+      z: -1.92,
+      kind: 'lantern',
+      scale: 0.72,
+      color: '#ffca72',
+      poolRadius: 0.65,
+    },
+    {
+      x: -0.55,
+      y: 6.28,
+      z: -2.05,
+      kind: 'lantern',
+      scale: 0.7,
+      color: '#ffca72',
+      poolRadius: 0.62,
+    },
   ]);
 
   const tuftT: InstanceTransform[] = [];
@@ -2069,7 +2404,7 @@ export function sani(): THREE.Group {
       const tg = cv.getTangentAt(u);
       if (d < 0) tg.negate();
       const lane = leftLaneOffset(tg.x, tg.z, 0.14);
- c.position.set(p.x + lane.x, c.position.y, p.z + lane.z);
+      c.position.set(p.x + lane.x, c.position.y, p.z + lane.z);
       c.rotation.y = headingYaw(tg.x, tg.z);
     });
     csLights.sync();
@@ -2353,7 +2688,8 @@ export function harties(): THREE.Group {
   const archZ = 1.05;
   add(g, CB(0.75, 0.64, 0.36, 0.02), cn, archX, 2.08, archZ).rotation.y = 0.72;
   add(g, CB(0.86, 0.1, 0.42, 0.015), cn, archX, 2.42, archZ).rotation.y = 0.72;
-  add(g, new THREE.TorusGeometry(0.24, 0.06, 8, 18, Math.PI), cn, archX, 1.98, archZ).rotation.y = 0.72;
+  add(g, new THREE.TorusGeometry(0.24, 0.06, 8, 18, Math.PI), cn, archX, 1.98, archZ).rotation.y =
+    0.72;
   add(g, CB(0.55, 0.48, 0.42, 0.02), M('#181c20', 0.95), -4.15, 1.98, -0.25).rotation.y = 0.65;
   const hartiesLamps: StreetLampSpec[] = [];
   for (let i = 0; i < 6; i++) {
@@ -2520,7 +2856,15 @@ export function knysna(): THREE.Group {
   addStreetLampSet(g, [
     { x: 2.1, y: 3.47, z: -0.35, kind: 'lantern', scale: 0.76, color: '#ffd482', poolRadius: 0.68 },
     { x: 2.65, y: 3.47, z: -0.7, kind: 'lantern', scale: 0.76, color: '#ffd482', poolRadius: 0.68 },
-    { x: 3.25, y: 3.47, z: -0.45, kind: 'lantern', scale: 0.76, color: '#ffd482', poolRadius: 0.68 },
+    {
+      x: 3.25,
+      y: 3.47,
+      z: -0.45,
+      kind: 'lantern',
+      scale: 0.76,
+      color: '#ffd482',
+      poolRadius: 0.68,
+    },
   ]);
 
   // #10 viewpoint visitors + town-side bin and a small taxi rank shelter.
@@ -2585,8 +2929,14 @@ export function knysna(): THREE.Group {
   };
   const yachts: THREE.Group[] = [];
   const yachtCols = [
-    '#e84a5f', '#2a6fd3', '#f4d35e', '#4ecdc4',
-    '#f4f4f2', '#e8a07a', '#9b59b6', '#2a9d8f',
+    '#e84a5f',
+    '#2a6fd3',
+    '#f4d35e',
+    '#4ecdc4',
+    '#f4f4f2',
+    '#e8a07a',
+    '#9b59b6',
+    '#2a9d8f',
   ];
   for (let i = 0; i < 8; i++) {
     const y = sailboat(yachtCols[i], 0.55 + R(i) * 0.25);
@@ -2627,12 +2977,19 @@ export function knysna(): THREE.Group {
     bar.scale.y = 0.28;
   }
 
-  const foam = drift(g, 80, '#eafaff', 0.1, (i, t) => {
-    const a = R(i) * 6.28;
-    const k = (t * 0.3 + R(i + 3)) % 1;
-    const rr = 5.4 + k * 0.8;
-    return [rr * Math.cos(a), 0.14 + Math.sin(k * Math.PI) * 0.1, rr * Math.sin(a)];
-  }, 0.65);
+  const foam = drift(
+    g,
+    80,
+    '#eafaff',
+    0.1,
+    (i, t) => {
+      const a = R(i) * 6.28;
+      const k = (t * 0.3 + R(i + 3)) % 1;
+      const rr = 5.4 + k * 0.8;
+      return [rr * Math.cos(a), 0.14 + Math.sin(k * Math.PI) * 0.1, rr * Math.sin(a)];
+    },
+    0.65
+  );
   const spray = drift(
     g,
     40,
@@ -2652,7 +3009,11 @@ export function knysna(): THREE.Group {
     yachts.forEach((y, i) => {
       const a = t * 0.06 * (i % 2 ? 1 : -1) + i * 0.8;
       const rr = 1.6 + R(i) * 1.6;
-      y.position.set(Math.cos(a) * rr, 0.1 + Math.sin(t * 1.1 + i) * 0.025, -5 + Math.sin(a) * rr * 0.7);
+      y.position.set(
+        Math.cos(a) * rr,
+        0.1 + Math.sin(t * 1.1 + i) * 0.025,
+        -5 + Math.sin(a) * rr * 0.7
+      );
       y.rotation.y = -a + (i % 2 ? Math.PI / 2 : -Math.PI / 2) + Math.sin(t * 0.5 + i) * 0.08;
       y.rotation.z = Math.sin(t * 0.9 + i) * 0.04;
     });
@@ -2792,10 +3153,42 @@ export function donkin(): THREE.Group {
   ]);
   instancedMeshes(g, gableRoofGeo(0.52, 0.42, 0.14, 0.03), MPlaster('#7a4534', 0.8), roofT);
   const donkinLamps: StreetLampSpec[] = [
-    { x: -1.48, y: 1.56, z: -0.28, kind: 'uplight', scale: 0.86, color: '#ffd27a', coneHeight: 1.35 },
-    { x: -0.12, y: 1.56, z: -0.28, kind: 'uplight', scale: 0.86, color: '#ffd27a', coneHeight: 1.35 },
-    { x: -1.48, y: 1.56, z: 1.08, kind: 'uplight', scale: 0.86, color: '#ffd27a', coneHeight: 1.35 },
-    { x: -0.12, y: 1.56, z: 1.08, kind: 'uplight', scale: 0.86, color: '#ffd27a', coneHeight: 1.35 },
+    {
+      x: -1.48,
+      y: 1.56,
+      z: -0.28,
+      kind: 'uplight',
+      scale: 0.86,
+      color: '#ffd27a',
+      coneHeight: 1.35,
+    },
+    {
+      x: -0.12,
+      y: 1.56,
+      z: -0.28,
+      kind: 'uplight',
+      scale: 0.86,
+      color: '#ffd27a',
+      coneHeight: 1.35,
+    },
+    {
+      x: -1.48,
+      y: 1.56,
+      z: 1.08,
+      kind: 'uplight',
+      scale: 0.86,
+      color: '#ffd27a',
+      coneHeight: 1.35,
+    },
+    {
+      x: -0.12,
+      y: 1.56,
+      z: 1.08,
+      kind: 'uplight',
+      scale: 0.86,
+      color: '#ffd27a',
+      coneHeight: 1.35,
+    },
   ];
   for (const u of [0.08, 0.38, 0.68, 0.94]) {
     const p = routeCurve.getPointAt(u);
@@ -2991,7 +3384,11 @@ export function addo(): THREE.Group {
   add(g, C(5.3, 5.5, 0.2, 64), ground, 0, 0.1, 0);
   // A low, spreading spekboom and a small acacia punctuate the dry thicket.
   add(g, C(0.16, 0.22, 2.2, 8), treeMat, -3.0, 1.2, -1.8);
-  add(g, new THREE.SphereGeometry(1.0, 20, 14), leafMat, -3.0, 2.45, -1.8).scale.set(1.7, 0.65, 1.1);
+  add(g, new THREE.SphereGeometry(1.0, 20, 14), leafMat, -3.0, 2.45, -1.8).scale.set(
+    1.7,
+    0.65,
+    1.1
+  );
   add(g, C(0.14, 0.22, 1.5, 8), treeMat, 3.1, 0.85, 1.7);
   add(g, new THREE.SphereGeometry(0.9, 18, 12), leafMat, 3.1, 1.8, 1.7).scale.set(1.35, 0.6, 0.9);
 
@@ -2999,18 +3396,52 @@ export function addo(): THREE.Group {
   const makeElephant = (x: number, z: number, scale: number) => {
     const body = add(g, new THREE.SphereGeometry(0.72, 20, 16), skin, x, 0.92 * scale, z);
     body.scale.set(1.0 * scale, 0.82 * scale, 0.72 * scale);
-    const head = add(g, new THREE.SphereGeometry(0.4, 16, 12), skin, x + 0.55 * scale, 1.25 * scale, z);
+    const head = add(
+      g,
+      new THREE.SphereGeometry(0.4, 16, 12),
+      skin,
+      x + 0.55 * scale,
+      1.25 * scale,
+      z
+    );
     head.scale.set(0.78 * scale, 0.9 * scale, 0.75 * scale);
     for (const side of [-1, 1]) {
-      const e = add(g, new THREE.SphereGeometry(0.34, 14, 10), ear, x + 0.43 * scale, 1.22 * scale, z + side * 0.38 * scale);
+      const e = add(
+        g,
+        new THREE.SphereGeometry(0.34, 14, 10),
+        ear,
+        x + 0.43 * scale,
+        1.22 * scale,
+        z + side * 0.38 * scale
+      );
       e.scale.set(0.38 * scale, 0.72 * scale, 0.24 * scale);
-      add(g, C(0.055 * scale, 0.075 * scale, 0.34 * scale, 8), tusk, x + 0.82 * scale, 0.98 * scale, z + side * 0.14 * scale);
+      add(
+        g,
+        C(0.055 * scale, 0.075 * scale, 0.34 * scale, 8),
+        tusk,
+        x + 0.82 * scale,
+        0.98 * scale,
+        z + side * 0.14 * scale
+      );
     }
-    const trunk = add(g, C(0.13 * scale, 0.1 * scale, 0.58 * scale, 10), skin, x + 0.84 * scale, 0.88 * scale, z);
+    const trunk = add(
+      g,
+      C(0.13 * scale, 0.1 * scale, 0.58 * scale, 10),
+      skin,
+      x + 0.84 * scale,
+      0.88 * scale,
+      z
+    );
     trunk.rotation.z = -0.48;
     for (let i = 0; i < 4; i++) {
-      add(g, CB(0.2 * scale, 0.52 * scale, 0.22 * scale, 0.025), skin,
-        x + (i < 2 ? -0.4 : 0.38) * scale, 0.36 * scale, z + (i % 2 ? 0.25 : -0.25) * scale);
+      add(
+        g,
+        CB(0.2 * scale, 0.52 * scale, 0.22 * scale, 0.025),
+        skin,
+        x + (i < 2 ? -0.4 : 0.38) * scale,
+        0.36 * scale,
+        z + (i % 2 ? 0.25 : -0.25) * scale
+      );
     }
   };
   makeElephant(-0.7, 0.1, 1.0);
@@ -3143,8 +3574,14 @@ export function durbanBotanicGardens(): THREE.Group {
     add(g, C(0.15, 0.19, height, 10), trunk, x, 0.18 + height / 2, z);
     const crown = add(g, new THREE.SphereGeometry(radius, 16, 12), foliage, x, 0.3 + height, z);
     crown.scale.set(1.15, 0.72, 1.0);
-    add(g, new THREE.SphereGeometry(radius * 0.62, 12, 9), foliageLight,
-      x + 0.42, 0.42 + height, z - 0.24);
+    add(
+      g,
+      new THREE.SphereGeometry(radius * 0.62, 12, 9),
+      foliageLight,
+      x + 0.42,
+      0.42 + height,
+      z - 0.24
+    );
   }
   // Small Victorian glasshouse and reflecting pond. A pitched glazed roof,
   // ridge and regularly spaced mullions give the greenhouse its own silhouette.
@@ -3194,13 +3631,24 @@ export function hectorPieterson(): THREE.Group {
   add(g, CB(2.8, 0.52, 0.36, 0.04), darkStone, -2.35, 0.42, 1.4);
   const adultBody = add(g, new THREE.SphereGeometry(0.36, 16, 12), bronze, -2.35, 1.12, 1.4);
   adultBody.scale.set(0.58, 1.2, 0.48);
-  add(g, new THREE.SphereGeometry(0.2, 14, 10), bronze, -2.23, 1.67, 1.4).scale.set(0.86, 1.05, 0.82);
+  add(g, new THREE.SphereGeometry(0.2, 14, 10), bronze, -2.23, 1.67, 1.4).scale.set(
+    0.86,
+    1.05,
+    0.82
+  );
   const carriedChild = add(g, new THREE.SphereGeometry(0.3, 16, 12), bronze, -1.94, 1.45, 1.4);
   carriedChild.scale.set(1.25, 0.48, 0.54);
   carriedChild.rotation.z = -0.12;
   add(g, new THREE.SphereGeometry(0.15, 12, 9), bronze, -1.66, 1.48, 1.4);
   for (const side of [-1, 1]) {
-    const leg = add(g, C(0.075, 0.1, 0.46, 8), bronze, -2.52 + side * 0.08, 0.73, 1.4 + side * 0.05);
+    const leg = add(
+      g,
+      C(0.075, 0.1, 0.46, 8),
+      bronze,
+      -2.52 + side * 0.08,
+      0.73,
+      1.4 + side * 0.05
+    );
     leg.rotation.z = side * 0.12;
   }
   add(g, CB(4.0, 0.82, 0.14, 0.025), pale, 2.55, 0.52, 2.45);
@@ -3336,8 +3784,14 @@ export function valleyOfDesolation(): THREE.Group {
   // Layered Karoo ridges form a shallow backdrop behind the dolerite spires.
   for (let i = 0; i < 5; i++) {
     const x = -4 + i * 2;
-    const ridge = add(g, new THREE.ConeGeometry(1.45, 2.4 + (i % 2) * 0.6, 5),
-      i % 2 ? rockMat : sunlit, x, 1.15, -3.0);
+    const ridge = add(
+      g,
+      new THREE.ConeGeometry(1.45, 2.4 + (i % 2) * 0.6, 5),
+      i % 2 ? rockMat : sunlit,
+      x,
+      1.15,
+      -3.0
+    );
     ridge.scale.set(1.25, 1, 0.62);
     ridge.rotation.z = (i % 2 ? 1 : -1) * 0.08;
   }
@@ -3346,11 +3800,20 @@ export function valleyOfDesolation(): THREE.Group {
     const x = -3.4 + i * 0.84;
     const height = 1.8 + ((i * 7) % 5) * 0.38;
     const z = -0.15 - (i % 3) * 0.7;
-    const column = add(g, CB(0.5 + (i % 2) * 0.08, height, 0.62, 0.08),
-      i % 2 ? rockMat : sunlit, x, 0.24 + height / 2, z);
+    const column = add(
+      g,
+      CB(0.5 + (i % 2) * 0.08, height, 0.62, 0.08),
+      i % 2 ? rockMat : sunlit,
+      x,
+      0.24 + height / 2,
+      z
+    );
     column.rotation.z = ((i % 3) - 1) * 0.045;
   }
-  for (const [x, z] of [[-3.2, 2.2], [2.8, 2.4]] as const) {
+  for (const [x, z] of [
+    [-3.2, 2.2],
+    [2.8, 2.4],
+  ] as const) {
     add(g, C(0.09, 0.14, 0.75, 8), scrub, x, 0.56, z);
     add(g, new THREE.SphereGeometry(0.48, 10, 8), scrub, x, 1.08, z).scale.set(1.2, 0.58, 1);
   }
@@ -3362,19 +3825,29 @@ export function namaqualand(): THREE.Group {
   const sand = M('#aa8e6c', 0.98);
   const rockMat = MStone('#8a755e', 0.92);
   add(g, C(5.3, 5.5, 0.18, 64), sand, 0, 0.09, 0);
-  add(g, new THREE.SphereGeometry(1.0, 20, 14), rockMat, -3.3, 0.48, -2.0).scale.set(1.5, 0.46, 0.9);
+  add(g, new THREE.SphereGeometry(1.0, 20, 14), rockMat, -3.3, 0.48, -2.0).scale.set(
+    1.5,
+    0.46,
+    0.9
+  );
   add(g, new THREE.SphereGeometry(0.8, 18, 12), rockMat, 3.0, 0.4, 2.0).scale.set(1.3, 0.38, 0.86);
   const flowerColors = ['#f3c84b', '#f5e8c4', '#e88848', '#c984a2', '#de735b'];
   for (let i = 0; i < 64; i++) {
     const a = i * 2.399;
-    const r = 0.7 + ((i * 37) % 100) / 100 * 3.7;
+    const r = 0.7 + (((i * 37) % 100) / 100) * 3.7;
     const x = Math.cos(a) * r;
     const z = Math.sin(a) * r;
     if (Math.hypot(x + 3.3, z + 2.0) < 1.4 || Math.hypot(x - 3.0, z - 2.0) < 1.2) continue;
     const stemHeight = 0.22 + (i % 4) * 0.07;
     add(g, C(0.018, 0.024, stemHeight, 5), M('#64723c', 0.98), x, 0.18 + stemHeight / 2, z);
-    const bloom = add(g, new THREE.SphereGeometry(0.11 + (i % 3) * 0.018, 8, 6),
-      M(flowerColors[i % flowerColors.length], 0.76), x, 0.19 + stemHeight, z);
+    const bloom = add(
+      g,
+      new THREE.SphereGeometry(0.11 + (i % 3) * 0.018, 8, 6),
+      M(flowerColors[i % flowerColors.length], 0.76),
+      x,
+      0.19 + stemHeight,
+      z
+    );
     bloom.scale.y = 0.48;
   }
   return g;
@@ -3397,8 +3870,7 @@ export function orlando(): THREE.Group {
       const profile: THREE.Vector2[] = [];
       for (let i = 0; i <= 32; i++) {
         const u = i / 32;
-        const flare =
-          u < 0.5 ? 1.85 * Math.pow(1 - 2 * u, 1.8) : 1.3 * Math.pow(2 * u - 1, 1.8);
+        const flare = u < 0.5 ? 1.85 * Math.pow(1 - 2 * u, 1.8) : 1.3 * Math.pow(2 * u - 1, 1.8);
         profile.push(new THREE.Vector2(0.95 + flare, u * 6.4));
       }
       o.geometry = new THREE.LatheGeometry(profile, 72);
@@ -3469,25 +3941,43 @@ export function orlando(): THREE.Group {
   add(g, CB(2.6, 0.05, 0.72, 0.012), M('#d8d4ca', 0.85), 0, deckY + 0.07, 0);
   const railSegs: Array<readonly [[number, number, number], [number, number, number]]> = [];
   [-0.33, 0.33].forEach((z) => {
-    railSegs.push([[-1.25, deckY + 0.42, z], [1.25, deckY + 0.42, z]]);
+    railSegs.push([
+      [-1.25, deckY + 0.42, z],
+      [1.25, deckY + 0.42, z],
+    ]);
     for (let i = 0; i <= 6; i++) {
       const x = -1.25 + i * (2.5 / 6);
-      railSegs.push([[x, deckY + 0.1, z], [x, deckY + 0.42, z]]);
+      railSegs.push([
+        [x, deckY + 0.1, z],
+        [x, deckY + 0.42, z],
+      ]);
     }
   });
   cableBatch(g, railSegs, 0.016, railMat);
   const trussSegs: Array<readonly [[number, number, number], [number, number, number]]> = [];
   for (let i = 0; i < 6; i++) {
     const x = -1.2 + i * 0.4;
-    trussSegs.push([[x, deckY - 0.05, 0], [x + 0.4, deckY - 0.26, 0]]);
-    trussSegs.push([[x + 0.4, deckY - 0.26, 0], [x + 0.8, deckY - 0.05, 0]]);
+    trussSegs.push([
+      [x, deckY - 0.05, 0],
+      [x + 0.4, deckY - 0.26, 0],
+    ]);
+    trussSegs.push([
+      [x + 0.4, deckY - 0.26, 0],
+      [x + 0.8, deckY - 0.05, 0],
+    ]);
   }
   cableBatch(g, trussSegs, 0.018, steelMat);
   cableBatch(
     g,
     [
-      [[-1.18, deckY + 0.12, 0], [-0.52, 6.12, 0]],
-      [[1.18, deckY + 0.12, 0], [0.52, 6.12, 0]],
+      [
+        [-1.18, deckY + 0.12, 0],
+        [-0.52, 6.12, 0],
+      ],
+      [
+        [1.18, deckY + 0.12, 0],
+        [0.52, 6.12, 0],
+      ],
     ],
     0.022,
     darkSteel
@@ -3544,13 +4034,53 @@ export function orlando(): THREE.Group {
     add(g, CB(0.05, 0.16, 0.42, 0.008), chalk, gx, yL + 0.08, pz);
   }
   const orlandoLamps: StreetLampSpec[] = [
-    { x: -hw - 0.16, y: 0.22, z: pz - hd - 0.12, kind: 'flood', ry: -0.78, scale: 0.92, color: '#e6f4ff' },
-    { x: hw + 0.16, y: 0.22, z: pz - hd - 0.12, kind: 'flood', ry: -2.35, scale: 0.92, color: '#e6f4ff' },
-    { x: -hw - 0.16, y: 0.22, z: pz + hd + 0.12, kind: 'flood', ry: 0.78, scale: 0.92, color: '#e6f4ff' },
-    { x: hw + 0.16, y: 0.22, z: pz + hd + 0.12, kind: 'flood', ry: 2.35, scale: 0.92, color: '#e6f4ff' },
+    {
+      x: -hw - 0.16,
+      y: 0.22,
+      z: pz - hd - 0.12,
+      kind: 'flood',
+      ry: -0.78,
+      scale: 0.92,
+      color: '#e6f4ff',
+    },
+    {
+      x: hw + 0.16,
+      y: 0.22,
+      z: pz - hd - 0.12,
+      kind: 'flood',
+      ry: -2.35,
+      scale: 0.92,
+      color: '#e6f4ff',
+    },
+    {
+      x: -hw - 0.16,
+      y: 0.22,
+      z: pz + hd + 0.12,
+      kind: 'flood',
+      ry: 0.78,
+      scale: 0.92,
+      color: '#e6f4ff',
+    },
+    {
+      x: hw + 0.16,
+      y: 0.22,
+      z: pz + hd + 0.12,
+      kind: 'flood',
+      ry: 2.35,
+      scale: 0.92,
+      color: '#e6f4ff',
+    },
     { x: -2.4, y: 0.22, z: 1.55, kind: 'uplight', scale: 1.05, color: '#ffae48', coneHeight: 2.15 },
     { x: 2.4, y: 0.22, z: 1.55, kind: 'uplight', scale: 1.05, color: '#ff8a4c', coneHeight: 2.15 },
-    { x: -2.4, y: 0.22, z: -1.55, kind: 'uplight', scale: 1.05, color: '#ffae48', coneHeight: 2.15 },
+    {
+      x: -2.4,
+      y: 0.22,
+      z: -1.55,
+      kind: 'uplight',
+      scale: 1.05,
+      color: '#ffae48',
+      coneHeight: 2.15,
+    },
     { x: 2.4, y: 0.22, z: -1.55, kind: 'uplight', scale: 1.05, color: '#ff8a4c', coneHeight: 2.15 },
   ];
   for (let i = 0; i < 8; i++) {
@@ -3599,18 +4129,38 @@ export function orlando(): THREE.Group {
   ];
   for (const [x, z, h] of pylons) {
     const pylonY0 = orlandoGroundHeight(x, z) - 0.02;
-    [-0.28, 0.28].forEach((s) => pylonSegs.push([[x + s, pylonY0, z], [x + s * 0.2, h, z]]));
+    [-0.28, 0.28].forEach((s) =>
+      pylonSegs.push([
+        [x + s, pylonY0, z],
+        [x + s * 0.2, h, z],
+      ])
+    );
     for (let i = 0; i < 5; i++) {
       const ya = pylonY0 + (h - pylonY0) * (i / 5);
       const yb = pylonY0 + (h - pylonY0) * ((i + 1) / 5);
       const wa = 0.28 * (1 - i / 5) + 0.05;
       const wb = 0.28 * (1 - (i + 1) / 5) + 0.05;
-      pylonSegs.push([[x - wa, ya, z], [x + wb, yb, z]]);
-      pylonSegs.push([[x + wa, ya, z], [x - wb, yb, z]]);
-      pylonSegs.push([[x - wa, ya, z], [x + wa, ya, z]]);
+      pylonSegs.push([
+        [x - wa, ya, z],
+        [x + wb, yb, z],
+      ]);
+      pylonSegs.push([
+        [x + wa, ya, z],
+        [x - wb, yb, z],
+      ]);
+      pylonSegs.push([
+        [x - wa, ya, z],
+        [x + wa, ya, z],
+      ]);
     }
-    pylonSegs.push([[x - 0.7, h - 0.2, z], [x + 0.7, h - 0.2, z]]);
-    pylonSegs.push([[x - 0.45, h - 0.55, z], [x + 0.45, h - 0.55, z]]);
+    pylonSegs.push([
+      [x - 0.7, h - 0.2, z],
+      [x + 0.7, h - 0.2, z],
+    ]);
+    pylonSegs.push([
+      [x - 0.45, h - 0.55, z],
+      [x + 0.45, h - 0.55, z],
+    ]);
   }
   cableBatch(g, pylonSegs, 0.018, steelMat);
   catenaryTube(g, [-6.2, 2.7, 2.6], [5.8, 2.5, 3.4], 0.45, 0.012, darkSteel, 18, 6);
@@ -3670,11 +4220,18 @@ export function orlando(): THREE.Group {
   grassTufts(g, grassT, ['#7d9152', '#97a05d', '#687943']);
 
   const baseTick = g.userData.tick as (t: number) => void;
-  const dust = drift(g, 45, '#b09a58', 0.07, (i, t) => [
-    Math.sin(i * 2.3 + t * 0.08) * (1 + R(i) * 5.5),
-    0.35 + ((R(i + 3) * 2 + t * 0.15) % 2.2),
-    Math.cos(i * 1.9 + t * 0.06) * (1 + R(i + 5) * 5.5),
-  ], 0.5);
+  const dust = drift(
+    g,
+    45,
+    '#b09a58',
+    0.07,
+    (i, t) => [
+      Math.sin(i * 2.3 + t * 0.08) * (1 + R(i) * 5.5),
+      0.35 + ((R(i + 3) * 2 + t * 0.15) % 2.2),
+      Math.cos(i * 1.9 + t * 0.06) * (1 + R(i + 5) * 5.5),
+    ],
+    0.5
+  );
   g.userData.tick = (t: number) => {
     baseTick(t);
     dust(t);

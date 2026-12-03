@@ -2731,7 +2731,7 @@ function getLampConeMat(upward: boolean): THREE.ShaderMaterial {
         float litVis = smoothstep(0.08, 0.9, uLit);
         if (litVis <= 0.002) discard;
         float t = mix(vUv.y, 1.0 - vUv.y, uUpward);
-        float axial = pow(clamp(t, 0.0, 1.0), 1.05) * smoothstep(0.0, 0.3, t) * smoothstep(1.0, 0.86, t);
+        float axial = pow(clamp(t, 0.0, 1.0), 1.05) * smoothstep(0.0, 0.3, t) * (1.0 - smoothstep(0.86, 1.0, t));
         float edge = pow(abs(dot(normalize(vNorm), normalize(vViewDir))), 1.4);
         float strength = uUpward > 0.5 ? 0.16 : 0.125;
         float alpha = axial * edge * litVis * strength;

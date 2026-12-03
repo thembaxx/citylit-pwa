@@ -748,7 +748,12 @@ export const LANDMARKS: readonly LandmarkMeta[] = [
     climatology: { high: 25, low: 13, base: 'partly', pm: 'storm' },
     dots: [
       [0, 2.8, 0.2, 'The Constitutional Court opened here in 2004.'],
-      [-2.8, 1.5, -1.8, 'The court’s collection includes artworks donated by South African artists.'],
+      [
+        -2.8,
+        1.5,
+        -1.8,
+        'The court’s collection includes artworks donated by South African artists.',
+      ],
     ],
   },
   {
@@ -792,7 +797,12 @@ export const LANDMARKS: readonly LandmarkMeta[] = [
     coords: [-29.67, 17.89],
     climatology: { high: 25, low: 10, base: 'sun' },
     dots: [
-      [0, 1.1, 0, 'Flower displays depend on winter rain and sunshine, so their timing varies each year.'],
+      [
+        0,
+        1.1,
+        0,
+        'Flower displays depend on winter rain and sunshine, so their timing varies each year.',
+      ],
       [-3.1, 0.8, 1.9, 'Many of the region’s spring daisies turn their blooms toward the sun.'],
     ],
   },
@@ -808,7 +818,12 @@ export const LANDMARKS: readonly LandmarkMeta[] = [
     climatology: { high: 25, low: 13, base: 'partly', pm: 'storm' },
     dots: [
       [0, 2.2, 0, 'The museum opened in 2001 beside Gold Reef City.'],
-      [2.4, 1.6, -1.2, 'Its architecture uses concrete, steel and stone to echo the exhibition themes.'],
+      [
+        2.4,
+        1.6,
+        -1.2,
+        'Its architecture uses concrete, steel and stone to echo the exhibition themes.',
+      ],
     ],
   },
   {
@@ -823,7 +838,12 @@ export const LANDMARKS: readonly LandmarkMeta[] = [
     climatology: { high: 25, low: 13, base: 'partly', pm: 'storm' },
     dots: [
       [0, 1.2, 0, 'Mandela returned to this house after his release from prison in 1990.'],
-      [-2.2, 1.1, 1.4, 'Vilakazi Street is associated with two Nobel Peace Prize laureates: Mandela and Desmond Tutu.'],
+      [
+        -2.2,
+        1.1,
+        1.4,
+        'Vilakazi Street is associated with two Nobel Peace Prize laureates: Mandela and Desmond Tutu.',
+      ],
     ],
   },
   {

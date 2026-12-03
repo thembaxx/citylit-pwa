@@ -15,7 +15,9 @@ function wantsMsaa(): boolean {
 
 interface GPUCapableNavigator {
   gpu?: {
-    requestAdapter(options?: { powerPreference?: 'high-performance' | 'low-power' }): Promise<unknown>;
+    requestAdapter(options?: {
+      powerPreference?: 'high-performance' | 'low-power';
+    }): Promise<unknown>;
   };
 }
 
@@ -69,7 +71,10 @@ export function decideRendererBackend(probe: RendererProbe): {
   return { backend: 'webgpu', reason: 'WebGPU backend initialised' };
 }
 
-export function createWebGLRendererSelection(softwareGl: boolean, reason: string): RendererSelection {
+export function createWebGLRendererSelection(
+  softwareGl: boolean,
+  reason: string
+): RendererSelection {
   const renderer = new THREE.WebGLRenderer({
     antialias: !softwareGl && wantsMsaa(),
     powerPreference: 'high-performance',

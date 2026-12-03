@@ -142,7 +142,7 @@ function createHorizonRing(
 
         // Distant coastal sea horizon shimmer + urban harbour sky-glow catching twilight / moonlight
         if (uWeights.z > 0.2) {
-          float seaBelt = smoothstep(0.22, 0.02, vElev) * smoothstep(-1.35, -0.7, vWorldPos.y);
+          float seaBelt = (1.0 - smoothstep(0.02, 0.22, vElev)) * smoothstep(-1.35, -0.7, vWorldPos.y);
           float shimmer = 0.5 + 0.5 * sin(vAngle * 24.0 + uTime * 1.1 + uSeed);
           col += mix(uGlowCol, vec3(0.74, 0.89, 1.0), uNight * 0.72) * seaBelt * shimmer * uWeights.z * (0.14 + uHor * 0.26 + uNight * 0.14);
         }
@@ -164,7 +164,7 @@ function createHorizonRing(
         // Sodium light-pollution dome over inhabited biomes at night, scaled by
         // how many rooms are actually lit so the sky tracks the city, not the clock.
         if (uNight > 0.05) {
-          float dome = smoothstep(0.62, 0.02, vElev) * smoothstep(-1.5, -0.45, vWorldPos.y);
+          float dome = (1.0 - smoothstep(0.02, 0.62, vElev)) * smoothstep(-1.5, -0.45, vWorldPos.y);
           vec3 sodium = mix(vec3(0.34, 0.42, 0.62), uPolCol, uWeights.w);
           float occupancy = 0.35 + uPollution * 1.35;
           col += sodium * dome * uNight * occupancy * (0.05 + uWeights.w * 0.2 + uWeights.z * 0.07);
@@ -245,7 +245,8 @@ export function createHorizonScenery(scene: THREE.Scene): HorizonSceneryControll
         float waterMix = max(uCoastal, uRain * 0.75);
         if (waterMix > 0.05 && r > 0.34) {
           vec2 dir = normalize(vWorldPos.xz + vec2(0.0001));
-          float trackAlign = pow(max(0.0, dot(dir, normalize(vec2(-0.52, -0.85)))), 4.0);
+          float trackDot = max(0.0, dot(dir, normalize(vec2(-0.52, -0.85))));
+          float trackAlign = (trackDot * trackDot) * (trackDot * trackDot);
           float ripple = 0.5 + 0.5 * sin(vWorldPos.x * 2.4 + vWorldPos.z * 3.1 - uTime * 1.4);
           float rippleFine = 0.5 + 0.5 * cos(vWorldPos.x * 5.1 - vWorldPos.z * 4.4 + uTime * 1.9);
           float sheen = trackAlign * (ripple * 0.6 + rippleFine * 0.4) * smoothstep(0.34, 0.56, r) * (1.0 - r);
@@ -336,7 +337,13 @@ export function createHorizonScenery(scene: THREE.Scene): HorizonSceneryControll
 
     const layers = [
       { ring: nearRidge, alpha: 0.52 - opts.night * 0.1, horScale: 1.0, baseLerp: 0.0, haze: 0.06 },
-      { ring: midRidge, alpha: 0.34 - opts.night * 0.07, horScale: 0.85, baseLerp: 0.45, haze: 0.28 },
+      {
+        ring: midRidge,
+        alpha: 0.34 - opts.night * 0.07,
+        horScale: 0.85,
+        baseLerp: 0.45,
+        haze: 0.28,
+      },
       { ring: farRidge, alpha: 0.2 - opts.night * 0.05, horScale: 0.7, baseLerp: 0.85, haze: 0.55 },
     ];
 
@@ -400,4 +407,3 @@ export function createHorizonScenery(scene: THREE.Scene): HorizonSceneryControll
     dispose,
   };
 }
-

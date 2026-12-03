@@ -173,7 +173,9 @@ vec3 probeGI(vec3 wp) {
 
 export function attachEquirect(hdrTex: THREE.Texture): void {
   if (!giTexture) return;
-  const img = hdrTex.image as { data?: Float32Array | Uint16Array; width?: number; height?: number } | undefined;
+  const img = hdrTex.image as
+    | { data?: Float32Array | Uint16Array; width?: number; height?: number }
+    | undefined;
   if (!img?.data) return;
   const w = img.width ?? hdrTex.width ?? 4096;
   const h = img.height ?? hdrTex.height ?? 2048;

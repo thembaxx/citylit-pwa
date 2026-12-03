@@ -491,12 +491,7 @@ export function boostBuiltVibrancy(root: THREE.Object3D): void {
     const materials = Array.isArray(material) ? material : [material];
     for (const entry of materials) {
       const mat = entry as THREE.MeshStandardMaterial;
-      if (
-        !mat ||
-        mat.userData.naturalSurface ||
-        mat.userData.vibrancyApplied ||
-        mat.vertexColors
-      ) {
+      if (!mat || mat.userData.naturalSurface || mat.userData.vibrancyApplied || mat.vertexColors) {
         continue;
       }
       mat.userData.vibrancyApplied = true;
@@ -728,9 +723,13 @@ export function G(c: THREE.ColorRepresentation, intensity = 1): THREE.MeshStanda
 
 export function Mc(c: string): THREE.MeshStandardMaterial {
   if (foliageCache[c]) return foliageCache[c];
-  const mat = windy(new THREE.MeshStandardMaterial({ color: c, roughness: 0.88, metalness: 0.02 }), 'wind_mc', {
-    foliageSss: true,
-  });
+  const mat = windy(
+    new THREE.MeshStandardMaterial({ color: c, roughness: 0.88, metalness: 0.02 }),
+    'wind_mc',
+    {
+      foliageSss: true,
+    }
+  );
   mat.userData.sharedResource = true;
   mat.userData.naturalSurface = true;
   foliageCache[c] = mat;
@@ -783,9 +782,11 @@ export function mergeByMaterial(g: THREE.Group, roundedBoxSegments?: number): TH
     const geos: THREE.BufferGeometry[] = [];
     for (const m of meshes) {
       const src = m.geometry;
-      const params = (src as THREE.BufferGeometry & {
-        parameters?: { width?: number; height?: number; depth?: number; radius?: number };
-      }).parameters;
+      const params = (
+        src as THREE.BufferGeometry & {
+          parameters?: { width?: number; height?: number; depth?: number; radius?: number };
+        }
+      ).parameters;
       const geo =
         roundedBoxSegments !== undefined &&
         src.type === 'RoundedBoxGeometry' &&
@@ -1692,7 +1693,11 @@ function buildTreeGeometry(k: number, variant: number): THREE.BufferGeometry {
     parts.push({
       g: crownGeo(0.13 + rs(i + 44) * 0.06, i + variant * 5 + k * 9),
       c: cs[(i + 1) % 3],
-      p: [Math.cos(ang) * rad, baseY + (k === 2 ? 0.02 : 0.14) + rs(i + 48) * (k === 2 ? 0.05 : 0.24), Math.sin(ang) * rad],
+      p: [
+        Math.cos(ang) * rad,
+        baseY + (k === 2 ? 0.02 : 0.14) + rs(i + 48) * (k === 2 ? 0.05 : 0.24),
+        Math.sin(ang) * rad,
+      ],
       s: k === 2 ? [1.55, 0.28, 1.55] : [1, 0.8, 1],
     });
   }
@@ -2247,9 +2252,9 @@ export function birds(g: THREE.Object3D, count: number, r: number, y: number): (
   }
 
   // Boid weights.
-  const W_COH = 0.004;   // pull toward flock centre
-  const W_SEP = 0.18;    // push away from close neighbours
-  const W_ALI = 0.028;   // align heading with neighbours
+  const W_COH = 0.004; // pull toward flock centre
+  const W_SEP = 0.18; // push away from close neighbours
+  const W_ALI = 0.028; // align heading with neighbours
   const SEP_DIST_SQ = (r * 0.38) ** 2;
   const MAX_SPEED = 1.6;
   const MIN_SPEED = 0.5;
@@ -2262,9 +2267,12 @@ export function birds(g: THREE.Object3D, count: number, r: number, y: number): (
 
     // --- boid steering ---
     for (let i = 0; i < count; i++) {
-      let cxAcc = 0, czAcc = 0;   // cohesion
-      let sxAcc = 0, szAcc = 0;   // separation
-      let axAcc = 0, azAcc = 0;   // alignment
+      let cxAcc = 0,
+        czAcc = 0; // cohesion
+      let sxAcc = 0,
+        szAcc = 0; // separation
+      let axAcc = 0,
+        azAcc = 0; // alignment
       let neighbours = 0;
 
       for (let j = 0; j < count; j++) {
@@ -2299,8 +2307,14 @@ export function birds(g: THREE.Object3D, count: number, r: number, y: number): (
 
       // Clamp speed.
       const spd = Math.hypot(vx[i], vz[i]) || 1;
-      if (spd > MAX_SPEED) { vx[i] = vx[i] / spd * MAX_SPEED; vz[i] = vz[i] / spd * MAX_SPEED; }
-      if (spd < MIN_SPEED) { vx[i] = vx[i] / spd * MIN_SPEED; vz[i] = vz[i] / spd * MIN_SPEED; }
+      if (spd > MAX_SPEED) {
+        vx[i] = (vx[i] / spd) * MAX_SPEED;
+        vz[i] = (vz[i] / spd) * MAX_SPEED;
+      }
+      if (spd < MIN_SPEED) {
+        vx[i] = (vx[i] / spd) * MIN_SPEED;
+        vz[i] = (vz[i] / spd) * MIN_SPEED;
+      }
     }
 
     // --- integrate & animate each bird ---
@@ -2368,7 +2382,8 @@ export function getCarPoolMat(): THREE.ShaderMaterial {
         float lit = smoothstep(0.12, 0.8, uLit);
         if (lit <= 0.004) discard;
         vec2 c = (vUv - 0.5) * 2.0;
-        float cone = pow(max(0.0, 1.0 - abs(c.x)), 2.0) * smoothstep(-0.1, 1.0, c.y) * (1.0 - smoothstep(0.55, 1.0, vUv.y));
+        float coneBase = max(0.0, 1.0 - abs(c.x));
+        float cone = coneBase * coneBase * smoothstep(-0.1, 1.0, c.y) * (1.0 - smoothstep(0.55, 1.0, vUv.y));
         float a = cone * wet * lit * 0.32;
         gl_FragColor = vec4(vec3(1.0, 0.88, 0.62) * a * 1.4, a);
       }
@@ -2413,7 +2428,7 @@ export function getCarHeadlightMat(): THREE.ShaderMaterial {
         if (uDY < 90.0 && vWorldPos.y > uDY && vWorldPos.y < 14.0) discard;
         float litVis = smoothstep(0.12, 0.85, uLit);
         if (litVis <= 0.005) discard;
-        float axial = pow(clamp(vUv.y, 0.0, 1.0), 1.65) * smoothstep(1.0, 0.82, vUv.y);
+        float axial = pow(clamp(vUv.y, 0.0, 1.0), 1.65) * (1.0 - smoothstep(0.82, 1.0, vUv.y));
         float edge = pow(abs(dot(normalize(vNorm), normalize(vViewDir))), 1.4);
         float a = axial * edge * litVis * 0.24;
         vec3 col = mix(vec3(1.0, 0.90, 0.65), vec3(1.0, 0.97, 0.88), vUv.y);
@@ -2455,7 +2470,7 @@ export function getCarTaillightMat(): THREE.ShaderMaterial {
         if (litVis <= 0.005) discard;
         float r = length((vUv - 0.5) * 2.0);
         if (r >= 1.0) discard;
-        float glow = exp(-r * r * 3.8) * smoothstep(1.0, 0.15, r);
+        float glow = exp(-r * r * 3.8) * (1.0 - smoothstep(0.15, 1.0, r));
         float a = glow * litVis * 0.42;
         gl_FragColor = vec4(vec3(1.0, 0.16, 0.12) * a * 1.6, a);
       }
@@ -2506,7 +2521,9 @@ export function car(col: string, sc = 0.5, withLights = true): THREE.Group {
       wheel: new THREE.CylinderGeometry(0.075, 0.075, 0.08, 16).rotateX(Math.PI / 2),
       lamp: new THREE.BoxGeometry(0.02, 0.035, 0.08),
       // Forward (+X) additive headlight cone; tip sits at headlight lens, flares smoothly outward
-      beam: new THREE.ConeGeometry(0.24, 1.35, 10, 1, true).rotateZ(Math.PI / 2).translate(0.675, 0, 0),
+      beam: new THREE.ConeGeometry(0.24, 1.35, 10, 1, true)
+        .rotateZ(Math.PI / 2)
+        .translate(0.675, 0, 0),
       tail: new THREE.PlaneGeometry(0.26, 0.26).rotateY(Math.PI / 2),
     };
     carGeos.body.userData.sharedResource = true;
@@ -2624,7 +2641,10 @@ export function settleVehicles(root: THREE.Object3D, maxSnap = 1.2): number {
     // air — the exact defect this function exists to remove.
     let support: number | null = null;
     for (const hit of hits) {
-      if (hit.point.y <= worldPos.y + 0.05) { support = hit.point.y; break; }
+      if (hit.point.y <= worldPos.y + 0.05) {
+        support = hit.point.y;
+        break;
+      }
     }
     if (support === null) continue;
     const delta = support - worldPos.y;
@@ -2950,11 +2970,7 @@ export function quiverTree(
     idx: number
   ) => {
     const end = new THREE.Vector3(px, py, pz).addScaledVector(dir, len);
-    const mid = new THREE.Vector3(
-      (px + end.x) * 0.5,
-      (py + end.y) * 0.5,
-      (pz + end.z) * 0.5
-    );
+    const mid = new THREE.Vector3((px + end.x) * 0.5, (py + end.y) * 0.5, (pz + end.z) * 0.5);
     const seg = add(qt, C(rad * 0.76, rad, len, 7), bark, mid.x, mid.y, mid.z);
     seg.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), dir.clone().normalize());
     if (depth <= 0) {
@@ -3063,14 +3079,7 @@ export function elephant(
 
   // Large flared African fan ears
   for (const s of [-1, 1]) {
-    const ear = add(
-      el,
-      new THREE.SphereGeometry(0.15, 10, 8),
-      hide,
-      0.32,
-      0.55,
-      s * 0.16
-    );
+    const ear = add(el, new THREE.SphereGeometry(0.15, 10, 8), hide, 0.32, 0.55, s * 0.16);
     ear.scale.set(0.18, 1.15, 0.86);
     ear.rotation.y = -s * 0.36;
   }
@@ -3082,11 +3091,7 @@ export function elephant(
     new THREE.Vector3(0.55, 0.18, 0),
     new THREE.Vector3(0.61, 0.09, 0),
   ];
-  add(
-    el,
-    new THREE.TubeGeometry(new THREE.CatmullRomCurve3(trunkPts), 12, 0.036, 7, false),
-    hide
-  );
+  add(el, new THREE.TubeGeometry(new THREE.CatmullRomCurve3(trunkPts), 12, 0.036, 7, false), hide);
 
   // Curved ivory tusks
   for (const s of [-1, 1]) {
@@ -3156,7 +3161,11 @@ export function penguin(
   add(pg, new THREE.SphereGeometry(0.036, 10, 8), blk, 0, 0.195, 0.008);
   add(pg, new THREE.ConeGeometry(0.012, 0.042, 6).rotateX(Math.PI / 2), blk, 0, 0.19, 0.055);
   for (const s of [-1, 1]) {
-    add(pg, new THREE.SphereGeometry(0.009, 6, 6), pink, s * 0.022, 0.205, 0.026).scale.set(0.7, 0.8, 1.1);
+    add(pg, new THREE.SphereGeometry(0.009, 6, 6), pink, s * 0.022, 0.205, 0.026).scale.set(
+      0.7,
+      0.8,
+      1.1
+    );
     // Dark eye on the black head; the white chest material gives it a glint.
     add(pg, new THREE.SphereGeometry(0.008, 6, 5), blk, s * 0.016, 0.193, 0.037);
     add(pg, new THREE.SphereGeometry(0.004, 5, 4), wht, s * 0.017, 0.195, 0.041);
@@ -3198,7 +3207,11 @@ export function whale(sc = 1): THREE.Group {
   }
 
   // Crusty pale-cream callosity bonnets on the rostrum & brow
-  add(wh, new THREE.SphereGeometry(0.055, 8, 6), callosity, 0.56, 0.08, 0).scale.set(1.3, 0.65, 0.7);
+  add(wh, new THREE.SphereGeometry(0.055, 8, 6), callosity, 0.56, 0.08, 0).scale.set(
+    1.3,
+    0.65,
+    0.7
+  );
   for (const s of [-1, 1]) {
     add(wh, new THREE.SphereGeometry(0.032, 6, 5), callosity, 0.43, 0.11, s * 0.09);
     add(wh, new THREE.SphereGeometry(0.024, 6, 5), callosity, 0.3, 0.13, s * 0.05);
@@ -3731,14 +3744,28 @@ export function protea(
   add(h, C(0.024, 0.034, 0.46, 6), stem, 0, 0.23, 0);
   for (let i = 0; i < 4; i++) {
     const a = (i / 4) * Math.PI * 2 + ry;
-    const lf = add(h, new THREE.ConeGeometry(0.07, 0.3, 4), leaf, Math.cos(a) * 0.08, 0.24, Math.sin(a) * 0.08);
+    const lf = add(
+      h,
+      new THREE.ConeGeometry(0.07, 0.3, 4),
+      leaf,
+      Math.cos(a) * 0.08,
+      0.24,
+      Math.sin(a) * 0.08
+    );
     lf.rotation.set(Math.sin(a) * 0.85, 0, -Math.cos(a) * 0.85);
   }
   for (let i = 0; i < 2; i++) {
     const bx = i === 0 ? -0.075 : 0.085;
     add(h, new THREE.ConeGeometry(0.13, 0.2, 7), petal, bx, 0.52 + i * 0.04, i * 0.02);
     for (let p = 0; p < 2; p++) {
-      add(h, new THREE.SphereGeometry(0.045, 6, 4), i === 0 ? petal : leaf, bx + (p ? 0.05 : -0.05), 0.55 + i * 0.04, 0.06);
+      add(
+        h,
+        new THREE.SphereGeometry(0.045, 6, 4),
+        i === 0 ? petal : leaf,
+        bx + (p ? 0.05 : -0.05),
+        0.55 + i * 0.04,
+        0.06
+      );
     }
   }
   return mergeByMaterial(h);
@@ -3766,7 +3793,14 @@ export function marula(
   }
   for (let i = 0; i < 4; i++) {
     const a = (i / 4) * Math.PI * 2 + 0.4;
-    add(h, new THREE.IcosahedronGeometry(0.24, 0), leaf, Math.cos(a) * 0.17, 0.82 + (i % 2) * 0.09, Math.sin(a) * 0.17);
+    add(
+      h,
+      new THREE.IcosahedronGeometry(0.24, 0),
+      leaf,
+      Math.cos(a) * 0.17,
+      0.82 + (i % 2) * 0.09,
+      Math.sin(a) * 0.17
+    );
   }
   add(h, new THREE.SphereGeometry(0.05, 6, 5), fruit, 0.14, 0.72, 0.11);
   add(h, new THREE.SphereGeometry(0.05, 6, 5), fruit, -0.12, 0.76, -0.09);
@@ -3788,7 +3822,14 @@ export function yellowwood(
   add(h, C(0.045, 0.075, 0.95, 8), bark, 0, 0.48, 0);
   for (let i = 0; i < 6; i++) {
     const a = (i / 6) * Math.PI * 2 + ry * 0.4;
-    const bough = add(h, C(0.014, 0.026, 0.36, 5), bark, Math.cos(a) * 0.09, 0.58 + i * 0.08, Math.sin(a) * 0.09);
+    const bough = add(
+      h,
+      C(0.014, 0.026, 0.36, 5),
+      bark,
+      Math.cos(a) * 0.09,
+      0.58 + i * 0.08,
+      Math.sin(a) * 0.09
+    );
     bough.rotation.set(Math.sin(a) * 0.9, 0, -Math.cos(a) * 0.9);
   }
   for (let i = 0; i < 3; i++) {
@@ -3828,12 +3869,26 @@ export function jacaranda(
   for (let i = 0; i < 9; i++) {
     const a = (i / 9) * Math.PI * 2 + 0.3;
     const r = 0.26 + (i % 3) * 0.11;
-    add(h, new THREE.IcosahedronGeometry(0.24 - (i % 3) * 0.03, 0), leaf, Math.cos(a) * r, 0.86 + (i % 2) * 0.14, Math.sin(a) * r);
+    add(
+      h,
+      new THREE.IcosahedronGeometry(0.24 - (i % 3) * 0.03, 0),
+      leaf,
+      Math.cos(a) * r,
+      0.86 + (i % 2) * 0.14,
+      Math.sin(a) * r
+    );
   }
   for (let i = 0; i < 7; i++) {
     const a = (i / 7) * Math.PI * 2 + 0.9;
     const r = 0.2 + (i % 2) * 0.16;
-    add(h, new THREE.IcosahedronGeometry(0.19, 0), bloom, Math.cos(a) * r, 0.98 + (i % 3) * 0.09, Math.sin(a) * r);
+    add(
+      h,
+      new THREE.IcosahedronGeometry(0.19, 0),
+      bloom,
+      Math.cos(a) * r,
+      0.98 + (i % 3) * 0.09,
+      Math.sin(a) * r
+    );
   }
   const crownCore = add(h, new THREE.IcosahedronGeometry(0.3, 0), bloom, 0, 1.1, 0);
   crownCore.scale.set(1, 0.7, 1);

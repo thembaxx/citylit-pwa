@@ -178,7 +178,7 @@ export function createWeatherScene(scene: THREE.Scene): WeatherSceneController {
             float along = dot(d - uMeteorTail, md);
             float seg = clamp(along / segLen, 0.0, 1.0);
             float radial = length((d - uMeteorTail) - md * along);
-            float streak = exp(-radial * radial * 28000.0) * smoothstep(1.0, 0.45, seg) * seg;
+            float streak = exp(-radial * radial * 28000.0) * (1.0 - smoothstep(0.45, 1.0, seg)) * seg;
             col += vec3(0.74, 0.84, 1.0) * streak * uMeteorFade * nt * 0.5;
           }
         }
@@ -219,7 +219,7 @@ export function createWeatherScene(scene: THREE.Scene): WeatherSceneController {
 
         if (rb > 0.01) {
           float ang = acos(clamp(dot(d, -sd), -1.0, 1.0));
-          float r = smoothstep(0.045, 0.0, abs(ang - 0.73)) * smoothstep(0.0, 0.12, v.y);
+          float r = (1.0 - smoothstep(0.0, 0.045, abs(ang - 0.73))) * smoothstep(0.0, 0.12, v.y);
           float h = clamp((ang - 0.685) / 0.09, 0.0, 1.0);
           vec3 rc = clamp(abs(mod(h * 5.0 + vec3(0.0, 4.0, 2.0), 6.0) - 3.0) - 1.0, 0.0, 1.0);
           col += rc * r * rb * 0.22;
@@ -454,7 +454,7 @@ export function createWeatherScene(scene: THREE.Scene): WeatherSceneController {
         float fall = mod(aSeed.y - uTime * 2.2, 20.0);
         float drift = sin(uTime * 0.45 + aSeed.z * 0.7) * 0.8 + uWind * 0.14;
         vec3 p = vec3(aSeed.x + drift, fall, aSeed.z);
-        vFade = smoothstep(0.0, 1.0, fall) * smoothstep(20.0, 17.0, fall);
+        vFade = smoothstep(0.0, 1.0, fall) * (1.0 - smoothstep(17.0, 20.0, fall));
         gl_PointSize = 2.4;
         gl_Position = projectionMatrix * modelViewMatrix * vec4(p, 1.0);
       }
@@ -465,7 +465,7 @@ export function createWeatherScene(scene: THREE.Scene): WeatherSceneController {
       varying float vFade;
       void main() {
         float d = length(gl_PointCoord - 0.5);
-        float a = smoothstep(0.5, 0.1, d);
+        float a = (1.0 - smoothstep(0.1, 0.5, d));
         gl_FragColor = vec4(uColor, a * uOpacity * vFade);
       }
     `,
@@ -555,7 +555,7 @@ export function createWeatherScene(scene: THREE.Scene): WeatherSceneController {
           p.x += uWind * 0.08;
           p.y -= 0.65;
         }
-        vFade = smoothstep(0.0, 1.5, fall) * smoothstep(18.0, 15.5, fall);
+        vFade = smoothstep(0.0, 1.5, fall) * (1.0 - smoothstep(15.5, 18.0, fall));
         gl_Position = projectionMatrix * modelViewMatrix * vec4(p, 1.0);
       }
     `,
@@ -1137,6 +1137,7 @@ export function createWeatherScene(scene: THREE.Scene): WeatherSceneController {
           csScale.set(p.sx, p.sy, p.sz);
           csMatrix.compose(csPos, csQuat, csScale);
           clouds.setMatrixAt(puffIdx++, csMatrix);
+          clouds.instanceMatrix.needsUpdate = true;
         }
       }
       if (showShadows && i < cloudShadowCount) {
@@ -1145,13 +1146,8 @@ export function createWeatherScene(scene: THREE.Scene): WeatherSceneController {
         csScale.set(sc * 1.15, 1, sc * 0.85);
         csMatrix.compose(csPos, csQuat, csScale);
         groundShadow.setMatrixAt(i, csMatrix);
+        groundShadow.instanceMatrix.needsUpdate = true;
       }
-    }
-    if (updateClouds) {
-      clouds.instanceMatrix.needsUpdate = true;
-    }
-    if (showShadows) {
-      groundShadow.instanceMatrix.needsUpdate = true;
     }
 
     dayColTmp

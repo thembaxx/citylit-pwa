@@ -55,7 +55,12 @@ function polygonShape(points: readonly LocalPoint[], units: number): THREE.Shape
  * that stops mid-air. Each ring now drapes both edges onto the ground, drops a
  * skirt below it and the two ends are capped.
  */
-function createRibbon(path: readonly LocalPoint[], width: number, units: number, heightAt: (x: number, z: number) => number): THREE.BufferGeometry | null {
+function createRibbon(
+  path: readonly LocalPoint[],
+  width: number,
+  units: number,
+  heightAt: (x: number, z: number) => number
+): THREE.BufferGeometry | null {
   if (path.length < 2) return null;
   const half = (width * units) / 2;
   const lift = 0.018;
@@ -77,10 +82,18 @@ function createRibbon(path: readonly LocalPoint[], width: number, units: number,
     const yl = heightAt(x + px, z + pz) + lift;
     const yr = heightAt(x - px, z - pz) + lift;
     positions.push(
-      x + px, yl, z + pz,
-      x - px, yr, z - pz,
-      x + px, yl - skirt, z + pz,
-      x - px, yr - skirt, z - pz
+      x + px,
+      yl,
+      z + pz,
+      x - px,
+      yr,
+      z - pz,
+      x + px,
+      yl - skirt,
+      z + pz,
+      x - px,
+      yr - skirt,
+      z - pz
     );
     if (i > 0) {
       const a = (i - 1) * 4;
@@ -126,9 +139,10 @@ function roofInfo(building: OsmBuilding): { shape: RoofShape; colour: string; pe
   const tag = (readTag(building, 'roof:shape', 'roofShape') ?? '').toLowerCase();
   const colour = readTag(building, 'building:colour', 'buildingColour');
   const levelsTag = Number(readTag(building, 'building:levels', 'buildingLevels'));
-  const levels = Number.isFinite(levelsTag) && levelsTag > 0
-    ? levelsTag
-    : Math.max(1, Math.round(building.height / 3));
+  const levels =
+    Number.isFinite(levelsTag) && levelsTag > 0
+      ? levelsTag
+      : Math.max(1, Math.round(building.height / 3));
   const kind = building.kind ?? '';
   const shape: RoofShape = tag.includes('dome')
     ? 'dome'
@@ -247,8 +261,7 @@ export function createOsmSlice(
   // fully inside the patch.
   const withinPatch = (points: readonly LocalPoint[]): boolean =>
     points.every(
-      (p) =>
-        Math.abs(p.x) <= data.radiusM * 0.98 && Math.abs(p.z) <= data.radiusM * 0.98
+      (p) => Math.abs(p.x) <= data.radiusM * 0.98 && Math.abs(p.z) <= data.radiusM * 0.98
     );
 
   const heightAt = (x: number, z: number): number => {
@@ -271,7 +284,8 @@ export function createOsmSlice(
       const z = (row / segments) * 2 * SLICE_HALF - SLICE_HALF;
       const h = heightAt(x, z);
       positions.push(x, h, z);
-      const slope = Math.abs(heightAt(x + 0.08, z) - heightAt(x - 0.08, z)) +
+      const slope =
+        Math.abs(heightAt(x + 0.08, z) - heightAt(x - 0.08, z)) +
         Math.abs(heightAt(x, z + 0.08) - heightAt(x, z - 0.08));
       const t = clamp(0.42 + h * 0.8 + slope * 0.6, 0, 1);
       tmp.copy(low).lerp(high, t);
@@ -475,57 +489,61 @@ export function createOsmSlice(
 
   // Extruded building footprints. Height comes from OSM levels where present.
   const buildingMats = new Map<string, THREE.MeshStandardMaterial>();
-  const roofInstances: Array<{ shape: RoofShape; color: string; transform: InstanceTransform }> = [];
+  const roofInstances: Array<{ shape: RoofShape; color: string; transform: InstanceTransform }> =
+    [];
   let buildingCount = 0;
-  data.buildings.filter((b) => withinPatch(b.outline)).forEach((building) => {
-    const shape = polygonShape(building.outline, units);
-    if (!shape) return;
-    const geo = new THREE.ExtrudeGeometry(shape, {
-      depth: Math.max(0.04, building.height * units),
-      bevelEnabled: false,
-    });
-    geo.rotateX(-Math.PI / 2);
-    localGeometries.push(geo);
-    const tone = building.kind === 'church' || building.kind === 'cathedral' ? '#c9b58b' : '#b8aa93';
-    let mat = buildingMats.get(tone);
-    if (!mat) {
-      mat = new THREE.MeshStandardMaterial({ color: tone, roughness: 0.88 });
-      buildingMats.set(tone, mat);
-      localMaterials.push(mat);
-    }
-    const mesh = new THREE.Mesh(geo, mat);
-    const c = centroid(building.outline);
-    // Shape vertices are already in slice coordinates; only lift in Y.
-    mesh.position.set(0, heightAt(c.x * units, c.z * units), 0);
-    root.add(mesh);
-    buildingCount++;
+  data.buildings
+    .filter((b) => withinPatch(b.outline))
+    .forEach((building) => {
+      const shape = polygonShape(building.outline, units);
+      if (!shape) return;
+      const geo = new THREE.ExtrudeGeometry(shape, {
+        depth: Math.max(0.04, building.height * units),
+        bevelEnabled: false,
+      });
+      geo.rotateX(-Math.PI / 2);
+      localGeometries.push(geo);
+      const tone =
+        building.kind === 'church' || building.kind === 'cathedral' ? '#c9b58b' : '#b8aa93';
+      let mat = buildingMats.get(tone);
+      if (!mat) {
+        mat = new THREE.MeshStandardMaterial({ color: tone, roughness: 0.88 });
+        buildingMats.set(tone, mat);
+        localMaterials.push(mat);
+      }
+      const mesh = new THREE.Mesh(geo, mat);
+      const c = centroid(building.outline);
+      // Shape vertices are already in slice coordinates; only lift in Y.
+      mesh.position.set(0, heightAt(c.x * units, c.z * units), 0);
+      root.add(mesh);
+      buildingCount++;
 
-    const roof = roofInfo(building);
-    let minX = Infinity;
-    let maxX = -Infinity;
-    let minZ = Infinity;
-    let maxZ = -Infinity;
-    for (const node of building.outline) {
-      const px = node.x * units;
-      const pz = node.z * units;
-      if (px < minX) minX = px;
-      if (px > maxX) maxX = px;
-      if (pz < minZ) minZ = pz;
-      if (pz > maxZ) maxZ = pz;
-    }
-    roofInstances.push({
-      shape: roof.shape,
-      color: roof.colour,
-      transform: {
-        x: (minX + maxX) * 0.5,
-        y: heightAt(c.x * units, c.z * units) + Math.max(0.04, building.height * units) + 0.006,
-        z: (minZ + maxZ) * 0.5,
-        sx: Math.max(0.1, maxX - minX) * 1.04,
-        sy: roof.peak,
-        sz: Math.max(0.1, maxZ - minZ) * 1.04,
-      },
+      const roof = roofInfo(building);
+      let minX = Infinity;
+      let maxX = -Infinity;
+      let minZ = Infinity;
+      let maxZ = -Infinity;
+      for (const node of building.outline) {
+        const px = node.x * units;
+        const pz = node.z * units;
+        if (px < minX) minX = px;
+        if (px > maxX) maxX = px;
+        if (pz < minZ) minZ = pz;
+        if (pz > maxZ) maxZ = pz;
+      }
+      roofInstances.push({
+        shape: roof.shape,
+        color: roof.colour,
+        transform: {
+          x: (minX + maxX) * 0.5,
+          y: heightAt(c.x * units, c.z * units) + Math.max(0.04, building.height * units) + 0.006,
+          z: (minZ + maxZ) * 0.5,
+          sx: Math.max(0.1, maxX - minX) * 1.04,
+          sy: roof.peak,
+          sz: Math.max(0.1, maxZ - minZ) * 1.04,
+        },
+      });
     });
-  });
 
   // One instanced mesh per roof shape; colour comes from building:colour (or
   // the kind-based palette) through per-instance colour, so tag variety costs

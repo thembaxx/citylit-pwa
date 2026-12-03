@@ -14,11 +14,7 @@ export const TIDE_CENTER_OFFSET = 0.017;
 export const TIDE_HALF_AMPLITUDE = 0.028;
 export const TIDE_WAVE_AMPLITUDE = 0.004;
 
-export function computeCoastalTideOffset(
-  hour: number,
-  wavePhaseSec = 0,
-  waveScale = 0
-): number {
+export function computeCoastalTideOffset(hour: number, wavePhaseSec = 0, waveScale = 0): number {
   const h = Number.isFinite(hour) ? ((hour % 24) + 24) % 24 : 12;
   // Semidiurnal primary wave (2 cycles per 24h; high tides around 06:30 & 18:30)
   const semidiurnal = Math.sin(((h - 3.5) / 12) * Math.PI * 2);

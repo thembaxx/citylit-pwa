@@ -123,7 +123,7 @@ export function createGlobeScene(
     vertexShader:
       'varying vec3 N,V;void main(){N=normalize(normalMatrix*normal);vec4 p=modelViewMatrix*vec4(position,1.);V=normalize(-p.xyz);gl_Position=projectionMatrix*p;}',
     fragmentShader:
-      'uniform vec3 uGlow;varying vec3 N,V;void main(){float f=pow(1.-abs(dot(N,V)),4.);gl_FragColor=vec4(uGlow,f*.55);}',
+      'uniform vec3 uGlow;varying vec3 N,V;void main(){float a=1.-abs(dot(N,V));float f=a*a*a*a;gl_FragColor=vec4(uGlow,f*.55);}',
   });
   const atmosphere = new THREE.Mesh(
     new THREE.SphereGeometry(

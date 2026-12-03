@@ -196,6 +196,87 @@ function VisitDetailsEditor({
   );
 }
 
+/**
+ * Journal photo blobs are converted to object URLs inside an effect so the URL
+ * is revoked when the photo id changes or the sheet unmounts.
+ */
+function useJournalPhotoUrl(photoId: string | null): string | null {
+  const [loaded, setLoaded] = useState<{ id: string; url: string } | null>(null);
+  useEffect(() => {
+    if (!photoId) return;
+    let cancelled = false;
+    let created: string | null = null;
+    void loadJournalPhoto(photoId)
+      .then((blob) => {
+        if (!blob || cancelled) return;
+        created = URL.createObjectURL(blob);
+        setLoaded({ id: photoId, url: created });
+      })
+      .catch(() => {
+        // A missing photo should not break the journal entry.
+      });
+    return () => {
+      cancelled = true;
+      if (created) URL.revokeObjectURL(created);
+    };
+  }, [photoId]);
+  return photoId !== null && loaded?.id === photoId ? loaded.url : null;
+}
+
+function JournalPhotoThumb({
+  photoId,
+  alt,
+  onOpen,
+}: {
+  photoId: string;
+  alt: string;
+  onOpen: () => void;
+}) {
+  const url = useJournalPhotoUrl(photoId);
+  if (!url) return null;
+  return (
+    <button
+      type="button"
+      onClick={onOpen}
+      className="mt-2 block w-full overflow-hidden rounded-lg bg-black/20 text-left"
+    >
+      <img src={url} alt={alt} className="max-h-52 w-full object-cover" loading="lazy" />
+    </button>
+  );
+}
+
+function JournalPhotoPreview({
+  photoId,
+  alt,
+  onClose,
+}: {
+  photoId: string;
+  alt: string;
+  onClose: () => void;
+}) {
+  const url = useJournalPhotoUrl(photoId);
+  if (!url) return null;
+  return (
+    <div className="absolute inset-0 z-20">
+      <button
+        type="button"
+        aria-label="Close photo preview"
+        onClick={onClose}
+        className="absolute inset-0 grid cursor-zoom-out place-items-center bg-black/85 p-4"
+      >
+        <img src={url} alt={alt} className="max-h-full max-w-full rounded-xl object-contain" />
+      </button>
+      <button
+        type="button"
+        aria-label="Close photo preview"
+        onClick={onClose}
+        className="absolute right-5 top-5 w-10 h-10 rounded-full border border-white/20 bg-black/50 grid place-items-center"
+      >
+        <X size={18} />
+      </button>
+    </div>
+  );
+}
 export function MyCitylitSheet({
   open,
   initialTab,
@@ -230,7 +311,6 @@ export function MyCitylitSheet({
   const [photoCaption, setPhotoCaption] = useState('');
   const [photoTarget, setPhotoTarget] = useState(currentIndex);
   const [savingPhoto, setSavingPhoto] = useState(false);
-  const [photoUrls, setPhotoUrls] = useState<Record<string, string>>({});
   const [previewPhotoId, setPreviewPhotoId] = useState<string | null>(null);
 
   const recommendations = useMemo(
@@ -239,10 +319,11 @@ export function MyCitylitSheet({
   );
   const matches = useMemo(() => {
     const query = search.trim().toLocaleLowerCase();
+    const taken = new Set(itinerary);
     return LANDMARKS.map((landmark, index) => ({ landmark, index }))
       .filter(
         ({ landmark, index }) =>
-          !itinerary.includes(index) &&
+          !taken.has(index) &&
           (!query ||
             `${landmark.k} ${landmark.c} ${landmark.tags.join(' ')}`
               .toLocaleLowerCase()
@@ -259,47 +340,15 @@ export function MyCitylitSheet({
   );
   const collectionChoices = useMemo(() => {
     const query = collectionSearch.trim().toLocaleLowerCase();
+    const selected = new Set(collectionSelection);
     return LANDMARKS.map((landmark, index) => ({ landmark, index })).filter(
       ({ landmark, index }) =>
         !query ||
-        collectionSelection.includes(index) ||
+        selected.has(index) ||
         `${landmark.k} ${landmark.c} ${landmark.tags.join(' ')}`.toLocaleLowerCase().includes(query)
     );
   }, [collectionSearch, collectionSelection]);
-
-  useEffect(() => {
-    let cancelled = false;
-    const objectUrls: string[] = [];
-    const ids = [
-      ...new Set(
-        journalEntries.map(({ note }) => note.photoId).filter((id): id is string => Boolean(id))
-      ),
-    ];
-    void Promise.all(
-      ids.map(async (id) => {
-        try {
-          const blob = await loadJournalPhoto(id);
-          if (!blob || cancelled) return null;
-          const url = URL.createObjectURL(blob);
-          objectUrls.push(url);
-          return [id, url] as const;
-        } catch {
-          return null;
-        }
-      })
-    ).then((loaded) => {
-      if (!cancelled)
-        setPhotoUrls(
-          Object.fromEntries(
-            loaded.filter((entry): entry is readonly [string, string] => entry !== null)
-          )
-        );
-    });
-    return () => {
-      cancelled = true;
-      objectUrls.forEach((url) => URL.revokeObjectURL(url));
-    };
-  }, [journalEntries]);
+  const collectionSelectionSet = useMemo(() => new Set(collectionSelection), [collectionSelection]);
 
   const exportJournal = async () => {
     const entries = await Promise.all(
@@ -625,6 +674,7 @@ export function MyCitylitSheet({
                 value={search}
                 onChange={(event) => setSearch(event.target.value)}
                 placeholder="Search landmarks, places, or themes"
+                aria-label="Search landmarks, places, or themes"
                 className="mb-2 w-full rounded-xl border border-white/15 bg-white/[0.05] px-3 py-2 text-[13px] text-[#f3efe6] placeholder:text-[#a9a69e]"
               />
               <div className="space-y-1">
@@ -680,7 +730,7 @@ export function MyCitylitSheet({
                 className="mb-2 w-full rounded-lg border border-white/15 bg-[#191a21] px-2.5 py-2 text-[12px]"
               >
                 {LANDMARKS.map((landmark, index) => (
-                  <option key={index} value={index}>
+                  <option key={landmark.k} value={index}>
                     {landmark.k}
                   </option>
                 ))}
@@ -689,6 +739,7 @@ export function MyCitylitSheet({
                 value={photoCaption}
                 onChange={(event) => setPhotoCaption(event.target.value)}
                 maxLength={240}
+                aria-label="Photo caption"
                 placeholder="Add a caption (optional)"
                 className="mb-2 w-full rounded-lg border border-white/15 bg-white/[0.04] px-2.5 py-2 text-[12px]"
               />
@@ -757,19 +808,12 @@ export function MyCitylitSheet({
                       </span>
                     )}
                   </div>
-                  {note.photoId && photoUrls[note.photoId] && (
-                    <button
-                      type="button"
-                      onClick={() => setPreviewPhotoId(note.photoId!)}
-                      className="mt-2 block w-full overflow-hidden rounded-lg bg-black/20 text-left"
-                    >
-                      <img
-                        src={photoUrls[note.photoId]}
-                        alt={note.text || `Photo memory at ${LANDMARKS[index].k}`}
-                        className="max-h-52 w-full object-cover"
-                        loading="lazy"
-                      />
-                    </button>
+                  {note.photoId && (
+                    <JournalPhotoThumb
+                      photoId={note.photoId}
+                      alt={note.text || LANDMARKS[index].k}
+                      onOpen={() => setPreviewPhotoId(note.photoId ?? null)}
+                    />
                   )}
                   <p className="mb-0 mt-2 whitespace-pre-wrap break-words text-[12px] leading-relaxed text-[#e9e4d9]">
                     {note.text}
@@ -791,6 +835,7 @@ export function MyCitylitSheet({
                 onChange={(event) => setCollectionName(event.target.value)}
                 maxLength={80}
                 placeholder="e.g. Art Deco & civic landmarks"
+                aria-label="Collection name"
                 className="mb-2 w-full rounded-lg border border-white/15 bg-white/[0.04] px-3 py-2 text-[12px]"
               />
               <input
@@ -804,7 +849,7 @@ export function MyCitylitSheet({
                 {collectionChoices
                   .slice(0, collectionSearch ? 50 : 12)
                   .map(({ landmark, index }) => {
-                    const selected = collectionSelection.includes(index);
+                    const selected = collectionSelectionSet.has(index);
                     return (
                       <button
                         key={index}
@@ -931,24 +976,15 @@ export function MyCitylitSheet({
           </>
         )}
       </div>
-      {previewPhotoId && photoUrls[previewPhotoId] && (
-        <div
-          className="absolute inset-0 z-20 grid place-items-center bg-black/85 p-4"
-          onClick={() => setPreviewPhotoId(null)}
-        >
-          <button
-            type="button"
-            aria-label="Close photo preview"
-            className="absolute right-5 top-5 w-10 h-10 rounded-full border border-white/20 bg-black/50 grid place-items-center"
-          >
-            <X size={18} />
-          </button>
-          <img
-            src={photoUrls[previewPhotoId]}
-            alt="Journal photo"
-            className="max-h-full max-w-full rounded-xl object-contain"
-          />
-        </div>
+      {previewPhotoId && (
+        <JournalPhotoPreview
+          photoId={previewPhotoId}
+          alt={
+            journalEntries.find(({ note }) => note.photoId === previewPhotoId)?.note.text ||
+            'Journal entry attachment'
+          }
+          onClose={() => setPreviewPhotoId(null)}
+        />
       )}
     </Sheet>
   );

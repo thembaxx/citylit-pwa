@@ -232,7 +232,8 @@ export function createAtmosphereScene(scene: THREE.Scene): AtmosphereSceneContro
             0.55 + hK * 2.15 + sin(t * 1.9 + idx) * 0.28,
             sin(wander) * r + cos(t * 0.9 + idx * 1.3) * 0.45
           );
-          vPulse = pow(max(0.0, sin(t * (1.8 + radK * 2.2) + idx * 2.7)), 3.0);
+          float pulseBase = max(0.0, sin(t * (1.8 + radK * 2.2) + idx * 2.7));
+          vPulse = (pulseBase * pulseBase) * pulseBase;
         }
         vSeed = aSeed;
         vec4 mvPos = modelViewMatrix * vec4(wp, 1.0);
@@ -252,14 +253,14 @@ export function createAtmosphereScene(scene: THREE.Scene): AtmosphereSceneContro
           float flap = sin(uTime * 5.8 + vSeed.y * 4.0) * 0.14;
           float archY = abs(uv.x) * (0.42 + flap) - 0.08;
           float dist = abs(uv.y - archY);
-          float span = smoothstep(0.46, 0.12, abs(uv.x));
-          float wing = smoothstep(0.095, 0.025, dist) * span;
+          float span = (1.0 - smoothstep(0.12, 0.46, abs(uv.x)));
+          float wing = (1.0 - smoothstep(0.025, 0.095, dist)) * span;
           if (wing < 0.05) discard;
           vec3 gullCol = mix(vec3(0.92, 0.95, 0.98), vec3(0.76, 0.80, 0.86), abs(uv.x));
           gl_FragColor = vec4(gullCol, wing * uOpacity * 0.88);
         } else {
           float r = length(uv) * 2.0;
-          float glow = exp(-r * r * 3.8) * smoothstep(1.0, 0.2, r);
+          float glow = exp(-r * r * 3.8) * (1.0 - smoothstep(0.2, 1.0, r));
           if (glow < 0.02) discard;
           vec3 col = uMode >= 1.5
             ? vec3(1.0, 0.86, 0.56)

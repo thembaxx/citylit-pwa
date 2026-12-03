@@ -135,11 +135,7 @@ export class WebGPUPostFX {
     const lum = tsl.luminance(rgb);
     rgb = tsl.mix(tsl.vec3(lum), rgb, this.u.saturation);
     rgb = rgb.sub(0.1).mul(this.u.contrast).add(0.1).max(0);
-    const tint = tsl.mix(
-      this.u.shadowTint,
-      this.u.highlightTint,
-      tsl.smoothstep(0.14, 0.86, lum)
-    );
+    const tint = tsl.mix(this.u.shadowTint, this.u.highlightTint, tsl.smoothstep(0.14, 0.86, lum));
     rgb = rgb.mul(tint);
     const darkBand = tsl
       .smoothstep(0.004, 0.026, lum)

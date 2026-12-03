@@ -1,6 +1,6 @@
 import { CaretDown, CaretUp, Ruler, X } from '@phosphor-icons/react';
 import { useMemo, useState } from 'react';
-import { motion } from 'motion/react';
+import { m } from 'motion/react';
 import { formatMetres, REFERENCE_HEIGHTS, SCALE_FACTS } from '../data/scaleFacts';
 import { LANDMARKS } from '../data/landmarks';
 import { DURATION, EASE_SMOOTH_OUT, PRESS_SCALE, SPRING } from '../lib/motion';
@@ -133,7 +133,7 @@ export function ScaleRulerModal({
         </div>
         <div className="flex shrink-0 items-center gap-1.5">
           {isPhone && (
-            <motion.button
+            <m.button
               type="button"
               whileTap={reducedMotion ? undefined : { scale: PRESS_SCALE }}
               onClick={() => setExpanded((value) => !value)}
@@ -143,9 +143,9 @@ export function ScaleRulerModal({
               className="w-9 h-9 rounded-full grid place-items-center bg-white/[0.06] border border-white/15 text-[#f3efe6] hover:border-[#e8b04a] cursor-pointer"
             >
               {expanded ? <CaretDown size={17} /> : <CaretUp size={17} />}
-            </motion.button>
+            </m.button>
           )}
-          <motion.button
+          <m.button
             type="button"
             whileTap={reducedMotion ? undefined : { scale: PRESS_SCALE }}
             onClick={onClose}
@@ -153,7 +153,7 @@ export function ScaleRulerModal({
             className="w-9 h-9 rounded-full grid place-items-center bg-white/[0.06] border border-white/15 text-[#f3efe6] hover:border-[#e8b04a] cursor-pointer shrink-0"
           >
             <X size={17} />
-          </motion.button>
+          </m.button>
         </div>
       </div>
 
@@ -215,7 +215,7 @@ export function ScaleRulerModal({
       >
         <ul className="m-0 p-0 list-none space-y-2.5" aria-label="Landmark dimensions">
           {rows.map((row) => (
-            <motion.li
+            <m.li
               key={row.index}
               layout={!reducedMotion}
               transition={reducedMotion ? { duration: 0 } : SPRING.morph}
@@ -235,7 +235,7 @@ export function ScaleRulerModal({
                   </span>
                 </div>
                 <div className="h-2 rounded-full bg-white/[0.07] overflow-hidden">
-                  <motion.div
+                  <m.div
                     className={`h-full w-full rounded-full ${row.visited ? 'bg-[#7dffb0]' : 'bg-[#e8b04a]'}`}
                     style={{ transformOrigin: 'left center' }}
                     initial={reducedMotion ? false : { scaleX: 0 }}
@@ -249,7 +249,7 @@ export function ScaleRulerModal({
                 </div>
                 <div className="mt-1 text-[10.5px] text-[#a9a69e]/80">{row.label}</div>
               </button>
-            </motion.li>
+            </m.li>
           ))}
         </ul>
       </div>

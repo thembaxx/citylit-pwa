@@ -80,7 +80,10 @@ export function parseHexColour(hex: string): Rgb {
 
 /** Format an sRGB colour back to `#rrggbb` (useful for assertions/debug overlays). */
 export function toHex(rgb: Rgb): string {
-  const byte = (v: number) => Math.round(clamp(v, 0, 1) * 255).toString(16).padStart(2, '0');
+  const byte = (v: number) =>
+    Math.round(clamp(v, 0, 1) * 255)
+      .toString(16)
+      .padStart(2, '0');
   return `#${byte(rgb.r)}${byte(rgb.g)}${byte(rgb.b)}`;
 }
 
@@ -113,9 +116,7 @@ export function srgbLuma(rgb: Rgb): number {
 /** Linear relative luminance (Rec.709 weights applied after linearisation). */
 export function relativeLuminance(rgb: Rgb): number {
   return (
-    REC709_R * srgbToLinear(rgb.r) +
-    REC709_G * srgbToLinear(rgb.g) +
-    REC709_B * srgbToLinear(rgb.b)
+    REC709_R * srgbToLinear(rgb.r) + REC709_G * srgbToLinear(rgb.g) + REC709_B * srgbToLinear(rgb.b)
   );
 }
 
@@ -240,10 +241,7 @@ export function auditHeroLuminance(rgb: Rgb): HeroLuminanceAudit {
  * exactly (1 - reduction). The grade already adds 5% saturation, so this is
  * the authoring-side compensation the research calls for.
  */
-export function reduceSaturation(
-  rgb: Rgb,
-  reduction: number = DEFAULT_SATURATION_REDUCTION
-): Rgb {
+export function reduceSaturation(rgb: Rgb, reduction: number = DEFAULT_SATURATION_REDUCTION): Rgb {
   const amount = clamp(
     reduction,
     ALBEDO_CONTRACT.saturationReductionMin,

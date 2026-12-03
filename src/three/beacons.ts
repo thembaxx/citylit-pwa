@@ -24,10 +24,7 @@ export interface BeaconAnchor {
 }
 
 /** Record beacons on an object, exactly like `userData.streetLampAnchors`. */
-export function registerBeacons(
-  obj: THREE.Object3D,
-  anchors: readonly BeaconAnchor[]
-): void {
+export function registerBeacons(obj: THREE.Object3D, anchors: readonly BeaconAnchor[]): void {
   if (anchors.length === 0) return;
   const list = (obj.userData.beaconAnchors as BeaconAnchor[] | undefined) ?? [];
   list.push(...anchors);

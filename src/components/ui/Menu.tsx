@@ -12,7 +12,7 @@ import {
   type ReactElement,
 } from 'react';
 import { createPortal } from 'react-dom';
-import { AnimatePresence, motion } from 'motion/react';
+import { AnimatePresence, m } from 'motion/react';
 import { DURATION, EASE_SMOOTH_OUT, PRESS_SCALE, Z } from '../../lib/motion';
 
 /**
@@ -285,7 +285,7 @@ export function Menu({
       {createPortal(
         <AnimatePresence>
           {open && (
-            <motion.div
+            <m.div
               key="menu-scrim"
               aria-hidden="true"
               style={{ zIndex: Z.menu - 1 }}
@@ -297,7 +297,7 @@ export function Menu({
             />
           )}
           {open && (
-            <motion.div
+            <m.div
               key="menu-panel"
               ref={menuRef}
               role="menu"
@@ -344,13 +344,13 @@ export function Menu({
               {items.map((item, index) => {
                 const IconComponent = item.icon;
                 return (
-                  <motion.button
+                  <m.button
                     key={item.label}
                     type="button"
                     role="menuitem"
                     disabled={item.disabled}
                     aria-disabled={item.disabled}
-                    aria-checked={item.selected}
+                    aria-current={item.selected ? 'true' : undefined}
                     data-selected={item.selected ? 'true' : undefined}
                     onClick={() => select(item)}
                     onMouseEnter={() => !item.disabled && setActiveIndex(index)}
@@ -388,10 +388,10 @@ export function Menu({
                     {item.selected && (
                       <Check size={15} weight="bold" className="shrink-0 text-[#7dffb0]" />
                     )}
-                  </motion.button>
+                  </m.button>
                 );
               })}
-            </motion.div>
+            </m.div>
           )}
         </AnimatePresence>,
         document.body

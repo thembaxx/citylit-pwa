@@ -221,7 +221,7 @@ export function writeAnimalPose(
     case 'earFlick': {
       // One short flick per idle cycle instead of a continuous sine: most of
       // the time the ears are still, then they snap and settle.
-      const cycle = ((phase / (Math.PI * 2)) % 1 + 1) % 1;
+      const cycle = (((phase / (Math.PI * 2)) % 1) + 1) % 1;
       const flick = cycle < 0.12 ? Math.sin((cycle / 0.12) * Math.PI) : 0;
       out.rx = flick * 0.16 * a;
       out.ry = flick * 0.1 * a;
@@ -517,7 +517,14 @@ function createNearParts(
       const x = m.ox + (lx * cos + lz * sin) * m.scale;
       const z = m.oz + (-lx * sin + lz * cos) * m.scale;
       const y = ly * m.scale;
-      placements.push({ x, y, z, rx: template.tilt[0], ry: m.yaw + template.tilt[1], rz: template.tilt[2] });
+      placements.push({
+        x,
+        y,
+        z,
+        rx: template.tilt[0],
+        ry: m.yaw + template.tilt[1],
+        rz: template.tilt[2],
+      });
       transforms.push({
         x,
         y,
@@ -567,7 +574,7 @@ function poseNearParts(
       writeAnimalPose(poseScratch, idle, phase, m.amp);
       let swing: number;
       if (t.flick) {
-        const cycle = ((phase / (Math.PI * 2)) % 1 + 1) % 1;
+        const cycle = (((phase / (Math.PI * 2)) % 1) + 1) % 1;
         swing = cycle < 0.12 ? Math.sin((cycle / 0.12) * Math.PI) * t.amp : 0;
       } else {
         swing = Math.sin(phase * t.freq + t.seed) * t.amp;

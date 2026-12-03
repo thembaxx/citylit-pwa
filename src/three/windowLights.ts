@@ -133,7 +133,7 @@ function bake(record: FacadeRecord, hour: number, cover: number): void {
   // per floor below, because each floor runs slightly behind the one under it.
   // Rooms hold their state for about two hours; brightness re-rolls hourly.
   const roomSalt = Math.floor((((hour % 24) + 24) % 24) / 2) * 7919;
-  const detailSalt = Math.floor((((hour % 24) + 24) % 24)) * 104729;
+  const detailSalt = Math.floor(((hour % 24) + 24) % 24) * 104729;
   // Late-night rooms skew cooler (television blue) than evening tungsten.
   const coolBias = hour >= 23 || hour < 5 ? 0.42 : 0.22;
   // Offices light from the ground up, so each floor runs a fraction of an hour
@@ -182,7 +182,8 @@ function bake(record: FacadeRecord, hour: number, cover: number): void {
     while (c < cols) {
       const run = 1 + Math.floor(hash01(record.seed * 13 + r * 911 + c * 37 + rowSalt) * 3);
       const roomChance = rowChance;
-      const on = roomChance > 0 && hash01(record.seed * 97 + r * cols + c * 17 + rowSalt) > 1 - roomChance;
+      const on =
+        roomChance > 0 && hash01(record.seed * 97 + r * cols + c * 17 + rowSalt) > 1 - roomChance;
       const coolMix = hash01(record.seed * 31 + r * 7 + c + detailSalt) < coolBias ? 0.55 : 0;
       const brightness = 0.58 + 0.42 * hash01(record.seed * 29 + r * 53 + c * 5 + detailSalt);
       tmpLit.copy(record.warm).lerp(record.cool, coolMix).multiplyScalar(brightness);
@@ -251,7 +252,7 @@ export function createWindowFacade(opts: WindowFacadeOptions): WindowFacade {
     ex: ecv.getContext('2d')!,
     width,
     height,
-    offset: (((seed * 0.37) % 1) + 1) % 1 * 0.9,
+    offset: ((((seed * 0.37) % 1) + 1) % 1) * 0.9,
     lastKey: '',
     litRatio: 0,
   };

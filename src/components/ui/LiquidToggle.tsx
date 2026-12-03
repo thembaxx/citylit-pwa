@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useId } from 'react';
-import { motion, useMotionValue, useSpring, useTransform } from 'motion/react';
+import { m, useMotionValue, useSpring, useTransform } from 'motion/react';
 import { ambientAudio } from '../../audio/ambientAudio';
 
 /**
@@ -17,6 +17,9 @@ interface LiquidToggleProps {
 }
 
 const POINTS = 12;
+
+/** Stable no-op teardown so every effect returns cleanup on every branch. */
+const NOOP = () => {};
 
 function blobPath(width: number, height: number, t: number, stretch: number) {
   const padding = 4;
@@ -70,17 +73,17 @@ export function LiquidToggle({
   useEffect(() => progress.set(value ? 1 : 0), [value, progress]);
 
   useEffect(() => {
-    if (reducedMotion) return;
+    if (reducedMotion) return NOOP;
     let prev = progressSpring.get();
     const stop = progressSpring.on('change', (latest) => {
       stretch.set(Math.min(1, Math.abs(latest - prev) * 6));
       prev = latest;
     });
-    return stop;
+    return () => stop();
   }, [progressSpring, stretch, reducedMotion]);
 
   useEffect(() => {
-    if (reducedMotion) return;
+    if (reducedMotion) return NOOP;
     const timer = window.setInterval(() => {
       const current = stretch.get();
       stretch.set(current > 0.01 ? current * 0.85 : 0);
@@ -136,7 +139,7 @@ export function LiquidToggle({
             <stop offset="100%" stopColor={value ? accent : '#f3efe6'} stopOpacity="0.75" />
           </radialGradient>
         </defs>
-        <motion.path d={path} fill={`url(#liquid-${id})`} />
+        <m.path d={path} fill={`url(#liquid-${id})`} />
       </svg>
     </button>
   );

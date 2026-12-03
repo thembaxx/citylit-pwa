@@ -42,7 +42,7 @@ describe('auditGrounding', () => {
         { label: 'person', x: 0, y: 0, z: 0.1 },
         { label: 'person', x: 0.6, y: 0, z: 0 },
       ],
-      kerb,
+      kerb
     );
     assert.equal(report.ok, true);
   });
@@ -55,7 +55,7 @@ describe('auditGrounding', () => {
         { label: 'car', x: 0, y: 0.2, z: 0 },
         { label: 'car', x: 1, y: 0.2, z: 0 },
       ],
-      crown,
+      crown
     );
     assert.equal(report.offenders[0].reason, 'floating');
     // 0.2 - (0 + 0.04) / 2: the prop floats by the average of its two contacts.
@@ -69,14 +69,16 @@ describe('auditGrounding', () => {
         { label: 'car', x: 0, y: 0, z: 0 },
         { label: 'car', x: 1, y: 0, z: 0 },
       ],
-      rail,
+      rail
     );
     assert.equal(report.ok, false);
     assert.equal(report.offenders[0].reason, 'unsupported');
   });
 
   it('tolerates a gap below the threshold', () => {
-    const report = auditGrounding([{ label: 'car', x: 0, y: 0.03, z: 0 }], flat, { tolerance: 0.05 });
+    const report = auditGrounding([{ label: 'car', x: 0, y: 0.03, z: 0 }], flat, {
+      tolerance: 0.05,
+    });
     assert.equal(report.ok, true);
   });
 });
@@ -110,14 +112,14 @@ describe('auditOpenShells', () => {
 });
 describe('settleOffset', () => {
   it('centres on the median so one stray point cannot drag a prop', () => {
-  // Three legs flat on a deck, one hanging over the edge and finding nothing:
-  // the median keeps the prop on the deck instead of dropping it.
-  assert.equal(settleOffset([0.4, 0.4, 0.42, -3]), 0.4);
-  assert.equal(settleOffset([0.4, 0.4, 0.42]), 0.4);
-  // Two points average, because there is no middle sample to prefer.
-  assert.equal(settleOffset([0.2, 0.6]), 0.4);
-  // Nothing measurable means no correction at all, never a guess.
-  assert.equal(settleOffset([]), null);
-  assert.equal(settleOffset([Number.NaN]), null);
+    // Three legs flat on a deck, one hanging over the edge and finding nothing:
+    // the median keeps the prop on the deck instead of dropping it.
+    assert.equal(settleOffset([0.4, 0.4, 0.42, -3]), 0.4);
+    assert.equal(settleOffset([0.4, 0.4, 0.42]), 0.4);
+    // Two points average, because there is no middle sample to prefer.
+    assert.equal(settleOffset([0.2, 0.6]), 0.4);
+    // Nothing measurable means no correction at all, never a guess.
+    assert.equal(settleOffset([]), null);
+    assert.equal(settleOffset([Number.NaN]), null);
   });
 });

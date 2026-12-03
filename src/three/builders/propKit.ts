@@ -37,12 +37,12 @@ export function bench(): THREE.Group {
   for (const x of [-0.55, 0.55]) {
     add(g, B(0.07, 0.42, 0.28), fr, x, 0.21, 0);
   }
-  
- const merged = mergeByMaterial(g);
- // All four legs describe where this bench touches the world, so the settle
- // stage can sit it on a kerb instead of guessing from the seat's centre.
- markGrounded(merged, 'bench', footprint(0.6, 0.14));
- return merged;
+
+  const merged = mergeByMaterial(g);
+  // All four legs describe where this bench touches the world, so the settle
+  // stage can sit it on a kerb instead of guessing from the seat's centre.
+  markGrounded(merged, 'bench', footprint(0.6, 0.14));
+  return merged;
 }
 
 /**
@@ -74,10 +74,7 @@ function signPanelMaterial(accent: string, lines: readonly string[]): THREE.Mate
   return new THREE.MeshStandardMaterial({ map: tex, roughness: 0.8, metalness: 0.04 });
 }
 
-export function interpretiveSign(
-  accent = '#d8a64a',
-  lines: readonly string[] = []
-): THREE.Group {
+export function interpretiveSign(accent = '#d8a64a', lines: readonly string[] = []): THREE.Group {
   const g = new THREE.Group();
   const post = darkWood();
   const panel = signPanelMaterial(accent, lines);
@@ -291,7 +288,17 @@ export function flagpole(
   add(h, C(0.18, 0.21, 0.1, 12), base, 0, 0.05, 0);
   add(h, C(0.022, 0.03, 2.1, 8), pole, 0, 1.1, 0);
   add(h, new THREE.SphereGeometry(0.045, 8, 6), pole, 0, 2.17, 0);
-  cableBatch(h, [[[0, 0.4, 0], [0, 2.05, 0]]], 0.006, pole);
+  cableBatch(
+    h,
+    [
+      [
+        [0, 0.4, 0],
+        [0, 2.05, 0],
+      ],
+    ],
+    0.006,
+    pole
+  );
   add(h, B(0.5, 0.3, 0.012), accent, 0.26, 1.86, 0);
   add(h, B(0.5, 0.16, 0.012), blue, 0.26, 1.71, 0);
   add(h, B(0.5, 0.16, 0.012), white, 0.26, 1.63, 0);
@@ -314,12 +321,40 @@ export function washingLine(
   const h = placedProp(g, x, y, z, sc, ry);
   const post = darkWood();
   const cord = metal();
-  const cloths = [M('#d6c39a', 0.95), M('#7fa3b8', 0.95), M('#b96a5c', 0.95), M('#d9c977', 0.95), M('#8ba67d', 0.95)];
+  const cloths = [
+    M('#d6c39a', 0.95),
+    M('#7fa3b8', 0.95),
+    M('#b96a5c', 0.95),
+    M('#d9c977', 0.95),
+    M('#8ba67d', 0.95),
+  ];
   add(h, C(0.035, 0.045, 1.5, 7), post, -1.0, 0.75, 0);
   add(h, C(0.035, 0.045, 1.5, 7), post, 1.0, 0.75, 0);
   add(h, C(0.05, 0.06, 0.06, 7), post, -1.0, 0.03, 0);
   add(h, C(0.05, 0.06, 0.06, 7), post, 1.0, 0.03, 0);
-  cableBatch(h, [[[-1, 1.44, 0], [-0.5, 1.3, 0]], [[-0.5, 1.3, 0], [0, 1.25, 0]], [[0, 1.25, 0], [0.5, 1.3, 0]], [[0.5, 1.3, 0], [1, 1.44, 0]]], 0.008, cord);
+  cableBatch(
+    h,
+    [
+      [
+        [-1, 1.44, 0],
+        [-0.5, 1.3, 0],
+      ],
+      [
+        [-0.5, 1.3, 0],
+        [0, 1.25, 0],
+      ],
+      [
+        [0, 1.25, 0],
+        [0.5, 1.3, 0],
+      ],
+      [
+        [0.5, 1.3, 0],
+        [1, 1.44, 0],
+      ],
+    ],
+    0.008,
+    cord
+  );
   for (let i = 0; i < 5; i++) {
     const px = -0.72 + i * 0.36;
     const sag = 1.28 + Math.abs(px) * 0.1;

@@ -145,7 +145,7 @@ function normalizeRuleKey(key: string): string {
 function rule(
   region: RegionalPaletteKey,
   keys: readonly string[],
-  fragments: readonly string[] = [],
+  fragments: readonly string[] = []
 ): SiteRule {
   return {
     region,
@@ -162,7 +162,7 @@ const SITE_RULES: readonly SiteRule[] = [
   rule(
     'fynbos',
     ['Table Mountain', 'Cape Point Lighthouse', 'Groot Constantia'],
-    ['table mountain', 'constantia', 'cape peninsula', 'fynbos'],
+    ['table mountain', 'constantia', 'cape peninsula', 'fynbos']
   ),
   rule(
     'cape',
@@ -186,7 +186,7 @@ const SITE_RULES: readonly SiteRule[] = [
       'overberg',
       'cape town',
       'western cape',
-    ],
+    ]
   ),
   rule(
     'highveld',
@@ -214,7 +214,7 @@ const SITE_RULES: readonly SiteRule[] = [
       'cradle of humankind',
       'golden gate',
       'free state',
-    ],
+    ]
   ),
   rule(
     'karoo',
@@ -236,7 +236,7 @@ const SITE_RULES: readonly SiteRule[] = [
       'gariep',
       'kimberley',
       'big hole',
-    ],
+    ]
   ),
   rule(
     'kzn',
@@ -257,7 +257,7 @@ const SITE_RULES: readonly SiteRule[] = [
       'kwazulu',
       'kwa zulu',
       'kzn',
-    ],
+    ]
   ),
   rule(
     'forest',
@@ -277,7 +277,7 @@ const SITE_RULES: readonly SiteRule[] = [
       'pilgrim’s rest',
       'map of africa',
       'indigenous forest',
-    ],
+    ]
   ),
   rule(
     'limpopo',
@@ -303,12 +303,12 @@ const SITE_RULES: readonly SiteRule[] = [
       'limpopo',
       'lowveld',
       'mopane',
-    ],
+    ]
   ),
   rule(
     'coastal',
     ['Hole in the Wall', 'Donkin Reserve'],
-    ['hole in the wall', 'donkin', 'port elizabeth', 'gqeberha', 'wild coast', 'transkei'],
+    ['hole in the wall', 'donkin', 'port elizabeth', 'gqeberha', 'wild coast', 'transkei']
   ),
 ];
 

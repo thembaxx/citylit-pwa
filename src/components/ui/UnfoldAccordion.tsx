@@ -1,6 +1,6 @@
 import { CaretDown } from '@phosphor-icons/react';
 import { useState, type ReactNode } from 'react';
-import { AnimatePresence, motion } from 'motion/react';
+import { AnimatePresence, m } from 'motion/react';
 import { ambientAudio } from '../../audio/ambientAudio';
 import { EASE_SMOOTH_OUT, SPRING } from '../../lib/motion';
 
@@ -26,6 +26,7 @@ export function UnfoldAccordion({
   className = '',
 }: UnfoldAccordionProps) {
   const [open, setOpen] = useState<string[]>(defaultOpen);
+  const openSet = new Set(open);
   const toggle = (id: string) => {
     ambientAudio.playUi(open.includes(id) ? 'collapse' : 'expand');
     setOpen((prev) => (prev.includes(id) ? prev.filter((p) => p !== id) : [...prev, id]));
@@ -36,7 +37,7 @@ export function UnfoldAccordion({
       className={`divide-y divide-white/10 overflow-hidden rounded-xl border border-white/10 bg-white/[0.02] ${className}`}
     >
       {items.map((item) => {
-        const isOpen = open.includes(item.id);
+        const isOpen = openSet.has(item.id);
         return (
           <div key={item.id}>
             <button
@@ -53,25 +54,27 @@ export function UnfoldAccordion({
                   <span className="mt-0.5 block text-[12px] text-[#a9a69e]">{item.subtitle}</span>
                 )}
               </span>
-              <motion.span
+              <m.span
                 animate={{ rotate: isOpen ? 180 : 0 }}
                 transition={reducedMotion ? { duration: 0 } : SPRING.snappy}
                 className="ml-2 shrink-0 text-[#a9a69e]"
               >
                 <CaretDown size={15} />
-              </motion.span>
+              </m.span>
             </button>
             <AnimatePresence initial={false}>
               {isOpen && (
-                <motion.div
+                <m.div
                   key="content"
                   initial={reducedMotion ? { opacity: 0 } : { height: 0, opacity: 0 }}
                   animate={reducedMotion ? { opacity: 1 } : { height: 'auto', opacity: 1 }}
                   exit={reducedMotion ? { opacity: 0 } : { height: 0, opacity: 0 }}
-                  transition={reducedMotion ? { duration: 0.2, ease: EASE_SMOOTH_OUT } : SPRING.morph}
+                  transition={
+                    reducedMotion ? { duration: 0.2, ease: EASE_SMOOTH_OUT } : SPRING.morph
+                  }
                   className="overflow-hidden"
                 >
-                  <motion.div
+                  <m.div
                     initial={{ y: -4, opacity: 0 }}
                     animate={{ y: 0, opacity: 1 }}
                     exit={{ y: -4, opacity: 0 }}
@@ -79,8 +82,8 @@ export function UnfoldAccordion({
                     className="px-4 pb-4 text-[13.5px] leading-relaxed text-[#a9a69e]"
                   >
                     {item.content}
-                  </motion.div>
-                </motion.div>
+                  </m.div>
+                </m.div>
               )}
             </AnimatePresence>
           </div>

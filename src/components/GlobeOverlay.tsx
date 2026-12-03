@@ -1,5 +1,5 @@
 import { ArrowLeft, Compass, DotsThree, MapTrifold, X } from '@phosphor-icons/react';
-import { motion } from 'motion/react';
+import { m } from 'motion/react';
 import { LANDMARKS, PROVINCES } from '../data/landmarks';
 import { PRESS_SCALE, SPRING } from '../lib/motion';
 import { Menu, type MenuItem } from './ui/Menu';
@@ -43,7 +43,7 @@ export function GlobeOverlay({
         </div>
 
         <div className="flex items-center gap-1.5 sm:gap-2 shrink-0 pointer-events-auto">
-          <motion.button
+          <m.button
             type="button"
             whileTap={reducedMotion ? undefined : { scale: PRESS_SCALE }}
             transition={SPRING.snappy}
@@ -54,9 +54,9 @@ export function GlobeOverlay({
           >
             <ArrowLeft size={16} weight="bold" />
             <span className="hidden sm:inline">Landmarks</span>
-          </motion.button>
+          </m.button>
 
-          <motion.button
+          <m.button
             type="button"
             whileTap={reducedMotion ? undefined : { scale: PRESS_SCALE }}
             transition={SPRING.snappy}
@@ -67,9 +67,9 @@ export function GlobeOverlay({
           >
             <MapTrifold size={16} weight="bold" />
             <span className="hidden sm:inline">Places</span>
-          </motion.button>
+          </m.button>
 
-          <motion.button
+          <m.button
             type="button"
             whileTap={reducedMotion ? undefined : { scale: PRESS_SCALE }}
             transition={SPRING.snappy}
@@ -79,9 +79,9 @@ export function GlobeOverlay({
             className="hidden sm:grid w-10 h-10 rounded-full place-items-center bg-[#121319]/92 border border-white/15 text-[#f3efe6] hover:border-[#e8b04a] hover:text-[#e8b04a] transition-colors cursor-pointer shadow-lg"
           >
             <Compass size={18} />
-          </motion.button>
+          </m.button>
 
-          <motion.button
+          <m.button
             type="button"
             whileTap={reducedMotion ? undefined : { scale: PRESS_SCALE }}
             transition={SPRING.snappy}
@@ -90,14 +90,14 @@ export function GlobeOverlay({
             className="w-9 h-9 sm:w-10 sm:h-10 rounded-full grid place-items-center bg-[#121319]/92 border border-white/15 text-[#f3efe6] hover:border-[#e8b04a] hover:text-[#e8b04a] transition-colors cursor-pointer shadow-lg"
           >
             <X size={18} />
-          </motion.button>
+          </m.button>
 
           <Menu
             ariaLabel="Globe actions"
             reducedMotion={reducedMotion}
             items={menuItems}
             trigger={
-              <motion.button
+              <m.button
                 type="button"
                 whileTap={reducedMotion ? undefined : { scale: PRESS_SCALE }}
                 aria-label="More globe actions"
@@ -105,7 +105,7 @@ export function GlobeOverlay({
                 className="sm:hidden w-9 h-9 rounded-full grid place-items-center bg-[#121319]/92 border border-white/15 text-[#f3efe6] hover:border-[#e8b04a] hover:text-[#e8b04a] transition-colors cursor-pointer shadow-lg"
               >
                 <DotsThree size={17} weight="bold" />
-              </motion.button>
+              </m.button>
             }
           />
         </div>
@@ -115,7 +115,7 @@ export function GlobeOverlay({
         {['All', ...PROVINCES].map((pv) => {
           const active = activeProvince === pv;
           return (
-            <motion.button
+            <m.button
               key={pv}
               type="button"
               whileTap={reducedMotion ? undefined : { scale: 0.97 }}
@@ -132,14 +132,14 @@ export function GlobeOverlay({
                 (reducedMotion ? (
                   <span className="absolute inset-0 rounded-full bg-[#e8b04a]/15" />
                 ) : (
-                  <motion.span
+                  <m.span
                     layoutId="globe-province-pill"
                     className="absolute inset-0 rounded-full border border-[#e8b04a] bg-[#e8b04a]/15"
                     transition={SPRING.snappy}
                   />
                 ))}
               <span className="relative z-10">{pv}</span>
-            </motion.button>
+            </m.button>
           );
         })}
       </div>

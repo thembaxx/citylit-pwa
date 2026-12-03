@@ -18,7 +18,10 @@ let enabled = true;
 // `?detail=0` disables the patch so screenshots can be compared against the
 // unpatched materials without touching the bake layer.
 try {
-  if (typeof window !== 'undefined' && new URLSearchParams(window.location.search).get('detail') === '0') {
+  if (
+    typeof window !== 'undefined' &&
+    new URLSearchParams(window.location.search).get('detail') === '0'
+  ) {
     enabled = false;
   }
 } catch {
@@ -110,7 +113,7 @@ const FRAGMENT_BODY = `
  */
 export function applyMicroDetail(
   material: THREE.Material,
-  options: MicroDetailOptions = {},
+  options: MicroDetailOptions = {}
 ): boolean {
   if (!enabled) return false;
   const standard = material as THREE.MeshStandardMaterial;
@@ -136,7 +139,7 @@ export function applyMicroDetail(
     shader.vertexShader = shader.vertexShader
       .replace(
         '#include <common>',
-        '#include <common>\nvarying vec3 vDetailPos;\nvarying vec3 vDetailNormal;',
+        '#include <common>\nvarying vec3 vDetailPos;\nvarying vec3 vDetailNormal;'
       )
       .replace(
         '#include <begin_vertex>',

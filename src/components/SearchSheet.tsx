@@ -14,9 +14,14 @@ import {
 } from '@phosphor-icons/react';
 import { useEffect, useRef, useState } from 'react';
 import { geocodePlace, parseCoordinateInput, type LatLon } from '../services/osmService';
-import { AnimatePresence, motion } from 'motion/react';
+import { AnimatePresence, m } from 'motion/react';
 import { LANDMARK_TAGS, LANDMARKS, PROVINCES } from '../data/landmarks';
-import { countLandmarksByTag, filterLandmarks, parseSearch } from '../lib/landmarkSearch';
+import {
+  countLandmarksByTag,
+  filterLandmarks,
+  parseSearch,
+  type IndexedLandmark,
+} from '../lib/landmarkSearch';
 import { PRESS_SCALE, SPRING, revealItem, revealVariants, swapTransition } from '../lib/motion';
 import { useSideDrawerLayout } from '../lib/useMediaQuery';
 import { usePWAInstall } from '../hooks/usePWAInstall';
@@ -42,6 +47,165 @@ interface SearchSheetProps {
   onExploreCoordinates: (center: LatLon) => void;
   exploring?: boolean;
   onInstalledToast: (msg: string) => void;
+}
+
+interface SearchResultsProps {
+  results: IndexedLandmark[];
+  activeIndex: number;
+  favorites: ReadonlySet<number>;
+  visited: ReadonlySet<number>;
+  thumbnails: Record<string, string>;
+  reducedMotion: boolean;
+  query: string;
+  selectedTag: string;
+  province: string;
+  hasActiveFilters: boolean;
+  onResetFilters: () => void;
+  onExploreQuery: () => void;
+  onPick: (index: number) => void;
+  onToggleFavorite: (index: number) => void;
+}
+
+function SearchResults({
+  results,
+  activeIndex,
+  favorites,
+  visited,
+  thumbnails,
+  reducedMotion,
+  query,
+  selectedTag,
+  province,
+  hasActiveFilters,
+  onResetFilters,
+  onExploreQuery,
+  onPick,
+  onToggleFavorite,
+}: SearchResultsProps) {
+  return (
+    <m.div
+      variants={reducedMotion ? undefined : revealVariants}
+      initial={reducedMotion ? false : 'initial'}
+      animate="animate"
+      className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 gap-3 pb-3"
+    >
+      <AnimatePresence mode="popLayout">
+        {results.map(({ lm, i }) => {
+          const isSelected = i === activeIndex;
+          const isFav = favorites.has(i);
+          const isVisited = visited.has(i);
+          return (
+            <m.div
+              layout={!reducedMotion}
+              key={lm.k}
+              variants={
+                reducedMotion ? undefined : { ...revealItem, exit: { opacity: 0, scale: 0.94 } }
+              }
+              initial={reducedMotion ? false : 'initial'}
+              animate={reducedMotion ? { opacity: 1 } : 'animate'}
+              exit={reducedMotion ? { opacity: 0 } : 'exit'}
+              transition={SPRING.snappy}
+              className={`group relative flex flex-col rounded-xl overflow-hidden bg-white/[0.04] border text-left ${
+                isSelected ? 'border-[#e8b04a]' : 'border-white/10 hover:border-[#e8b04a]/70'
+              }`}
+            >
+              <button
+                type="button"
+                onClick={() => onPick(i)}
+                aria-label={`Visit ${lm.k}`}
+                className="absolute inset-0 z-10 cursor-pointer rounded-xl focus-visible:outline-2 focus-visible:outline-[#e8b04a]"
+              />
+              <div className="pointer-events-none relative">
+                <div className="relative w-full shrink-0 aspect-[3/2] bg-[#141721] overflow-hidden">
+                  {thumbnails[i] ? (
+                    <img
+                      src={thumbnails[i]}
+                      alt={lm.k}
+                      loading="lazy"
+                      className="w-full h-full object-cover block"
+                    />
+                  ) : (
+                    <div className="w-full h-full shimmer-bg" />
+                  )}
+                  {isVisited && (
+                    <m.span
+                      initial={{ scale: 0.4, opacity: 0 }}
+                      animate={{ scale: 1, opacity: 1 }}
+                      transition={SPRING.pop}
+                      title="Stamped in Passport"
+                      className="absolute top-1.5 left-1.5 w-6 h-6 rounded-full bg-[#121319]/85 grid place-items-center text-emerald-400"
+                    >
+                      <CheckCircle size={15} weight="fill" />
+                    </m.span>
+                  )}
+                  <m.button
+                    type="button"
+                    whileTap={reducedMotion ? undefined : { scale: PRESS_SCALE }}
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      onToggleFavorite(i);
+                    }}
+                    aria-label={isFav ? 'Unsave landmark' : 'Save landmark'}
+                    className={`pointer-events-auto absolute top-1.5 right-1.5 z-20 w-7 h-7 rounded-full bg-[#121319]/85 grid place-items-center cursor-pointer ${
+                      isFav ? 'text-[#ff6b81]' : 'text-[#a9a69e] hover:text-[#f3efe6]'
+                    }`}
+                  >
+                    <Heart size={14} weight={isFav ? 'fill' : 'regular'} />
+                  </m.button>
+                </div>
+                <div className="p-3">
+                  <div className="text-[13px] font-medium text-[#f3efe6] leading-snug line-clamp-1">
+                    {lm.k}
+                  </div>
+                  <div className="text-[11px] text-[#a9a69e] mt-1 line-clamp-1">{lm.c}</div>
+                  <div className="text-[10.5px] text-[#a9a69e]/75 mt-1 line-clamp-1">
+                    {lm.tags.map((tag, idx) => (
+                      <span key={tag}>
+                        {idx > 0 && <span aria-hidden="true"> · </span>}
+                        <span className={selectedTag === tag ? 'text-[#e8b04a]' : undefined}>
+                          {tag}
+                        </span>
+                      </span>
+                    ))}
+                  </div>
+                </div>
+              </div>
+            </m.div>
+          );
+        })}
+      </AnimatePresence>
+      {results.length === 0 && (
+        <div className="col-span-full py-10 px-4 text-center space-y-3">
+          <p className="text-[13px] text-[#a9a69e] m-0">
+            No landmarks match
+            {selectedTag !== 'All' ? ` “${selectedTag}”` : ''}
+            {province !== 'All' ? ` in ${province}` : ''}
+            {query.trim() ? ` for “${query.trim()}”` : ''}.
+          </p>
+          <div className="flex items-center justify-center gap-2.5 flex-wrap">
+            {hasActiveFilters && (
+              <button
+                type="button"
+                onClick={onResetFilters}
+                className="px-3.5 py-1.5 rounded-lg border border-white/15 bg-white/[0.05] text-[12px] text-[#f3efe6] hover:border-[#e8b04a] hover:text-[#e8b04a] transition-colors cursor-pointer"
+              >
+                Reset filters
+              </button>
+            )}
+            {query.trim() && (
+              <button
+                type="button"
+                onClick={onExploreQuery}
+                className="px-3.5 py-1.5 rounded-lg border border-[#e8b04a]/40 bg-[#e8b04a]/10 text-[12px] text-[#e8b04a] hover:bg-[#e8b04a]/20 transition-colors cursor-pointer"
+              >
+                Explore place on map
+              </button>
+            )}
+          </div>
+        </div>
+      )}
+    </m.div>
+  );
 }
 
 export function SearchSheet({
@@ -207,7 +371,7 @@ export function SearchSheet({
           />
           <AnimatePresence>
             {query && (
-              <motion.button
+              <m.button
                 type="button"
                 onClick={() => setQuery('')}
                 aria-label="Clear search"
@@ -224,7 +388,7 @@ export function SearchSheet({
                 className="absolute right-2.5 top-1/2 -translate-y-1/2 w-6 h-6 rounded-full grid place-items-center text-[#a9a69e] hover:text-[#f3efe6] cursor-pointer"
               >
                 <X size={14} />
-              </motion.button>
+              </m.button>
             )}
           </AnimatePresence>
         </div>
@@ -233,7 +397,7 @@ export function SearchSheet({
           reducedMotion={reducedMotion}
           items={menuItems}
           trigger={
-            <motion.button
+            <m.button
               type="button"
               whileTap={reducedMotion ? undefined : { scale: PRESS_SCALE }}
               aria-label="More search actions"
@@ -241,10 +405,10 @@ export function SearchSheet({
               className={iconButton}
             >
               <DotsThree size={19} weight="bold" />
-            </motion.button>
+            </m.button>
           }
         />
-        <motion.button
+        <m.button
           type="button"
           whileTap={reducedMotion ? undefined : { scale: PRESS_SCALE }}
           transition={SPRING.snappy}
@@ -254,12 +418,12 @@ export function SearchSheet({
           className={iconButton}
         >
           <X size={18} />
-        </motion.button>
+        </m.button>
       </div>
 
       <AnimatePresence initial={false}>
         {parsed.label && (
-          <motion.div
+          <m.div
             initial={{ opacity: 0, y: 4, filter: 'blur(2px)' }}
             animate={{ opacity: 1, y: 0, filter: 'blur(0px)' }}
             exit={{ opacity: 0, y: -4, filter: 'blur(2px)' }}
@@ -272,7 +436,7 @@ export function SearchSheet({
               {parsed.label}
               {parsed.place ? ` at ${parsed.place}` : ' · pick a place'}
             </span>
-          </motion.div>
+          </m.div>
         )}
       </AnimatePresence>
 
@@ -284,7 +448,7 @@ export function SearchSheet({
 
       <AnimatePresence initial={false}>
         {!isInstalled && !installDismissed && (isInstallable || isIOS) && (
-          <motion.div
+          <m.div
             initial={
               reducedMotion ? { opacity: 0 } : { opacity: 0, clipPath: 'inset(0 0 100% 0)', y: -6 }
             }
@@ -312,7 +476,7 @@ export function SearchSheet({
               </div>
               <div className="flex items-center gap-1.5 shrink-0">
                 {isInstallable && (
-                  <motion.button
+                  <m.button
                     type="button"
                     whileTap={reducedMotion ? undefined : { scale: PRESS_SCALE }}
                     onClick={handleInstallClick}
@@ -320,7 +484,7 @@ export function SearchSheet({
                   >
                     <DownloadSimple size={14} weight="bold" />
                     Install
-                  </motion.button>
+                  </m.button>
                 )}
                 <button
                   type="button"
@@ -332,7 +496,7 @@ export function SearchSheet({
                 </button>
               </div>
             </div>
-          </motion.div>
+          </m.div>
         )}
       </AnimatePresence>
 
@@ -344,7 +508,7 @@ export function SearchSheet({
         {['All', 'Saved', ...PROVINCES.filter((p) => p !== 'All')].map((pv) => {
           const active = province === pv;
           return (
-            <motion.button
+            <m.button
               key={pv}
               type="button"
               whileTap={reducedMotion ? undefined : { scale: PRESS_SCALE }}
@@ -361,14 +525,14 @@ export function SearchSheet({
                 (reducedMotion ? (
                   <span className="absolute inset-0 rounded-full bg-[#e8b04a]/15" />
                 ) : (
-                  <motion.span
+                  <m.span
                     layoutId="province-pill"
                     className="absolute inset-0 rounded-full border border-[#e8b04a] bg-[#e8b04a]/15"
                     transition={SPRING.snappy}
                   />
                 ))}
               <span className="relative z-10">{pv}</span>
-            </motion.button>
+            </m.button>
           );
         })}
       </div>
@@ -389,7 +553,7 @@ export function SearchSheet({
           const active = selectedTag === tag;
           const count = tag === 'All' ? null : tagCounts[tag];
           return (
-            <motion.button
+            <m.button
               key={tag}
               type="button"
               whileTap={reducedMotion ? undefined : { scale: PRESS_SCALE }}
@@ -408,7 +572,7 @@ export function SearchSheet({
                 (reducedMotion ? (
                   <span className="absolute inset-0 rounded-lg bg-[#e8b04a]/15" />
                 ) : (
-                  <motion.span
+                  <m.span
                     layoutId="interest-tag-pill"
                     className="absolute inset-0 rounded-lg border border-[#e8b04a] bg-[#e8b04a]/15"
                     transition={SPRING.snappy}
@@ -424,7 +588,7 @@ export function SearchSheet({
                   {count}
                 </span>
               )}
-            </motion.button>
+            </m.button>
           );
         })}
       </div>
@@ -445,131 +609,22 @@ export function SearchSheet({
       </div>
 
       <div className="flex-1 min-h-0 overflow-y-auto overscroll-contain pr-0.5">
-        {filteredIndices.length === 0 ? (
-          <div className="py-10 px-4 text-center space-y-3">
-            <p className="text-[13px] text-[#a9a69e] m-0">
-              No landmarks match
-              {selectedTag !== 'All' ? ` “${selectedTag}”` : ''}
-              {province !== 'All' ? ` in ${province}` : ''}
-              {query.trim() ? ` for “${query.trim()}”` : ''}.
-            </p>
-            <div className="flex items-center justify-center gap-2.5 flex-wrap">
-              {hasActiveFilters && (
-                <button
-                  type="button"
-                  onClick={resetFilters}
-                  className="px-3.5 py-1.5 rounded-lg border border-white/15 bg-white/[0.05] text-[12px] text-[#f3efe6] hover:border-[#e8b04a] hover:text-[#e8b04a] transition-colors cursor-pointer"
-                >
-                  Reset filters
-                </button>
-              )}
-              {query.trim() && (
-                <button
-                  type="button"
-                  onClick={() => void exploreQuery()}
-                  className="px-3.5 py-1.5 rounded-lg border border-[#e8b04a]/40 bg-[#e8b04a]/10 text-[12px] text-[#e8b04a] hover:bg-[#e8b04a]/20 transition-colors cursor-pointer"
-                >
-                  Explore place on map
-                </button>
-              )}
-            </div>
-          </div>
-        ) : (
-          <motion.div
-            variants={reducedMotion ? undefined : revealVariants}
-            initial={reducedMotion ? false : 'initial'}
-            animate="animate"
-            className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 gap-3 pb-3"
-          >
-            <AnimatePresence mode="popLayout">
-              {filteredIndices.map(({ lm, i }) => {
-                const isSelected = i === activeIndex;
-                const isFav = favorites.has(i);
-                const isVisited = visited.has(i);
-                return (
-                  <motion.div
-                    layout={!reducedMotion}
-                    key={lm.k}
-                    variants={
-                      reducedMotion
-                        ? undefined
-                        : { ...revealItem, exit: { opacity: 0, scale: 0.94 } }
-                    }
-                    initial={reducedMotion ? false : 'initial'}
-                    animate={reducedMotion ? { opacity: 1 } : 'animate'}
-                    exit={reducedMotion ? { opacity: 0 } : 'exit'}
-                    transition={SPRING.snappy}
-                    className={`group relative flex flex-col rounded-xl overflow-hidden bg-white/[0.04] border text-left ${
-                      isSelected ? 'border-[#e8b04a]' : 'border-white/10 hover:border-[#e8b04a]/70'
-                    }`}
-                  >
-                    <button
-                      type="button"
-                      onClick={() => pick(i)}
-                      aria-label={`Visit ${lm.k}`}
-                      className="absolute inset-0 z-10 cursor-pointer rounded-xl focus-visible:outline-2 focus-visible:outline-[#e8b04a]"
-                    />
-                    <div className="pointer-events-none relative">
-                      <div className="relative w-full shrink-0 aspect-[3/2] bg-[#141721] overflow-hidden">
-                        {thumbnails[i] ? (
-                          <img
-                            src={thumbnails[i]}
-                            alt={lm.k}
-                            loading="lazy"
-                            className="w-full h-full object-cover block"
-                          />
-                        ) : (
-                          <div className="w-full h-full shimmer-bg" />
-                        )}
-                        {isVisited && (
-                          <motion.span
-                            initial={{ scale: 0.4, opacity: 0 }}
-                            animate={{ scale: 1, opacity: 1 }}
-                            transition={SPRING.pop}
-                            title="Stamped in Passport"
-                            className="absolute top-1.5 left-1.5 w-6 h-6 rounded-full bg-[#121319]/85 grid place-items-center text-emerald-400"
-                          >
-                            <CheckCircle size={15} weight="fill" />
-                          </motion.span>
-                        )}
-                        <motion.button
-                          type="button"
-                          whileTap={reducedMotion ? undefined : { scale: PRESS_SCALE }}
-                          onClick={(e) => {
-                            e.stopPropagation();
-                            onToggleFavorite(i);
-                          }}
-                          aria-label={isFav ? 'Unsave landmark' : 'Save landmark'}
-                          className={`pointer-events-auto absolute top-1.5 right-1.5 z-20 w-7 h-7 rounded-full bg-[#121319]/85 grid place-items-center cursor-pointer ${
-                            isFav ? 'text-[#ff6b81]' : 'text-[#a9a69e] hover:text-[#f3efe6]'
-                          }`}
-                        >
-                          <Heart size={14} weight={isFav ? 'fill' : 'regular'} />
-                        </motion.button>
-                      </div>
-                      <div className="p-3">
-                        <div className="text-[13px] font-medium text-[#f3efe6] leading-snug line-clamp-1">
-                          {lm.k}
-                        </div>
-                        <div className="text-[11px] text-[#a9a69e] mt-1 line-clamp-1">{lm.c}</div>
-                        <div className="text-[10.5px] text-[#a9a69e]/75 mt-1 line-clamp-1">
-                          {lm.tags.map((tag, idx) => (
-                            <span key={tag}>
-                              {idx > 0 && <span aria-hidden="true"> · </span>}
-                              <span className={selectedTag === tag ? 'text-[#e8b04a]' : undefined}>
-                                {tag}
-                              </span>
-                            </span>
-                          ))}
-                        </div>
-                      </div>
-                    </div>
-                  </motion.div>
-                );
-              })}
-            </AnimatePresence>
-          </motion.div>
-        )}
+        <SearchResults
+          results={filteredIndices}
+          activeIndex={activeIndex}
+          favorites={favorites}
+          visited={visited}
+          thumbnails={thumbnails}
+          reducedMotion={reducedMotion}
+          query={query}
+          selectedTag={selectedTag}
+          province={province}
+          hasActiveFilters={hasActiveFilters}
+          onResetFilters={resetFilters}
+          onExploreQuery={() => void exploreQuery()}
+          onPick={pick}
+          onToggleFavorite={onToggleFavorite}
+        />
       </div>
     </Sheet>
   );

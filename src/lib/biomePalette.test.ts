@@ -1,11 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { LANDMARKS } from '../data/landmarks.ts';
-import {
-  REGIONAL_PALETTES,
-  resolveRegionalPalette,
-  type RegionalPalette,
-} from './biomePalette.ts';
+import { REGIONAL_PALETTES, resolveRegionalPalette, type RegionalPalette } from './biomePalette.ts';
 
 const COLOUR_FIELDS = [
   'bounceDay',
@@ -80,7 +76,7 @@ test('apostrophe variants resolve to the same palette', () => {
 
   assert.equal(
     resolveRegionalPalette("Bourke's Luck Potholes", 'waterfall'),
-    resolveRegionalPalette('Bourke’s Luck Potholes', 'waterfall'),
+    resolveRegionalPalette('Bourke’s Luck Potholes', 'waterfall')
   );
 });
 

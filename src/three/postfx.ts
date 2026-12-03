@@ -461,4 +461,3 @@ export function createMiniaturePass(initialTuning: Partial<MiniatureTuning> = {}
   pass.applyTuning(initialTuning);
   return pass;
 }
-

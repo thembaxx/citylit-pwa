@@ -17,7 +17,10 @@ test('every landmark has a curated scale fact', () => {
     assert.ok(fact.label.length > 0, `empty label for ${lm.k}`);
     assert.ok(['height', 'span', 'length', 'depth'].includes(fact.measure));
     if (fact.magnitudeM !== null) {
-      assert.ok(Number.isFinite(fact.magnitudeM) && fact.magnitudeM > 0, `bad magnitude for ${lm.k}`);
+      assert.ok(
+        Number.isFinite(fact.magnitudeM) && fact.magnitudeM > 0,
+        `bad magnitude for ${lm.k}`
+      );
     }
   }
 });

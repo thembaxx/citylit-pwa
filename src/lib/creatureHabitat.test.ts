@@ -111,7 +111,15 @@ test('resolution is deterministic regardless of evaluation order', () => {
 });
 
 test('every biome in the landmark set has at least one species', () => {
-  for (const biome of ['coastal', 'waterfall', 'mountain', 'savannah', 'urban', 'desert', 'wetland'] as const) {
+  for (const biome of [
+    'coastal',
+    'waterfall',
+    'mountain',
+    'savannah',
+    'urban',
+    'desert',
+    'wetland',
+  ] as const) {
     const entries = resolveHabitat({ ...DAY, biome, hour: 12, month: 10 });
     assert.ok(entries.length > 0, `no species active for ${biome}`);
   }

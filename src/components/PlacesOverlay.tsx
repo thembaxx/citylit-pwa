@@ -23,7 +23,7 @@ import {
   type Icon,
 } from '@phosphor-icons/react';
 import { useState } from 'react';
-import { AnimatePresence, motion } from 'motion/react';
+import { AnimatePresence, m } from 'motion/react';
 import { LANDMARKS, PROVINCES } from '../data/landmarks';
 import { getMonthCondition } from '../data/weatherData';
 import {
@@ -114,13 +114,9 @@ function EditorialMarkers({
 }) {
   if (!editorial || editorial.highlights.length === 0) return null;
   return (
-    <div
-      role="group"
-      aria-label="Editorial field markers"
-      className="mt-2 flex flex-wrap gap-1.5"
-    >
+    <div role="group" aria-label="Editorial field markers" className="mt-2 flex flex-wrap gap-1.5">
       {editorial.highlights.map((highlight, index) => (
-        <motion.button
+        <m.button
           key={highlight.id}
           type="button"
           whileTap={reducedMotion ? undefined : { scale: PRESS_SCALE }}
@@ -135,7 +131,7 @@ function EditorialMarkers({
             style={{ backgroundColor: HIGHLIGHT_COLORS[highlight.category] }}
           />
           <span className="truncate">{highlight.label}</span>
-        </motion.button>
+        </m.button>
       ))}
     </div>
   );
@@ -289,7 +285,7 @@ export function PlacesOverlay({
         </div>
 
         <div className="flex items-center gap-1.5 sm:gap-2 shrink-0 pointer-events-auto">
-          <motion.button
+          <m.button
             type="button"
             whileTap={reducedMotion ? undefined : { scale: PRESS_SCALE }}
             transition={SPRING.snappy}
@@ -303,9 +299,9 @@ export function PlacesOverlay({
             }`}
           >
             {soundOn ? <SpeakerHigh size={16} /> : <SpeakerSlash size={16} />}
-          </motion.button>
+          </m.button>
 
-          <motion.button
+          <m.button
             type="button"
             whileTap={reducedMotion ? undefined : { scale: PRESS_SCALE }}
             transition={SPRING.snappy}
@@ -315,9 +311,9 @@ export function PlacesOverlay({
             className="hidden sm:grid w-10 h-10 rounded-full place-items-center bg-[#121319]/92 border border-white/15 text-[#f3efe6] hover:border-[#e8b04a] hover:text-[#e8b04a] transition-colors cursor-pointer shadow-lg"
           >
             <Compass size={17} />
-          </motion.button>
+          </m.button>
 
-          <motion.button
+          <m.button
             type="button"
             whileTap={reducedMotion ? undefined : { scale: PRESS_SCALE }}
             transition={SPRING.snappy}
@@ -328,9 +324,9 @@ export function PlacesOverlay({
           >
             <ArrowLeft size={15} weight="bold" />
             <span className="hidden sm:inline">Landmarks</span>
-          </motion.button>
+          </m.button>
 
-          <motion.button
+          <m.button
             type="button"
             whileTap={reducedMotion ? undefined : { scale: PRESS_SCALE }}
             transition={SPRING.snappy}
@@ -341,9 +337,9 @@ export function PlacesOverlay({
           >
             <GlobeHemisphereEast size={15} weight="bold" />
             <span className="hidden sm:inline">Globe</span>
-          </motion.button>
+          </m.button>
 
-          <motion.button
+          <m.button
             type="button"
             whileTap={reducedMotion ? undefined : { scale: PRESS_SCALE }}
             transition={SPRING.snappy}
@@ -352,14 +348,14 @@ export function PlacesOverlay({
             className="w-9 h-9 sm:w-10 sm:h-10 rounded-full grid place-items-center bg-[#121319]/92 border border-white/15 text-[#f3efe6] hover:border-[#e8b04a] hover:text-[#e8b04a] transition-colors cursor-pointer shadow-lg"
           >
             <X size={17} />
-          </motion.button>
+          </m.button>
 
           <Menu
             ariaLabel="Places view actions"
             reducedMotion={reducedMotion}
             items={headerMenuItems}
             trigger={
-              <motion.button
+              <m.button
                 type="button"
                 whileTap={reducedMotion ? undefined : { scale: PRESS_SCALE }}
                 aria-label="More Places actions"
@@ -367,7 +363,7 @@ export function PlacesOverlay({
                 className="sm:hidden w-9 h-9 rounded-full grid place-items-center bg-[#121319]/92 border border-white/15 text-[#f3efe6] hover:border-[#e8b04a] hover:text-[#e8b04a] transition-colors cursor-pointer shadow-lg"
               >
                 <DotsThree size={17} weight="bold" />
-              </motion.button>
+              </m.button>
             }
           />
         </div>
@@ -387,7 +383,7 @@ export function PlacesOverlay({
             reducedMotion={reducedMotion}
             items={timeWeatherMenuItems}
             trigger={
-              <motion.button
+              <m.button
                 type="button"
                 whileTap={reducedMotion ? undefined : { scale: PRESS_SCALE }}
                 aria-label="Time and weather controls"
@@ -395,7 +391,7 @@ export function PlacesOverlay({
               >
                 <Clock size={13} className="text-[#e8b04a]" />
                 <span>Time &amp; weather</span>
-              </motion.button>
+              </m.button>
             }
           />
 
@@ -479,7 +475,7 @@ export function PlacesOverlay({
       {/* Selected Geological Slice Card */}
       <AnimatePresence mode="wait">
         {selectedPlace && activeLandmark && (
-          <motion.div
+          <m.div
             key={selectedPlace.sliceIndex}
             initial={reducedMotion ? { opacity: 0 } : { opacity: 0, y: 8, scale: 0.985 }}
             animate={{ opacity: 1, y: 0, scale: 1 }}
@@ -535,7 +531,7 @@ export function PlacesOverlay({
 
             <div className="flex items-center justify-between gap-2 mt-3 pt-2.5 border-t border-white/10">
               <div className="flex items-center gap-1.5">
-                <motion.button
+                <m.button
                   type="button"
                   whileTap={reducedMotion ? undefined : { scale: PRESS_SCALE }}
                   onClick={() => onStepSlice(-1)}
@@ -543,11 +539,11 @@ export function PlacesOverlay({
                   className="w-8 h-8 rounded-full grid place-items-center bg-white/[0.06] border border-white/15 text-[#f3efe6] hover:border-[#e8b04a] hover:text-[#e8b04a] cursor-pointer"
                 >
                   <CaretLeft size={14} weight="bold" />
-                </motion.button>
+                </m.button>
                 <span className="text-[11px] font-mono tabular-nums text-[#a9a69e] min-w-[42px] text-center">
                   {currentPosInFilter + 1}/{matchingSpecs.length}
                 </span>
-                <motion.button
+                <m.button
                   type="button"
                   whileTap={reducedMotion ? undefined : { scale: PRESS_SCALE }}
                   onClick={() => onStepSlice(1)}
@@ -555,11 +551,11 @@ export function PlacesOverlay({
                   className="w-8 h-8 rounded-full grid place-items-center bg-white/[0.06] border border-white/15 text-[#f3efe6] hover:border-[#e8b04a] hover:text-[#e8b04a] cursor-pointer"
                 >
                   <CaretRight size={14} weight="bold" />
-                </motion.button>
+                </m.button>
               </div>
 
               <div className="flex items-center gap-1.5">
-                <motion.button
+                <m.button
                   type="button"
                   whileTap={reducedMotion ? undefined : { scale: PRESS_SCALE }}
                   transition={SPRING.snappy}
@@ -575,8 +571,8 @@ export function PlacesOverlay({
                 >
                   <Stack size={13} weight={sectionActive ? 'fill' : 'regular'} />
                   <span className="hidden sm:inline">Section</span>
-                </motion.button>
-                <motion.button
+                </m.button>
+                <m.button
                   type="button"
                   whileTap={reducedMotion ? undefined : { scale: PRESS_SCALE }}
                   transition={SPRING.snappy}
@@ -585,19 +581,19 @@ export function PlacesOverlay({
                 >
                   <span>Open diorama</span>
                   <ArrowUpRight size={14} weight="bold" />
-                </motion.button>
+                </m.button>
               </div>
             </div>
 
             <EditorialSources editorial={editorial} />
-          </motion.div>
+          </m.div>
         )}
       </AnimatePresence>
 
       {/* On-demand coordinate explorer card */}
       <AnimatePresence mode="wait">
         {selectedPlace?.explorer && (
-          <motion.div
+          <m.div
             key={`explorer-${selectedPlace.sliceIndex}`}
             initial={reducedMotion ? { opacity: 0 } : { opacity: 0, y: 8, scale: 0.985 }}
             animate={{ opacity: 1, y: 0, scale: 1 }}
@@ -662,7 +658,7 @@ export function PlacesOverlay({
               </div>
             </div>
             <EditorialSources editorial={editorial} />
-          </motion.div>
+          </m.div>
         )}
       </AnimatePresence>
 

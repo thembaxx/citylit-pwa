@@ -325,8 +325,7 @@ export function mountCreaturesLab(root: HTMLElement): void {
   });
 
   stateSelect.addEventListener('change', () => {
-    stateOverride =
-      stateSelect.value === 'auto' ? null : (stateSelect.value as CreatureAnimState);
+    stateOverride = stateSelect.value === 'auto' ? null : (stateSelect.value as CreatureAnimState);
     field?.setStateOverride(stateOverride);
     updateCounters();
   });
@@ -422,7 +421,6 @@ export function mountCreaturesLab(root: HTMLElement): void {
     ].join('\n');
   };
 
-  let rafId = 0;
   const loop = (): void => {
     const now = performance.now();
     const realDt = Math.min(0.1, (now - last) / 1000);
@@ -448,9 +446,9 @@ export function mountCreaturesLab(root: HTMLElement): void {
 
     frames++;
     if (frames % 12 === 0) updateCounters();
-    rafId = requestAnimationFrame(loop);
+    renderer.setAnimationLoop(loop);
   };
-  rafId = requestAnimationFrame(loop);
+  renderer.setAnimationLoop(loop);
 
   // QA hook: headless probes read these instead of screen-scraping the panel.
   (window as unknown as Record<string, unknown>).creatureLabStats = () => ({
@@ -482,7 +480,7 @@ export function mountCreaturesLab(root: HTMLElement): void {
   window.addEventListener(
     'beforeunload',
     () => {
-      cancelAnimationFrame(rafId);
+      renderer.setAnimationLoop(null);
       controls.dispose();
       effects.dispose();
       field?.dispose();

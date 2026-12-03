@@ -1,5 +1,5 @@
 import { DownloadSimple, MapPin, ShareNetwork, X } from '@phosphor-icons/react';
-import { motion } from 'motion/react';
+import { m } from 'motion/react';
 import { PRESS_SCALE, SPRING } from '../lib/motion';
 import type { LandmarkNote } from '../types/citylit';
 import { AdaptiveDialog } from './ui/AdaptiveDialog';
@@ -50,7 +50,7 @@ export function PostcardModal({
     >
       <div className="flex items-center justify-between">
         <span className="font-serif-display italic text-[18px] text-[#f3efe6]">{landmarkName}</span>
-        <motion.button
+        <m.button
           type="button"
           whileTap={reducedMotion ? undefined : { scale: PRESS_SCALE }}
           onClick={onClose}
@@ -58,10 +58,10 @@ export function PostcardModal({
           className="w-8 h-8 rounded-full grid place-items-center bg-white/[0.06] border border-white/15 text-[#f3efe6] hover:border-[#e8b04a] cursor-pointer"
         >
           <X size={16} />
-        </motion.button>
+        </m.button>
       </div>
 
-      <motion.div
+      <m.div
         initial={reducedMotion ? false : { opacity: 0, scale: 0.96, y: 8 }}
         animate={{ opacity: 1, scale: 1, y: 0 }}
         transition={SPRING.morph}
@@ -70,7 +70,7 @@ export function PostcardModal({
         {dataUrl && (
           <img src={dataUrl} alt={`${landmarkName} 3D postcard`} className="w-full h-auto block" />
         )}
-      </motion.div>
+      </m.div>
 
       {onRegeneratePostcard && (
         <div className="mt-3 space-y-2">
@@ -144,7 +144,7 @@ export function PostcardModal({
           { label: 'Share', icon: ShareNetwork, onClick: onShare, accent: false },
           { label: 'Save PNG', icon: DownloadSimple, onClick: onDownload, accent: true },
         ].map(({ label, icon: Icon, onClick, accent }) => (
-          <motion.button
+          <m.button
             key={label}
             type="button"
             whileTap={reducedMotion ? undefined : { scale: PRESS_SCALE }}
@@ -157,7 +157,7 @@ export function PostcardModal({
           >
             <Icon size={16} weight={accent ? 'bold' : 'regular'} />
             {label}
-          </motion.button>
+          </m.button>
         ))}
       </div>
     </AdaptiveDialog>

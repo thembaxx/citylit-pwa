@@ -2438,7 +2438,10 @@ export function rondavels(): THREE.Group {
   tint(terrain, (k, x, y, z) => {
     const steep = Math.abs(hAt(x + 0.25, z) - hAt(x - 0.25, z));
     const elevation = THREE.MathUtils.clamp((y - FLOOR) / 2.6, 0, 1);
-    const bedding = Math.pow(Math.max(0, Math.sin(y * 7.5 + Math.sin(z * 0.52 + x * 0.18) * 0.6)), 10);
+    const bedding = Math.pow(
+      Math.max(0, Math.sin(y * 7.5 + Math.sin(z * 0.52 + x * 0.18) * 0.6)),
+      10
+    );
     k.copy(cFloor).lerp(cMid, elevation);
     if (steep > 0.16) k.lerp(cCliff, THREE.MathUtils.clamp((steep - 0.16) * 2.4, 0, 0.7));
     k.lerp(cCliff, bedding * THREE.MathUtils.smoothstep(steep, 0.08, 0.5) * 0.22);

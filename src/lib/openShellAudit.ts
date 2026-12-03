@@ -22,10 +22,7 @@ export interface OpenShellReport {
  * welded; duplicated vertices show up as extra boundary edges, which is the
  * signal wanted here.
  */
-export function auditOpenShells(
-  indices: ArrayLike<number>,
-  vertexCount?: number,
-): OpenShellReport {
+export function auditOpenShells(indices: ArrayLike<number>, vertexCount?: number): OpenShellReport {
   const triangles = Math.floor(indices.length / 3);
   const counts = new Map<number, number>();
   const limit = vertexCount ?? Infinity;

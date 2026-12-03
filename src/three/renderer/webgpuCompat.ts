@@ -72,12 +72,14 @@ export function createWebGPUCompat(webgpu: WebGPUModule, tsl: TSLModule): WebGPU
   /** TSL versions of the two sky domes (procedural PMREM env and live weather sky). */
   function trySkyMaterial(src: THREE.ShaderMaterial): THREE.Material | null {
     const u = src.uniforms;
-    const envSky = u.uZenith && u.uHorizon && u.uGround && u.uSunGlow && u.uSunDir && u.uSunStrength;
+    const envSky =
+      u.uZenith && u.uHorizon && u.uGround && u.uSunGlow && u.uSunDir && u.uSunStrength;
     const weatherSky = u.top && u.bot && u.sunDir;
     if (!envSky && !weatherSky) return null;
 
     const toColorNode = (uniform: { value: unknown } | undefined, fallback: string) => {
-      const value = uniform?.value instanceof THREE.Color ? uniform.value : new THREE.Color(fallback);
+      const value =
+        uniform?.value instanceof THREE.Color ? uniform.value : new THREE.Color(fallback);
       const node = tsl.uniform(value.clone());
       if (uniform) links.push({ source: uniform, node });
       return node;
@@ -87,11 +89,16 @@ export function createWebGPUCompat(webgpu: WebGPUModule, tsl: TSLModule): WebGPU
     const ground = toColorNode(envSky ? u.uGround : u.bot, '#3a2d20');
     const glowColor = toColorNode(envSky ? u.uSunGlow : u.uSiteHor, '#ffd394');
     const sunUniform = envSky ? u.uSunDir : u.sunDir;
-    const sunValue = sunUniform?.value instanceof THREE.Vector3 ? sunUniform.value : new THREE.Vector3(0.5, 0.8, 0.3);
+    const sunValue =
+      sunUniform?.value instanceof THREE.Vector3
+        ? sunUniform.value
+        : new THREE.Vector3(0.5, 0.8, 0.3);
     const sunDir = tsl.uniform(sunValue.clone());
     if (sunUniform) links.push({ source: sunUniform, node: sunDir });
     const strengthUniform = envSky ? u.uSunStrength : undefined;
-    const strength = tsl.uniform(strengthUniform && typeof strengthUniform.value === 'number' ? strengthUniform.value : 1);
+    const strength = tsl.uniform(
+      strengthUniform && typeof strengthUniform.value === 'number' ? strengthUniform.value : 1
+    );
     if (strengthUniform) links.push({ source: strengthUniform, node: strength });
 
     const dir = tsl.normalize(tsl.positionLocal);
@@ -100,9 +107,9 @@ export function createWebGPUCompat(webgpu: WebGPUModule, tsl: TSLModule): WebGPU
     const lower = tsl.mix(horizon, ground, tsl.pow(tsl.max(up.mul(-1), 0), 0.5));
     const base = tsl.mix(lower, upper, tsl.smoothstep(-0.01, 0.01, up));
     const mu = tsl.max(tsl.dot(dir, sunDir), 0);
-    const glow = glowColor.mul(
-      tsl.pow(mu, 18).mul(1.15).add(tsl.pow(mu, 4).mul(0.24))
-    ).mul(strength);
+    const glow = glowColor
+      .mul(tsl.pow(mu, 18).mul(1.15).add(tsl.pow(mu, 4).mul(0.24)))
+      .mul(strength);
 
     const material = new webgpu.MeshBasicNodeMaterial();
     material.colorNode = base.add(glow);
@@ -113,20 +120,14 @@ export function createWebGPUCompat(webgpu: WebGPUModule, tsl: TSLModule): WebGPU
     return material;
   }
 
-  function uniformColor(
-    uniform: { value: unknown } | undefined,
-    fallback: string
-  ) {
+  function uniformColor(uniform: { value: unknown } | undefined, fallback: string) {
     const value = uniform?.value instanceof THREE.Color ? uniform.value : new THREE.Color(fallback);
     const node = tsl.uniform(value.clone());
     if (uniform) links.push({ source: uniform, node });
     return node;
   }
 
-  function uniformNumber(
-    uniform: { value: unknown } | undefined,
-    fallback: number
-  ) {
+  function uniformNumber(uniform: { value: unknown } | undefined, fallback: number) {
     const value = typeof uniform?.value === 'number' ? uniform.value : fallback;
     const node = tsl.uniform(value);
     if (uniform) links.push({ source: uniform, node });
@@ -141,7 +142,8 @@ export function createWebGPUCompat(webgpu: WebGPUModule, tsl: TSLModule): WebGPU
     const base = uniformColor(u.uBaseCol, '#2d3c4e');
     const horizon = uniformColor(u.uHorizonCol, '#7fa3c4');
     const glow = uniformColor(u.uGlowCol, '#ff9d5c');
-    const weightsValue = u.uWeights.value instanceof THREE.Vector4 ? u.uWeights.value : new THREE.Vector4(1, 0, 0, 0);
+    const weightsValue =
+      u.uWeights.value instanceof THREE.Vector4 ? u.uWeights.value : new THREE.Vector4(1, 0, 0, 0);
     const weights = tsl.uniform(weightsValue.clone());
     links.push({ source: u.uWeights, node: weights });
     const seed = uniformNumber(u.uSeed, 0);
@@ -153,8 +155,14 @@ export function createWebGPUCompat(webgpu: WebGPUModule, tsl: TSLModule): WebGPU
     const ang = tsl.atan(local.z, local.x);
     const topMask = tsl.smoothstep(-1.3, 0.2, local.y);
     const ridge = (freq: number, phase: number) =>
-      tsl.sin(ang.mul(freq).add(seed.mul(phase))).mul(0.5).add(0.5);
-    const mountain = ridge(3, 1).mul(0.52).add(ridge(7, -1.4).mul(0.3)).add(ridge(13, 2.1).mul(0.18));
+      tsl
+        .sin(ang.mul(freq).add(seed.mul(phase)))
+        .mul(0.5)
+        .add(0.5);
+    const mountain = ridge(3, 1)
+      .mul(0.52)
+      .add(ridge(7, -1.4).mul(0.3))
+      .add(ridge(13, 2.1).mul(0.18));
     const dune = tsl.pow(ridge(2, 0.7), 1.4).mul(0.52).add(ridge(5, -0.9).mul(0.18));
     const coast = tsl
       .pow(tsl.max(tsl.sin(ang.mul(2).add(seed.mul(1.7))), 0), 6)
@@ -213,12 +221,14 @@ export function createWebGPUCompat(webgpu: WebGPUModule, tsl: TSLModule): WebGPU
     const waterMix = tsl.max(coastal, rain.mul(0.75));
     const dir = tsl.normalize(tsl.positionWorld.xz.add(0.0001));
     const trackAlign = tsl.pow(tsl.max(tsl.dot(dir, tsl.vec2(-0.52, -0.85)), 0), 4);
-    const ripple = tsl.sin(
-      tsl.positionWorld.x.mul(2.4).add(tsl.positionWorld.z.mul(3.1)).sub(time.mul(1.4))
-    ).mul(0.5).add(0.5);
-    const rippleFine = tsl.cos(
-      tsl.positionWorld.x.mul(5.1).sub(tsl.positionWorld.z.mul(4.4)).add(time.mul(1.9))
-    ).mul(0.5).add(0.5);
+    const ripple = tsl
+      .sin(tsl.positionWorld.x.mul(2.4).add(tsl.positionWorld.z.mul(3.1)).sub(time.mul(1.4)))
+      .mul(0.5)
+      .add(0.5);
+    const rippleFine = tsl
+      .cos(tsl.positionWorld.x.mul(5.1).sub(tsl.positionWorld.z.mul(4.4)).add(time.mul(1.9)))
+      .mul(0.5)
+      .add(0.5);
     const sheen = trackAlign
       .mul(ripple.mul(0.6).add(rippleFine.mul(0.4)))
       .mul(tsl.smoothstep(0.34, 0.56, r))
@@ -261,7 +271,12 @@ export function createWebGPUCompat(webgpu: WebGPUModule, tsl: TSLModule): WebGPU
     const displaced = wind
       ? tsl.vec3(
           local.x,
-          local.y.add(tsl.sin(local.x.mul(2).add(time.mul(1.3))).mul(wind).mul(0.02)),
+          local.y.add(
+            tsl
+              .sin(local.x.mul(2).add(time.mul(1.3)))
+              .mul(wind)
+              .mul(0.02)
+          ),
           local.z
         )
       : local;
@@ -304,12 +319,13 @@ export function createWebGPUCompat(webgpu: WebGPUModule, tsl: TSLModule): WebGPU
       const fall = tsl.mod(seed4.y.sub(time.mul(19)), 18);
       const driftX = tsl.mod(seed4.x.add(time.mul(wind).mul(1.4)).add(14), 28).sub(14);
       position = tsl.vec3(driftX, fall.sub(seed4.w.mul(0.65)), seed4.z);
-      fade = tsl
-        .smoothstep(0, 1.5, fall)
-        .mul(tsl.float(1).sub(tsl.smoothstep(15.5, 18, fall)));
+      fade = tsl.smoothstep(0, 1.5, fall).mul(tsl.float(1).sub(tsl.smoothstep(15.5, 18, fall)));
     } else if (seed3) {
       const fall = tsl.mod(seed3.y.sub(time.mul(2.2)), 20);
-      const drift = tsl.sin(time.mul(0.45).add(seed3.z.mul(0.7))).mul(0.8).add(wind.mul(0.14));
+      const drift = tsl
+        .sin(time.mul(0.45).add(seed3.z.mul(0.7)))
+        .mul(0.8)
+        .add(wind.mul(0.14));
       position = tsl.vec3(seed3.x.add(drift), fall, seed3.z);
       fade = tsl.smoothstep(0, 1, fall).mul(tsl.float(1).sub(tsl.smoothstep(17, 20, fall)));
     } else {
@@ -377,7 +393,9 @@ export function createWebGPUCompat(webgpu: WebGPUModule, tsl: TSLModule): WebGPU
     if (intensity && intensityNode) links.push({ source: intensity, node: intensityNode });
     const colorNode = intensityNode ? baseNode.mul(intensityNode) : baseNode;
 
-    const replacement = isPoints ? new webgpu.PointsNodeMaterial() : new webgpu.MeshBasicNodeMaterial();
+    const replacement = isPoints
+      ? new webgpu.PointsNodeMaterial()
+      : new webgpu.MeshBasicNodeMaterial();
     replacement.colorNode = colorNode;
     if (alpha) {
       const opacityNode = tsl.uniform(alpha.value as number);

@@ -34,11 +34,7 @@ export const easeInOutCubic = (t: number) =>
   t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2;
 
 /** Spherical interpolation between two unit vectors, returned as a unit vector. */
-export function slerpDirection(
-  from: THREE.Vector3,
-  to: THREE.Vector3,
-  t: number
-): THREE.Vector3 {
+export function slerpDirection(from: THREE.Vector3, to: THREE.Vector3, t: number): THREE.Vector3 {
   const angle = from.angleTo(to);
   if (angle < 1e-4) return to.clone();
   const sin = Math.sin(angle);

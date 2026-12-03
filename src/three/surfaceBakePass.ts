@@ -106,7 +106,7 @@ function rasterize(meshes: THREE.Mesh[]): OcclusionGrid | null {
   const dims = new THREE.Vector3(
     Math.ceil(size.x / cell) + 3,
     Math.ceil(size.y / cell) + 3,
-    Math.ceil(size.z / cell) + 3,
+    Math.ceil(size.z / cell) + 3
   );
   const min = box.min.clone().addScaledVector(size.clone().normalize(), -cell);
   const solid = new Uint8Array(dims.x * dims.y * dims.z);
@@ -142,7 +142,7 @@ function rasterize(meshes: THREE.Mesh[]): OcclusionGrid | null {
         sample.set(
           a.x * wa + b.x * wb + c.x * wc,
           a.y * wa + b.y * wb + c.y * wc,
-          a.z * wa + b.z * wb + c.z * wc,
+          a.z * wa + b.z * wb + c.z * wc
         );
         const gx = Math.round((sample.x - min.x) / cell);
         const gy = Math.round((sample.y - min.y) / cell);
@@ -166,10 +166,11 @@ function occlusionAt(
   grid: OcclusionGrid,
   point: THREE.Vector3,
   normal: THREE.Vector3,
-  seed: number,
+  seed: number
 ): number {
   const { cell, min, dims, solid, reach } = grid;
-  const tangent = Math.abs(normal.y) > 0.9 ? new THREE.Vector3(1, 0, 0) : new THREE.Vector3(0, 1, 0);
+  const tangent =
+    Math.abs(normal.y) > 0.9 ? new THREE.Vector3(1, 0, 0) : new THREE.Vector3(0, 1, 0);
   const u = new THREE.Vector3().crossVectors(tangent, normal).normalize();
   const w = new THREE.Vector3().crossVectors(normal, u).normalize();
   const direction = new THREE.Vector3();
@@ -206,7 +207,7 @@ function occlusionAt(
 
 export function bakeGroupSurfaces(
   root: THREE.Object3D,
-  options: SurfaceBakeOptions = {},
+  options: SurfaceBakeOptions = {}
 ): SurfaceBakeReport {
   if (!readFlag('bake')) return { meshes: 0, vertices: 0, ms: 0, cavityMs: 0, occlusionMs: 0 };
   const started = typeof performance !== 'undefined' ? performance.now() : 0;
@@ -293,7 +294,8 @@ export function bakeGroupSurfaces(
       colour.needsUpdate = true;
     }
   }
-  report.occlusionMs = (typeof performance !== 'undefined' ? performance.now() : 0) - occlusionStart;
+  report.occlusionMs =
+    (typeof performance !== 'undefined' ? performance.now() : 0) - occlusionStart;
 
   for (const mesh of targets) mesh.geometry.userData.surfaceBaked = true;
   report.ms = (typeof performance !== 'undefined' ? performance.now() : 0) - started;

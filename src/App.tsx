@@ -4,12 +4,13 @@ import {
   Suspense,
   useCallback,
   useEffect,
+  useEffectEvent,
   useMemo,
   useRef,
   useState,
   useSyncExternalStore,
 } from 'react';
-import { AnimatePresence, LayoutGroup, motion } from 'motion/react';
+import { AnimatePresence, LayoutGroup, m } from 'motion/react';
 import {
   COMPACT_BREAKPOINT_PX,
   DURATION,
@@ -29,7 +30,7 @@ import {
   subscribeToMotionPreference,
 } from './lib/motionPreference';
 import { getSafeArea, onSafeAreaChange } from './lib/uiSafeArea';
-import { msUntilNextThemeBoundary, resolveAutoTheme, resolveTheme } from './lib/theme';
+import { resolveAutoTheme, resolveTheme } from './lib/theme';
 import {
   readInitialCoordinate,
   getLandmarkShareUrl,
@@ -186,8 +187,8 @@ export function App() {
   const [soundOn, setSoundOn] = useState(false);
   const [todOpen, setTodOpen] = useState(false);
   const [timeHour, setTimeHour] = useState(() => {
-    const { h, m } = getSASTParts();
-    return h + m / 60;
+    const { h, m: minutes } = getSASTParts();
+    return h + minutes / 60;
   });
   /** True once the user has taken manual control of the time-of-day slider. */
   const [timeScrubbed, setTimeScrubbed] = useState(false);
@@ -204,14 +205,18 @@ export function App() {
   const [weatherExpanded, setWeatherExpanded] = useState(false);
   const [weatherState, setWeatherState] = useState<WeatherDisplayState>(() => {
     const lm = LANDMARKS[readInitialLandmarkIndex()];
-    const { h, m } = getSASTParts();
-    const q = getMonthCondition(readInitialLandmarkIndex(), new Date().getMonth() + 1, h + m / 60);
+    const { h, m: minutes } = getSASTParts();
+    const q = getMonthCondition(
+      readInitialLandmarkIndex(),
+      new Date().getMonth() + 1,
+      h + minutes / 60
+    );
     return {
       condition: q.k,
       temp: q.temp,
       night: h < 6 || h >= 19,
       label: WEATHER_CONDITIONS[q.k].label,
-      timeText: `${pad2(h)}:${pad2(m)} SAST`,
+      timeText: `${pad2(h)}:${pad2(minutes)} SAST`,
       city: lm.c.split(' · ')[0],
       source: 'Climate',
     };
@@ -313,14 +318,19 @@ export function App() {
   const notesByLandmarkRef = useRef(notesByLandmark);
   const indexRef = useRef(index);
   const [activeNoteCallout, setActiveNoteCallout] = useState<{
+    id: number;
     landmarkIndex: number;
     noteId: string;
   } | null>(null);
-  const [factText, setFactText] = useState<string | null>(null);
-  const [toastText, setToastText] = useState<string | null>(null);
+  const [factBanner, setFactBanner] = useState<{ id: number; text: string } | null>(null);
+  const factText = factBanner?.text ?? null;
+  const [toastBanner, setToastBanner] = useState<{ id: number; text: string } | null>(null);
+  const toastText = toastBanner?.text ?? null;
   const [hintVisible, setHintVisible] = useState(true);
-  const [cineKey, setCineKey] = useState<number | null>(null);
-  const [stampBanner, setStampBanner] = useState<string | null>(null);
+  const [cineBanner, setCineBanner] = useState<{ id: number; value: number } | null>(null);
+  const cineKey = cineBanner?.value ?? null;
+  const [stampToast, setStampToast] = useState<{ id: number; text: string } | null>(null);
+  const stampBanner = stampToast?.text ?? null;
   const [myCitylitOpen, setMyCitylitOpen] = useState(Boolean(INITIAL_SHARED_COLLECTION));
   const [myCitylitTab, setMyCitylitTab] = useState<MyCitylitTab>('plan');
   const [itinerary, setItinerary] = useState<number[]>(
@@ -336,11 +346,9 @@ export function App() {
     [activeRouteId]
   );
 
-  const factTimerRef = useRef<number | null>(null);
-  const noteTimerRef = useRef<number | null>(null);
-  const toastTimerRef = useRef<number | null>(null);
-  const cineTimerRef = useRef<number | null>(null);
-  const stampTimerRef = useRef<number | null>(null);
+  // Auto-dismissing banners are stored as id-carrying objects, so a repeat of the
+  // same message re-arms its timer through a single dependency.
+  const factDurationRef = useRef(5200);
   const idleTimerRef = useRef<number | null>(null);
 
   useEffect(() => {
@@ -414,17 +422,46 @@ export function App() {
 
   const showToast = useCallback((msg: string) => {
     ambientAudio.playUi('info');
-    setToastText(msg);
-    if (toastTimerRef.current) window.clearTimeout(toastTimerRef.current);
-    toastTimerRef.current = window.setTimeout(() => setToastText(null), 2600);
+    setToastBanner((previous) => ({ id: (previous?.id ?? 0) + 1, text: msg }));
   }, []);
+
+  // Each auto-dismissing banner owns its timer inside an effect so the handle is
+  // always released on unmount instead of leaking out of a callback.
+  useEffect(() => {
+    if (toastBanner === null) return;
+    const timer = window.setTimeout(() => setToastBanner(null), 2600);
+    return () => window.clearTimeout(timer);
+  }, [toastBanner]);
+
+  useEffect(() => {
+    if (factBanner === null) return;
+    const timer = window.setTimeout(() => setFactBanner(null), factDurationRef.current);
+    return () => window.clearTimeout(timer);
+  }, [factBanner]);
+
+  useEffect(() => {
+    if (activeNoteCallout === null) return;
+    const timer = window.setTimeout(() => setActiveNoteCallout(null), 8500);
+    return () => window.clearTimeout(timer);
+  }, [activeNoteCallout]);
+
+  useEffect(() => {
+    if (stampToast === null) return;
+    const timer = window.setTimeout(() => setStampToast(null), 2200);
+    return () => window.clearTimeout(timer);
+  }, [stampToast]);
+
+  useEffect(() => {
+    if (cineBanner === null) return;
+    const timer = window.setTimeout(() => setCineBanner(null), 2200);
+    return () => window.clearTimeout(timer);
+  }, [cineBanner]);
 
   const showFact = useCallback((text: string) => {
     ambientAudio.playUi('subtle', { intensity: 0.7 });
     setActiveNoteCallout(null);
-    setFactText(text);
-    if (factTimerRef.current) window.clearTimeout(factTimerRef.current);
-    factTimerRef.current = window.setTimeout(() => setFactText(null), 5200);
+    factDurationRef.current = 5200;
+    setFactBanner((previous) => ({ id: (previous?.id ?? 0) + 1, text }));
   }, []);
 
   const addFoundEgg = useCallback((id: string) => {
@@ -432,12 +469,6 @@ export function App() {
       if (prev.has(id)) return prev;
       const next = new Set(prev);
       next.add(id);
-      try {
-        localStorage.setItem(EGGS_STORAGE_KEY, JSON.stringify([...next]));
-      } catch {
-        // Ignore storage failures
-      }
-      engineRef.current?.setFoundEggs(next);
       return next;
     });
   }, []);
@@ -455,10 +486,12 @@ export function App() {
 
   const showUserNoteCallout = useCallback((landmarkIndex: number, noteId: string) => {
     ambientAudio.playUi('subtle', { intensity: 0.8 });
-    setFactText(null);
-    setActiveNoteCallout({ landmarkIndex, noteId });
-    if (noteTimerRef.current) window.clearTimeout(noteTimerRef.current);
-    noteTimerRef.current = window.setTimeout(() => setActiveNoteCallout(null), 8500);
+    setFactBanner(null);
+    setActiveNoteCallout((previous) => ({
+      id: (previous?.id ?? 0) + 1,
+      landmarkIndex,
+      noteId,
+    }));
   }, []);
 
   const launchConfetti = useCallback(() => {
@@ -515,7 +548,7 @@ export function App() {
       } catch {
         // Ignore storage failures.
       }
-      setFactText(null);
+      setFactBanner(null);
       setActiveNoteCallout(null);
       setPinDropMode(false);
       setPendingDropPos(null);
@@ -527,9 +560,7 @@ export function App() {
       if (opts.immediate) engineRef.current?.showLandmarkImmediate(wrapped);
       else engineRef.current?.transitionToLandmark(wrapped);
       if (opts.cinematic && !reducedMotion) {
-        setCineKey(Date.now());
-        if (cineTimerRef.current) window.clearTimeout(cineTimerRef.current);
-        cineTimerRef.current = window.setTimeout(() => setCineKey(null), 2200);
+        setCineBanner((previous) => ({ id: (previous?.id ?? 0) + 1, value: Date.now() }));
       }
     },
     [reducedMotion]
@@ -577,9 +608,11 @@ export function App() {
             addFoundEgg(id);
             ambientAudio.playUi('success', { intensity: 0.85 });
             ambientAudio.vibrate(18);
-            setFactText(`${label} — ${fact}`);
-            if (factTimerRef.current) window.clearTimeout(factTimerRef.current);
-            factTimerRef.current = window.setTimeout(() => setFactText(null), 6200);
+            factDurationRef.current = 6200;
+            setFactBanner((previous) => ({
+              id: (previous?.id ?? 0) + 1,
+              text: `${label} — ${fact}`,
+            }));
             launchConfetti();
             showToast('Hidden detail found');
           },
@@ -727,26 +760,21 @@ export function App() {
   }, [docHidden, galleryOpen]);
 
   // Dynamically update resolved theme from local wall-clock time when 'auto' is selected.
+  // The 30s poll keeps the day/night palette within half a minute of the real
+  // sunrise/sunset boundary; focus and visibility resume settle it immediately.
   useEffect(() => {
-    if (settings.theme !== 'auto') return undefined;
-    let boundaryTimer = 0;
-    const syncAndSchedule = () => {
-      const now = new Date();
-      setAutoResolvedTheme(resolveAutoTheme(now));
-      window.clearTimeout(boundaryTimer);
-      boundaryTimer = window.setTimeout(syncAndSchedule, msUntilNextThemeBoundary(now));
-    };
-    syncAndSchedule();
-    const interval = window.setInterval(() => {
-      setAutoResolvedTheme(resolveAutoTheme());
-    }, 30_000);
+    const sync = () => setAutoResolvedTheme(resolveAutoTheme());
     const onResume = () => {
-      if (!document.hidden) syncAndSchedule();
+      if (!document.hidden) sync();
     };
-    document.addEventListener('visibilitychange', onResume);
-    window.addEventListener('focus', onResume);
+    let interval = 0;
+    if (settings.theme === 'auto') {
+      sync();
+      interval = window.setInterval(sync, 30_000);
+      document.addEventListener('visibilitychange', onResume);
+      window.addEventListener('focus', onResume);
+    }
     return () => {
-      window.clearTimeout(boundaryTimer);
       window.clearInterval(interval);
       document.removeEventListener('visibilitychange', onResume);
       window.removeEventListener('focus', onResume);
@@ -787,14 +815,32 @@ export function App() {
   useEffect(() => {
     foundEggsRef.current = foundEggs;
     engineRef.current?.setFoundEggs(foundEggs);
+    try {
+      if (foundEggs.size === 0) window.localStorage.removeItem(EGGS_STORAGE_KEY);
+      else window.localStorage.setItem(EGGS_STORAGE_KEY, JSON.stringify([...foundEggs]));
+    } catch {
+      // Ignore storage failures.
+    }
   }, [foundEggs]);
+
+  // Persist user data here rather than inside state updaters: React may re-run an
+  // updater more than once, and storage writes must not be duplicated.
+  useEffect(() => {
+    try {
+      if (favorites.size === 0) window.localStorage.removeItem('cl-f');
+      else window.localStorage.setItem('cl-f', JSON.stringify([...favorites]));
+    } catch {
+      // Ignore storage failures.
+    }
+  }, [favorites]);
 
   // Update weather & Three.js sky whenever index/month/timeHour changes
   useEffect(() => {
     const lm = LANDMARKS[index];
     const city = lm.c.split(' · ')[0];
-    const { h, m } = getSASTParts();
-    const isNow = Math.abs(timeHour - (h + m / 60)) < 0.7 && month === new Date().getMonth() + 1;
+    const { h, m: minutes } = getSASTParts();
+    const isNow =
+      Math.abs(timeHour - (h + minutes / 60)) < 0.7 && month === new Date().getMonth() + 1;
     const cond = getMonthCondition(index, month, timeHour);
     const night = timeHour < 6 || timeHour >= 19;
 
@@ -946,38 +992,37 @@ export function App() {
   useEffect(() => {
     if (timeScrubbed || timeLapseActive) return undefined;
     const timer = window.setInterval(() => {
-      const { h, m } = getSASTParts();
-      setTimeHour(h + m / 60);
+      const { h, m: minutes } = getSASTParts();
+      setTimeHour(h + minutes / 60);
     }, 60000);
     return () => window.clearInterval(timer);
   }, [timeScrubbed, timeLapseActive]);
 
   // Stamp Explorer Passport after lingering 3 seconds on a landmark
   useEffect(() => {
-    if (visited.has(index)) return undefined;
-    const timer = window.setTimeout(() => {
-      const next = new Set(visited);
-      next.add(index);
-      setVisited(next);
-      try {
-        localStorage.setItem('cl-vs', JSON.stringify([...next]));
-      } catch {
-        // Ignore storage failures
-      }
-      if (!visitedAt[index]) {
-        const dates = { ...visitedAt, [index]: Date.now() };
-        setVisitedAt(dates);
+    let timer = 0;
+    if (!visited.has(index))
+      timer = window.setTimeout(() => {
+        const next = new Set(visited);
+        next.add(index);
+        setVisited(next);
         try {
-          localStorage.setItem(VISIT_DATES_KEY, JSON.stringify(dates));
+          localStorage.setItem('cl-vs', JSON.stringify([...next]));
         } catch {
           // Ignore storage failures
         }
-      }
-      setStampBanner(LANDMARKS[index].k);
-      launchConfetti();
-      if (stampTimerRef.current) window.clearTimeout(stampTimerRef.current);
-      stampTimerRef.current = window.setTimeout(() => setStampBanner(null), 2200);
-    }, 3000);
+        if (!visitedAt[index]) {
+          const dates = { ...visitedAt, [index]: Date.now() };
+          setVisitedAt(dates);
+          try {
+            localStorage.setItem(VISIT_DATES_KEY, JSON.stringify(dates));
+          } catch {
+            // Ignore storage failures
+          }
+        }
+        setStampToast((previous) => ({ id: (previous?.id ?? 0) + 1, text: LANDMARKS[index].k }));
+        launchConfetti();
+      }, 3000);
     return () => window.clearTimeout(timer);
   }, [index, visited, visitedAt, launchConfetti]);
 
@@ -1055,146 +1100,130 @@ export function App() {
   }, [activeRoute]);
 
   // Global keyboard shortcuts
-  useEffect(() => {
-    const onKey = (e: KeyboardEvent) => {
-      if (
-        e.target instanceof HTMLInputElement ||
-        e.target instanceof HTMLTextAreaElement ||
-        galleryOpen
-      ) {
+  // The listener subscribes once; the effect event reads the latest
+  // navigation state on every key press without re-attaching the handler.
+  const onGlobalKey = useEffectEvent((e: KeyboardEvent) => {
+    if (
+      e.target instanceof HTMLInputElement ||
+      e.target instanceof HTMLTextAreaElement ||
+      galleryOpen
+    ) {
+      return;
+    }
+    if (placesOpen) {
+      if (e.key === 'ArrowRight') {
+        const next = engineRef.current?.places.stepSlice(1, activeProvince);
+        if (next) {
+          engineRef.current?.focusPlaceSiteAudio(next.landmarkIndex);
+          setSelectedPlace(next);
+        }
         return;
       }
-      if (placesOpen) {
-        if (e.key === 'ArrowRight') {
-          const next = engineRef.current?.places.stepSlice(1, activeProvince);
-          if (next) {
-            engineRef.current?.focusPlaceSiteAudio(next.landmarkIndex);
-            setSelectedPlace(next);
-          }
-          return;
+      if (e.key === 'ArrowLeft') {
+        const prev = engineRef.current?.places.stepSlice(-1, activeProvince);
+        if (prev) {
+          engineRef.current?.focusPlaceSiteAudio(prev.landmarkIndex);
+          setSelectedPlace(prev);
         }
-        if (e.key === 'ArrowLeft') {
-          const prev = engineRef.current?.places.stepSlice(-1, activeProvince);
-          if (prev) {
-            engineRef.current?.focusPlaceSiteAudio(prev.landmarkIndex);
-            setSelectedPlace(prev);
-          }
-          return;
-        }
-        if (e.key === 'Enter' && selectedPlace) {
-          engineRef.current?.closePlaces();
-          setPlacesOpen(false);
-          selectLandmark(selectedPlace.landmarkIndex, { cinematic: true });
-          return;
-        }
+        return;
       }
-      if (e.key === 'ArrowRight' || e.key === ']') selectLandmark(index + 1);
-      else if (e.key === 'ArrowLeft' || e.key === '[') selectLandmark(index - 1);
-      else if (e.key === ' ') {
-        if (
-          !globeOpen &&
-          !placesOpen &&
-          !settingsOpen &&
-          !passportOpen &&
-          !searchOpen &&
-          !postcardOpen &&
-          !infoOpen
-        ) {
-          e.preventDefault();
-          ambientAudio.playUi('toggle');
-          setTourActive((v) => !v);
-        }
-      } else if (e.key === 'p' || e.key === 'P') {
-        if (
-          !globeOpen &&
-          !placesOpen &&
-          !settingsOpen &&
-          !passportOpen &&
-          !searchOpen &&
-          !postcardOpen &&
-          !infoOpen
-        ) {
-          e.preventDefault();
-          const stepped = engineRef.current?.stepInteractivePin(e.shiftKey ? -1 : 1);
-          if (stepped?.kind === 'note' && stepped.noteId) {
-            showUserNoteCallout(index, stepped.noteId);
-          } else if (stepped?.kind === 'fact' && stepped.text) {
-            showFact(stepped.text);
-          }
-        }
-      } else if (e.key === 'r' || e.key === 'R' || e.key === '0') {
-        if (
-          !globeOpen &&
-          !placesOpen &&
-          !settingsOpen &&
-          !passportOpen &&
-          !searchOpen &&
-          !postcardOpen
-        ) {
-          engineRef.current?.frameCurrentLandmark();
-        }
-      } else if (e.key === 's' || e.key === 'S') {
-        if (
-          !globeOpen &&
-          !placesOpen &&
-          !settingsOpen &&
-          !passportOpen &&
-          !searchOpen &&
-          !postcardOpen &&
-          !infoOpen &&
-          !rulerOpen
-        ) {
-          e.preventDefault();
-          ambientAudio.playUi('toggle');
-          setSettings((prev) => ({ ...prev, scaleMode: !prev.scaleMode }));
-        }
-      } else if (e.key === '/') {
+      if (e.key === 'Enter' && selectedPlace) {
+        engineRef.current?.closePlaces();
+        setPlacesOpen(false);
+        selectLandmark(selectedPlace.landmarkIndex, { cinematic: true });
+        return;
+      }
+    }
+    if (e.key === 'ArrowRight' || e.key === ']') selectLandmark(index + 1);
+    else if (e.key === 'ArrowLeft' || e.key === '[') selectLandmark(index - 1);
+    else if (e.key === ' ') {
+      if (
+        !globeOpen &&
+        !placesOpen &&
+        !settingsOpen &&
+        !passportOpen &&
+        !searchOpen &&
+        !postcardOpen &&
+        !infoOpen
+      ) {
         e.preventDefault();
-        setInstantOpen(true);
-        setSearchOpen(true);
-      } else if (e.key === 'Escape') {
-        if (settingsOpen) setSettingsOpen(false);
-        else if (postcardOpen) setPostcardOpen(false);
-        else if (passportOpen) setPassportOpen(false);
-        else if (searchOpen) setSearchOpen(false);
-        else if (infoOpen) setInfoOpen(false);
-        else if (placesOpen) {
-          ambientAudio.playUi('close');
-          engineRef.current?.closePlaces();
-          setPlacesOpen(false);
-        } else if (globeOpen) {
-          ambientAudio.playUi('close');
-          engineRef.current?.closeGlobe();
-          setGlobeOpen(false);
-        } else if (rulerOpen) {
-          setRulerOpen(false);
-        } else if (activeNoteCallout) {
-          setActiveNoteCallout(null);
-        } else if (fullscreen) exitFullscreen();
+        ambientAudio.playUi('toggle');
+        setTourActive((v) => !v);
       }
-    };
-    window.addEventListener('keydown', onKey);
-    return () => window.removeEventListener('keydown', onKey);
-  }, [
-    index,
-    galleryOpen,
-    infoOpen,
-    searchOpen,
-    globeOpen,
-    placesOpen,
-    activeProvince,
-    selectedPlace,
-    passportOpen,
-    settingsOpen,
-    postcardOpen,
-    rulerOpen,
-    activeNoteCallout,
-    fullscreen,
-    exitFullscreen,
-    selectLandmark,
-    showFact,
-    showUserNoteCallout,
-  ]);
+    } else if (e.key === 'p' || e.key === 'P') {
+      if (
+        !globeOpen &&
+        !placesOpen &&
+        !settingsOpen &&
+        !passportOpen &&
+        !searchOpen &&
+        !postcardOpen &&
+        !infoOpen
+      ) {
+        e.preventDefault();
+        const stepped = engineRef.current?.stepInteractivePin(e.shiftKey ? -1 : 1);
+        if (stepped?.kind === 'note' && stepped.noteId) {
+          showUserNoteCallout(index, stepped.noteId);
+        } else if (stepped?.kind === 'fact' && stepped.text) {
+          showFact(stepped.text);
+        }
+      }
+    } else if (e.key === 'r' || e.key === 'R' || e.key === '0') {
+      if (
+        !globeOpen &&
+        !placesOpen &&
+        !settingsOpen &&
+        !passportOpen &&
+        !searchOpen &&
+        !postcardOpen
+      ) {
+        engineRef.current?.frameCurrentLandmark();
+      }
+    } else if (e.key === 's' || e.key === 'S') {
+      if (
+        !globeOpen &&
+        !placesOpen &&
+        !settingsOpen &&
+        !passportOpen &&
+        !searchOpen &&
+        !postcardOpen &&
+        !infoOpen &&
+        !rulerOpen
+      ) {
+        e.preventDefault();
+        ambientAudio.playUi('toggle');
+        setSettings((prev) => ({ ...prev, scaleMode: !prev.scaleMode }));
+      }
+    } else if (e.key === '/') {
+      e.preventDefault();
+      setInstantOpen(true);
+      setSearchOpen(true);
+    } else if (e.key === 'Escape') {
+      if (settingsOpen) setSettingsOpen(false);
+      else if (postcardOpen) setPostcardOpen(false);
+      else if (passportOpen) setPassportOpen(false);
+      else if (searchOpen) setSearchOpen(false);
+      else if (infoOpen) setInfoOpen(false);
+      else if (placesOpen) {
+        ambientAudio.playUi('close');
+        engineRef.current?.closePlaces();
+        setPlacesOpen(false);
+      } else if (globeOpen) {
+        ambientAudio.playUi('close');
+        engineRef.current?.closeGlobe();
+        setGlobeOpen(false);
+      } else if (rulerOpen) {
+        setRulerOpen(false);
+      } else if (activeNoteCallout) {
+        setActiveNoteCallout(null);
+      } else if (fullscreen) exitFullscreen();
+    }
+  });
+
+  useEffect(() => {
+    window.addEventListener('keydown', onGlobalKey);
+    return () => window.removeEventListener('keydown', onGlobalKey);
+  }, []);
 
   // Mirror globe state into the URL for deep-linking. Skip the first run so an
   // incoming `?lat=&lon=` coordinate link isn't clobbered on mount.
@@ -1213,11 +1242,6 @@ export function App() {
         const next = new Set(prev);
         if (next.has(targetIndex)) next.delete(targetIndex);
         else next.add(targetIndex);
-        try {
-          localStorage.setItem('cl-f', JSON.stringify([...next]));
-        } catch {
-          // Ignore storage failures
-        }
         return next;
       });
       ambientAudio.vibrate(10);
@@ -1522,7 +1546,9 @@ export function App() {
   const handleSharePostcard = useCallback(async () => {
     if (!postcardUrl) return;
     try {
-      const blob = await (await fetch(postcardUrl)).blob();
+      const response = await fetch(postcardUrl);
+      if (!response.ok) throw new Error(`Postcard fetch failed: ${response.status}`);
+      const blob = await response.blob();
       const file = new File(
         [blob],
         `${slugifyLandmark(LANDMARKS[postcardLandmarkIndex].k)}-citylit.png`,
@@ -1630,20 +1656,25 @@ export function App() {
     [showToast]
   );
 
-  const addItineraryStop = useCallback(
-    (stop: number) => {
-      setItinerary((previous) => {
-        if (previous.includes(stop)) return previous;
-        const next = [...previous, stop];
-        try {
-          localStorage.setItem(ITINERARY_STORAGE_KEY, JSON.stringify(next));
-        } catch {
-          showToast('Itinerary could not be saved on this device');
-        }
-        return next;
-      });
+  const persistItinerary = useCallback(
+    (next: number[]) => {
+      try {
+        window.localStorage.setItem(ITINERARY_STORAGE_KEY, JSON.stringify(next));
+      } catch {
+        showToast('Itinerary could not be saved on this device');
+      }
     },
     [showToast]
+  );
+
+  const addItineraryStop = useCallback(
+    (stop: number) => {
+      if (itinerary.includes(stop)) return;
+      const next = [...itinerary, stop];
+      persistItinerary(next);
+      setItinerary(next);
+    },
+    [itinerary, persistItinerary]
   );
 
   const replaceItinerary = useCallback(
@@ -1653,32 +1684,22 @@ export function App() {
           indices.filter((stop) => Number.isInteger(stop) && stop >= 0 && stop < LANDMARKS.length)
         ),
       ];
+      persistItinerary(next);
       setItinerary(next);
-      try {
-        localStorage.setItem(ITINERARY_STORAGE_KEY, JSON.stringify(next));
-      } catch {
-        showToast('Itinerary could not be saved on this device');
-      }
     },
-    [showToast]
+    [persistItinerary]
   );
 
   const moveItineraryStop = useCallback(
     (from: number, to: number) => {
-      setItinerary((previous) => {
-        if (from < 0 || to < 0 || from >= previous.length || to >= previous.length) return previous;
-        const next = [...previous];
-        const [stop] = next.splice(from, 1);
-        next.splice(to, 0, stop);
-        try {
-          localStorage.setItem(ITINERARY_STORAGE_KEY, JSON.stringify(next));
-        } catch {
-          showToast('Itinerary could not be saved on this device');
-        }
-        return next;
-      });
+      if (from < 0 || to < 0 || from >= itinerary.length || to >= itinerary.length) return;
+      const next = [...itinerary];
+      const [stop] = next.splice(from, 1);
+      next.splice(to, 0, stop);
+      persistItinerary(next);
+      setItinerary(next);
     },
-    [showToast]
+    [itinerary, persistItinerary]
   );
 
   const saveVisitDetails = useCallback(
@@ -1716,54 +1737,56 @@ export function App() {
     [collections, persistCollections, showToast]
   );
 
-  const handleToggleSavePlace = useCallback(
-    (place: { lat: number; lon: number; label: string; detail: string }) => {
-      setSavedPlaces((prev) => {
-        const existingIdx = prev.findIndex(
-          (p) => Math.abs(p.lat - place.lat) < 0.0002 && Math.abs(p.lon - place.lon) < 0.0002
-        );
-        const next =
-          existingIdx >= 0
-            ? prev.filter((_, idx) => idx !== existingIdx)
-            : [
-                {
-                  id:
-                    typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function'
-                      ? crypto.randomUUID()
-                      : `place-${Date.now()}`,
-                  lat: place.lat,
-                  lon: place.lon,
-                  label: place.label,
-                  detail: place.detail,
-                  savedAt: Date.now(),
-                },
-                ...prev,
-              ].slice(0, 12);
-        try {
-          localStorage.setItem(SAVED_PLACES_KEY, JSON.stringify(next));
-        } catch {
-          // Ignore storage failures
-        }
-        ambientAudio.playUi(existingIdx >= 0 ? 'toggle' : 'success', { intensity: 0.7 });
-        showToast(existingIdx >= 0 ? 'Removed saved place' : 'Saved coordinate slice');
-        return next;
-      });
+  const persistSavedPlaces = useCallback(
+    (next: SavedCustomPlace[]) => {
+      try {
+        window.localStorage.setItem(SAVED_PLACES_KEY, JSON.stringify(next));
+      } catch {
+        showToast('Saved places could not be saved on this device');
+      }
     },
     [showToast]
   );
 
-  const handleRemoveSavedPlace = useCallback((id: string) => {
-    setSavedPlaces((prev) => {
-      const next = prev.filter((p) => p.id !== id);
-      try {
-        localStorage.setItem(SAVED_PLACES_KEY, JSON.stringify(next));
-      } catch {
-        // Ignore storage failures
+  const handleToggleSavePlace = useCallback(
+    (place: { lat: number; lon: number; label: string; detail: string }) => {
+      const existingIdx = savedPlaces.findIndex(
+        (p) => Math.abs(p.lat - place.lat) < 0.0002 && Math.abs(p.lon - place.lon) < 0.0002
+      );
+      let next: SavedCustomPlace[];
+      if (existingIdx >= 0) {
+        next = savedPlaces.filter((_, idx) => idx !== existingIdx);
+      } else {
+        const created: SavedCustomPlace = {
+          id:
+            typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function'
+              ? crypto.randomUUID()
+              : `place-${Date.now()}`,
+          lat: place.lat,
+          lon: place.lon,
+          label: place.label,
+          detail: place.detail,
+          savedAt: Date.now(),
+        };
+        next = [created, ...savedPlaces].slice(0, 12);
       }
-      return next;
-    });
-    ambientAudio.playUi('toggle');
-  }, []);
+      persistSavedPlaces(next);
+      setSavedPlaces(next);
+      ambientAudio.playUi(existingIdx >= 0 ? 'toggle' : 'success', { intensity: 0.7 });
+      showToast(existingIdx >= 0 ? 'Removed saved place' : 'Saved coordinate slice');
+    },
+    [savedPlaces, persistSavedPlaces, showToast]
+  );
+
+  const handleRemoveSavedPlace = useCallback(
+    (id: string) => {
+      const next = savedPlaces.filter((p) => p.id !== id);
+      persistSavedPlaces(next);
+      setSavedPlaces(next);
+      ambientAudio.playUi('toggle');
+    },
+    [savedPlaces, persistSavedPlaces]
+  );
 
   const handleOpenSavedPlace = useCallback(
     (place: SavedCustomPlace) => {
@@ -1904,9 +1927,9 @@ export function App() {
               <button
                 type="button"
                 onClick={() => {
-                  const { h, m } = getSASTParts();
+                  const { h, m: minutes } = getSASTParts();
                   setTimeLapseActive(false);
-                  setTimeHour(h + m / 60);
+                  setTimeHour(h + minutes / 60);
                   setTimeScrubbed(false);
                 }}
                 className="mt-2 w-full py-1 rounded-lg border border-[#e8b04a]/45 bg-[#e8b04a]/10 text-[11px] text-[#e8b04a] cursor-pointer"
@@ -1935,9 +1958,9 @@ export function App() {
           weatherMoment={weatherMoment}
           calendarDay={calendarDay}
           calendarYear={calendarYear}
-          onChangeCalendarDate={(year, m, day) => {
+          onChangeCalendarDate={(year, minutes, day) => {
             setCalendarYear(year);
-            setMonth(m);
+            setMonth(minutes);
             setCalendarDay(day);
           }}
           onResetCalendarDate={() => {
@@ -1960,9 +1983,9 @@ export function App() {
             setTimeScrubbed(true);
             setTimeLapseActive((v) => !v);
           }}
-          onChangeMonth={(m) => {
-            setMonth(m);
-            setCalendarDay((d) => Math.min(d, new Date(calendarYear, m, 0).getDate()));
+          onChangeMonth={(minutes) => {
+            setMonth(minutes);
+            setCalendarDay((d) => Math.min(d, new Date(calendarYear, minutes, 0).getDate()));
           }}
           onTriggerRainbow={() => engineRef.current?.toggleRainRainbow()}
           onToggleGlobe={toggleGlobe}
@@ -1984,14 +2007,13 @@ export function App() {
           compact={compact}
           onToggleCompact={() => {
             ambientAudio.playUi('toggle');
-            setCompact((v) => {
-              try {
-                window.localStorage.setItem('cl-compact', v ? '0' : '1');
-              } catch {
-                // Ignore storage failures.
-              }
-              return !v;
-            });
+            const next = !compact;
+            setCompact(next);
+            try {
+              window.localStorage.setItem('cl-compact', next ? '1' : '0');
+            } catch {
+              // Ignore storage failures.
+            }
           }}
           directionActive={showDirection}
           cutawayActive={cutawayActive}
@@ -2017,13 +2039,11 @@ export function App() {
             setCutawayActive((v) => !v);
           }}
           onTogglePinDrop={() => {
-            setPinDropMode((prev) => {
-              const next = !prev;
-              engineRef.current?.setPinDropMode(next);
-              ambientAudio.playUi('toggle');
-              if (next) showToast('Tap anywhere on the 3D landmark to anchor pin');
-              return next;
-            });
+            const next = !pinDropMode;
+            setPinDropMode(next);
+            engineRef.current?.setPinDropMode(next);
+            ambientAudio.playUi('toggle');
+            if (next) showToast('Tap anywhere on the 3D landmark to anchor pin');
           }}
           onClearPendingDrop={() => setPendingDropPos(null)}
           onApplyCameraPreset={(preset: CameraPreset) => {
@@ -2167,7 +2187,7 @@ export function App() {
         {/* Fact & Private User Pin Callouts */}
         <AnimatePresence>
           {factText && (
-            <motion.div
+            <m.div
               key="fact"
               role="status"
               variants={toastVariants}
@@ -2175,12 +2195,11 @@ export function App() {
               animate="animate"
               exit="exit"
               transition={reducedMotion ? { duration: 0 } : undefined}
-              onClick={() => setFactText(null)}
               className="fixed left-[calc(0.875rem+env(safe-area-inset-left,0px))] bottom-[calc(var(--cl-card-h,218px)+env(safe-area-inset-bottom,0px)+26px)] z-20 w-[min(532px,calc(100vw-28px))] px-4 py-3 bg-[#121319]/95 border border-[#e8b04a]/45 rounded-2xl text-[13.5px] text-[#f3efe6] flex items-start gap-2.5 shadow-xl cursor-pointer"
             >
               <Sparkle size={16} weight="fill" className="text-[#e8b04a] shrink-0 mt-0.5" />
               <AnimatePresence mode="wait" initial={false}>
-                <motion.span
+                <m.span
                   key={factText}
                   variants={swapVariants}
                   initial="initial"
@@ -2189,9 +2208,17 @@ export function App() {
                   transition={reducedMotion ? { duration: 0 } : swapTransition}
                 >
                   {factText}
-                </motion.span>
+                </m.span>
               </AnimatePresence>
-            </motion.div>
+              <button
+                type="button"
+                aria-label="Dismiss fact"
+                onClick={() => setFactBanner(null)}
+                className="ml-auto shrink-0 rounded-full p-1 text-[#a9a69e] transition hover:text-[#f3efe6]"
+              >
+                <X size={13} />
+              </button>
+            </m.div>
           )}
           {!factText &&
             activeNoteCallout &&
@@ -2207,7 +2234,7 @@ export function App() {
                     ? { label: 'History Pin', color: '#ff7a8a', border: 'border-[#ff7a8a]/55' }
                     : { label: 'Memory Pin', color: '#5cd6a9', border: 'border-[#5cd6a9]/55' };
               return (
-                <motion.div
+                <m.div
                   key={`user-note-${pinnedNote.id}`}
                   role="status"
                   variants={toastVariants}
@@ -2259,7 +2286,7 @@ export function App() {
                       <X size={14} />
                     </button>
                   </div>
-                </motion.div>
+                </m.div>
               );
             })()}
         </AnimatePresence>
@@ -2267,7 +2294,7 @@ export function App() {
         {/* Toast Notification */}
         <AnimatePresence>
           {toastText && (
-            <motion.div
+            <m.div
               key="toast"
               variants={toastVariants}
               initial="initial"
@@ -2278,14 +2305,14 @@ export function App() {
               className="fixed left-1/2 -translate-x-1/2 bottom-[calc(var(--cl-card-h,218px)+env(safe-area-inset-bottom,0px)+30px)] px-4 py-2 rounded-full bg-[#121319]/95 border border-white/15 text-[13px] text-[#f3efe6] shadow-lg"
             >
               {toastText}
-            </motion.div>
+            </m.div>
           )}
         </AnimatePresence>
 
         {/* Offline Status Pill */}
         <AnimatePresence>
           {!isOnline && (
-            <motion.div
+            <m.div
               key="offline-pill"
               variants={toastVariants}
               initial="initial"
@@ -2299,7 +2326,7 @@ export function App() {
             >
               Offline · 3D landmarks are available; live weather, search & uncached photos need
               internet
-            </motion.div>
+            </m.div>
           )}
         </AnimatePresence>
 
@@ -2307,7 +2334,7 @@ export function App() {
         <AnimatePresence>
           {cineKey && (
             <>
-              <motion.div
+              <m.div
                 key="cine-top"
                 initial={reducedMotion ? { opacity: 0 } : { opacity: 0, scaleY: 0 }}
                 animate={{ opacity: 1, scaleY: 1 }}
@@ -2316,7 +2343,7 @@ export function App() {
                 style={{ transformOrigin: 'top' }}
                 className="fixed inset-x-0 top-0 h-[6vh] bg-black z-30 pointer-events-none"
               />
-              <motion.div
+              <m.div
                 key="cine-bottom"
                 initial={reducedMotion ? { opacity: 0 } : { opacity: 0, scaleY: 0 }}
                 animate={{ opacity: 1, scaleY: 1 }}
@@ -2325,7 +2352,7 @@ export function App() {
                 style={{ transformOrigin: 'bottom' }}
                 className="fixed inset-x-0 bottom-0 h-[6vh] bg-black z-30 pointer-events-none"
               />
-              <motion.div
+              <m.div
                 key={cineKey}
                 initial={{ opacity: 0, y: 14, letterSpacing: '0.3em', filter: 'blur(4px)' }}
                 animate={{
@@ -2347,7 +2374,7 @@ export function App() {
                 <b className="block font-serif-display italic font-normal text-[clamp(30px,8vw,54px)] leading-tight text-[#f3efe6] drop-shadow-[0_2px_24px_#000]">
                   {LANDMARKS[index].k}
                 </b>
-              </motion.div>
+              </m.div>
             </>
           )}
         </AnimatePresence>
@@ -2355,14 +2382,14 @@ export function App() {
         {/* Passport Stamp Notification */}
         <AnimatePresence>
           {stampBanner && (
-            <motion.div
+            <m.div
               key="stamp"
               initial={{ opacity: 0 }}
               animate={{ opacity: 1 }}
               exit={{ opacity: 0, transition: { duration: 0.3, ease: EASE_SMOOTH_OUT } }}
               className="fixed inset-0 z-50 grid place-items-center pointer-events-none"
             >
-              <motion.div
+              <m.div
                 initial={
                   reducedMotion
                     ? { opacity: 0 }
@@ -2385,8 +2412,8 @@ export function App() {
                 <div className="font-serif-display italic text-[26px] text-[#f3efe6] mt-0.5">
                   {stampBanner}
                 </div>
-              </motion.div>
-            </motion.div>
+              </m.div>
+            </m.div>
           )}
         </AnimatePresence>
 

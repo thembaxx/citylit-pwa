@@ -1,4 +1,4 @@
-import { AnimatePresence, motion } from 'motion/react';
+import { AnimatePresence, m } from 'motion/react';
 import { DURATION, EASE_SMOOTH_OUT } from '../../lib/motion';
 
 /**
@@ -34,7 +34,7 @@ export function AnimatedNumber({
       aria-label={`${text}${suffix}`}
     >
       <AnimatePresence mode="wait" initial={false}>
-        <motion.span
+        <m.span
           key={text}
           initial={reducedMotion ? false : { opacity: 0, y: 4, filter: 'blur(2px)' }}
           animate={{ opacity: 1, y: 0, filter: 'blur(0px)' }}
@@ -42,7 +42,7 @@ export function AnimatedNumber({
           transition={{ duration: reducedMotion ? 0 : DURATION.quick, ease: EASE_SMOOTH_OUT }}
         >
           {text}
-        </motion.span>
+        </m.span>
       </AnimatePresence>
       {suffix && (
         <span aria-hidden="true" className="ml-0.5">

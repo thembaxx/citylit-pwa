@@ -83,7 +83,7 @@ export type GroundProbe = (x: number, z: number, fromY: number) => number | null
 export function auditGrounding(
   samples: readonly GroundSample[],
   probe: GroundProbe,
-  options: GroundingOptions = {},
+  options: GroundingOptions = {}
 ): GroundingReport {
   // A diorama prop is small (a person is ~0.25 units tall here) and its contact
   // points are approximate, so a few centimetres of clearance is invisible while
@@ -119,14 +119,13 @@ export function auditGrounding(
     // contacts when it has an even number of them: the same robust measure the
     // settle stage applies, so "settled" and "grounded" cannot disagree.
     const top = offsets.length >> 1;
-    const height =
-      offsets.length % 2 === 1 ? offsets[top] : (offsets[top - 1] + offsets[top]) / 2;
+    const height = offsets.length % 2 === 1 ? offsets[top] : (offsets[top - 1] + offsets[top]) / 2;
     const spreadLimit = options.spreadByLabel?.[entries[0].sample.label] ?? spreadTolerance;
     if (spread > spreadLimit) {
       // Contact points that disagree this much cannot all be on the surface the
       // prop belongs to: something between them is not the ground it stands on.
       const worst = entries.reduce((a, b) =>
-        Math.abs(b.gap - height) > Math.abs(a.gap - height) ? b : a,
+        Math.abs(b.gap - height) > Math.abs(a.gap - height) ? b : a
       );
       offenders.push({ ...worst.sample, gap: worst.gap, spread, reason: 'unsupported' });
     } else if (height > tolerance) {

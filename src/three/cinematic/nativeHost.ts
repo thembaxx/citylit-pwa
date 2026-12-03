@@ -17,7 +17,11 @@ export interface NativeCinematicHost {
   readonly name: string;
   readonly version: string;
   /** Ask the host to render a high-quality still of the current scene. */
-  captureFrame?(options?: { width?: number; height?: number; samples?: number }): Promise<string | null>;
+  captureFrame?(options?: {
+    width?: number;
+    height?: number;
+    samples?: number;
+  }): Promise<string | null>;
   /** Ask the host to switch its renderer to path-traced lighting. */
   setCinematic?(enabled: boolean): void;
 }

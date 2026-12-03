@@ -58,13 +58,15 @@ export function pad2(value: number): string {
   return String(value).padStart(2, '0');
 }
 
+const SAST_CLOCK = new Intl.DateTimeFormat('en-ZA', {
+  timeZone: 'Africa/Johannesburg',
+  hour: '2-digit',
+  minute: '2-digit',
+  hour12: false,
+});
+
 export function getSASTParts(): { h: number; m: number } {
-  const parts = new Intl.DateTimeFormat('en-ZA', {
-    timeZone: 'Africa/Johannesburg',
-    hour: '2-digit',
-    minute: '2-digit',
-    hour12: false,
-  }).formatToParts(new Date());
+  const parts = SAST_CLOCK.formatToParts(new Date());
   const hour = Number(parts.find((p) => p.type === 'hour')?.value ?? '12') % 24;
   const minute = Number(parts.find((p) => p.type === 'minute')?.value ?? '0');
   return { h: hour, m: minute };

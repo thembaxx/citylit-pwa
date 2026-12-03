@@ -19,7 +19,10 @@ test('the right event appears on the right date', () => {
 
   const perseids = getSkyEvent(8, 8, 2026);
   assert.equal(perseids?.id, 'perseids');
-  assert.ok(perseids!.intensity > 0 && perseids!.intensity < 1, 'outside the peak the shower fades');
+  assert.ok(
+    perseids!.intensity > 0 && perseids!.intensity < 1,
+    'outside the peak the shower fades'
+  );
 });
 
 test('dated eclipses only fire in their year and outrank a same-day shower', () => {

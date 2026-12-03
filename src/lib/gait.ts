@@ -71,7 +71,7 @@ export function gaitPose(
   gait: GaitKind,
   phase: number,
   speed = 1,
-  options: GaitOptions = {},
+  options: GaitOptions = {}
 ): GaitPose {
   const duty = options.duty ?? (gait === 'canter' ? 0.4 : gait === 'trot' ? 0.5 : 0.62);
   const heaveAmp = (options.heave ?? 0.012) * speed;

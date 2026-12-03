@@ -45,14 +45,21 @@ test('taperedTube triangles wind outward', () => {
     const a = idx[t] * 3;
     const b = idx[t + 1] * 3;
     const c = idx[t + 2] * 3;
-    const ax = p[a], ay = p[a + 1], az = p[a + 2];
-    const bx = p[b] - ax, by = p[b + 1] - ay, bz = p[b + 2] - az;
-    const cx = p[c] - ax, cy = p[c + 1] - ay, cz = p[c + 2] - az;
+    const ax = p[a],
+      ay = p[a + 1],
+      az = p[a + 2];
+    const bx = p[b] - ax,
+      by = p[b + 1] - ay,
+      bz = p[b + 2] - az;
+    const cx = p[c] - ax,
+      cy = p[c + 1] - ay,
+      cz = p[c + 2] - az;
     const gx = by * cz - bz * cy;
     const gz = bx * cy - by * cx;
     // Outward means the face normal agrees with the radial direction of its
     // first vertex (the spine runs along +Y, so radial is the XZ part).
-    const rx = ax, rz = az;
+    const rx = ax,
+      rz = az;
     const dot = gx * rx + gz * rz;
     assert.ok(dot > 0, `triangle ${t / 3} wound inward (dot ${dot})`);
     checked++;
@@ -67,7 +74,12 @@ test('taperedTube stays finite through an S-bend', () => {
     { x: 0.1, y: 0.8, z: 0.2 },
     { x: -0.2, y: 1.1, z: 0.1 },
   ];
-  const tube = taperedTube(bend, { radiusStart: 0.12, radiusEnd: 0.03, tubularSegments: 12, radialSegments: 7 });
+  const tube = taperedTube(bend, {
+    radiusStart: 0.12,
+    radiusEnd: 0.03,
+    tubularSegments: 12,
+    radialSegments: 7,
+  });
   assert.ok(tube);
   for (let i = 0; i < tube.positions.length; i++) {
     assert.ok(Number.isFinite(tube.positions[i]));

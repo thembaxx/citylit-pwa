@@ -9,7 +9,10 @@ test('catenary arch is symmetric, tallest at the crown and floor-capped at the e
   assert.equal(catenaryArchHeight(0, HALF_SPAN, CROWN), CROWN);
   assert.equal(catenaryArchHeight(HALF_SPAN, HALF_SPAN, CROWN), 0.1);
   assert.equal(catenaryArchHeight(-HALF_SPAN, HALF_SPAN, CROWN), 0.1);
-  assert.equal(catenaryArchHeight(-2.8, HALF_SPAN, CROWN), catenaryArchHeight(2.8, HALF_SPAN, CROWN));
+  assert.equal(
+    catenaryArchHeight(-2.8, HALF_SPAN, CROWN),
+    catenaryArchHeight(2.8, HALF_SPAN, CROWN)
+  );
   assert.ok(catenaryArchHeight(2.8, HALF_SPAN, CROWN) < CROWN);
   assert.ok(catenaryArchHeight(4.2, HALF_SPAN, CROWN) < catenaryArchHeight(2.8, HALF_SPAN, CROWN));
 });

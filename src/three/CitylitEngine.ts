@@ -1045,11 +1045,11 @@ export class CitylitEngine {
           float seam = smoothstep(0.46, 0.5, bands) - smoothstep(0.5, 0.54, bands);
           vec3 col = mix(uBottom, uTop, clamp(y * 0.75 + bands * 0.25, 0.0, 1.0));
           col += vec3(0.10, 0.085, 0.07) * seam * 0.55;
-          float edge = smoothstep(0.0, 0.06, vUv.x) * smoothstep(1.0, 0.94, vUv.x)
-                     * smoothstep(0.0, 0.04, vUv.y) * smoothstep(1.0, 0.96, vUv.y);
+          float edge = smoothstep(0.0, 0.06, vUv.x) * (1.0 - smoothstep(0.94, 1.0, vUv.x))
+                     * smoothstep(0.0, 0.04, vUv.y) * (1.0 - smoothstep(0.96, 1.0, vUv.y));
           // Faint overall so the surviving back half stays readable; stronger
           // toward the rock base where the section face matters most.
-          float vertical = smoothstep(1.0, 0.3, vUv.y);
+          float vertical = (1.0 - smoothstep(0.3, 1.0, vUv.y));
           gl_FragColor = vec4(col, uAmount * (0.10 + 0.26 * vertical) * edge);
         }
       `,
@@ -1120,7 +1120,7 @@ export class CitylitEngine {
           float r = length((vUv - 0.5) * 2.0);
           if (r >= 1.0) discard;
           float shimmer = 0.9 + 0.1 * sin(uTime * 4.5 + vWorldPos.x * 2.3 + vWorldPos.z * 1.9);
-          float glow = exp(-r * r * 4.8) * smoothstep(1.0, 0.12, r);
+          float glow = exp(-r * r * 4.8) * (1.0 - smoothstep(0.12, 1.0, r));
           float alpha = glow * uNightMix * shimmer * 0.42;
           gl_FragColor = vec4(vec3(1.0, 0.91, 0.66) * alpha * 1.6, alpha);
         }
@@ -2388,102 +2388,107 @@ export class CitylitEngine {
   /** Dev-only: run geometry integrity checks on every built landmark. */
   geometryAuditEnabled = false;
 
- /**
-  * Dev-only (?ground=1): prove every tyred, footed and legged prop actually
-  * touches the surface under it. Off by default: the gate ray-casts every
-  * contact point of every prop each time a landmark is built.
-  */
- groundAuditEnabled = new URLSearchParams(location.search).has('ground');
+  /**
+   * Dev-only (?ground=1): prove every tyred, footed and legged prop actually
+   * touches the surface under it. Off by default: the gate ray-casts every
+   * contact point of every prop each time a landmark is built.
+   */
+  groundAuditEnabled = new URLSearchParams(location.search).has('ground');
 
   /** Dev-only: the last containment audit for the mounted landmark. */
   get standAudit(): StandAudit | undefined {
     return this.currentGroup?.userData.standAudit as StandAudit | undefined;
   }
 
- /**
- * Dev-only grounding audit: what does every prop actually stand on?
- *
- * A prop's origin is not its contact patch, so anything that declared contact
- * points is sampled at those points. Older builders that never declared any
- * fall back to their origin so they still get checked. The report is the same
- * shape the settle stage reads, so "settled" and "grounded" cannot disagree.
- */
- private auditLandmarkGrounding(group: THREE.Group): GroundingReport {
- group.updateMatrixWorld(true);
- const anchored: THREE.Object3D[] = [];
- const samples: GroundSample[] = [];
- const world = new THREE.Vector3();
- group.traverse((object) => {
- if (object.userData.groundAnchor || object.userData.isVehicle) anchored.push(object);
- });
- if (!anchored.length) return auditGrounding(samples, () => null);
- // Exclude the props themselves from the ray targets, not the whole group:
- // ignoring everything leaves the probe with nothing to hit and reports every
- // prop as unsupported, which is exactly how this audit lied the first time.
- const probe = makeGroundProbe(group, anchored);
- for (const object of anchored) {
- const anchor = object.userData.groundAnchor as GroundAnchor | undefined;
- if (!anchor) {
- object.getWorldPosition(world);
- samples.push({ label: object.name || `vehicle#${object.id}`, x: world.x, y: world.y, z: world.z });
- continue;
- }
- // Sample the contact points, not the origin: a figure's origin is the middle
- // of its stride, so an origin test calls a person hovering even when their
- // soles are exactly on the plaza.
- const label = object.name || anchor.label;
- for (const point of anchor.points) {
- world.set(point.x, point.y, point.z).applyMatrix4(object.matrixWorld);
- samples.push({ label, x: world.x, y: world.y, z: world.z });
- }
- }
- return auditGrounding(samples, probe, { spreadByLabel: { person: 0.55 } });
- }
+  /**
+   * Dev-only grounding audit: what does every prop actually stand on?
+   *
+   * A prop's origin is not its contact patch, so anything that declared contact
+   * points is sampled at those points. Older builders that never declared any
+   * fall back to their origin so they still get checked. The report is the same
+   * shape the settle stage reads, so "settled" and "grounded" cannot disagree.
+   */
+  private auditLandmarkGrounding(group: THREE.Group): GroundingReport {
+    group.updateMatrixWorld(true);
+    const anchored: THREE.Object3D[] = [];
+    const samples: GroundSample[] = [];
+    const world = new THREE.Vector3();
+    group.traverse((object) => {
+      if (object.userData.groundAnchor || object.userData.isVehicle) anchored.push(object);
+    });
+    if (!anchored.length) return auditGrounding(samples, () => null);
+    // Exclude the props themselves from the ray targets, not the whole group:
+    // ignoring everything leaves the probe with nothing to hit and reports every
+    // prop as unsupported, which is exactly how this audit lied the first time.
+    const probe = makeGroundProbe(group, anchored);
+    for (const object of anchored) {
+      const anchor = object.userData.groundAnchor as GroundAnchor | undefined;
+      if (!anchor) {
+        object.getWorldPosition(world);
+        samples.push({
+          label: object.name || `vehicle#${object.id}`,
+          x: world.x,
+          y: world.y,
+          z: world.z,
+        });
+        continue;
+      }
+      // Sample the contact points, not the origin: a figure's origin is the middle
+      // of its stride, so an origin test calls a person hovering even when their
+      // soles are exactly on the plaza.
+      const label = object.name || anchor.label;
+      for (const point of anchor.points) {
+        world.set(point.x, point.y, point.z).applyMatrix4(object.matrixWorld);
+        samples.push({ label, x: world.x, y: world.y, z: world.z });
+      }
+    }
+    return auditGrounding(samples, probe, { spreadByLabel: { person: 0.55 } });
+  }
 
- /**
- * Drop every prop that declared contact points onto the surface beneath it.
- *
- * The correction is the median offset across all of a prop's points, so one
- * foot over a kerb does not drag the whole figure under the road. Returns the
- * number of props moved, which the diagnostics report and the audit both read.
- */
- private settleGroundedProps(group: THREE.Object3D, maxSnap = 2): number {
- const anchored: THREE.Object3D[] = [];
- group.traverse((object) => {
- if (object.userData.groundAnchor) anchored.push(object);
- });
- if (!anchored.length) return 0;
- group.updateMatrixWorld(true);
- // Exclude the props themselves, not every object: excluding the whole group
- // leaves the probe with no targets and nothing would ever be measured.
- const probe = makeGroundProbe(group, anchored);
- const deltas: number[] = [];
- const world = new THREE.Vector3();
- const scale = new THREE.Vector3();
- const pending: { object: THREE.Object3D; delta: number }[] = [];
- for (const object of anchored) {
- const anchor = object.userData.groundAnchor as GroundAnchor;
- deltas.length = 0;
- for (const point of anchor.points) {
- world.set(point.x, point.y, point.z).applyMatrix4(object.matrixWorld);
- const surface = probe(world.x, world.z, world.y + maxSnap);
- if (surface === null) continue;
- const delta = surface - world.y;
- if (Math.abs(delta) <= maxSnap) deltas.push(delta);
- }
- const delta = settleOffset(deltas);
- if (delta === null || Math.abs(delta) < 1e-3) continue;
- const parent = object.parent ?? group;
- parent.updateMatrixWorld(true);
- scale.setFromMatrixScale(parent.matrixWorld);
- const sy = scale.y > 1e-6 ? scale.y : 1;
- pending.push({ object, delta: delta / sy });
- }
- for (const { object, delta } of pending) object.position.y += delta;
- if (pending.length) group.updateMatrixWorld(true);
- return pending.length;
- }
- private buildLandmarkGroup(index: number): THREE.Group {
+  /**
+   * Drop every prop that declared contact points onto the surface beneath it.
+   *
+   * The correction is the median offset across all of a prop's points, so one
+   * foot over a kerb does not drag the whole figure under the road. Returns the
+   * number of props moved, which the diagnostics report and the audit both read.
+   */
+  private settleGroundedProps(group: THREE.Object3D, maxSnap = 2): number {
+    const anchored: THREE.Object3D[] = [];
+    group.traverse((object) => {
+      if (object.userData.groundAnchor) anchored.push(object);
+    });
+    if (!anchored.length) return 0;
+    group.updateMatrixWorld(true);
+    // Exclude the props themselves, not every object: excluding the whole group
+    // leaves the probe with no targets and nothing would ever be measured.
+    const probe = makeGroundProbe(group, anchored);
+    const deltas: number[] = [];
+    const world = new THREE.Vector3();
+    const scale = new THREE.Vector3();
+    const pending: { object: THREE.Object3D; delta: number }[] = [];
+    for (const object of anchored) {
+      const anchor = object.userData.groundAnchor as GroundAnchor;
+      deltas.length = 0;
+      for (const point of anchor.points) {
+        world.set(point.x, point.y, point.z).applyMatrix4(object.matrixWorld);
+        const surface = probe(world.x, world.z, world.y + maxSnap);
+        if (surface === null) continue;
+        const delta = surface - world.y;
+        if (Math.abs(delta) <= maxSnap) deltas.push(delta);
+      }
+      const delta = settleOffset(deltas);
+      if (delta === null || Math.abs(delta) < 1e-3) continue;
+      const parent = object.parent ?? group;
+      parent.updateMatrixWorld(true);
+      scale.setFromMatrixScale(parent.matrixWorld);
+      const sy = scale.y > 1e-6 ? scale.y : 1;
+      pending.push({ object, delta: delta / sy });
+    }
+    for (const { object, delta } of pending) object.position.y += delta;
+    if (pending.length) group.updateMatrixWorld(true);
+    return pending.length;
+  }
+  private buildLandmarkGroup(index: number): THREE.Group {
     const meta = LANDMARKS[index];
     const builder = LANDMARK_BUILDERS[meta.k];
     const group = builder ? builder() : new THREE.Group();
@@ -2515,7 +2520,7 @@ export class CitylitEngine {
       if (!grounding.ok) {
         console.warn(
           `[citylit] grounding audit failed for ${meta.k} — ${grounding.offenders.length} contact points off the ground`,
-          grounding.offenders.slice(0, 8),
+          grounding.offenders.slice(0, 8)
         );
       }
     }
@@ -2548,7 +2553,10 @@ export class CitylitEngine {
         if (!geometry?.index || geometry.index.count > 600_000) return;
         const shell = auditOpenShells(geometry.index.array, geometry.attributes.position.count);
         if (shell.boundaryEdges > 0) {
-          openShells.push({ label: object.name || `mesh#${object.id}`, edges: shell.boundaryEdges });
+          openShells.push({
+            label: object.name || `mesh#${object.id}`,
+            edges: shell.boundaryEdges,
+          });
         }
       });
       group.userData.openShells = openShells;
@@ -3644,7 +3652,7 @@ export class CitylitEngine {
             ? mix(uHorizon, uZenith, pow(clamp(up, 0.0, 1.0), 0.58))
             : mix(uHorizon, uGround, pow(clamp(-up, 0.0, 1.0), 0.5));
           float mu = max(0.0, dot(d, uSunDir));
-          col += uSunGlow * (pow(mu, 18.0) * 1.15 + pow(mu, 4.0) * 0.24) * uSunStrength;
+          col += uSunGlow * (pow(mu, 18.0) * 1.15 + (mu * mu) * (mu * mu) * 0.24) * uSunStrength;
           gl_FragColor = vec4(col, 1.0);
         }
       `,

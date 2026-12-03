@@ -156,11 +156,13 @@ export function bouldersGroundHeight(x: number, z: number): number {
   // for rocky outcrops while letting clear False Bay shallows lap around them.
   const bayDiag = (x * 0.72 + z * 0.68 - 1.35) / 5.4;
   const rightCove = (x - 1.85) / 5.2;
-  const bayCurve = Math.max(bayDiag, rightCove * 0.85) + (fbm2(x * 0.35 + 7.2, z * 0.35 + 1.4, 2) - 0.5) * 0.28;
+  const bayCurve =
+    Math.max(bayDiag, rightCove * 0.85) + (fbm2(x * 0.35 + 7.2, z * 0.35 + 1.4, 2) - 0.5) * 0.28;
   const bayDip = smoothstep(0.02, 0.95, bayCurve) * 1.06;
 
   // Back-left granite headland & coastal fynbos bluff
-  const backBluff = smoothstep(-2.4, -7.2, z) * 0.36 + smoothstep(-3.0, -7.4, x) * smoothstep(2.0, -5.0, z) * 0.24;
+  const backBluff =
+    smoothstep(-2.4, -7.2, z) * 0.36 + smoothstep(-3.0, -7.4, x) * smoothstep(2.0, -5.0, z) * 0.24;
 
   // Sheltered pocket shelves supporting the 3 Cape granite boulder headlands
   const shelfA = Math.exp(-((x + 2.85) ** 2 + (z + 1.85) ** 2) / 3.4) * 0.17;
@@ -200,8 +202,14 @@ export function krugerGroundHeight(x: number, z: number): number {
   const pondBasin = (1 - smoothstep(0.62, 1.24, dPond)) * 0.23;
 
   // Two subtle worn elephant game trails converging toward waterhole
-  const trailA = Math.exp(-Math.pow((z - (0.45 * x + 1.14)), 2) / 0.36) * smoothstep(-6.0, 2.5, x) * smoothstep(4.2, 2.2, x);
-  const trailB = Math.exp(-Math.pow((x - (0.35 * z + 2.42)), 2) / 0.34) * smoothstep(-5.5, 1.8, z) * smoothstep(3.5, 1.6, z);
+  const trailA =
+    Math.exp(-Math.pow(z - (0.45 * x + 1.14), 2) / 0.36) *
+    smoothstep(-6.0, 2.5, x) *
+    smoothstep(4.2, 2.2, x);
+  const trailB =
+    Math.exp(-Math.pow(x - (0.35 * z + 2.42), 2) / 0.34) *
+    smoothstep(-5.5, 1.8, z) *
+    smoothstep(3.5, 1.6, z);
   const trailDip = Math.max(trailA, trailB) * 0.055;
 
   // Ranger camp pad near (-5.0, 4.1)
@@ -232,8 +240,7 @@ export function orlandoGroundHeight(x: number, z: number): number {
   const nearTower = Math.max(1 - smoothstep(2.4, 3.1, dTowerW), 1 - smoothstep(2.4, 3.1, dTowerE));
   const nearRoad = 1 - smoothstep(0.0, 0.85, Math.abs(rad - 4.9));
   const inPitch =
-    (1 - smoothstep(1.85, 2.55, Math.abs(x))) *
-    (1 - smoothstep(1.15, 1.75, Math.abs(z - 3.5)));
+    (1 - smoothstep(1.85, 2.55, Math.abs(x))) * (1 - smoothstep(1.15, 1.75, Math.abs(z - 3.5)));
   const flatMask = clamp(Math.max(nearTower, nearRoad, inPitch), 0, 1);
 
   const raw = 0.22 + outerRise + nBroad + nFine;
@@ -326,9 +333,7 @@ export const PILOT_PLINTH_SPECS: Record<string, PlinthSiteSpec> = {
   },
 };
 
-export function getPilotGroundHeightFn(
-  key: string
-): ((x: number, z: number) => number) | null {
+export function getPilotGroundHeightFn(key: string): ((x: number, z: number) => number) | null {
   if (key === 'Boulders Beach') return bouldersGroundHeight;
   if (key === 'Kruger National Park') return krugerGroundHeight;
   if (key === 'Orlando Towers') return orlandoGroundHeight;

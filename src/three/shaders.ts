@@ -190,7 +190,11 @@ export function prepareCanvasTexture(tex: THREE.CanvasTexture): THREE.CanvasText
 }
 
 /** Configure filtering for all generated textures; call once from CitylitEngine. */
-export function configureTextureQuality(anisotropy: number, useNormalMaps: boolean, halfResNormals = false): void {
+export function configureTextureQuality(
+  anisotropy: number,
+  useNormalMaps: boolean,
+  halfResNormals = false
+): void {
   textureAnisotropy = Math.max(1, Math.floor(anisotropy));
   normalMapsEnabled = useNormalMaps;
   normalMapHalfRes = halfResNormals;
@@ -237,7 +241,9 @@ function heightToNormalTexture(
     const sample = (x: number, y: number) => {
       const sx = Math.round(x * (srcW / w));
       const sy = Math.round(y * (srcH / h));
-      return srcData[((((sy % srcH) + srcH) % srcH) * srcW + (((sx % srcW) + srcW) % srcW)) * 4] / 255;
+      return (
+        srcData[((((sy % srcH) + srcH) % srcH) * srcW + (((sx % srcW) + srcW) % srcW)) * 4] / 255
+      );
     };
     for (let y = 0; y < h; y++) {
       for (let x = 0; x < w; x++) {
@@ -420,12 +426,11 @@ export function getStoneBumpTexture(): THREE.CanvasTexture {
         Math.sin(yn * Math.PI * 68 + 0.5) * 5;
       for (let x = 0; x < size; x++) {
         const xn = x / size;
-        const grain = (hash2d(x, y) - 0.5) * 32 + (hash2d(Math.floor(x * 0.5), Math.floor(y * 0.5)) - 0.5) * 16;
+        const grain =
+          (hash2d(x, y) - 0.5) * 32 + (hash2d(Math.floor(x * 0.5), Math.floor(y * 0.5)) - 0.5) * 16;
         const block = Math.sin(xn * Math.PI * 8 + Math.sin(yn * Math.PI * 18)) * 9;
         const crack =
-          Math.abs(Math.sin(xn * Math.PI * 7 + Math.sin(yn * Math.PI * 5) * 3.2)) > 0.992
-            ? -44
-            : 0;
+          Math.abs(Math.sin(xn * Math.PI * 7 + Math.sin(yn * Math.PI * 5) * 3.2)) > 0.992 ? -44 : 0;
         const v = Math.max(0, Math.min(255, Math.round(128 + strata + grain + block + crack)));
         const idx = (y * size + x) * 4;
         data[idx] = v;
@@ -941,10 +946,7 @@ export function grassWindy(
     baseCompile(shader, renderer);
     // uSeasonF is already bound by windy(); extend color_fragment to also
     // lerp toward a dry straw tone in winter (uSeasonF near 0).
-    shader.fragmentShader = shader.fragmentShader.replace(
-      '// grass_dry_season_hook',
-      ''
-    );
+    shader.fragmentShader = shader.fragmentShader.replace('// grass_dry_season_hook', '');
     // Replace the existing season morph line with a stronger grass-specific one.
     shader.fragmentShader = shader.fragmentShader.replace(
       ' diffuseColor.rgb = clSeasonMorph(diffuseColor.rgb, 1.0);',
@@ -1113,4 +1115,3 @@ uniform float uWinRamp;`
   mat.customProgramCacheKey = () => `win_parallax_v1_${cVal}x${rVal}`;
   return mat;
 }
-

@@ -217,7 +217,12 @@ function box(w: number, h: number, d: number): THREE.BufferGeometry {
   return new THREE.BoxGeometry(w, h, d);
 }
 
-function cone(radius: number, height: number, segments = 6, lod: SpeciesLod = 0): THREE.BufferGeometry {
+function cone(
+  radius: number,
+  height: number,
+  segments = 6,
+  lod: SpeciesLod = 0
+): THREE.BufferGeometry {
   return new THREE.ConeGeometry(radius, height, segFor(segments, lod, 4));
 }
 
@@ -437,27 +442,146 @@ function buildPenguin(lod: SpeciesLod): SpeciesBuild {
   const headPivot: [number, number, number] = [0, 0.335, 0];
   const parts: PartInput[] = [
     // Upright chunky body.
-    { geo: lathe([[0.02, 0], [0.11, 0.08], [0.125, 0.2], [0.09, 0.3], [0.03, 0.335]], 10, lod, true), color: body },
+    {
+      geo: lathe(
+        [
+          [0.02, 0],
+          [0.11, 0.08],
+          [0.125, 0.2],
+          [0.09, 0.3],
+          [0.03, 0.335],
+        ],
+        10,
+        lod,
+        true
+      ),
+      color: body,
+    },
     // Warm-white belly panel + flush African penguin chest band.
     { geo: ball(0.102, 8, lod), color: belly, y: 0.18, z: 0.066, sx: 0.88, sy: 1.32, sz: 0.64 },
     { geo: ball(0.095, 8, lod), color: body, y: 0.252, z: 0.055, sx: 0.96, sy: 0.22, sz: 0.72 },
     // Head + pink supraloral eye patches + beak.
-    { geo: ball(0.062, 8, lod), color: body, y: 0.35, z: 0.01, part: PART.head, pivot: headPivot, axis: [1, 0, 0], weight: 0.06, freq: 1.2 },
-    { geo: ball(0.017, 5, lod), color: pinkPatch, x: 0.027, y: 0.357, z: 0.05, sx: 0.9, sy: 0.75, sz: 0.6, part: PART.head, pivot: headPivot, axis: [1, 0, 0], weight: 0.06, freq: 1.2 },
-    { geo: ball(0.017, 5, lod), color: pinkPatch, x: -0.027, y: 0.357, z: 0.05, sx: 0.9, sy: 0.75, sz: 0.6, part: PART.head, pivot: headPivot, axis: [1, 0, 0], weight: 0.06, freq: 1.2 },
-    { geo: cone(0.016, 0.075, 6, lod), color: '#2b2b2b', y: 0.34, z: 0.085, rx: Math.PI / 2, part: PART.head, pivot: headPivot, axis: [1, 0, 0], weight: 0.06, freq: 1.2 },
+    {
+      geo: ball(0.062, 8, lod),
+      color: body,
+      y: 0.35,
+      z: 0.01,
+      part: PART.head,
+      pivot: headPivot,
+      axis: [1, 0, 0],
+      weight: 0.06,
+      freq: 1.2,
+    },
+    {
+      geo: ball(0.017, 5, lod),
+      color: pinkPatch,
+      x: 0.027,
+      y: 0.357,
+      z: 0.05,
+      sx: 0.9,
+      sy: 0.75,
+      sz: 0.6,
+      part: PART.head,
+      pivot: headPivot,
+      axis: [1, 0, 0],
+      weight: 0.06,
+      freq: 1.2,
+    },
+    {
+      geo: ball(0.017, 5, lod),
+      color: pinkPatch,
+      x: -0.027,
+      y: 0.357,
+      z: 0.05,
+      sx: 0.9,
+      sy: 0.75,
+      sz: 0.6,
+      part: PART.head,
+      pivot: headPivot,
+      axis: [1, 0, 0],
+      weight: 0.06,
+      freq: 1.2,
+    },
+    {
+      geo: cone(0.016, 0.075, 6, lod),
+      color: '#2b2b2b',
+      y: 0.34,
+      z: 0.085,
+      rx: Math.PI / 2,
+      part: PART.head,
+      pivot: headPivot,
+      axis: [1, 0, 0],
+      weight: 0.06,
+      freq: 1.2,
+    },
     // Flippers tucked closer to shoulders.
-    { geo: box(0.018, 0.16, 0.052), color: body, x: 0.112, y: 0.195, z: 0.005, rz: 0.18, part: PART.wingL, pivot: [0.09, 0.265, 0.005], axis: [0, 0, 1], weight: 0.42, freq: 4.6 },
-    { geo: box(0.018, 0.16, 0.052), color: body, x: -0.112, y: 0.195, z: 0.005, rz: -0.18, part: PART.wingR, pivot: [-0.09, 0.265, 0.005], axis: [0, 0, 1], weight: -0.42, freq: 4.6 },
+    {
+      geo: box(0.018, 0.16, 0.052),
+      color: body,
+      x: 0.112,
+      y: 0.195,
+      z: 0.005,
+      rz: 0.18,
+      part: PART.wingL,
+      pivot: [0.09, 0.265, 0.005],
+      axis: [0, 0, 1],
+      weight: 0.42,
+      freq: 4.6,
+    },
+    {
+      geo: box(0.018, 0.16, 0.052),
+      color: body,
+      x: -0.112,
+      y: 0.195,
+      z: 0.005,
+      rz: -0.18,
+      part: PART.wingR,
+      pivot: [-0.09, 0.265, 0.005],
+      axis: [0, 0, 1],
+      weight: -0.42,
+      freq: 4.6,
+    },
     // Black African penguin feet.
-    { geo: box(0.048, 0.02, 0.088), color: '#2b2d32', x: 0.045, y: 0.012, z: 0.025, part: PART.legL, pivot: [0.045, 0.03, 0], axis: [1, 0, 0], weight: 0.3, freq: 5.4 },
-    { geo: box(0.048, 0.02, 0.088), color: '#2b2d32', x: -0.045, y: 0.012, z: 0.025, part: PART.legR, pivot: [-0.045, 0.03, 0], axis: [1, 0, 0], weight: 0.3, freq: 5.4, phase: Math.PI },
+    {
+      geo: box(0.048, 0.02, 0.088),
+      color: '#2b2d32',
+      x: 0.045,
+      y: 0.012,
+      z: 0.025,
+      part: PART.legL,
+      pivot: [0.045, 0.03, 0],
+      axis: [1, 0, 0],
+      weight: 0.3,
+      freq: 5.4,
+    },
+    {
+      geo: box(0.048, 0.02, 0.088),
+      color: '#2b2d32',
+      x: -0.045,
+      y: 0.012,
+      z: 0.025,
+      part: PART.legR,
+      pivot: [-0.045, 0.03, 0],
+      axis: [1, 0, 0],
+      weight: 0.3,
+      freq: 5.4,
+      phase: Math.PI,
+    },
   ];
   const assembled = assembleParts(parts);
   const eyes =
     lod < 2
       ? assembleParts(
-          eyePair({ x: 0.028, y: 0.355, z: 0.052, radius: 0.009, pivot: headPivot, weight: 0.06, freq: 1.2, lod }),
+          eyePair({
+            x: 0.028,
+            y: 0.355,
+            z: 0.052,
+            radius: 0.009,
+            pivot: headPivot,
+            weight: 0.06,
+            freq: 1.2,
+            lod,
+          }),
           assembled
         )
       : null;
@@ -477,7 +601,17 @@ function buildFish(lod: SpeciesLod): SpeciesBuild {
   const body = '#7d8f96';
   const parts: PartInput[] = [
     {
-      geo: lathe([[0.005, -0.19], [0.05, -0.1], [0.075, 0.02], [0.06, 0.12], [0.02, 0.19]], 10, lod),
+      geo: lathe(
+        [
+          [0.005, -0.19],
+          [0.05, -0.1],
+          [0.075, 0.02],
+          [0.06, 0.12],
+          [0.02, 0.19],
+        ],
+        10,
+        lod
+      ),
       color: body,
       sx: 0.55,
     },
@@ -520,15 +654,47 @@ function buildDolphin(lod: SpeciesLod): SpeciesBuild {
   const body = '#5a6670';
   const parts: PartInput[] = [
     {
-      geo: lathe([[0.004, -0.46], [0.04, -0.38], [0.085, -0.22], [0.1, 0], [0.075, 0.22], [0.03, 0.36], [0.012, 0.42]], 12, lod),
+      geo: lathe(
+        [
+          [0.004, -0.46],
+          [0.04, -0.38],
+          [0.085, -0.22],
+          [0.1, 0],
+          [0.075, 0.22],
+          [0.03, 0.36],
+          [0.012, 0.42],
+        ],
+        12,
+        lod
+      ),
       color: body,
       sy: 1.05,
     },
     { geo: box(0.02, 0.11, 0.16), color: '#4c5760', y: 0.09, z: 0.02, rz: 0.25 },
     // Horizontal flukes.
-    { geo: box(0.34, 0.014, 0.12), color: '#4c5760', z: -0.47, part: PART.tail, pivot: [0, 0, -0.38], axis: [0, 1, 0], weight: 0.4, freq: 4.4 },
+    {
+      geo: box(0.34, 0.014, 0.12),
+      color: '#4c5760',
+      z: -0.47,
+      part: PART.tail,
+      pivot: [0, 0, -0.38],
+      axis: [0, 1, 0],
+      weight: 0.4,
+      freq: 4.4,
+    },
     // Beak.
-    { geo: cone(0.03, 0.12, 7, lod), color: '#66727c', y: -0.012, z: 0.47, rx: Math.PI / 2, part: PART.head, pivot: [0, 0, 0.4], axis: [0, 1, 0], weight: 0.2, freq: 2.4 },
+    {
+      geo: cone(0.03, 0.12, 7, lod),
+      color: '#66727c',
+      y: -0.012,
+      z: 0.47,
+      rx: Math.PI / 2,
+      part: PART.head,
+      pivot: [0, 0, 0.4],
+      axis: [0, 1, 0],
+      weight: 0.2,
+      freq: 2.4,
+    },
     // Pectoral fins.
     { geo: box(0.13, 0.012, 0.05), color: '#515d66', x: 0.09, y: -0.055, z: 0.14, rz: -0.25 },
     { geo: box(0.13, 0.012, 0.05), color: '#515d66', x: -0.09, y: -0.055, z: 0.14, rz: 0.25 },
@@ -556,7 +722,19 @@ function buildWhale(lod: SpeciesLod): SpeciesBuild {
   const pale = '#7d837f';
   const parts: PartInput[] = [
     {
-      geo: lathe([[0.006, -0.95], [0.08, -0.8], [0.2, -0.5], [0.26, -0.1], [0.22, 0.34], [0.14, 0.66], [0.06, 0.82]], 14, lod),
+      geo: lathe(
+        [
+          [0.006, -0.95],
+          [0.08, -0.8],
+          [0.2, -0.5],
+          [0.26, -0.1],
+          [0.22, 0.34],
+          [0.14, 0.66],
+          [0.06, 0.82],
+        ],
+        14,
+        lod
+      ),
       color: body,
       sy: 0.92,
     },
@@ -564,9 +742,26 @@ function buildWhale(lod: SpeciesLod): SpeciesBuild {
     { geo: ball(0.03, 5, lod), color: pale, y: 0.055, z: 0.63, sx: 1.4, sy: 0.5, sz: 1 },
     { geo: ball(0.022, 5, lod), color: pale, y: 0.07, z: 0.55, x: 0.05, sx: 1.2, sy: 0.4, sz: 1 },
     // Wide flukes.
-    { geo: box(0.6, 0.02, 0.16), color: '#333c45', z: -0.97, part: PART.tail, pivot: [0, 0, -0.82], axis: [0, 1, 0], weight: 0.36, freq: 2.6 },
+    {
+      geo: box(0.6, 0.02, 0.16),
+      color: '#333c45',
+      z: -0.97,
+      part: PART.tail,
+      pivot: [0, 0, -0.82],
+      axis: [0, 1, 0],
+      weight: 0.36,
+      freq: 2.6,
+    },
     // Pectoral fins.
-    { geo: box(0.24, 0.018, 0.09), color: '#343d47', x: 0.2, y: -0.08, z: 0.2, rz: -0.35, ry: -0.2 },
+    {
+      geo: box(0.24, 0.018, 0.09),
+      color: '#343d47',
+      x: 0.2,
+      y: -0.08,
+      z: 0.2,
+      rz: -0.35,
+      ry: -0.2,
+    },
     { geo: box(0.24, 0.018, 0.09), color: '#343d47', x: -0.2, y: -0.08, z: 0.2, rz: 0.35, ry: 0.2 },
   ];
   const assembled = assembleParts(parts);
@@ -635,50 +830,210 @@ function buildGemsbok(lod: SpeciesLod): SpeciesBuild {
     { geo: ball(0.078, 10, lod), color: tan, y: 0.262, z: 0.185, sx: 0.82, sy: 1.15, sz: 0.9 },
     // Neck, springing from the withers instead of a stuck-on cone.
     {
-      geo: tubeGeo([[0, 0.3, 0.02], [0, 0.35, 0.14], [0, 0.42, 0.24], [0, 0.49, 0.32], [0, 0.522, 0.352]], 0.104, 0.045, {
-        tubular: 10,
-        radial: 9,
-        waist: 0.92,
-      }),
+      geo: tubeGeo(
+        [
+          [0, 0.3, 0.02],
+          [0, 0.35, 0.14],
+          [0, 0.42, 0.24],
+          [0, 0.49, 0.32],
+          [0, 0.522, 0.352],
+        ],
+        0.104,
+        0.045,
+        {
+          tubular: 10,
+          radial: 9,
+          waist: 0.92,
+        }
+      ),
       color: tan,
     },
     // Skull.
-    { geo: ball(0.056, 12, lod), color: tan, y: 0.523, z: 0.385, sx: 0.94, sy: 1.0, sz: 1.2, ...head },
+    {
+      geo: ball(0.056, 12, lod),
+      color: tan,
+      y: 0.523,
+      z: 0.385,
+      sx: 0.94,
+      sy: 1.0,
+      sz: 1.2,
+      ...head,
+    },
     // The muzzle starts inside the skull and grows out of it, so the pale
     // blaze emerges from the face instead of being stuck on as a white cone.
     {
-      geo: tubeGeo([[0, 0.518, 0.355], [0, 0.514, 0.425]], 0.05, 0.042, {
-        tubular: 5,
-        radial: 9,
-      }),
+      geo: tubeGeo(
+        [
+          [0, 0.518, 0.355],
+          [0, 0.514, 0.425],
+        ],
+        0.05,
+        0.042,
+        {
+          tubular: 5,
+          radial: 9,
+        }
+      ),
       color: tan,
       ...head,
     },
     {
-      geo: tubeGeo([[0, 0.516, 0.412], [0, 0.512, 0.45], [0, 0.503, 0.51], [0, 0.496, 0.552]], 0.043, 0.026, {
-        tubular: 7,
-        radial: 9,
-        waist: 0.95,
-      }),
+      geo: tubeGeo(
+        [
+          [0, 0.516, 0.412],
+          [0, 0.512, 0.45],
+          [0, 0.503, 0.51],
+          [0, 0.496, 0.552],
+        ],
+        0.043,
+        0.026,
+        {
+          tubular: 7,
+          radial: 9,
+          waist: 0.95,
+        }
+      ),
       color: white,
       ...head,
     },
-    { geo: ball(0.014, 9, lod), color: dark, y: 0.492, z: 0.556, sx: 1.0, sy: 0.85, sz: 0.8, ...head },
+    {
+      geo: ball(0.014, 9, lod),
+      color: dark,
+      y: 0.492,
+      z: 0.556,
+      sx: 1.0,
+      sy: 0.85,
+      sz: 0.8,
+      ...head,
+    },
     // Mouth line and the jowl mass under the jaw.
     { geo: box(0.03, 0.008, 0.075), color: dark, y: 0.478, z: 0.5, ...head },
-    { geo: ball(0.03, 9, lod), color: '#e2dbcc', y: 0.487, z: 0.404, sx: 0.95, sy: 0.7, sz: 1.3, ...head },
-    { geo: ball(0.024, 9, lod), color: tan, x: 0.032, y: 0.508, z: 0.4, sx: 0.7, sy: 0.85, sz: 1.2, ...head },
-    { geo: ball(0.024, 9, lod), color: tan, x: -0.032, y: 0.508, z: 0.4, sx: 0.7, sy: 0.85, sz: 1.2, ...head },
+    {
+      geo: ball(0.03, 9, lod),
+      color: '#e2dbcc',
+      y: 0.487,
+      z: 0.404,
+      sx: 0.95,
+      sy: 0.7,
+      sz: 1.3,
+      ...head,
+    },
+    {
+      geo: ball(0.024, 9, lod),
+      color: tan,
+      x: 0.032,
+      y: 0.508,
+      z: 0.4,
+      sx: 0.7,
+      sy: 0.85,
+      sz: 1.2,
+      ...head,
+    },
+    {
+      geo: ball(0.024, 9, lod),
+      color: tan,
+      x: -0.032,
+      y: 0.508,
+      z: 0.4,
+      sx: 0.7,
+      sy: 0.85,
+      sz: 1.2,
+      ...head,
+    },
     // Eyes: a dark bead with a slim brow, no oversized socket.
-    { geo: ball(0.0105, 9, lod), color: dark, x: 0.048, y: 0.529, z: 0.409, sx: 0.8, sy: 1.0, sz: 1.0, ...head },
-    { geo: ball(0.0105, 9, lod), color: dark, x: -0.048, y: 0.529, z: 0.409, sx: 0.8, sy: 1.0, sz: 1.0, ...head },
-    { geo: box(0.024, 0.007, 0.026), color: dark, x: 0.045, y: 0.553, z: 0.404, rz: -0.22, ...head },
-    { geo: box(0.024, 0.007, 0.026), color: dark, x: -0.045, y: 0.553, z: 0.404, rz: 0.22, ...head },
+    {
+      geo: ball(0.0105, 9, lod),
+      color: dark,
+      x: 0.048,
+      y: 0.529,
+      z: 0.409,
+      sx: 0.8,
+      sy: 1.0,
+      sz: 1.0,
+      ...head,
+    },
+    {
+      geo: ball(0.0105, 9, lod),
+      color: dark,
+      x: -0.048,
+      y: 0.529,
+      z: 0.409,
+      sx: 0.8,
+      sy: 1.0,
+      sz: 1.0,
+      ...head,
+    },
+    {
+      geo: box(0.024, 0.007, 0.026),
+      color: dark,
+      x: 0.045,
+      y: 0.553,
+      z: 0.404,
+      rz: -0.22,
+      ...head,
+    },
+    {
+      geo: box(0.024, 0.007, 0.026),
+      color: dark,
+      x: -0.045,
+      y: 0.553,
+      z: 0.404,
+      rz: 0.22,
+      ...head,
+    },
     // Ears: leaf blades standing up and swept back off the crown.
-    { geo: ball(0.024, 9, lod), color: tan, x: 0.04, y: 0.566, z: 0.36, sx: 0.22, sy: 1.55, sz: 0.75, rz: 0.55, rx: -0.35, ...head },
-    { geo: ball(0.024, 9, lod), color: tan, x: -0.04, y: 0.566, z: 0.36, sx: 0.22, sy: 1.55, sz: 0.75, rz: -0.55, rx: -0.35, ...head },
-    { geo: ball(0.015, 8, lod), color: white, x: 0.042, y: 0.566, z: 0.365, sx: 0.14, sy: 1.3, sz: 0.48, rz: 0.55, rx: -0.35, ...head },
-    { geo: ball(0.015, 8, lod), color: white, x: -0.042, y: 0.566, z: 0.365, sx: 0.14, sy: 1.3, sz: 0.48, rz: -0.55, rx: -0.35, ...head },
+    {
+      geo: ball(0.024, 9, lod),
+      color: tan,
+      x: 0.04,
+      y: 0.566,
+      z: 0.36,
+      sx: 0.22,
+      sy: 1.55,
+      sz: 0.75,
+      rz: 0.55,
+      rx: -0.35,
+      ...head,
+    },
+    {
+      geo: ball(0.024, 9, lod),
+      color: tan,
+      x: -0.04,
+      y: 0.566,
+      z: 0.36,
+      sx: 0.22,
+      sy: 1.55,
+      sz: 0.75,
+      rz: -0.55,
+      rx: -0.35,
+      ...head,
+    },
+    {
+      geo: ball(0.015, 8, lod),
+      color: white,
+      x: 0.042,
+      y: 0.566,
+      z: 0.365,
+      sx: 0.14,
+      sy: 1.3,
+      sz: 0.48,
+      rz: 0.55,
+      rx: -0.35,
+      ...head,
+    },
+    {
+      geo: ball(0.015, 8, lod),
+      color: white,
+      x: -0.042,
+      y: 0.566,
+      z: 0.365,
+      sx: 0.14,
+      sy: 1.3,
+      sz: 0.48,
+      rz: -0.55,
+      rx: -0.35,
+      ...head,
+    },
   ];
 
   // The spear horns: long, swept back, almost straight. This is the oryx's
@@ -748,10 +1103,19 @@ function buildGemsbok(lod: SpeciesLod): SpeciesBuild {
       ...leg,
     });
     parts.push({
-      geo: tubeGeo([[hx * 0.98, 0.052, hoofZ], [hx * 0.98, 0.038, hoofZ], [hx * 0.98, 0.0, hoofZ]], 0.018, 0.02, {
-        tubular: 4,
-        radial: 7,
-      }),
+      geo: tubeGeo(
+        [
+          [hx * 0.98, 0.052, hoofZ],
+          [hx * 0.98, 0.038, hoofZ],
+          [hx * 0.98, 0.0, hoofZ],
+        ],
+        0.018,
+        0.02,
+        {
+          tubular: 4,
+          radial: 7,
+        }
+      ),
       color: dark,
       ...leg,
     });
@@ -766,10 +1130,19 @@ function buildGemsbok(lod: SpeciesLod): SpeciesBuild {
     freq: 2.4,
   };
   parts.push({
-    geo: tubeGeo([[0, 0.355, -0.245], [0, 0.3, -0.3], [0, 0.245, -0.325]], 0.013, 0.005, {
-      tubular: 6,
-      radial: 6,
-    }),
+    geo: tubeGeo(
+      [
+        [0, 0.355, -0.245],
+        [0, 0.3, -0.3],
+        [0, 0.245, -0.325],
+      ],
+      0.013,
+      0.005,
+      {
+        tubular: 6,
+        radial: 6,
+      }
+    ),
     color: dark,
     ...tail,
   });
@@ -809,15 +1182,97 @@ function buildMeerkat(lod: SpeciesLod): SpeciesBuild {
   const dark = '#6d5a45';
   const headPivot: [number, number, number] = [0, 0.29, 0.02];
   const parts: PartInput[] = [
-    { geo: lathe([[0.02, 0], [0.06, 0.08], [0.065, 0.2], [0.035, 0.27]], 9, lod, true), color: fur },
-    { geo: ball(0.055, 8, lod), color: fur, y: 0.3, z: 0.02, part: PART.head, pivot: headPivot, axis: [1, 0, 0], weight: 0.22, freq: 1.3 },
+    {
+      geo: lathe(
+        [
+          [0.02, 0],
+          [0.06, 0.08],
+          [0.065, 0.2],
+          [0.035, 0.27],
+        ],
+        9,
+        lod,
+        true
+      ),
+      color: fur,
+    },
+    {
+      geo: ball(0.055, 8, lod),
+      color: fur,
+      y: 0.3,
+      z: 0.02,
+      part: PART.head,
+      pivot: headPivot,
+      axis: [1, 0, 0],
+      weight: 0.22,
+      freq: 1.3,
+    },
     // Muzzle and dark eye mask.
-    { geo: box(0.04, 0.03, 0.05), color: '#e7dcc9', y: 0.29, z: 0.07, part: PART.head, pivot: headPivot, axis: [1, 0, 0], weight: 0.22, freq: 1.3 },
-    { geo: box(0.062, 0.022, 0.02), color: dark, y: 0.315, z: 0.055, part: PART.head, pivot: headPivot, axis: [1, 0, 0], weight: 0.22, freq: 1.3 },
-    { geo: ball(0.016, 5, lod), color: fur, x: 0.045, y: 0.325, z: 0, sx: 0.5, sy: 1, sz: 1, part: PART.head, pivot: headPivot, axis: [1, 0, 0], weight: 0.22, freq: 1.3 },
-    { geo: ball(0.016, 5, lod), color: fur, x: -0.045, y: 0.325, z: 0, sx: 0.5, sy: 1, sz: 1, part: PART.head, pivot: headPivot, axis: [1, 0, 0], weight: 0.22, freq: 1.3 },
+    {
+      geo: box(0.04, 0.03, 0.05),
+      color: '#e7dcc9',
+      y: 0.29,
+      z: 0.07,
+      part: PART.head,
+      pivot: headPivot,
+      axis: [1, 0, 0],
+      weight: 0.22,
+      freq: 1.3,
+    },
+    {
+      geo: box(0.062, 0.022, 0.02),
+      color: dark,
+      y: 0.315,
+      z: 0.055,
+      part: PART.head,
+      pivot: headPivot,
+      axis: [1, 0, 0],
+      weight: 0.22,
+      freq: 1.3,
+    },
+    {
+      geo: ball(0.016, 5, lod),
+      color: fur,
+      x: 0.045,
+      y: 0.325,
+      z: 0,
+      sx: 0.5,
+      sy: 1,
+      sz: 1,
+      part: PART.head,
+      pivot: headPivot,
+      axis: [1, 0, 0],
+      weight: 0.22,
+      freq: 1.3,
+    },
+    {
+      geo: ball(0.016, 5, lod),
+      color: fur,
+      x: -0.045,
+      y: 0.325,
+      z: 0,
+      sx: 0.5,
+      sy: 1,
+      sz: 1,
+      part: PART.head,
+      pivot: headPivot,
+      axis: [1, 0, 0],
+      weight: 0.22,
+      freq: 1.3,
+    },
     // Tail held up like a sentry.
-    { geo: box(0.018, 0.16, 0.018), color: dark, y: 0.1, z: -0.075, rx: 0.5, part: PART.tail, pivot: [0, 0.02, -0.05], axis: [1, 0, 0], weight: 0.3, freq: 1.6 },
+    {
+      geo: box(0.018, 0.16, 0.018),
+      color: dark,
+      y: 0.1,
+      z: -0.075,
+      rx: 0.5,
+      part: PART.tail,
+      pivot: [0, 0.02, -0.05],
+      axis: [1, 0, 0],
+      weight: 0.3,
+      freq: 1.6,
+    },
     // Front legs tucked.
     { geo: box(0.022, 0.12, 0.026), color: fur, x: 0.035, y: 0.12, z: 0.03 },
     { geo: box(0.022, 0.12, 0.026), color: fur, x: -0.035, y: 0.12, z: 0.03 },
@@ -826,7 +1281,16 @@ function buildMeerkat(lod: SpeciesLod): SpeciesBuild {
   const eyes =
     lod < 2
       ? assembleParts(
-          eyePair({ x: 0.033, y: 0.31, z: 0.058, radius: 0.009, pivot: headPivot, weight: 0.22, freq: 1.3, lod }),
+          eyePair({
+            x: 0.033,
+            y: 0.31,
+            z: 0.058,
+            radius: 0.009,
+            pivot: headPivot,
+            weight: 0.22,
+            freq: 1.3,
+            lod,
+          }),
           assembled
         )
       : null;
@@ -848,21 +1312,105 @@ function buildVulture(lod: SpeciesLod): SpeciesBuild {
   const headPivot: [number, number, number] = [0, 0.03, 0.12];
   const parts: PartInput[] = [
     { geo: ball(0.1, 9, lod), color: body, sx: 1, sy: 0.95, sz: 1.9 },
-    { geo: ball(0.04, 7, lod), color: '#b9a08a', y: 0.03, z: 0.2, part: PART.head, pivot: headPivot, axis: [1, 0, 0], weight: 0.08, freq: 1 },
-    { geo: cone(0.018, 0.07, 6, lod), color: '#2c2622', y: 0.02, z: 0.255, rx: Math.PI / 2, part: PART.head, pivot: headPivot, axis: [1, 0, 0], weight: 0.08, freq: 1 },
+    {
+      geo: ball(0.04, 7, lod),
+      color: '#b9a08a',
+      y: 0.03,
+      z: 0.2,
+      part: PART.head,
+      pivot: headPivot,
+      axis: [1, 0, 0],
+      weight: 0.08,
+      freq: 1,
+    },
+    {
+      geo: cone(0.018, 0.07, 6, lod),
+      color: '#2c2622',
+      y: 0.02,
+      z: 0.255,
+      rx: Math.PI / 2,
+      part: PART.head,
+      pivot: headPivot,
+      axis: [1, 0, 0],
+      weight: 0.08,
+      freq: 1,
+    },
     // Long broad wings with separated wingtip cards.
-    { geo: box(0.62, 0.008, 0.2), color: wing, x: 0.36, y: 0.03, z: 0.02, part: PART.wingL, pivot: [0.06, 0.03, 0.02], axis: [0, 0, 1], weight: 0.85, freq: 4.4 },
-    { geo: box(0.18, 0.008, 0.12), color: '#332c26', x: 0.72, y: 0.03, z: -0.01, rz: 0.06, part: PART.wingL, pivot: [0.06, 0.03, 0.02], axis: [0, 0, 1], weight: 0.85, freq: 4.4 },
-    { geo: box(0.62, 0.008, 0.2), color: wing, x: -0.36, y: 0.03, z: 0.02, part: PART.wingR, pivot: [-0.06, 0.03, 0.02], axis: [0, 0, 1], weight: -0.85, freq: 4.4 },
-    { geo: box(0.18, 0.008, 0.12), color: '#332c26', x: -0.72, y: 0.03, z: -0.01, rz: -0.06, part: PART.wingR, pivot: [-0.06, 0.03, 0.02], axis: [0, 0, 1], weight: -0.85, freq: 4.4 },
+    {
+      geo: box(0.62, 0.008, 0.2),
+      color: wing,
+      x: 0.36,
+      y: 0.03,
+      z: 0.02,
+      part: PART.wingL,
+      pivot: [0.06, 0.03, 0.02],
+      axis: [0, 0, 1],
+      weight: 0.85,
+      freq: 4.4,
+    },
+    {
+      geo: box(0.18, 0.008, 0.12),
+      color: '#332c26',
+      x: 0.72,
+      y: 0.03,
+      z: -0.01,
+      rz: 0.06,
+      part: PART.wingL,
+      pivot: [0.06, 0.03, 0.02],
+      axis: [0, 0, 1],
+      weight: 0.85,
+      freq: 4.4,
+    },
+    {
+      geo: box(0.62, 0.008, 0.2),
+      color: wing,
+      x: -0.36,
+      y: 0.03,
+      z: 0.02,
+      part: PART.wingR,
+      pivot: [-0.06, 0.03, 0.02],
+      axis: [0, 0, 1],
+      weight: -0.85,
+      freq: 4.4,
+    },
+    {
+      geo: box(0.18, 0.008, 0.12),
+      color: '#332c26',
+      x: -0.72,
+      y: 0.03,
+      z: -0.01,
+      rz: -0.06,
+      part: PART.wingR,
+      pivot: [-0.06, 0.03, 0.02],
+      axis: [0, 0, 1],
+      weight: -0.85,
+      freq: 4.4,
+    },
     // Fanned tail.
-    { geo: box(0.17, 0.008, 0.17), color: '#3b332d', z: -0.26, part: PART.tail, pivot: [0, 0, -0.17], axis: [0, 0, 1], weight: 0.16, freq: 2.6 },
+    {
+      geo: box(0.17, 0.008, 0.17),
+      color: '#3b332d',
+      z: -0.26,
+      part: PART.tail,
+      pivot: [0, 0, -0.17],
+      axis: [0, 0, 1],
+      weight: 0.16,
+      freq: 2.6,
+    },
   ];
   const assembled = assembleParts(parts);
   const eyes =
     lod < 2
       ? assembleParts(
-          eyePair({ x: 0.028, y: 0.045, z: 0.21, radius: 0.009, pivot: headPivot, weight: 0.08, lod }),
+          eyePair({
+            x: 0.028,
+            y: 0.045,
+            z: 0.21,
+            radius: 0.009,
+            pivot: headPivot,
+            weight: 0.08,
+            lod,
+          }),
           assembled
         )
       : null;
@@ -907,10 +1455,7 @@ function buildButterfly(): SpeciesBuild {
       freq: 13,
     });
   }
-  const assembled = assembleParts([
-    { geo: box(0.012, 0.012, 0.075), color: black },
-    ...wingGeos,
-  ]);
+  const assembled = assembleParts([{ geo: box(0.012, 0.012, 0.075), color: black }, ...wingGeos]);
   return {
     body: assembled.geometry,
     eyes: null,

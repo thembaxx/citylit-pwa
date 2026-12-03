@@ -803,7 +803,8 @@ function addInstancedTrees(
             color: t.color,
           });
         }
-      }    } else if (st === 'acacia') {
+      }
+    } else if (st === 'acacia') {
       const th = t.scale * 1.45;
       trunkItems.push({ x: t.x, y: t.y + th * 0.46, z: t.z, sx: t.scale * 0.38, sy: th, r: seedA });
       // Flat spreading umbrella canopy made of 3 overlapping flat domes

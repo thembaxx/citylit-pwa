@@ -1,30 +1,30 @@
-import type { AnimalIdle, AnimalKind, AnimalSeason } from '../three/builders/animalKit'
-import type { LandmarkBiome } from '../types/citylit'
+import type { AnimalIdle, AnimalKind, AnimalSeason } from '../three/builders/animalKit';
+import type { LandmarkBiome } from '../types/citylit';
 
 /** A diorama-local animal sighting tied to one landmark site. */
 export interface WildlifeSpot {
   /** Stable, unique identifier. */
-  id: string
+  id: string;
   /** Landmark key from `LANDMARKS`. */
-  siteKey: string
-  species: AnimalKind
-  label: string
-  fact: string
+  siteKey: string;
+  species: AnimalKind;
+  label: string;
+  fact: string;
   /** Position relative to the hero group origin. */
-  position: readonly [x: number, y: number, z: number]
+  position: readonly [x: number, y: number, z: number];
   /** Herd size, 2-8. */
-  count?: number
+  count?: number;
   /** Uniform animal scale, 0.3-1.2. */
-  scale?: number
-  idle?: AnimalIdle
+  scale?: number;
+  idle?: AnimalIdle;
   /** Allowed 1-12 months; combined with `seasons` as an AND gate. */
-  months?: readonly number[]
+  months?: readonly number[];
   /** Southern-hemisphere season allow-list. */
-  seasons?: readonly AnimalSeason[]
+  seasons?: readonly AnimalSeason[];
   /** Must match the landmark's own biome. */
-  biome: LandmarkBiome
+  biome: LandmarkBiome;
   /** Hide colour, only for `species: 'generic'`. */
-  color?: string
+  color?: string;
 }
 
 /** Curated wildlife sightings, one per occupied diorama site. */
@@ -255,4 +255,4 @@ export const WILDLIFE: readonly WildlifeSpot[] = [
     seasons: ['spring'],
     biome: 'waterfall',
   },
-]
+];

@@ -53,9 +53,7 @@ export function getWeatherMoment(
   if (kind === 'drakensberg-snow') {
     const freezing = sample.temp <= 1 || sample.feelsLike <= -1;
     if (!isSnowCode(sample.code) && !freezing) return null;
-    const intensity = isSnowCode(sample.code)
-      ? 1
-      : Math.min(0.85, 0.35 + (1 - sample.temp) / 4);
+    const intensity = isSnowCode(sample.code) ? 1 : Math.min(0.85, 0.35 + (1 - sample.temp) / 4);
     return {
       kind,
       label: 'Drakensberg snow',

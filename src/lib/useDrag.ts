@@ -47,7 +47,9 @@ export function useDrag({ onStart, onMove, onEnd, lockAxis }: DragOptions) {
     y: 0,
     locked: lockAxis ?? null,
   });
-  const tracker = useRef(new VelocityTracker());
+  const trackerRef = useRef<VelocityTracker | null>(null);
+  if (trackerRef.current === null) trackerRef.current = new VelocityTracker();
+  const tracker = trackerRef.current;
 
   const end = (e: React.PointerEvent<Element>) => {
     if (e.pointerId !== state.current.id) return;
@@ -55,7 +57,7 @@ export function useDrag({ onStart, onMove, onEnd, lockAxis }: DragOptions) {
     state.current.locked = lockAxis ?? null;
     if (e.currentTarget.hasPointerCapture(e.pointerId))
       e.currentTarget.releasePointerCapture(e.pointerId);
-    onEnd?.(tracker.current.get());
+    onEnd?.(tracker.get());
   };
 
   return {
@@ -65,8 +67,8 @@ export function useDrag({ onStart, onMove, onEnd, lockAxis }: DragOptions) {
       e.stopPropagation();
       e.currentTarget.setPointerCapture(e.pointerId);
       state.current = { id: e.pointerId, x: e.clientX, y: e.clientY, locked: lockAxis ?? null };
-      tracker.current.reset();
-      tracker.current.add(e.clientX, e.clientY);
+      tracker.reset();
+      tracker.add(e.clientX, e.clientY);
       onStart?.({ x: e.clientX, y: e.clientY });
     },
     onPointerMove: (e: React.PointerEvent<Element>) => {
@@ -76,7 +78,7 @@ export function useDrag({ onStart, onMove, onEnd, lockAxis }: DragOptions) {
       if (!state.current.locked && Math.hypot(dx, dy) > 10) {
         state.current.locked = Math.abs(dx) > Math.abs(dy) * 2 ? 'x' : 'y';
       }
-      tracker.current.add(e.clientX, e.clientY);
+      tracker.add(e.clientX, e.clientY);
       // Report only the committed axis: a horizontal flick must not drag the
       // card vertically, and a vertical drag must not slide it sideways.
       if (state.current.locked === 'x') onMove({ x: dx, y: 0 });

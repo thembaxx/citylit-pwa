@@ -58,9 +58,6 @@ test('resolveSlotHour and shortestHourDelta handle label parsing and midnight wr
     resolveSlotHour({ label: 'Now', condition: 'sun', night: true, temp: 14, hour: 23.5 }),
     23.5
   );
-  assert.equal(
-    resolveSlotHour({ label: 'Now', condition: 'sun', night: true, temp: 14 }, 25),
-    1
-  );
+  assert.equal(resolveSlotHour({ label: 'Now', condition: 'sun', night: true, temp: 14 }, 25), 1);
   assert.ok(Math.abs(shortestHourDelta(23, 1) - 2) < 1e-9);
 });

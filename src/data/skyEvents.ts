@@ -281,7 +281,11 @@ function formatWhen(monthDay: MonthDay, year: number | null): string {
   return year === null ? label : `${label} ${year}`;
 }
 
-function toSkyEvent(entry: SkyCalendarEntry, intensity: number, displayYear = entry.year): SkyEvent {
+function toSkyEvent(
+  entry: SkyCalendarEntry,
+  intensity: number,
+  displayYear = entry.year
+): SkyEvent {
   return {
     id: entry.id,
     kind: entry.kind,
@@ -381,11 +385,7 @@ export function getUpcomingSkyEvents(
       const peakMonth = entry.peak[0];
       // A comet window that starts in December peaks the following January.
       const peakYear =
-        entry.year === null
-          ? y
-          : entry.peak[0] < entry.start[0]
-            ? entry.year + 1
-            : entry.year;
+        entry.year === null ? y : entry.peak[0] < entry.start[0] ? entry.year + 1 : entry.year;
       const peakDay = Math.min(entry.peak[1], daysInMonth(peakMonth, peakYear));
       const time = Date.UTC(peakYear, peakMonth - 1, peakDay);
       if (time < from || time > from + 1_100 * 86_400_000) continue;

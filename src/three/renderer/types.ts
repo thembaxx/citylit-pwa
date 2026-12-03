@@ -65,8 +65,16 @@ export interface SceneRenderer {
   getRenderTarget(): THREE.RenderTarget | null;
   /** `postFX` enables the WebGPU TSL pipeline; WebGL uses its composer instead. */
   render(scene: THREE.Object3D, camera: THREE.Camera, postFX?: boolean): void;
-  compile(scene: THREE.Object3D, camera: THREE.Camera, targetScene?: THREE.Scene): void | Promise<void>;
-  compileAsync(scene: THREE.Object3D, camera: THREE.Camera, targetScene?: THREE.Scene): Promise<void>;
+  compile(
+    scene: THREE.Object3D,
+    camera: THREE.Camera,
+    targetScene?: THREE.Scene
+  ): void | Promise<void>;
+  compileAsync(
+    scene: THREE.Object3D,
+    camera: THREE.Camera,
+    targetScene?: THREE.Scene
+  ): Promise<void>;
   readRenderTargetPixels(
     target: THREE.RenderTarget,
     x: number,

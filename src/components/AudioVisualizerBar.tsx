@@ -1,5 +1,5 @@
 import { useEffect, useRef } from 'react';
-import { AnimatePresence, motion } from 'motion/react';
+import { AnimatePresence, m } from 'motion/react';
 import { ambientAudio } from '../audio/ambientAudio';
 import { DURATION, EASE_SMOOTH_OUT } from '../lib/motion';
 import { resolveTheme } from '../lib/theme';
@@ -152,7 +152,7 @@ export function AudioVisualizerBar({
   return (
     <AnimatePresence>
       {active && (
-        <motion.div
+        <m.div
           key="audio-visualizer"
           aria-hidden="true"
           initial={reducedMotion ? { opacity: 0 } : { opacity: 0, y: 4 }}
@@ -162,7 +162,7 @@ export function AudioVisualizerBar({
           className="fixed left-1/2 -translate-x-1/2 bottom-[calc(3px+env(safe-area-inset-bottom,0px))] z-20 pointer-events-none select-none"
         >
           <canvas ref={canvasRef} className="block w-[164px] sm:w-[208px] h-[11px]" />
-        </motion.div>
+        </m.div>
       )}
     </AnimatePresence>
   );

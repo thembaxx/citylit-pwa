@@ -362,10 +362,7 @@ export function createPlacesScene(
       dustMat.uniforms.uOpacity.value = opacity;
       dustMat.uniforms.uElapsed.value = elapsed;
       dustMat.uniforms.uCutY.value = cutY;
-      dustMat.uniforms.uPointScale.value = Math.min(
-        260,
-        Math.max(100, window.innerHeight * 0.22)
-      );
+      dustMat.uniforms.uPointScale.value = Math.min(260, Math.max(100, window.innerHeight * 0.22));
     };
     if (switchPhase === 1) {
       switchT += dt * 2.2;

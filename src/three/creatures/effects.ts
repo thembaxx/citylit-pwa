@@ -324,8 +324,7 @@ export class CreatureEffectsPool {
   }
 
   stats(): CreatureEffectsStats {
-    const drawCalls =
-      (this.rippleMesh.visible ? 1 : 0) + (this.particleMesh.visible ? 1 : 0);
+    const drawCalls = (this.rippleMesh.visible ? 1 : 0) + (this.particleMesh.visible ? 1 : 0);
     const triangles =
       (this.rippleMesh.visible ? this.activeRipples * 40 : 0) +
       (this.particleMesh.visible ? this.activeParticles * 20 : 0);

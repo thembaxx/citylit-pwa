@@ -1,18 +1,18 @@
 /** The kind of tiny hidden prop waiting in a landmark diorama. */
-export type EasterEggKind = 'keeper' | 'baboon' | 'tortoise' | 'bird' | 'tool' | 'mystery'
+export type EasterEggKind = 'keeper' | 'baboon' | 'tortoise' | 'bird' | 'tool' | 'mystery';
 
 /** A tiny hidden prop placed at a landmark site. */
 export interface EasterEgg {
   /** Stable, unique kebab-case identifier. */
-  id: string
+  id: string;
   /** Landmark key from `LANDMARKS`. */
-  siteKey: string
-  label: string
-  hint: string
-  fact: string
+  siteKey: string;
+  label: string;
+  hint: string;
+  fact: string;
   /** Tiny-detail position relative to the hero group origin. */
-  position: readonly [x: number, y: number, z: number]
-  kind: EasterEggKind
+  position: readonly [x: number, y: number, z: number];
+  kind: EasterEggKind;
 }
 
 /** One easter egg for every landmark key, keyed by that exact key. */
@@ -512,4 +512,4 @@ export const EASTER_EGGS: Readonly<Record<string, EasterEgg>> = {
     position: [-2.4, 0.8, 1.6],
     kind: 'mystery',
   },
-}
+};

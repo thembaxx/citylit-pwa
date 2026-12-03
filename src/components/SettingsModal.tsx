@@ -14,7 +14,7 @@ import {
   X,
 } from '@phosphor-icons/react';
 import { useState } from 'react';
-import { motion } from 'motion/react';
+import { m } from 'motion/react';
 import { ambientAudio } from '../audio/ambientAudio';
 import { PRESS_SCALE } from '../lib/motion';
 import { resolveTheme } from '../lib/theme';
@@ -220,6 +220,72 @@ export function SettingsModal({
   };
 
   return (
+    <SettingsPanel
+      open={open}
+      settings={settings}
+      reducedMotion={reducedMotion}
+      tourActive={tourActive}
+      onUpdate={onUpdate}
+      onRequestTilt={onRequestTilt}
+      onClose={onClose}
+      onToggleTour={onToggleTour}
+      presetName={presetName}
+      setPresetName={setPresetName}
+      mixer={mixer}
+      isDefaultMixer={isDefaultMixer}
+      allPresets={allPresets}
+      updateMixerChannel={updateMixerChannel}
+      applyPreset={applyPreset}
+      saveCurrentPreset={saveCurrentPreset}
+      deleteCustomPreset={deleteCustomPreset}
+      nativeHost={nativeHost}
+      resolvedTheme={resolvedTheme}
+    />
+  );
+}
+
+function SettingsPanel({
+  open,
+  settings,
+  reducedMotion = false,
+  tourActive = false,
+  onUpdate,
+  onToggleTour,
+  onRequestTilt,
+  onClose,
+  presetName,
+  setPresetName,
+  mixer,
+  isDefaultMixer,
+  allPresets,
+  updateMixerChannel,
+  applyPreset,
+  saveCurrentPreset,
+  deleteCustomPreset,
+  nativeHost,
+  resolvedTheme,
+}: {
+  open: boolean;
+  settings: CitylitSettings;
+  reducedMotion?: boolean;
+  tourActive?: boolean;
+  onUpdate: (next: Partial<CitylitSettings>) => void;
+  onRequestTilt: () => Promise<boolean>;
+  onClose: () => void;
+  onToggleTour?: () => void;
+  presetName: string;
+  setPresetName: (value: string) => void;
+  mixer: AmbientMixerSettings;
+  isDefaultMixer: boolean;
+  allPresets: AmbientMixerPreset[];
+  updateMixerChannel: (channel: keyof AmbientMixerSettings, value: number) => void;
+  applyPreset: (preset: AmbientMixerPreset) => void;
+  saveCurrentPreset: () => void;
+  deleteCustomPreset: (id: string) => void;
+  nativeHost: ReturnType<typeof detectNativeHost>;
+  resolvedTheme: ReturnType<typeof resolveTheme>;
+}) {
+  return (
     <AdaptiveDialog
       open={open}
       onClose={onClose}
@@ -231,7 +297,7 @@ export function SettingsModal({
     >
       <div className="flex items-center justify-between mb-6">
         <h2 className="font-serif-display italic text-[24px] text-[#f3efe6] m-0">Settings</h2>
-        <motion.button
+        <m.button
           type="button"
           whileTap={reducedMotion ? undefined : { scale: PRESS_SCALE }}
           onClick={onClose}
@@ -239,7 +305,7 @@ export function SettingsModal({
           className="w-9 h-9 rounded-full grid place-items-center bg-white/[0.06] border border-white/15 text-[#f3efe6] hover:border-[#e8b04a] cursor-pointer"
         >
           <X size={17} />
-        </motion.button>
+        </m.button>
       </div>
 
       <div className="space-y-5">
@@ -430,204 +496,267 @@ export function SettingsModal({
           </div>
         </div>
 
-        <div className="pt-4.5 border-t border-white/10 space-y-3.5">
-          <div className="flex items-start justify-between gap-2">
-            <div>
-              <span className="inline-flex items-center gap-1.5 text-[11px] tracking-[0.14em] uppercase text-[#e8b04a]">
-                <SlidersHorizontal size={14} />
-                Ambient Atmosphere
-              </span>
-              <p className="mt-0.5 text-[11.5px] text-[#a9a69e]/80 m-0">
-                Adjust environmental layers independently
-              </p>
-            </div>
-            {!isDefaultMixer && (
-              <motion.button
-                type="button"
-                whileTap={reducedMotion ? undefined : { scale: PRESS_SCALE }}
-                onClick={() => onUpdate({ mixer: { ...DEFAULT_MIXER } })}
-                aria-label="Reset ambient atmosphere levels"
-                className="inline-flex items-center gap-1 text-[11.5px] text-[#a9a69e] hover:text-[#e8b04a] transition-colors cursor-pointer shrink-0"
-              >
-                <ArrowsCounterClockwise size={12} />
-                Reset
-              </motion.button>
-            )}
-          </div>
+        <AtmosphereSection
+          onUpdate={onUpdate}
+          mixer={mixer}
+          updateMixerChannel={updateMixerChannel}
+          isDefaultMixer={isDefaultMixer}
+          allPresets={allPresets}
+          applyPreset={applyPreset}
+          saveCurrentPreset={saveCurrentPreset}
+          deleteCustomPreset={deleteCustomPreset}
+          presetName={presetName}
+          setPresetName={setPresetName}
+          reducedMotion={reducedMotion}
+        />
 
-          <div className="space-y-3">
-            {MIXER_CHANNELS.map(({ key, label, icon: Icon }) => {
-              const value = mixer[key];
-              const muted = value === 0;
-              return (
-                <div key={key} className="flex items-center justify-between gap-3">
-                  <button
-                    type="button"
-                    onClick={() => updateMixerChannel(key, muted ? DEFAULT_MIXER[key] : 0)}
-                    aria-label={muted ? `Unmute ${label}` : `Mute ${label}`}
-                    className={`inline-flex items-center gap-2 text-[13.5px] min-w-[82px] text-left transition-colors cursor-pointer ${
-                      muted
-                        ? 'text-[#a9a69e]/60 hover:text-[#f3efe6]'
-                        : 'text-[#f3efe6] hover:text-[#e8b04a]'
-                    }`}
-                  >
-                    <Icon size={15} className={muted ? 'text-[#a9a69e]/50' : 'text-[#e8b04a]'} />
-                    {label}
-                  </button>
-                  <div className="flex items-center gap-2.5 flex-1 justify-end">
-                    <input
-                      type="range"
-                      min={0}
-                      max={100}
-                      value={value}
-                      onChange={(e) => {
-                        updateMixerChannel(key, Number(e.target.value));
-                        ambientAudio.playUi('tick');
-                      }}
-                      aria-label={`${label} ambient volume`}
-                      className="w-32 sm:w-36 accent-[#e8b04a] cursor-pointer"
-                    />
-                    <AnimatedNumber
-                      value={value}
-                      suffix="%"
-                      className="w-9 justify-end text-[12px] text-[#a9a69e]"
-                      reducedMotion={reducedMotion}
-                    />
-                  </div>
-                </div>
-              );
-            })}
-          </div>
-
-          <div className="pt-3 border-t border-white/8 space-y-2.5">
-            <div className="flex items-center justify-between gap-2">
-              <span className="inline-flex items-center gap-1.5 text-[11px] tracking-[0.12em] uppercase text-[#a9a69e]">
-                <BookmarkSimple size={13} className="text-[#e8b04a]" />
-                Presets
-              </span>
-              <span className="text-[11px] text-[#a9a69e]/70">Tap to load</span>
-            </div>
-
-            <div className="flex flex-wrap gap-1.5">
-              {allPresets.map((preset) => {
-                const isActive =
-                  preset.mixer.wind === mixer.wind &&
-                  preset.mixer.birds === mixer.birds &&
-                  preset.mixer.traffic === mixer.traffic;
-                return (
-                  <div
-                    key={preset.id}
-                    className={`inline-flex items-center rounded-full border text-[11.5px] transition-colors ${
-                      isActive
-                        ? 'bg-[#e8b04a]/16 border-[#e8b04a]/70 text-[#e8b04a]'
-                        : 'bg-white/[0.04] border-white/12 text-[#f3efe6] hover:border-[#e8b04a]/50'
-                    }`}
-                  >
-                    <button
-                      type="button"
-                      onClick={() => applyPreset(preset)}
-                      title={`Wind ${preset.mixer.wind}% · Birds ${preset.mixer.birds}% · Traffic ${preset.mixer.traffic}%`}
-                      className="px-2.5 py-1 cursor-pointer leading-none"
-                    >
-                      {preset.name}
-                    </button>
-                    {!preset.builtIn && (
-                      <button
-                        type="button"
-                        onClick={() => deleteCustomPreset(preset.id)}
-                        aria-label={`Remove preset ${preset.name}`}
-                        className="pr-2 pl-0.5 py-1 text-[#a9a69e] hover:text-[#f3efe6] cursor-pointer leading-none"
-                      >
-                        <X size={11} />
-                      </button>
-                    )}
-                  </div>
-                );
-              })}
-            </div>
-
-            <form
-              onSubmit={(e) => {
-                e.preventDefault();
-                saveCurrentPreset();
-              }}
-              className="flex items-center gap-2 pt-0.5"
-            >
-              <input
-                type="text"
-                value={presetName}
-                onChange={(e) => setPresetName(e.target.value)}
-                placeholder="Name custom mix…"
-                maxLength={24}
-                aria-label="Custom sound preset name"
-                className="flex-1 min-w-0 h-8 px-3 rounded-xl bg-white/[0.05] border border-white/12 text-[12px] text-[#f3efe6] placeholder:text-[#a9a69e]/55 focus:outline-none focus:border-[#e8b04a]/70"
-              />
-              <button
-                type="submit"
-                disabled={!presetName.trim()}
-                className="h-8 px-3 rounded-xl inline-flex items-center gap-1 bg-[#e8b04a]/16 border border-[#e8b04a]/45 text-[11.5px] font-medium text-[#e8b04a] hover:bg-[#e8b04a]/25 disabled:opacity-40 disabled:cursor-not-allowed cursor-pointer shrink-0 transition-colors"
-              >
-                <Plus size={13} />
-                Save
-              </button>
-            </form>
-          </div>
-        </div>
-
-        <div className="pt-4.5 border-t border-white/10 space-y-4">
-          <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-2">
-            <span className="text-[14px] whitespace-nowrap text-[#f3efe6]">Haptic feedback</span>
-            <LiquidToggle
-              label="Haptic feedback"
-              value={settings.haptics}
-              onChange={(haptics) => onUpdate({ haptics })}
-              reducedMotion={reducedMotion}
-            />
-          </div>
-
-          <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-2">
-            <span className="text-[14px] whitespace-nowrap text-[#f3efe6] inline-flex items-center gap-2">
-              <Waveform size={15} className="text-[#e8b04a]" />
-              Interface sounds
-            </span>
-            <LiquidToggle
-              label="Interface sounds"
-              value={settings.uiSounds}
-              onChange={(uiSounds) => onUpdate({ uiSounds })}
-              reducedMotion={reducedMotion}
-            />
-          </div>
-
-          <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-2">
-            <span className="text-[14px] whitespace-nowrap text-[#f3efe6]">Motion</span>
-            <PillNavigation<MotionSetting>
-              layoutId="settings-motion"
-              reducedMotion={reducedMotion}
-              value={settings.motion}
-              onChange={(motionSetting) => onUpdate({ motion: motionSetting })}
-              options={MOTION_OPTIONS}
-              compact
-            />
-          </div>
-
-          <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-2">
-            <span className="text-[14px] whitespace-nowrap text-[#f3efe6]">Gyroscope tilt</span>
-            <LiquidToggle
-              label="Gyroscope tilt"
-              value={settings.tilt}
-              reducedMotion={reducedMotion}
-              onChange={async (tilt) => {
-                if (!tilt) {
-                  onUpdate({ tilt: false });
-                  return;
-                }
-                const granted = await onRequestTilt();
-                if (granted) onUpdate({ tilt: true });
-              }}
-            />
-          </div>
-        </div>
+        <AudioSection
+          settings={settings}
+          onUpdate={onUpdate}
+          onRequestTilt={onRequestTilt}
+          reducedMotion={reducedMotion}
+        />
       </div>
     </AdaptiveDialog>
+  );
+}
+
+function AtmosphereSection({
+  mixer,
+  updateMixerChannel,
+  isDefaultMixer,
+  allPresets,
+  applyPreset,
+  saveCurrentPreset,
+  deleteCustomPreset,
+  presetName,
+  onUpdate,
+  setPresetName,
+  reducedMotion,
+}: {
+  mixer: AmbientMixerSettings;
+  updateMixerChannel: (channel: keyof AmbientMixerSettings, value: number) => void;
+  isDefaultMixer: boolean;
+  allPresets: AmbientMixerPreset[];
+  applyPreset: (preset: AmbientMixerPreset) => void;
+  saveCurrentPreset: () => void;
+  deleteCustomPreset: (id: string) => void;
+  presetName: string;
+  setPresetName: (value: string) => void;
+  onUpdate: (next: Partial<CitylitSettings>) => void;
+  reducedMotion?: boolean;
+}) {
+  return (
+    <div className="pt-4.5 border-t border-white/10 space-y-3.5">
+      <div className="flex items-start justify-between gap-2">
+        <div>
+          <span className="inline-flex items-center gap-1.5 text-[11px] tracking-[0.14em] uppercase text-[#e8b04a]">
+            <SlidersHorizontal size={14} />
+            Ambient Atmosphere
+          </span>
+          <p className="mt-0.5 text-[11.5px] text-[#a9a69e]/80 m-0">
+            Adjust environmental layers independently
+          </p>
+        </div>
+        {!isDefaultMixer && (
+          <m.button
+            type="button"
+            whileTap={reducedMotion ? undefined : { scale: PRESS_SCALE }}
+            onClick={() => onUpdate({ mixer: { ...DEFAULT_MIXER } })}
+            aria-label="Reset ambient atmosphere levels"
+            className="inline-flex items-center gap-1 text-[11.5px] text-[#a9a69e] hover:text-[#e8b04a] transition-colors cursor-pointer shrink-0"
+          >
+            <ArrowsCounterClockwise size={12} />
+            Reset
+          </m.button>
+        )}
+      </div>
+
+      <div className="space-y-3">
+        {MIXER_CHANNELS.map(({ key, label, icon: Icon }) => {
+          const value = mixer[key];
+          const muted = value === 0;
+          return (
+            <div key={key} className="flex items-center justify-between gap-3">
+              <button
+                type="button"
+                onClick={() => updateMixerChannel(key, muted ? DEFAULT_MIXER[key] : 0)}
+                aria-label={muted ? `Unmute ${label}` : `Mute ${label}`}
+                className={`inline-flex items-center gap-2 text-[13.5px] min-w-[82px] text-left transition-colors cursor-pointer ${
+                  muted
+                    ? 'text-[#a9a69e]/60 hover:text-[#f3efe6]'
+                    : 'text-[#f3efe6] hover:text-[#e8b04a]'
+                }`}
+              >
+                <Icon size={15} className={muted ? 'text-[#a9a69e]/50' : 'text-[#e8b04a]'} />
+                {label}
+              </button>
+              <div className="flex items-center gap-2.5 flex-1 justify-end">
+                <input
+                  type="range"
+                  min={0}
+                  max={100}
+                  value={value}
+                  onChange={(e) => {
+                    updateMixerChannel(key, Number(e.target.value));
+                    ambientAudio.playUi('tick');
+                  }}
+                  aria-label={`${label} ambient volume`}
+                  className="w-32 sm:w-36 accent-[#e8b04a] cursor-pointer"
+                />
+                <AnimatedNumber
+                  value={value}
+                  suffix="%"
+                  className="w-9 justify-end text-[12px] text-[#a9a69e]"
+                  reducedMotion={reducedMotion}
+                />
+              </div>
+            </div>
+          );
+        })}
+      </div>
+
+      <div className="pt-3 border-t border-white/8 space-y-2.5">
+        <div className="flex items-center justify-between gap-2">
+          <span className="inline-flex items-center gap-1.5 text-[11px] tracking-[0.12em] uppercase text-[#a9a69e]">
+            <BookmarkSimple size={13} className="text-[#e8b04a]" />
+            Presets
+          </span>
+          <span className="text-[11px] text-[#a9a69e]/70">Tap to load</span>
+        </div>
+
+        <div className="flex flex-wrap gap-1.5">
+          {allPresets.map((preset) => {
+            const isActive =
+              preset.mixer.wind === mixer.wind &&
+              preset.mixer.birds === mixer.birds &&
+              preset.mixer.traffic === mixer.traffic;
+            return (
+              <div
+                key={preset.id}
+                className={`inline-flex items-center rounded-full border text-[11.5px] transition-colors ${
+                  isActive
+                    ? 'bg-[#e8b04a]/16 border-[#e8b04a]/70 text-[#e8b04a]'
+                    : 'bg-white/[0.04] border-white/12 text-[#f3efe6] hover:border-[#e8b04a]/50'
+                }`}
+              >
+                <button
+                  type="button"
+                  onClick={() => applyPreset(preset)}
+                  title={`Wind ${preset.mixer.wind}% · Birds ${preset.mixer.birds}% · Traffic ${preset.mixer.traffic}%`}
+                  className="px-2.5 py-1 cursor-pointer leading-none"
+                >
+                  {preset.name}
+                </button>
+                {!preset.builtIn && (
+                  <button
+                    type="button"
+                    onClick={() => deleteCustomPreset(preset.id)}
+                    aria-label={`Remove preset ${preset.name}`}
+                    className="pr-2 pl-0.5 py-1 text-[#a9a69e] hover:text-[#f3efe6] cursor-pointer leading-none"
+                  >
+                    <X size={11} />
+                  </button>
+                )}
+              </div>
+            );
+          })}
+        </div>
+
+        <form
+          onSubmit={(e) => {
+            e.preventDefault();
+            saveCurrentPreset();
+          }}
+          className="flex items-center gap-2 pt-0.5"
+        >
+          <input
+            type="text"
+            value={presetName}
+            onChange={(e) => setPresetName(e.target.value)}
+            placeholder="Name custom mix…"
+            maxLength={24}
+            aria-label="Custom sound preset name"
+            className="flex-1 min-w-0 h-8 px-3 rounded-xl bg-white/[0.05] border border-white/12 text-[12px] text-[#f3efe6] placeholder:text-[#a9a69e]/55 focus:outline-none focus:border-[#e8b04a]/70"
+          />
+          <button
+            type="submit"
+            disabled={!presetName.trim()}
+            className="h-8 px-3 rounded-xl inline-flex items-center gap-1 bg-[#e8b04a]/16 border border-[#e8b04a]/45 text-[11.5px] font-medium text-[#e8b04a] hover:bg-[#e8b04a]/25 disabled:opacity-40 disabled:cursor-not-allowed cursor-pointer shrink-0 transition-colors"
+          >
+            <Plus size={13} />
+            Save
+          </button>
+        </form>
+      </div>
+    </div>
+  );
+}
+
+function AudioSection({
+  settings,
+  onUpdate,
+  onRequestTilt,
+  reducedMotion,
+}: {
+  settings: CitylitSettings;
+  onUpdate: (next: Partial<CitylitSettings>) => void;
+  onRequestTilt: () => Promise<boolean>;
+  reducedMotion?: boolean;
+}) {
+  return (
+    <div className="pt-4.5 border-t border-white/10 space-y-4">
+      <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-2">
+        <span className="text-[14px] whitespace-nowrap text-[#f3efe6]">Haptic feedback</span>
+        <LiquidToggle
+          label="Haptic feedback"
+          value={settings.haptics}
+          onChange={(haptics) => onUpdate({ haptics })}
+          reducedMotion={reducedMotion}
+        />
+      </div>
+
+      <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-2">
+        <span className="text-[14px] whitespace-nowrap text-[#f3efe6] inline-flex items-center gap-2">
+          <Waveform size={15} className="text-[#e8b04a]" />
+          Interface sounds
+        </span>
+        <LiquidToggle
+          label="Interface sounds"
+          value={settings.uiSounds}
+          onChange={(uiSounds) => onUpdate({ uiSounds })}
+          reducedMotion={reducedMotion}
+        />
+      </div>
+
+      <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-2">
+        <span className="text-[14px] whitespace-nowrap text-[#f3efe6]">Motion</span>
+        <PillNavigation<MotionSetting>
+          layoutId="settings-motion"
+          reducedMotion={reducedMotion}
+          value={settings.motion}
+          onChange={(motionSetting) => onUpdate({ motion: motionSetting })}
+          options={MOTION_OPTIONS}
+          compact
+        />
+      </div>
+
+      <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-2">
+        <span className="text-[14px] whitespace-nowrap text-[#f3efe6]">Gyroscope tilt</span>
+        <LiquidToggle
+          label="Gyroscope tilt"
+          value={settings.tilt}
+          reducedMotion={reducedMotion}
+          onChange={async (tilt) => {
+            if (!tilt) {
+              onUpdate({ tilt: false });
+              return;
+            }
+            const granted = await onRequestTilt();
+            if (granted) onUpdate({ tilt: true });
+          }}
+        />
+      </div>
+    </div>
   );
 }
