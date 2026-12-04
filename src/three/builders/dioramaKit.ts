@@ -3200,7 +3200,10 @@ export function addStreetLampSet(
   byKind.forEach((transforms, kind) => {
     const mat = kind === 'cobra' || kind === 'flood' ? galvMat : ironMat;
     const im = instancedMeshes(g, getLampHardwareGeo(kind), mat, transforms);
-    if (im) im.castShadow = true;
+    if (im) {
+      im.castShadow = true;
+      im.userData.noGroundHit = true;
+    }
   });
 
   const bulbIm = instancedMeshes(g, getLampBulbGeo(), getLampBulbMat(), bulbTransforms, bulbColors);
@@ -3211,6 +3214,7 @@ export function addStreetLampSet(
     bulbIm.userData.cannotReceiveAO = true;
     bulbIm.userData.noDissolve = true;
     bulbIm.userData.isStreetLamp = true;
+    bulbIm.userData.noGroundHit = true;
   }
 
   const poolIm = instancedMeshes(g, getLampPoolGeo(), getLampPoolMat(), poolTransforms, poolColors);
@@ -3221,6 +3225,7 @@ export function addStreetLampSet(
     poolIm.userData.noShadow = true;
     poolIm.userData.cannotReceiveAO = true;
     poolIm.userData.noDissolve = true;
+    poolIm.userData.noGroundHit = true;
   }
 
   if (downConeTransforms.length > 0) {
@@ -3238,6 +3243,7 @@ export function addStreetLampSet(
       coneIm.userData.noShadow = true;
       coneIm.userData.cannotReceiveAO = true;
       coneIm.userData.noDissolve = true;
+      coneIm.userData.noGroundHit = true;
     }
   }
 
@@ -3256,6 +3262,7 @@ export function addStreetLampSet(
       upIm.userData.noShadow = true;
       upIm.userData.cannotReceiveAO = true;
       upIm.userData.noDissolve = true;
+      upIm.userData.noGroundHit = true;
     }
   }
 
@@ -3273,6 +3280,7 @@ export function addStreetLampSet(
     haloIm.userData.noShadow = true;
     haloIm.userData.cannotReceiveAO = true;
     haloIm.userData.noDissolve = true;
+    haloIm.userData.noGroundHit = true;
   }
 
   if (reflections.length > 0) addLampWaterReflections(g, reflections);

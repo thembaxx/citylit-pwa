@@ -59,6 +59,7 @@ import {
   hippo,
   instancedMeshes,
   M,
+  markNoGroundHit,
   MBark,
   Mc,
   mergeByMaterial,
@@ -581,7 +582,7 @@ export function bloukrans(): THREE.Group {
   const cr = [0, 1, 2, 3].map((i) => {
     const d = i % 2 ? 1 : -1;
     const lane = leftLaneOffset(d, 0, 0.2);
-    const c = createDetailedVehicle(bridgeKinds[i], ['#c33', '#fff', '#36c', '#222'][i], 0.48, false);
+    const c = createDetailedVehicle(bridgeKinds[i], ['#c33', '#fff', '#36c', '#222'][i], 0.6, false);
     c.position.set(0, 4.82, lane.z);
     c.rotation.y = headingYaw(d, 0);
     g.add(c);
@@ -916,7 +917,7 @@ export function robben(): THREE.Group {
   // #10 human scale at Murray's Bay harbour: ferry queue silhouettes + a bin.
   person(g, 4.12, 0.37, 1.87, 0.78, -0.24);
   person(g, 4.86, 0.37, 1.99, 0.74, 2.6);
-  bin(g, 3.06, 0.25, 1.36, 0.72, 0.5);
+  bin(g, 3.06, 0.25, 1.36, 0.22, 0.5);
 
   const bushT: InstanceTransform[] = [];
   for (let i = 0; i < 30; i++) {
@@ -931,21 +932,23 @@ export function robben(): THREE.Group {
       sz: 0.45,
     });
   }
-  instancedMeshes(g, new THREE.IcosahedronGeometry(0.3, 1), Mc('#79836a'), bushT, [
+  const robbenBushIm = instancedMeshes(g, new THREE.IcosahedronGeometry(0.3, 1), Mc('#79836a'), bushT, [
     '#79836a',
     '#9a9a7a',
     '#6e7f5e',
   ]);
+  if (robbenBushIm) markNoGroundHit(robbenBushIm);
   const tallT: InstanceTransform[] = [];
   for (let i = 0; i < 12; i++) {
     const a = R(i + 20) * 6.28;
     const r = 2.4 + R(i + 30) * 1.2;
     tallT.push({ x: -0.3 + r * Math.cos(a), y: 0.5, z: 0.2 + r * Math.sin(a), sy: 1.5 });
   }
-  instancedMeshes(g, new THREE.ConeGeometry(0.14, 0.5, 5), Mc('#6e7f5e'), tallT, [
+  const robbenTallIm = instancedMeshes(g, new THREE.ConeGeometry(0.14, 0.5, 5), Mc('#6e7f5e'), tallT, [
     '#6e7f5e',
     '#8a8a6a',
   ]);
+  if (robbenTallIm) markNoGroundHit(robbenTallIm);
 
   const bt = boat('#3d6fa8', 1.0);
   const bt2 = boat('#c8a24a', 0.7);
@@ -1150,7 +1153,7 @@ export function chapman(): THREE.Group {
     const lb = computeRoadBasis(cv.getTangentAt(u), 0);
     chapmanLamps.push({
       x: pt.x + lb.right.x * 0.36,
-      y: pt.y + 0.04,
+      y: pt.y + 0.01,
       z: pt.z + lb.right.z * 0.36,
       kind: 'bollard',
       scale: 0.74,
@@ -1162,7 +1165,7 @@ export function chapman(): THREE.Group {
 
   const chapKinds = ['sedan', 'suv', 'sedan'] as const;
   const cs = [0, 1, 2].map((i) => {
-    const c = createDetailedVehicle(chapKinds[i], ['#c33', '#fff', '#36c'][i], 0.35, false);
+    const c = createDetailedVehicle(chapKinds[i], ['#c33', '#fff', '#36c'][i], 0.54, false);
     g.add(c);
     return c;
   });
@@ -1192,10 +1195,11 @@ export function chapman(): THREE.Group {
       sz: 0.52,
     });
   }
-  instancedMeshes(g, new THREE.IcosahedronGeometry(0.32, 1), Mc('#74805e'), bushT, [
+  const chapBushIm = instancedMeshes(g, new THREE.IcosahedronGeometry(0.32, 1), Mc('#74805e'), bushT, [
     '#74805e',
     '#8a8260',
   ]);
+  if (chapBushIm) markNoGroundHit(chapBushIm);
   const spray = drift(
     g,
     45,
@@ -1215,7 +1219,7 @@ export function chapman(): THREE.Group {
       const d = i % 2 ? 1 : -1;
       const u = (((t * 0.025 * d + i / 3) % 1) + 1) % 1;
       driveVehicleAlongCurve(c, cv, u, {
-        laneOffsetLeft: 0.14,
+        laneOffsetLeft: 0.155,
         deckHeightOffset: 0.012,
         dt,
         curveLength: cvLen,
@@ -2000,9 +2004,10 @@ export function groot(): THREE.Group {
     drivePts.push(new THREE.Vector3(x, 0.215 + hAt(x, z), z));
   }
   const grootCurve = new THREE.CatmullRomCurve3(drivePts);
+  const grootLen = grootCurve.getLength();
   createSculptedRoad(g, grootCurve, {
     segments: 48,
-    halfWidth: 0.22,
+    halfWidth: 0.3,
     shoulderWidth: 0.04,
     crownHeight: 0.008,
     skirtBottomY: 0.16,
@@ -2018,13 +2023,15 @@ export function groot(): THREE.Group {
     { x: -5.22, y: 0.35, z: -1.66, kind: 'lantern', scale: 0.82, color: '#ffd584' },
     { x: -3.78, y: 0.35, z: -1.66, kind: 'lantern', scale: 0.82, color: '#ffd584' },
   ];
-  for (const x of [-5.6, -3.9, -2.2]) {
-    const t = (x + 6.6) / 6.4;
-    const z = -1.5 + 0.85 * Math.sin(t * Math.PI * 0.9) + 0.24;
+  for (const u of [0.26, 0.5, 0.74]) {
+    const pt = grootCurve.getPointAt(u);
+    const lb = computeRoadBasis(grootCurve.getTangentAt(u), 0);
+    const lx = pt.x + lb.right.x * 0.38;
+    const lz = pt.z + lb.right.z * 0.38;
     grootLamps.push({
-      x,
-      y: 0.22 + hAt(x, z),
-      z,
+      x: lx,
+      y: 0.2 + hAt(lx, lz),
+      z: lz,
       kind: 'victorian',
       scale: 0.86,
       color: '#ffcf7c',
@@ -2032,24 +2039,27 @@ export function groot(): THREE.Group {
   }
   addStreetLampSet(g, grootLamps);
 
-  const truck = createDetailedVehicle('suv', '#8d2f2b', 0.34, false);
+  const truck = createDetailedVehicle('suv', '#8d2f2b', 0.56, false);
   g.add(truck);
-  driveVehicleAlongCurve(truck, grootCurve, 0.18, { laneOffsetLeft: 0.07, deckHeightOffset: 0.008, dt: 0 });
-  const bakkie = createDetailedVehicle('bakkie', '#d8d3c4', 0.3, false);
+  driveVehicleAlongCurve(truck, grootCurve, 0.18, { laneOffsetLeft: 0.13, deckHeightOffset: 0.008, dt: 0 });
+  const bakkie = createDetailedVehicle('bakkie', '#d8d3c4', 0.52, false);
   g.add(bakkie);
-  driveVehicleAlongCurve(bakkie, grootCurve, 0.66, { laneOffsetLeft: 0.06, deckHeightOffset: 0.008, dt: 0 });
-  attachVehicleLights(g, [truck, bakkie]);
+  driveVehicleAlongCurve(bakkie, grootCurve, 0.78, { laneOffsetLeft: -0.14, deckHeightOffset: 0.008, dt: 0 });
+  const grootLights = attachVehicleLights(g, [truck, bakkie]);
   const picnic = picnicTable();
   picnic.position.set(3.2, 0.2 + hAt(3.2, 3.6), 3.6);
   picnic.rotation.y = -0.4;
+  picnic.scale.setScalar(0.36);
   g.add(picnic);
   const tastingShade = awning(1.8);
   tastingShade.position.set(4.9, 0.2 + hAt(4.9, 4.3), 4.3);
   tastingShade.rotation.y = -0.4;
+  tastingShade.scale.setScalar(0.45);
   g.add(tastingShade);
   const cellarSign = interpretiveSign('#d8a64a');
   cellarSign.position.set(2.4, 0.2 + hAt(2.4, 4.5), 4.5);
   cellarSign.rotation.y = -0.4;
+  cellarSign.scale.setScalar(0.35);
   g.add(cellarSign);
 
   // Constantiaberg grey Table Mountain Sandstone crags
@@ -2068,7 +2078,7 @@ export function groot(): THREE.Group {
     [3.6, -5.6, 1.3, 4],
     [5.6, -4.8, 1.4, 1],
     [6.8, -2.6, 1.3, 1],
-    [-7.0, -1.2, 1.3, 1],
+    [-7.0, -2.5, 1.3, 1],
     [-6.9, 1.4, 1.2, 4],
     [-6.6, 4.0, 1.3, 1],
     [-5.6, 6.0, 1.2, 1],
@@ -2089,25 +2099,36 @@ export function groot(): THREE.Group {
     if (z > 1.4 && z < 7.4 && Math.abs(x) < 5.2) continue;
     if (Math.hypot(x - pondX, z - pondZ) < 1.5) continue;
     tufts.push({ x, y: 0.2 + hAt(x, z), z });
-    if (i % 4 === 0) pebbles.push({ x, y: 0.2 + hAt(x, z), z, sx: 0.6, sz: 0.8 });
+    const nearDriveOrCellar = x < 0 && z > -3.6 && z < 1.0;
+    const nearFrontVisitors =
+      Math.hypot(x - 1.62, z - 1.28) < 1.2 || Math.hypot(x - 3.2, z - 3.6) < 1.2;
+    if (i % 4 === 0 && !nearDriveOrCellar && !nearFrontVisitors) {
+      pebbles.push({ x, y: 0.2 + hAt(x, z), z, sx: 0.24, sy: 0.2, sz: 0.28 });
+    }
   }
   grassTufts(g, tufts, ['#74804e', '#8d9770', '#5e7f38']);
   scatterRocks(g, pebbles, '#8c8069', '#b3a68c');
 
-  // #10 human scale on the manor approach road and at the tasting terrace.
-  person(g, -3.45, 0.25 + hAt(-3.45, -1.35), -1.35, 0.82, 0.35);
-  person(g, -2.85, 0.25 + hAt(-2.85, -1.28), -1.28, 0.78, 2.1);
-  person(g, 1.62, 0.25 + hAt(1.62, 1.28), 1.28, 0.8, -0.6);
-  bin(g, 2.95, 0.2 + hAt(2.95, 4.2), 4.2, 0.76, -0.4);
+  // #10 human scale on the manor front stoep and east lawn.
+  person(g, -0.95, 0.315, 0.72, 0.88, 0.35);
+  person(g, 0.85, 0.315, 0.74, 0.84, 2.1);
+  person(g, 1.62, 0.25 + hAt(1.62, 1.28), 1.28, 0.86, -0.6);
+  bin(g, 2.95, 0.2 + hAt(2.95, 4.2), 4.2, 0.24, -0.4);
 
   const bd = birds(g, 5, 3.5, 6);
-  g.userData.tick = (t: number) => {
+  g.userData.tick = (t: number, dt = 0.016) => {
     bd(t);
-    const p = (t * 0.045) % 1;
-    const x = -6.2 + p * 6.0;
-    const z = -1.5 + 0.85 * Math.sin(p * Math.PI * 0.9);
-    truck.position.set(x, 0.36 + hAt(x, z), z);
-    truck.rotation.y = -0.12 * Math.cos(p * Math.PI * 0.9);
+    const p = 0.1 + ((0.08 + t * 0.045) % 0.78);
+    driveVehicleAlongCurve(truck, grootCurve, p, {
+      laneOffsetLeft: 0.13,
+      deckHeightOffset: 0.008,
+      dt,
+      curveLength: grootLen,
+      duPerSec: 0.045,
+      time: t,
+      phase: 0,
+    });
+    grootLights.sync();
   };
   return g;
 }
@@ -2263,11 +2284,12 @@ export function hermanus(): THREE.Group {
   const viewSign = interpretiveSign('#d8a64a');
   viewSign.position.set(3.8, 0.22, -3.4);
   viewSign.rotation.y = -0.5;
-  viewSign.scale.setScalar(0.8);
+  viewSign.scale.setScalar(0.38);
   g.add(viewSign);
   const viewBench = benchProp();
   viewBench.position.set(4.55, 0.22, -2.75);
   viewBench.rotation.y = -0.5;
+  viewBench.scale.setScalar(0.46);
   g.add(viewBench);
 
   g.userData.tick = (t: number, dt = 0.016) => {
@@ -2450,7 +2472,7 @@ export function sani(): THREE.Group {
   const cvLen = cv.getLength();
   createSculptedRoad(g, cv, {
     segments: 112,
-    halfWidth: 0.27,
+    halfWidth: 0.34,
     shoulderWidth: 0.055,
     crownHeight: 0.012,
     skirtDepth: 0.9,
@@ -2531,7 +2553,7 @@ export function sani(): THREE.Group {
   grassTufts(g, tuftT, ['#85855e', '#a79a69', '#8f9154']);
   const saniKinds = ['safari', 'suv', 'bakkie'] as const;
   const cs = [0, 1, 2].map((i) => {
-    const c = createDetailedVehicle(saniKinds[i], ['#a6382e', '#d6d0c0', '#2e5d84'][i], 0.32, false);
+    const c = createDetailedVehicle(saniKinds[i], ['#a6382e', '#d6d0c0', '#2e5d84'][i], 0.48, false);
     g.add(c);
     return c;
   });
@@ -2546,7 +2568,7 @@ export function sani(): THREE.Group {
       const d = i % 2 ? 1 : -1;
       const u = (((t * 0.02 * d + i / 3) % 1) + 1) % 1;
       driveVehicleAlongCurve(c, cv, u, {
-        laneOffsetLeft: 0.115,
+        laneOffsetLeft: 0.145,
         deckHeightOffset: 0.011,
         dt,
         curveLength: cvLen,
@@ -3001,13 +3023,13 @@ export function knysna(): THREE.Group {
     '#8a4a38',
     '#4a5f70',
   ]);
-  add(g, CB(0.65, 0.06, 0.42, 0.015), MWood('#856846', 0.88), 2.35, 3.44, -0.5);
+  add(g, CB(0.68, 0.08, 0.46, 0.015), MWood('#856846', 0.88), 2.52, 3.61, -0.52);
   addStreetLampSet(g, [
-    { x: 2.1, y: 3.47, z: -0.35, kind: 'lantern', scale: 0.76, color: '#ffd482', poolRadius: 0.68 },
-    { x: 2.65, y: 3.47, z: -0.7, kind: 'lantern', scale: 0.76, color: '#ffd482', poolRadius: 0.68 },
+    { x: 2.28, y: 3.6, z: -0.44, kind: 'lantern', scale: 0.76, color: '#ffd482', poolRadius: 0.68 },
+    { x: 2.76, y: 3.6, z: -0.7, kind: 'lantern', scale: 0.76, color: '#ffd482', poolRadius: 0.68 },
     {
       x: 3.25,
-      y: 3.47,
+      y: 3.6,
       z: -0.45,
       kind: 'lantern',
       scale: 0.76,
@@ -3017,10 +3039,10 @@ export function knysna(): THREE.Group {
   ]);
 
   // #10 viewpoint visitors + town-side bin and a small taxi rank shelter.
-  person(g, 2.18, 3.47, -0.52, 0.78, -0.6);
-  person(g, 2.58, 3.47, -0.44, 0.74, 2.4);
-  bin(g, 2.95, 3.44, -0.62, 0.66, 0.2);
-  taxiShelter(g, 0.35, 0.24, -3.15, 0.72, 0.35);
+  person(g, 2.42, 3.65, -0.54, 0.54, -0.6);
+  person(g, 2.64, 3.65, -0.5, 0.52, 2.4);
+  bin(g, 2.95, 3.6, -0.62, 0.18, 0.2);
+  taxiShelter(g, 0.35, 0.24, -3.15, 0.32, 0.35);
 
   // Dense lush indigenous Outeniqua coastal canopy crowning West Head & steep slopes
   const bushT: InstanceTransform[] = [];
@@ -3028,23 +3050,29 @@ export function knysna(): THREE.Group {
     const west = i < 28;
     const cx = west ? -3.8 : 3.6;
     const cz = west ? -0.4 : -0.8;
-    const top = west ? 4.08 : 3.48;
+    const top = west ? 4.08 : 3.58;
     const a = R(i + 80) * 6.28;
     const r = R(i + 90) * (west ? 1.65 : 1.3);
+    const bx = cx + r * Math.cos(a);
+    const bz = cz + r * Math.sin(a);
+    if (!west && (Math.hypot(bx - 2.52, bz + 0.52) < 0.9 || Math.hypot(bx - 2.95, bz + 0.62) < 0.55)) {
+      continue;
+    }
     bushT.push({
-      x: cx + r * Math.cos(a),
+      x: bx,
       y: top + 0.08,
-      z: cz + r * Math.sin(a),
+      z: bz,
       sx: west ? 0.56 : 0.45,
       sy: west ? 0.38 : 0.28,
       sz: west ? 0.56 : 0.45,
     });
   }
-  instancedMeshes(g, new THREE.IcosahedronGeometry(0.3, 1), Mc('#455e3d'), bushT, [
+  const knysnaBushIm = instancedMeshes(g, new THREE.IcosahedronGeometry(0.3, 1), Mc('#455e3d'), bushT, [
     '#455e3d',
     '#4f6748',
     '#637d50',
   ]);
+  if (knysnaBushIm) markNoGroundHit(knysnaBushIm);
   // #11 named species: yellowwood in the indigenous Outeniqua canopy.
   for (let i = 0; i < 9; i++) {
     const wx = -3.8 + (R(i + 100) - 0.5) * 3.0;
@@ -3052,7 +3080,11 @@ export function knysna(): THREE.Group {
     if (i % 3 === 0) yellowwood(g, wx, 1.8, wz, 0.88);
     else tree(g, wx, wz, 0.85, 1, 1.8);
     if (i < 6) {
-      tree(g, 3.6 + (R(i + 120) - 0.5) * 2.6, -0.8 + (R(i + 130) - 0.5) * 2.6, 0.72, 2, 1.4);
+      const ex = 3.6 + (R(i + 120) - 0.5) * 2.6;
+      const ez = -0.8 + (R(i + 130) - 0.5) * 2.6;
+      if (Math.hypot(ex - 2.52, ez + 0.52) >= 0.9 && Math.hypot(ex - 2.95, ez + 0.62) >= 0.55) {
+        tree(g, ex, ez, 0.72, 2, 1.4);
+      }
     }
   }
 
@@ -3367,8 +3399,8 @@ export function donkin(): THREE.Group {
 
   // #10 human-scale context on the Route 67 walkway (kept lean: the shelter
   // pushed this compact slice over its triangle budget).
-  person(g, -2.05, 1.47, 1.58, 0.8, 0.5);
-  person(g, 1.05, 1.47, 0.48, 0.78, -1.1);
+  person(g, -2.05, 1.47, 1.58, 0.7, 0.5);
+  person(g, 0.62, 1.47, 0.25, 0.68, -1.1);
 
   for (let i = 0; i < 5; i++) tree(g, -3 + i * 1.1, -1.8 + R(i) * 0.6, 0.8, 1, 1.45);
   const ship = boat('#b23a2c', 2.2);
@@ -4271,7 +4303,7 @@ export function orlando(): THREE.Group {
     [0.2, -4.4, 1.2, 'sedan', '#b5483a'],
   ];
   const parkedCars = parkedSpecs.map(([x, z, ry, kind, col]) => {
-    const c = createDetailedVehicle(kind, col, 0.42, false);
+    const c = createDetailedVehicle(kind, col, 0.58, false);
     c.position.set(x, orlandoGroundHeight(x, z), z);
     c.rotation.y = ry;
     g.add(c);

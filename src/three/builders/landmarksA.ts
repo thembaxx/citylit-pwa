@@ -22,6 +22,7 @@ import {
   instancedMeshes,
   litWindowMaterial,
   M,
+  markNoGroundHit,
   MBark,
   Mc,
   MCascade,
@@ -361,7 +362,7 @@ export function table(): THREE.Group {
   add(g, C(0.05, 0.09, 0.13, 8), beaconStone, 2.52, 3.04, -0.8);
   const trailSign = interpretiveSign('#d8a64a', ['TABLE MOUNTAIN', 'TAFELBERG']);
   trailSign.position.set(3.15, 2.68, 0.35);
-  trailSign.scale.setScalar(0.7);
+  trailSign.scale.setScalar(0.35);
   g.add(trailSign);
   // Lower & Upper Cableway stations with curved steel roof decks + volumetric sagged cables
   const cableMat = M('#2d333b', 0.38, 0.78);
@@ -712,7 +713,8 @@ export function union(): THREE.Group {
     hedgeTransforms.push({ x: i * 1.25, y: 0.16, z: 3.25 });
     hedgeTransforms.push({ x: i * 1.25 + 0.6, y: 0.14, z: 3.75 });
   }
-  instancedMeshes(g, new THREE.ConeGeometry(0.2, 0.65, 10), hd, hedgeTransforms);
+  const hedgeIm = instancedMeshes(g, new THREE.ConeGeometry(0.2, 0.65, 10), hd, hedgeTransforms);
+  if (hedgeIm) markNoGroundHit(hedgeIm);
 
   const postTransforms: InstanceTransform[] = [];
   for (let i = 0; i < 28; i++) postTransforms.push({ x: -5.9 + i * 0.44, y: 0.95, z: 0.15 });
@@ -794,16 +796,16 @@ export function union(): THREE.Group {
   // Human-scale context on the terraced gardens (#10) + SA flagpoles.
   (
     [
-      [-3.4, 0.24, 2.25, 0.2],
-      [-1.2, 0.44, 1.5, 1.4],
-      [1.4, 0.24, 2.25, 2.8],
-      [3.5, 0.44, 1.5, 4.3],
-      [-2.2, 0.07, 4.6, 1.0],
-      [2.2, 0.07, 4.6, 4.0],
+      [-0.45, 0.23, 2.18, 0.2],
+      [0.35, 0.43, 1.35, 1.4],
+      [1.75, 0.24, 2.35, 2.8],
+      [-3.85, 0.44, 1.35, 4.3],
+      [-2.35, 0.08, 3.92, 1.0],
+      [2.35, 0.08, 3.92, 4.0],
     ] as const
   ).forEach(([x, y, z, ry]) => person(g, x, y, z, 0.95, ry));
-  flagpole(g, -4.5, 0.18, 3.25, 1, 0, '#007749');
-  flagpole(g, 4.5, 0.18, 3.25, 1, 0, '#007749');
+  flagpole(g, -4.5, 0.18, 3.25, 0.85, 0, '#007749');
+  flagpole(g, 4.5, 0.18, 3.25, 0.85, 0, '#007749');
 
   add(g, CB(13.2, 0.06, 0.96, 0.02), plaza, 0, 0.04, 4.6);
   const laneT: InstanceTransform[] = [];
@@ -811,8 +813,8 @@ export function union(): THREE.Group {
   instancedMeshes(g, CB(0.32, 0.008, 0.03, 0.004), M('#d8d2c4', 0.85), laneT);
   const unionKinds = ['sedan', 'suv', 'sedan', 'bakkie'] as const;
   const cars = ['#8d2f2b', '#dedad2', '#2a6fd3', '#d8a53a'].map((col, i) => {
-    const c = createDetailedVehicle(unionKinds[i], col, 0.26, false);
-    const lane = leftLaneOffset(i % 2 ? 1 : -1, 0, 0.18);
+    const c = createDetailedVehicle(unionKinds[i], col, 0.62, false);
+    const lane = leftLaneOffset(i % 2 ? 1 : -1, 0, 0.23);
     c.position.set(0, 0.07, 4.6 + lane.z);
     c.rotation.y = headingYaw(i % 2 ? 1 : -1, 0);
     g.add(c);
@@ -1228,7 +1230,7 @@ export function bridge(): THREE.Group {
 
   // Commuters on the two narrow sidewalks (#10) — merged, shared-material silhouettes.
   [-6.1, -3.4, 1.3, 5.2].forEach((x, i) =>
-    person(g, x, 1.78, i % 2 ? 0.68 : -0.68, 0.85, i % 2 ? 0 : Math.PI)
+    person(g, x, 1.78, i % 2 ? 0.65 : -0.65, 0.84, i % 2 ? 0 : Math.PI)
   );
 
   const bridgeKinds = ['sedan', 'suv', 'bakkie', 'sedan'] as const;
@@ -1236,8 +1238,8 @@ export function bridge(): THREE.Group {
     // Left-hand traffic: eastbound keeps left (north, -Z), westbound keeps
     // left (south, +Z). Lights are batched below instead of per-car meshes.
     const dirX = i % 2 ? 1 : -1;
-    const lane = leftLaneOffset(dirX, 0, 0.35);
-    const c = createDetailedVehicle(bridgeKinds[i], ['#c33', '#dedad2', '#36c', '#fc3'][i], 0.5, false);
+    const lane = leftLaneOffset(dirX, 0, 0.31);
+    const c = createDetailedVehicle(bridgeKinds[i], ['#c33', '#dedad2', '#36c', '#fc3'][i], 0.64, false);
     c.position.set(0, 1.77, lane.z);
     c.rotation.y = headingYaw(dirX, 0);
     g.add(c);
@@ -1933,7 +1935,7 @@ export function capePoint(): THREE.Group {
   const roadLen = roadCurve.getLength();
   createSculptedRoad(g, roadCurve, {
     segments: 88,
-    halfWidth: 0.26,
+    halfWidth: 0.36,
     shoulderWidth: 0.05,
     crownHeight: 0.012,
     skirtDepth: 0.76,
@@ -1958,13 +1960,13 @@ export function capePoint(): THREE.Group {
   addTunnelPortal(g, roadStart, roadCurve.getTangentAt(0).negate(), {
     stoneColor: '#6d6759',
     trimColor: '#b5ab94',
-    scale: 0.74,
-    roadWidth: 0.56,
+    scale: 0.92,
+    roadWidth: 0.72,
   });
 
   const capeKinds = ['sedan', 'suv', 'bakkie'] as const;
   const roadCars = ['#c33', '#e8c84a', '#e3e1da'].map((col, i) => {
-    const c = createDetailedVehicle(capeKinds[i], col, i === 1 ? 0.3 : 0.26, false);
+    const c = createDetailedVehicle(capeKinds[i], col, i === 1 ? 0.52 : 0.48, false);
     g.add(c);
     return c;
   });
@@ -2133,7 +2135,7 @@ export function capePoint(): THREE.Group {
       const dir = i % 2 ? -1 : 1;
       const u = (((t * 0.028 * dir + i / 3) % 1) + 1) % 1;
       driveVehicleAlongCurve(c, roadCurve, u, {
-        laneOffsetLeft: 0.115,
+        laneOffsetLeft: 0.155,
         deckHeightOffset: 0.011,
         dt,
         curveLength: roadLen,
@@ -2224,13 +2226,13 @@ export function bokaap(): THREE.Group {
   g.add(houseRows);
   instancedMeshes(g, CB(0.4, 0.07, 0.16, 0.02), MWood('#6a4a32', 0.86), benchT);
 
-  // Lane life (#10): stoep silhouettes, washing lines across the lanes, wheelie bins.
-  person(g, -2.6, 0.34, 3.32, 0.9, 0.6);
-  person(g, 1.4, 1.09, 1.81, 0.86, 2.5);
-  washingLine(g, -1.2, 0.34, 2.6, 1, 0);
-  washingLine(g, 2.4, 1.09, 1.05, 0.9, 0.2);
-  bin(g, -3.9, 0.34, 3.3, 0.8);
-  bin(g, 3.9, 1.09, 1.78, 0.8);
+  // Lane life (#10): stoep silhouettes, washing lines in side courtyards, wheelie bins.
+  person(g, -2.55, 0.38, 3.44, 0.9, 0.6);
+  person(g, 1.4, 1.15, 1.81, 0.86, 2.5);
+  washingLine(g, -5.45, 0.0, 2.6, 0.36, Math.PI / 2);
+  washingLine(g, 5.45, 0.0, 1.05, 0.34, Math.PI / 2);
+  bin(g, -3.9, 0.38, 3.44, 0.24);
+  bin(g, 3.9, 1.15, 1.81, 0.24);
 
   // Authentic flat-parapet Auwal Mosque (NO dome!) + arched green doors + 3-tier sage/white square minaret
   const sage = MPlaster('#6f8572', 0.78);
@@ -3422,7 +3424,7 @@ export function golden(): THREE.Group {
     centerLineDash: [0.22, 0.24],
   });
   const rvCars = [0, 1].map((i) => {
-    const c = createDetailedVehicle(i === 0 ? 'suv' : 'bakkie', i === 0 ? '#d8d4c8' : '#3a6289', 0.34, false);
+    const c = createDetailedVehicle(i === 0 ? 'suv' : 'bakkie', i === 0 ? '#d8d4c8' : '#3a6289', 0.58, false);
     g.add(c);
     return c;
   });
@@ -3465,7 +3467,7 @@ export function golden(): THREE.Group {
       const dir = i % 2 ? -1 : 1;
       const u = (((t * 0.045 * dir + i * 0.45) % 1) + 1) % 1;
       driveVehicleAlongCurve(c, r712, u, {
-        laneOffsetLeft: 0.16,
+        laneOffsetLeft: 0.18,
         deckHeightOffset: 0.011,
         dt,
         curveLength: r712Len,
@@ -3837,7 +3839,7 @@ export function ponte(): THREE.Group {
     const c = createDetailedVehicle(
       ponteKinds[i % 4],
       ['#c33', '#eee', '#36c', '#fc3', '#2a9d8f', '#222', '#e76f51', '#ddd'][i],
-      0.45,
+      0.62,
       false
     );
     g.add(c);
@@ -3851,7 +3853,7 @@ export function ponte(): THREE.Group {
       const r = i % 2 ? 5.1 : 5.45;
       const tx = d > 0 ? -Math.sin(a) : Math.sin(a);
       const tz = d > 0 ? Math.cos(a) : -Math.cos(a);
-      const lane = leftLaneOffset(tx, tz, 0.22);
+      const lane = leftLaneOffset(tx, tz, 0.24);
       c.position.set(r * Math.cos(a) + lane.x, 0.2, r * Math.sin(a) + lane.z);
       c.rotation.y = headingYaw(tx, tz);
       spinAndBounceVehicle(c, r * 0.22, t, dt, i * 0.9, 0.09 * d);
@@ -4150,11 +4152,12 @@ export function boulders(): THREE.Group {
   const colonySign = interpretiveSign('#d8a64a');
   colonySign.position.set(1.2, boardBaseY + 0.12, -3.2);
   colonySign.rotation.y = -Math.PI / 2;
-  colonySign.scale.setScalar(0.8);
+  colonySign.scale.setScalar(0.36);
   g.add(colonySign);
   const colonyBench = bench();
   colonyBench.position.set(2.0, bouldersGroundHeight(2.0, -2.5) + 0.08, -2.5);
   colonyBench.rotation.y = -Math.PI / 2;
+  colonyBench.scale.setScalar(0.44);
   g.add(colonyBench);
 
   // Foxy Beach timber boardwalk raised on timber piers above sandy cove relief
@@ -4425,7 +4428,7 @@ export function orlando(): THREE.Group {
   add(g, new THREE.TorusGeometry(5.22, 0.032, 5, 64).rotateX(Math.PI / 2), kerbMat, 0, 0.208, 0);
 
   const oc = [0, 1, 2, 3, 4].map((i) => {
-    const c = car(['#b85e50', '#ddd', '#458f96', '#be8655', '#6a7478'][i], 0.5, false);
+    const c = car(['#b85e50', '#ddd', '#458f96', '#be8655', '#6a7478'][i], 0.58, false);
     g.add(c);
     return c;
   });
@@ -4440,7 +4443,7 @@ export function orlando(): THREE.Group {
       const a = i * 1.25 + t * 0.2;
       const tx = -Math.sin(a);
       const tz = Math.cos(a);
-      const lane = leftLaneOffset(tx, tz, 0.24);
+      const lane = leftLaneOffset(tx, tz, 0.1);
       c.position.set(4.9 * Math.cos(a) + lane.x, 0.21, 4.9 * Math.sin(a) + lane.z);
       c.rotation.y = headingYaw(tx, tz);
       spinAndBounceVehicle(c, 4.9 * 0.2, t, dt, i * 1.1, 0.1);

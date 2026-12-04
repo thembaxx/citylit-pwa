@@ -1417,6 +1417,15 @@ function getGrassMaterial(): THREE.MeshStandardMaterial {
   return grassMatShared;
 }
 
+export function markNoGroundHit(obj: THREE.Object3D): void {
+  obj.userData.noGroundHit = true;
+  obj.traverse((child) => {
+    if ((child as THREE.Mesh).isMesh || child instanceof THREE.LOD) {
+      child.userData.noGroundHit = true;
+    }
+  });
+}
+
 export function grassTufts(
   g: THREE.Object3D,
   items: readonly InstanceTransform[],
@@ -1464,7 +1473,8 @@ export function grassTufts(
   }
   const mat = getGrassMaterial();
   const cols = items.map((_, i) => palette[i % palette.length]);
-  instancedMeshes(g, tuftGeoCache, mat, items, cols);
+  const im = instancedMeshes(g, tuftGeoCache, mat, items, cols);
+  if (im) markNoGroundHit(im);
 }
 
 interface TreePart {
@@ -1912,6 +1922,7 @@ export function finalizeTreeBatch(g: THREE.Object3D): void {
       im.instanceMatrix.needsUpdate = true;
       if (im.instanceColor) im.instanceColor.needsUpdate = true;
       im.computeBoundingSphere();
+      markNoGroundHit(im);
     }
     im2.userData.noShadow = true;
     im2.castShadow = false;
@@ -1920,6 +1931,7 @@ export function finalizeTreeBatch(g: THREE.Object3D): void {
     lod.addLevel(im0, 0);
     lod.addLevel(im1, 21.5);
     lod.addLevel(im2, 28.5);
+    markNoGroundHit(lod);
     g.add(lod);
   });
 }
@@ -2548,7 +2560,18 @@ export function settleVehicles(root: THREE.Object3D, maxSnap = 1.2): number {
   const targets: THREE.Mesh[] = [];
   root.traverse((o) => {
     const m = o as THREE.Mesh;
-    if (m.isMesh && o.visible && !skip.has(o) && !o.userData.noGroundHit) targets.push(m);
+    if (!m.isMesh || !o.visible || skip.has(o)) return;
+    let cur: THREE.Object3D | null = o;
+    let excluded = false;
+    while (cur) {
+      if (cur.userData?.noGroundHit) {
+        excluded = true;
+        break;
+      }
+      if (cur === root) break;
+      cur = cur.parent;
+    }
+    if (!excluded) targets.push(m);
   });
   if (!targets.length) return 0;
   const ray = new THREE.Raycaster();
@@ -3149,6 +3172,8 @@ function kitHolder(
  * single mesh per site. `markGrounded()` hands the soles to the engine's settle
  * stage, so a figure placed on a terraced plaza stands on the terrace.
  */
+export const PERSON_HEIGHT_SCALE = 0.2;
+
 export function person(
   g: THREE.Object3D,
   x: number,
@@ -3157,7 +3182,8 @@ export function person(
   sc = 1,
   ry = 0
 ): THREE.Group {
-  const h = kitHolder(g, x, y, z, sc, ry);
+  const effectiveScale = (sc > 0 ? sc : 1) * PERSON_HEIGHT_SCALE;
+  const h = kitHolder(g, x, y, z, effectiveScale, ry);
   // A crowd of identical coat-and-trouser clones is the strongest same-asset
   // tell in a wide shot, so each figure draws from a small fixed palette. M()
   // caches by colour and roughness, so six coats still merge into six material
@@ -3298,7 +3324,9 @@ export function fynbos(
     stem.rotation.set(-Math.sin(a) * 0.16, 0, Math.cos(a) * 0.16);
     add(h, new THREE.SphereGeometry(0.035, 6, 4), bloom, px * 1.3, 0.5, pz * 1.3);
   }
-  return mergeByMaterial(h);
+  const built = mergeByMaterial(h);
+  markNoGroundHit(built);
+  return built;
 }
 
 /** Silver tree: layered silvery foliage whorls above a forked bole. */
@@ -3333,7 +3361,9 @@ export function silverTree(
     );
   }
   add(h, new THREE.ConeGeometry(0.12, 0.24, 6), silver, 0, 1.06, 0);
-  return mergeByMaterial(h);
+  const built = mergeByMaterial(h);
+  markNoGroundHit(built);
+  return built;
 }
 
 /** Protea: stiff leaves around two coprime pink-ivory flower heads. */
@@ -3376,7 +3406,9 @@ export function protea(
       );
     }
   }
-  return mergeByMaterial(h);
+  const built = mergeByMaterial(h);
+  markNoGroundHit(built);
+  return built;
 }
 
 /** Marula: stout bleached bole, spreading crown and a couple of fruit. */
@@ -3412,7 +3444,9 @@ export function marula(
   }
   add(h, new THREE.SphereGeometry(0.05, 6, 5), fruit, 0.14, 0.72, 0.11);
   add(h, new THREE.SphereGeometry(0.05, 6, 5), fruit, -0.12, 0.76, -0.09);
-  return mergeByMaterial(h);
+  const built = mergeByMaterial(h);
+  markNoGroundHit(built);
+  return built;
 }
 
 /** Yellowwood: tall straight bole with tiered, drooping conifer boughs. */
@@ -3443,7 +3477,9 @@ export function yellowwood(
   for (let i = 0; i < 3; i++) {
     add(h, new THREE.ConeGeometry(0.26 - i * 0.055, 0.4, 7), leaf, 0, 0.82 + i * 0.17, 0);
   }
-  return mergeByMaterial(h);
+  const built = mergeByMaterial(h);
+  markNoGroundHit(built);
+  return built;
 }
 
 /**
@@ -3510,6 +3546,7 @@ export function jacaranda(
       if (child instanceof THREE.Mesh && child.material === bloom) child.visible = false;
     });
   }
+  markNoGroundHit(built);
   return built;
 }
 
@@ -3546,7 +3583,9 @@ export function camelthorn(
     ).scale.y = 0.32;
   }
   add(h, new THREE.SphereGeometry(0.23, 8, 5), canopy, 0, 0.93, 0).scale.y = 0.3;
-  return mergeByMaterial(h);
+  const built = mergeByMaterial(h);
+  markNoGroundHit(built);
+  return built;
 }
 
 /** Milkwood: dense coastal evergreen with a low, rounded, glossy crown. */
@@ -3580,5 +3619,7 @@ export function milkwood(
     );
   }
   add(h, new THREE.IcosahedronGeometry(0.24, 0), lit, 0, 0.98, 0);
-  return mergeByMaterial(h);
+  const built = mergeByMaterial(h);
+  markNoGroundHit(built);
+  return built;
 }

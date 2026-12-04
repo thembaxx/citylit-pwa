@@ -254,12 +254,22 @@ type VisualReviewMode = 'none' | 'neutral' | 'silhouette' | 'normals' | 'wirefra
  * what is under a point. Every prop in `ignore` is excluded from the ray, so
  * the answer is always terrain or deck and never another prop's roof.
  */
+function hasNoGroundHit(object: THREE.Object3D, root: THREE.Object3D): boolean {
+  let cur: THREE.Object3D | null = object;
+  while (cur) {
+    if (cur.userData?.noGroundHit) return true;
+    if (cur === root) break;
+    cur = cur.parent;
+  }
+  return false;
+}
+
 function makeGroundProbe(group: THREE.Object3D, ignore: Iterable<THREE.Object3D>): GroundProbe {
   const ignored = new Set<THREE.Object3D>(ignore);
   const targets: THREE.Object3D[] = [];
   group.traverse((object) => {
     if (!(object as THREE.Mesh).isMesh) return;
-    if (ignored.has(object) || object.userData.noGroundHit) return;
+    if (ignored.has(object) || hasNoGroundHit(object, group)) return;
     targets.push(object);
   });
   const raycaster = new THREE.Raycaster();
@@ -2475,7 +2485,7 @@ export class CitylitEngine {
       deltas.length = 0;
       for (const point of anchor.points) {
         world.set(point.x, point.y, point.z).applyMatrix4(object.matrixWorld);
-        const surface = probe(world.x, world.z, world.y + maxSnap);
+        const surface = probe(world.x, world.z, world.y + 0.25);
         if (surface === null) continue;
         const delta = surface - world.y;
         if (Math.abs(delta) <= maxSnap) deltas.push(delta);

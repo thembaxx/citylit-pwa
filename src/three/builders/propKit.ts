@@ -9,6 +9,7 @@ import {
   G,
   instancedMeshes,
   M,
+  markNoGroundHit,
   MSteel,
   MStone,
   mergeByMaterial,
@@ -83,7 +84,9 @@ export function interpretiveSign(accent = '#d8a64a', lines: readonly string[] = 
   add(g, CB(0.78, 0.46, 0.05, 0.02), panel, 0, 1.12, 0);
   add(g, CB(0.66, 0.035, 0.056, 0.008), trim, 0, 1.22, 0.01);
   add(g, CB(0.48, 0.026, 0.056, 0.008), trim, -0.07, 1.11, 0.01);
-  return mergeByMaterial(g);
+  const built = mergeByMaterial(g);
+  markNoGroundHit(built);
+  return built;
 }
 
 /** Municipal street-name blade: bilingual, mounted on a short galvanised pole. */
@@ -97,7 +100,9 @@ export function streetNameBlade(
   const panel = signPanelMaterial(accent, [english, afrikaans]);
   add(g, C(0.035, 0.04, 1.4, 10), post, 0, 0.7, 0);
   add(g, CB(0.74, 0.3, 0.04, 0.012), panel, 0.24, 1.3, 0);
-  return mergeByMaterial(g);
+  const built = mergeByMaterial(g);
+  markNoGroundHit(built);
+  return built;
 }
 
 export function picnicTable(): THREE.Group {
@@ -110,7 +115,9 @@ export function picnicTable(): THREE.Group {
     add(g, CB(1.65, 0.07, 0.27, 0.02), top, 0, 0.33, x < 0 ? -0.52 : 0.52);
     add(g, B(0.07, 0.3, 0.07), legs, x, 0.16, x < 0 ? -0.52 : 0.52);
   }
-  return mergeByMaterial(g);
+  const built = mergeByMaterial(g);
+  markNoGroundHit(built);
+  return built;
 }
 
 export function crateStack(count = 3): THREE.Group {
@@ -137,6 +144,7 @@ export function crateStack(count = 3): THREE.Group {
     strap,
     transforms.map((t) => ({ ...t, y: t.y - 0.12 }))
   );
+  markNoGroundHit(g);
   return g;
 }
 
@@ -166,6 +174,7 @@ export function kraalFence(length = 4, posts = 6): THREE.Group {
     0.035,
     railMat
   );
+  markNoGroundHit(g);
   return g;
 }
 
@@ -185,7 +194,9 @@ export function cairn(height = 0.75): THREE.Group {
       (i % 3 ? -0.02 : 0.03) * i
     ).scale.set(1, 0.62, 0.88);
   }
-  return mergeByMaterial(g);
+  const built = mergeByMaterial(g);
+  markNoGroundHit(built);
+  return built;
 }
 
 /** Small bridge/notice lamp scaled for paths; never a real PointLight. */
@@ -196,7 +207,9 @@ export function pathMarker(): THREE.Group {
   add(g, C(0.035, 0.045, 0.9, 8), pole, 0, 0.45, 0);
   add(g, new THREE.SphereGeometry(0.09, 12, 8), lens, 0, 0.93, 0);
   add(g, C(0.11, 0.11, 0.03, 12), pole, 0, 0.02, 0);
-  return mergeByMaterial(g);
+  const built = mergeByMaterial(g);
+  markNoGroundHit(built);
+  return built;
 }
 
 /** Reusable folded canvas awning for market/coastal scenes. */
@@ -209,7 +222,9 @@ export function awning(width = 1.6): THREE.Group {
     add(g, C(0.025, 0.03, 1.05, 8), frame, x, 0.52, 0.38);
     add(g, C(0.025, 0.03, 1.05, 8), frame, x, 0.52, -0.38);
   }
-  return mergeByMaterial(g);
+  const built = mergeByMaterial(g);
+  markNoGroundHit(built);
+  return built;
 }
 
 /* ------------------------------------------------------------------ */
@@ -261,7 +276,9 @@ export function bin(
   for (const py of [0.3, 0.5, 0.7]) {
     add(h, B(0.47, 0.025, 0.43), lid, 0, py, 0);
   }
-  return mergeByMaterial(h);
+  const built = mergeByMaterial(h);
+  markNoGroundHit(built);
+  return built;
 }
 
 /**
@@ -306,7 +323,9 @@ export function flagpole(
   add(h, B(0.28, 0.06, 0.014), white, 0.15, 1.78, 0.008);
   add(h, B(0.28, 0.06, 0.014), accent, 0.15, 1.62, 0.008);
   add(h, C(0.05, 0.06, 0.04, 8), base, 0, 2.02, 0);
-  return mergeByMaterial(h);
+  const built = mergeByMaterial(h);
+  markNoGroundHit(built);
+  return built;
 }
 
 /** Washing line with a sagging cord and five pieces of coloured cloth. */
@@ -361,7 +380,9 @@ export function washingLine(
     const cloth = add(h, B(0.3, 0.34, 0.012), cloths[i], px, sag - 0.18, 0);
     cloth.rotation.z = (i % 2 ? 1 : -1) * 0.06;
   }
-  return mergeByMaterial(h);
+  const built = mergeByMaterial(h);
+  markNoGroundHit(built);
+  return built;
 }
 
 /** Taxi-rank shelter: roof, back panel, bench and route board. */
@@ -391,5 +412,7 @@ export function taxiShelter(
     add(h, B(0.06, 0.5, 0.34), frame, px, 0.3, -0.24);
   }
   add(h, CB(0.5, 0.34, 0.03, 0.014), roof, 0, 1.34, -0.41);
-  return mergeByMaterial(h);
+  const built = mergeByMaterial(h);
+  markNoGroundHit(built);
+  return built;
 }
