@@ -125,6 +125,59 @@ export function createWebGPUCompat(webgpu: WebGPUModule, tsl: TSLModule): WebGPU
     return material;
   }
 
+  /**
+   * Places base mist: the GLSL layer's fbm bank is approximated with a couple of
+   * drifting sine ridges, but it keeps the authored fog/deep colours and the
+   * radial alpha ramp. Without this the generic fallback drew an opaque white
+   * disc that blew out the horizon whenever fog density rose.
+   */
+  function tryPlacesMist(src: THREE.ShaderMaterial): THREE.Material | null {
+    const u = src.uniforms;
+    if (!u.uFogColor || !u.uFogDeepColor || !u.uFogDensity || !u.uTime) return null;
+    const fog = uniformColor(u.uFogColor, '#243044');
+    const deep = uniformColor(u.uFogDeepColor, '#131b2b');
+    const density = uniformNumber(u.uFogDensity, 0.0115);
+    const time = uniformNumber(u.uTime, 0);
+    const wind = u.uWind ? uniformNumber(u.uWind, 1) : null;
+    const sun = u.uSun ? uniformNumber(u.uSun, 1) : null;
+    const sunColor = u.uSunColor ? uniformColor(u.uSunColor, '#fff2d0') : null;
+
+    const world = tsl.positionWorld;
+    const driftX = time.mul(wind ? wind.mul(0.08).add(0.14) : 0.14);
+    const driftZ = time.mul(-0.06);
+    const bankA = tsl.sin(world.x.mul(0.55).add(driftX)).mul(0.5).add(0.5);
+    const bankB = tsl.cos(world.z.mul(0.47).sub(driftZ).add(1.7)).mul(0.5).add(0.5);
+    const bank = bankA.mul(bankB);
+
+    const radial = tsl.vec2(world.x, world.z).length();
+    const inner = tsl.smoothstep(2.6, 4.4, radial);
+    const outer = tsl.float(1).sub(tsl.smoothstep(5.8, 11.4, radial));
+    const densityNorm = tsl.clamp(density.sub(0.006).div(0.028), 0.14, 1.5);
+    // Clear skies sit just above the base density, so keep that thin; rain and
+    // the fog preset push it up and should read as a real bank of mist.
+    const thick = tsl.smoothstep(0.016, 0.032, density);
+    const alpha = tsl.clamp(
+      bank
+        .mul(inner)
+        .mul(outer)
+        .mul(densityNorm.mul(0.1).add(thick.mul(0.26))),
+      0,
+      0.42
+    );
+
+    const baseColor = tsl.mix(deep, fog, 0.55);
+    const color = sunColor && sun ? baseColor.add(sunColor.mul(sun).mul(0.06)) : baseColor;
+
+    const material = new webgpu.MeshBasicNodeMaterial();
+    material.colorNode = color;
+    material.opacityNode = alpha;
+    material.transparent = true;
+    material.depthWrite = false;
+    material.side = src.side;
+    material.fog = false;
+    return material;
+  }
+
   /** TSL versions of the two sky domes (procedural PMREM env and live weather sky). */
   function trySkyMaterial(src: THREE.ShaderMaterial): THREE.Material | null {
     const u = src.uniforms;
@@ -427,6 +480,12 @@ export function createWebGPUCompat(webgpu: WebGPUModule, tsl: TSLModule): WebGPU
       converted.set(material, sky);
       replacements.add(sky);
       return sky;
+    }
+    const mist = tryPlacesMist(src);
+    if (mist) {
+      converted.set(material, mist);
+      replacements.add(mist);
+      return mist;
     }
     const ridge = tryHorizonRing(src);
     if (ridge) {

@@ -1129,9 +1129,9 @@
     "semantic_hash": ""
   },
   "src/three/renderer/webgpuCompat.ts": {
-    "mtime": 1796398979.937621,
-    "seen": 1796399708.2882118,
-    "ast_hash": "ff59e49ed5bf84e1204cbcc385c61a73",
+    "mtime": 1796400752.748087,
+    "seen": 1796400806.141998,
+    "ast_hash": "f5bd2e4ac99cc0f7126a7658705e437b",
     "semantic_hash": ""
   },
   "docs/WEBGPU_AND_QUALITY.md": {
@@ -7206,12 +7206,6 @@
     "ast_hash": "30afd760e12b040c2cd6ec7e2c404652",
     "semantic_hash": ""
   },
-  ".rd-full.json": {
-    "mtime": 1796399650.0502343,
-    "seen": 1796399708.2854261,
-    "ast_hash": "5a04ed80d23090eea3a4d98a8669f127",
-    "semantic_hash": ""
-  },
   "server/memory.d.ts": {
     "mtime": 1796328482.482395,
     "seen": 1796396057.406327,
@@ -7332,192 +7326,6 @@
     "ast_hash": "3eff861b45c5fc5d1fd87e6386b605fd",
     "semantic_hash": ""
   },
-  ".shots/after2/globe-day.png": {
-    "mtime": 1796398408.3127985,
-    "seen": 1796399708.2891705,
-    "ast_hash": "ec1348dbcf48c0ef372159bccb739e07",
-    "semantic_hash": ""
-  },
-  ".shots/after2/globe-night.png": {
-    "mtime": 1796398409.3461416,
-    "seen": 1796399708.2891812,
-    "ast_hash": "ec1348dbcf48c0ef372159bccb739e07",
-    "semantic_hash": ""
-  },
-  ".shots/after2/hero-day.png": {
-    "mtime": 1796398375.8702166,
-    "seen": 1796399708.2891903,
-    "ast_hash": "dd84a17f65164d4cf8a09816ddaa6a29",
-    "semantic_hash": ""
-  },
-  ".shots/after2/hero-night.png": {
-    "mtime": 1796398383.873777,
-    "seen": 1796399708.2891989,
-    "ast_hash": "1f81aa0612a30898ca75db2b5b2af282",
-    "semantic_hash": ""
-  },
-  ".shots/after2/places-day.png": {
-    "mtime": 1796398404.8513057,
-    "seen": 1796399708.2892077,
-    "ast_hash": "32559c99d9f2d4c215a636b0189e11f3",
-    "semantic_hash": ""
-  },
-  ".shots/after2/places-night.png": {
-    "mtime": 1796398407.1582115,
-    "seen": 1796399708.289216,
-    "ast_hash": "dbf98a318e10f68f77485c25d98c25a6",
-    "semantic_hash": ""
-  },
-  ".shots/after3/globe-day.png": {
-    "mtime": 1796398587.4675074,
-    "seen": 1796399708.2892454,
-    "ast_hash": "d2389f80d3091e3ea66352d964062afd",
-    "semantic_hash": ""
-  },
-  ".shots/after3/globe-night.png": {
-    "mtime": 1796398588.4832866,
-    "seen": 1796399708.2892547,
-    "ast_hash": "f29ff94355f6c5d305b9c593c3a994c0",
-    "semantic_hash": ""
-  },
-  ".shots/after3/hero-day.png": {
-    "mtime": 1796398555.7469676,
-    "seen": 1796399708.289263,
-    "ast_hash": "2c4af8e37da59f004a33fc664e1ad522",
-    "semantic_hash": ""
-  },
-  ".shots/after3/hero-night.png": {
-    "mtime": 1796398563.1803071,
-    "seen": 1796399708.2892716,
-    "ast_hash": "bba6e18a3f7f50e67d75df32f3ad77b8",
-    "semantic_hash": ""
-  },
-  ".shots/after3/places-day.png": {
-    "mtime": 1796398582.2662852,
-    "seen": 1796399708.2892797,
-    "ast_hash": "e88eccc722edf549d5b93d5fe4507e3f",
-    "semantic_hash": ""
-  },
-  ".shots/after3/places-night.png": {
-    "mtime": 1796398584.5298939,
-    "seen": 1796399708.2892883,
-    "ast_hash": "ec1348dbcf48c0ef372159bccb739e07",
-    "semantic_hash": ""
-  },
-  ".shots/after/globe-day.png": {
-    "mtime": 1796398205.747468,
-    "seen": 1796399708.2892966,
-    "ast_hash": "a3e55e956c29e93d82fb3db717ad2519",
-    "semantic_hash": ""
-  },
-  ".shots/after/globe-night.png": {
-    "mtime": 1796398206.835966,
-    "seen": 1796399708.2893047,
-    "ast_hash": "4a65aa47c745a1eeb4618e964fd03ef1",
-    "semantic_hash": ""
-  },
-  ".shots/after/hero-day.png": {
-    "mtime": 1796398172.682594,
-    "seen": 1796399708.289313,
-    "ast_hash": "f813931b1545be8aa33455f55e3a7a0a",
-    "semantic_hash": ""
-  },
-  ".shots/after/hero-night.png": {
-    "mtime": 1796398180.660931,
-    "seen": 1796399708.2893212,
-    "ast_hash": "3b54e682fe0c8645e717f62fabdcead3",
-    "semantic_hash": ""
-  },
-  ".shots/after/places-day.png": {
-    "mtime": 1796398200.75436,
-    "seen": 1796399708.2893293,
-    "ast_hash": "cb8e6885e35fea375e84be996139f499",
-    "semantic_hash": ""
-  },
-  ".shots/after/places-night.png": {
-    "mtime": 1796398202.858215,
-    "seen": 1796399708.2893379,
-    "ast_hash": "28c2d092c719f53c7dec3d111ce72551",
-    "semantic_hash": ""
-  },
-  ".shots/before/globe-day.png": {
-    "mtime": 1796397416.2289493,
-    "seen": 1796399708.2893462,
-    "ast_hash": "388bba43c0ecaef65467c00ae7cd8229",
-    "semantic_hash": ""
-  },
-  ".shots/before/globe-night.png": {
-    "mtime": 1796397431.0495203,
-    "seen": 1796399708.289354,
-    "ast_hash": "cf45c27d67bcaf0d9abd1bdafefa22d4",
-    "semantic_hash": ""
-  },
-  ".shots/before/hero-00-12-sun-high-desktop.jpg": {
-    "mtime": 1796397243.8188686,
-    "seen": 1796399708.2893634,
-    "ast_hash": "9b554ae96b640f5d5a344fc8ccc80fd8",
-    "semantic_hash": ""
-  },
-  ".shots/before/hero-day.png": {
-    "mtime": 1796397350.893983,
-    "seen": 1796399708.2893724,
-    "ast_hash": "0baa49f17fa70d3c7d7330ff263253a7",
-    "semantic_hash": ""
-  },
-  ".shots/before/hero-night.png": {
-    "mtime": 1796397367.8590336,
-    "seen": 1796399708.2893806,
-    "ast_hash": "048859a0d541e1aad6d30dd789413e91",
-    "semantic_hash": ""
-  },
-  ".shots/before/places-day.png": {
-    "mtime": 1796397389.5634577,
-    "seen": 1796399708.2893894,
-    "ast_hash": "46ff9cb74b6eb0c339bfb5a1887a9c2d",
-    "semantic_hash": ""
-  },
-  ".shots/before/places-night.png": {
-    "mtime": 1796397395.8539152,
-    "seen": 1796399708.289398,
-    "ast_hash": "e1fcaf5bbd6197530cb5b090b980e749",
-    "semantic_hash": ""
-  },
-  ".shots/final/globe-day.png": {
-    "mtime": 1796399167.893051,
-    "seen": 1796399708.2894068,
-    "ast_hash": "218dff57012f87452ec71c0cf03e21cb",
-    "semantic_hash": ""
-  },
-  ".shots/final/globe-night.png": {
-    "mtime": 1796399168.8851805,
-    "seen": 1796399708.2894142,
-    "ast_hash": "470c41a59c93f450433b8c0e48681e87",
-    "semantic_hash": ""
-  },
-  ".shots/final/hero-day.png": {
-    "mtime": 1796399127.9127848,
-    "seen": 1796399708.289423,
-    "ast_hash": "d33a967c779afb657b231ea3078a1574",
-    "semantic_hash": ""
-  },
-  ".shots/final/hero-night.png": {
-    "mtime": 1796399139.8578377,
-    "seen": 1796399708.289432,
-    "ast_hash": "436e8b9b0f0dd53aa56c5c56af09edd5",
-    "semantic_hash": ""
-  },
-  ".shots/final/places-day.png": {
-    "mtime": 1796399159.9485495,
-    "seen": 1796399708.2894402,
-    "ast_hash": "67d951700144c0154e5e22d54e491f3b",
-    "semantic_hash": ""
-  },
-  ".shots/final/places-night.png": {
-    "mtime": 1796399164.1805367,
-    "seen": 1796399708.2894492,
-    "ast_hash": "a1573e768d9796193f2368cbf9656226",
-    "semantic_hash": ""
-  },
   ".shots/globe-day-check.png": {
     "mtime": 1796399325.8469296,
     "seen": 1796399708.2894585,
@@ -7564,6 +7372,126 @@
     "mtime": 1796399372.3977778,
     "seen": 1796399708.2895157,
     "ast_hash": "96a01a653c5c964e2eed7fe3557e3192",
+    "semantic_hash": ""
+  },
+  ".shots/fog-day-check.png": {
+    "mtime": 1796400558.1718018,
+    "seen": 1796400806.1463678,
+    "ast_hash": "e4fbc8bad52c44fe4a6d4b9490bdf4ff",
+    "semantic_hash": ""
+  },
+  ".shots/fog-night-check.png": {
+    "mtime": 1796400593.4180686,
+    "seen": 1796400806.1463773,
+    "ast_hash": "eeda194510d1e12726cc9885a1141981",
+    "semantic_hash": ""
+  },
+  ".shots/places-weather2/places-fog-day.png": {
+    "mtime": 1796400224.985757,
+    "seen": 1796400806.146453,
+    "ast_hash": "408507f9b9b10e3419b9f028a1c9b622",
+    "semantic_hash": ""
+  },
+  ".shots/places-weather2/places-fog-night.png": {
+    "mtime": 1796400251.5139012,
+    "seen": 1796400806.146585,
+    "ast_hash": "9d49fe7e399557b924f6dee4ec2c1f93",
+    "semantic_hash": ""
+  },
+  ".shots/places-weather2/places-rain-day.png": {
+    "mtime": 1796400199.107385,
+    "seen": 1796400806.1466994,
+    "ast_hash": "7091bf373a1f3fb57fc907d92a6f5f30",
+    "semantic_hash": ""
+  },
+  ".shots/places-weather2/places-rain-night.png": {
+    "mtime": 1796400232.9962847,
+    "seen": 1796400806.146774,
+    "ast_hash": "11f356da976b20d5ede5d93950f28477",
+    "semantic_hash": ""
+  },
+  ".shots/places-weather2/places-snow-day.png": {
+    "mtime": 1796400211.830335,
+    "seen": 1796400806.1467884,
+    "ast_hash": "757e583ba0dc5c7ec6c2217054360ebd",
+    "semantic_hash": ""
+  },
+  ".shots/places-weather2/places-snow-night.png": {
+    "mtime": 1796400241.775308,
+    "seen": 1796400806.146796,
+    "ast_hash": "72a5a1ce93a5646f84ed6e3eb3c68af5",
+    "semantic_hash": ""
+  },
+  ".shots/places-weather3/places-fog-day.png": {
+    "mtime": 1796400436.1580737,
+    "seen": 1796400806.1468034,
+    "ast_hash": "8d67d75bce42313f00c51d8ddf2386d7",
+    "semantic_hash": ""
+  },
+  ".shots/places-weather3/places-fog-night.png": {
+    "mtime": 1796400456.6255918,
+    "seen": 1796400806.1468098,
+    "ast_hash": "8b6896677b372deb36e25d0392e72cc0",
+    "semantic_hash": ""
+  },
+  ".shots/places-weather3/places-rain-day.png": {
+    "mtime": 1796400422.7325306,
+    "seen": 1796400806.1468165,
+    "ast_hash": "0869b9f71c25ba64b4e09b428db3ea1d",
+    "semantic_hash": ""
+  },
+  ".shots/places-weather3/places-rain-night.png": {
+    "mtime": 1796400443.4201164,
+    "seen": 1796400806.1468246,
+    "ast_hash": "1fc0b201b2737cd1fcaf9f379430da5d",
+    "semantic_hash": ""
+  },
+  ".shots/places-weather3/places-snow-day.png": {
+    "mtime": 1796400426.926753,
+    "seen": 1796400806.1468308,
+    "ast_hash": "391b11f0e63c0bef982f4e25c3e0ccf2",
+    "semantic_hash": ""
+  },
+  ".shots/places-weather3/places-snow-night.png": {
+    "mtime": 1796400449.950037,
+    "seen": 1796400806.1468685,
+    "ast_hash": "b3a71ebec2c6d7d3eccaf5a2516f111f",
+    "semantic_hash": ""
+  },
+  ".shots/places-weather/places-fog-day.png": {
+    "mtime": 1796400050.6323829,
+    "seen": 1796400806.1470463,
+    "ast_hash": "d52dc9f42ec3eb18301b74a9f0ff7f12",
+    "semantic_hash": ""
+  },
+  ".shots/places-weather/places-fog-night.png": {
+    "mtime": 1796400087.7510922,
+    "seen": 1796400806.1470623,
+    "ast_hash": "629f492bcdcfd231c9aabfa8cfa0bae8",
+    "semantic_hash": ""
+  },
+  ".shots/places-weather/places-rain-day.png": {
+    "mtime": 1796400027.3921514,
+    "seen": 1796400806.1470706,
+    "ast_hash": "d99b1627d2cf09dd44830ead3cca1bfb",
+    "semantic_hash": ""
+  },
+  ".shots/places-weather/places-rain-night.png": {
+    "mtime": 1796400064.4945977,
+    "seen": 1796400806.1470773,
+    "ast_hash": "bd34568f7fa7578625887d49408b82af",
+    "semantic_hash": ""
+  },
+  ".shots/places-weather/places-snow-day.png": {
+    "mtime": 1796400038.015214,
+    "seen": 1796400806.1470847,
+    "ast_hash": "31e43c6d6c912814c420fe8bb74ee295",
+    "semantic_hash": ""
+  },
+  ".shots/places-weather/places-snow-night.png": {
+    "mtime": 1796400077.5338826,
+    "seen": 1796400806.1470933,
+    "ast_hash": "178876b8d870d8ab0f0da433dfa0a74d",
     "semantic_hash": ""
   },
   "pnpm-lock.yaml": {
