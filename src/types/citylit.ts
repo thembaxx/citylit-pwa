@@ -218,7 +218,7 @@ export interface ForecastSlot {
 
 export type NoteCategory = 'memory' | 'photo' | 'history';
 
-export type CameraPreset = 'default' | 'aerial' | 'low' | 'detail';
+export type CameraPreset = 'default' | 'aerial' | 'low' | 'detail' | 'cinematic';
 
 export interface LandmarkNote {
   id: string;

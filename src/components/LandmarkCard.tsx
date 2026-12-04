@@ -12,6 +12,7 @@ import {
   Crosshair,
   Drone,
   Drop,
+  FilmStrip,
   Gauge,
   GlobeHemisphereEast,
   Heart,
@@ -161,6 +162,13 @@ const CAMERA_PRESETS: ReadonlyArray<{
     icon: MagnifyingGlass,
     emoji: '📸',
     description: 'Close-up of textures and fine detail',
+  },
+  {
+    id: 'cinematic',
+    label: 'Cinematic',
+    icon: FilmStrip,
+    emoji: '🎬',
+    description: 'Slow spline-guided sweeping orbit around the diorama',
   },
 ];
 
@@ -356,6 +364,7 @@ export function LandmarkCard({
     if (trackedIndex === count - 1 && index === 0) nextDir = 1;
     else if (trackedIndex === 0 && index === count - 1) nextDir = -1;
     setNavState({ current: index, dir: nextDir });
+    setActivePreset('default');
     setDraftNote('');
     setNoteCategory('memory');
     setEditingNoteId(null);

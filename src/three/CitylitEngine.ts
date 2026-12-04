@@ -149,6 +149,8 @@ import {
   type GroundSample,
   type GroundingReport,
 } from '../lib/groundAudit';
+import { CinematicCamera, type CinematicCameraDebugState } from './cinematic/CinematicCamera';
+import { DioramaPhysicsController, type PhysicsStats } from './dioramaPhysicsSystem';
 import type {
   PMREMGeneratorLike,
   RendererBackend,
@@ -653,6 +655,8 @@ export class CitylitEngine {
   private readonly dropNormalTmp = new THREE.Vector3();
   private readonly dropCenterTmp = new THREE.Vector3();
   private readonly dropSizeTmp = new THREE.Vector3();
+  private readonly dioramaPhysics = new DioramaPhysicsController();
+  private readonly cinematicCamera = new CinematicCamera();
 
   private callbacks: EngineCallbacks;
 
@@ -3086,6 +3090,14 @@ export class CitylitEngine {
     // so the build-time fit is confirmed/corrected here with final visibility.
     this.fitGroupToPlinth(this.currentGroup);
     this.heroRoot.add(this.currentGroup);
+    const initTick = this.currentGroup.userData.tick as
+      | ((t: number, dt: number) => void)
+      | undefined;
+    if (initTick) initTick(this.elapsed * this.motionScale, 0);
+    this.dioramaPhysics.mount(this.currentGroup, STAND_HALF - STAND_MARGIN);
+    this.dioramaPhysics.step(0);
+    this.animateVehicleNightLights(0, true);
+    this.stopCinematicSweep();
     this.callbacks.onLandmarkMounted?.(index);
     this.heroRoot.rotation.y = 0;
     this.heroRoot.scale.setScalar(1);
@@ -3689,6 +3701,7 @@ export class CitylitEngine {
     this.applyPostGrade();
 
     if (resolvedTheme === 'studio') {
+      this.stopCinematicSweep();
       this.scene.environment = this.roomEnvTex;
       this.targetBloomThreshold = 1.15;
       this.targetBloomStrength = 0.14;
@@ -3760,7 +3773,8 @@ export class CitylitEngine {
       !this.isSoftwareGl &&
       !this.globe.isOpen &&
       !this.places.isOpen &&
-      !this.isStudio();
+      !this.isStudio() &&
+      !this.cinematicCamera.isActive();
     this.controls.autoRotateSpeed = this.autoRotateSpeed;
   }
 
@@ -4141,6 +4155,7 @@ export class CitylitEngine {
   }
 
   openGlobe(visited: Set<number>): void {
+    this.stopCinematicSweep();
     this.weather.setSkyCloudsEnabled(true);
     this.cursorStrengthTarget = 0;
     WU.cursorStrength.value = 0;
@@ -4206,6 +4221,7 @@ export class CitylitEngine {
     province = 'All',
     activeLandmarkIndex?: number
   ): PlacesSelectionInfo {
+    this.stopCinematicSweep();
     this.cursorStrengthTarget = 0;
     WU.cursorStrength.value = 0;
     this.wakeStrengthTarget = 0;
@@ -4405,7 +4421,47 @@ export class CitylitEngine {
     this.lastCamAzimuth = az;
   }
 
+  startCinematicSweep(): void {
+    if (this.globe.isOpen || this.places.isOpen || this.isStudio()) return;
+    if (this.currentGroup && this.cinematicCamera.getDebugState().waypointCount === 0) {
+      this.fitHeroCamera();
+    }
+    this.lastInteractAt = this.elapsed;
+    this.camGoal = null;
+    this.camGoalOrbital = false;
+    this.targetGoalActive = false;
+    this.hasCustomFocus = false;
+    this.controls.autoRotate = false;
+    this.cinematicCamera.start(this.camera.position, this.controls.target);
+    ambientAudio.setSpatialFocusBoost(0.25);
+  }
+
+  stopCinematicSweep(): void {
+    if (!this.cinematicCamera.isActive()) return;
+    this.cinematicCamera.stop();
+    this.controls.autoRotate =
+      this.motionScale > 0 &&
+      !this.isSoftwareGl &&
+      !this.globe.isOpen &&
+      !this.places.isOpen &&
+      !this.isStudio();
+    ambientAudio.setSpatialFocusBoost(0);
+  }
+
+  isCinematicCameraActive(): boolean {
+    return this.cinematicCamera.isActive();
+  }
+
+  getCinematicCameraState(): CinematicCameraDebugState {
+    return this.cinematicCamera.getDebugState();
+  }
+
+  getPhysicsStats(): PhysicsStats {
+    return this.dioramaPhysics.getStats();
+  }
+
   flyCameraPreset(pos: [number, number, number]): void {
+    this.stopCinematicSweep();
     this.lastInteractAt = this.elapsed;
     this.camGoalOrbital = false;
     this.camStart.copy(this.camera.position);
@@ -4419,6 +4475,15 @@ export class CitylitEngine {
   applyCameraPreset(preset: CameraPreset): void {
     if (this.globe.isOpen || this.places.isOpen) return;
     this.lastInteractAt = this.elapsed;
+    if (preset === 'cinematic') {
+      if (this.isStudio()) {
+        this.frameStudioLandmark();
+        return;
+      }
+      this.startCinematicSweep();
+      return;
+    }
+    this.stopCinematicSweep();
     if (preset === 'default') {
       this.resetToDefaultOrientation();
       return;
@@ -4522,6 +4587,7 @@ export class CitylitEngine {
   }
 
   snapCompassHeading(headingDeg: number): void {
+    this.stopCinematicSweep();
     this.lastInteractAt = this.elapsed;
     if (this.globe.isOpen) {
       this.globe.resetView();
@@ -4567,6 +4633,7 @@ export class CitylitEngine {
   }
 
   rotateCameraAzimuth(deltaRad: number): void {
+    this.stopCinematicSweep();
     this.lastInteractAt = this.elapsed;
     this.camGoal = null;
     this.camGoalOrbital = false;
@@ -4631,6 +4698,7 @@ export class CitylitEngine {
   /** Smoothly glide both camera and orbit target toward an inspected fact pin. */
   private focusOnFactPoint(pt: THREE.Vector3): void {
     if (this.isStudio() || this.globe.isOpen || this.places.isOpen) return;
+    this.stopCinematicSweep();
     this.lastInteractAt = this.elapsed;
     this.camGoalOrbital = false;
     this.targetStart.copy(this.controls.target);
@@ -4748,6 +4816,7 @@ export class CitylitEngine {
 
   /** Smoothly animate camera and orbit target back to the default landmark orientation. */
   resetToDefaultOrientation(): void {
+    this.stopCinematicSweep();
     this.lastInteractAt = this.elapsed;
     ambientAudio.setSpatialFocusBoost(0);
     if (this.globe.isOpen) {
@@ -4963,6 +5032,16 @@ export class CitylitEngine {
 
     this.controls.target.copy(this.heroFitCenter);
     this.camera.position.copy(this.heroFitCenter).addScaledVector(this.heroFitDirection, distance);
+    this.cinematicCamera.configure(
+      box,
+      this.heroFitCenter,
+      distance,
+      this.camera.aspect,
+      compactScreen,
+      group,
+      this.controls.minDistance,
+      this.controls.maxDistance
+    );
     this.miniaturePass.setFocus(this.camera.position.distanceTo(this.heroFitCenter));
     this.camGoal = null;
     this.targetGoalActive = false;
@@ -5508,6 +5587,7 @@ export class CitylitEngine {
 
     const onControlStart = () => {
       this.isUserOrbiting = true;
+      this.stopCinematicSweep();
       this.hoveredHero = false;
       this.lastInteractAt = this.elapsed;
       this.updateDynamicAoState();
@@ -6218,6 +6298,11 @@ export class CitylitEngine {
           }
         }
 
+        if (this.cinematicCamera.isActive() && !this.isStudio() && this.camGoal === null) {
+          this.cinematicCamera.update(dt, this.motionScale, this.camera, this.controls.target);
+          this.miniaturePass.setFocus(this.camera.position.distanceTo(this.controls.target));
+        }
+
         // Advanced once per frame above, in every camera mode.
 
         // Smooth choreographed switch settle + card drag swipe parallax
@@ -6257,6 +6342,7 @@ export class CitylitEngine {
         if (tickFn) {
           tickFn(this.elapsed * this.motionScale, dt * this.motionScale);
         }
+        this.dioramaPhysics.step(dt * this.motionScale);
         for (let i = 0; i < this.activeAnimalLods.length; i++) {
           const target = this.activeAnimalLods[i];
           const setLod = target.userData.updateAnimalLod as (distance: number) => void;
@@ -6598,7 +6684,7 @@ export class CitylitEngine {
 
         // Gentle gyro tilt offset + responsive viewport framing. When inspecting a fact pin,
         // preserve the custom focus center until reset/reframe.
-        if (!this.isStudio() && !this.targetGoalActive) {
+        if (!this.isStudio() && !this.targetGoalActive && !this.cinematicCamera.isActive()) {
           if (this.hasCustomFocus) {
             this.controls.target.set(
               this.targetEnd.x + this.tiltOffsetX,
@@ -6656,6 +6742,7 @@ export class CitylitEngine {
           this.isUserOrbiting ||
           this.dissolvePhase > 0 ||
           this.camGoal !== null ||
+          this.cinematicCamera.isActive() ||
           this.timeLapsePlaying ||
           camDeltaSq >= 1e-6;
         const throttleMs = this.stageThrottle(heroActive, WU.cursorStrength.value < 0.01, 1.5);

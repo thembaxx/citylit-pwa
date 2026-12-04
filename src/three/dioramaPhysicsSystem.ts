@@ -1,0 +1,462 @@
+import * as THREE from 'three';
+import {
+  createPhysicsScratch,
+  stepPhysicsConstraints,
+  type AabbBox,
+  type PhysicsBodyCategory,
+  type PlinthXZBounds,
+  type RigidBodyState,
+} from '../lib/dioramaPhysics.ts';
+
+interface MountedBodyEntry {
+  readonly object: THREE.Object3D;
+  readonly body: RigidBodyState;
+  readonly isVehicle: boolean;
+  readonly directChildOfGroup: boolean;
+  readonly localHalfX: number;
+  readonly localHalfZ: number;
+}
+
+interface GroundCandidate {
+  readonly mesh: THREE.Mesh;
+  readonly box: AabbBox;
+  readonly isWater: boolean;
+}
+
+export interface PhysicsStats {
+  readonly dynamicBodies: number;
+  readonly staticObstacles: number;
+  readonly groundSurfaces: number;
+  readonly lastCorrections: number;
+}
+
+/**
+ * Lightweight rigid-body constraint runtime for mounted Three.js dioramas.
+ *
+ * Derives tight AABB colliders from every moving vehicle and animated animal mesh,
+ * probes terrain/road/bridge deck geometry beneath them, resolves body-vs-body and
+ * body-vs-obstacle intersections, and keeps every moving asset grounded inside the
+ * plinth bounds with zero per-frame heap allocations.
+ */
+export class DioramaPhysicsController {
+  private group: THREE.Group | null = null;
+  private readonly entries: MountedBodyEntry[] = [];
+  private readonly bodyList: RigidBodyState[] = [];
+  private readonly staticObstacles: AabbBox[] = [];
+  private readonly groundCandidates: GroundCandidate[] = [];
+  private plinthBounds: PlinthXZBounds = {
+    minX: -7.5,
+    maxX: 7.5,
+    minZ: -7.5,
+    maxZ: 7.5,
+    floorY: 0.02,
+  };
+  private lastCorrections = 0;
+
+  private readonly scratch = createPhysicsScratch();
+  private readonly raycaster = new THREE.Raycaster();
+  private readonly rayOrigin = new THREE.Vector3();
+  private readonly rayDown = new THREE.Vector3(0, -1, 0);
+  private readonly rayHits: THREE.Intersection[] = [];
+  private readonly boxTmp = new THREE.Box3();
+  private readonly sizeTmp = new THREE.Vector3();
+  private readonly worldPosTmp = new THREE.Vector3();
+  private readonly localPosTmp = new THREE.Vector3();
+  private readonly parentInvTmp = new THREE.Matrix4();
+  private activeProbeCategory: PhysicsBodyCategory = 'vehicle';
+
+  private readonly probeGround = (x: number, z: number, fromY: number): number | null => {
+    const group = this.group;
+    if (!group) return null;
+
+    // Convert group-local XZ + fromY into world space for Three.js Raycaster.
+    this.rayOrigin.set(x, fromY, z).applyMatrix4(group.matrixWorld);
+    this.rayDown.set(0, -1, 0);
+    const scaleY = Math.max(1e-4, group.scale.y);
+    this.raycaster.set(this.rayOrigin, this.rayDown);
+    this.raycaster.near = 0;
+    this.raycaster.far = 3.2 * scaleY;
+
+    let bestGroupY: number | null = null;
+    for (let i = 0; i < this.groundCandidates.length; i++) {
+      const cand = this.groundCandidates[i];
+      if (!cand.mesh.visible) continue;
+      // Ground vehicles and land animals should not snap onto ocean/river surfaces below decks.
+      if (cand.isWater && this.activeProbeCategory !== 'watercraft') continue;
+      if (
+        x < cand.box.minX - 0.08 ||
+        x > cand.box.maxX + 0.08 ||
+        z < cand.box.minZ - 0.08 ||
+        z > cand.box.maxZ + 0.08
+      ) {
+        continue;
+      }
+      this.rayHits.length = 0;
+      this.raycaster.intersectObject(cand.mesh, false, this.rayHits);
+      for (let h = 0; h < this.rayHits.length; h++) {
+        this.localPosTmp.copy(this.rayHits[h].point).applyMatrix4(this.parentInvTmp);
+        const hitY = this.localPosTmp.y;
+        // Pick the highest surface at or just under the probe window so cars on bridges
+        // stick to the deck and never drop onto terrain below.
+        if (hitY <= fromY + 0.04 && (bestGroupY === null || hitY > bestGroupY)) {
+          bestGroupY = hitY;
+        }
+      }
+    }
+    return bestGroupY;
+  };
+
+  mount(group: THREE.Group | null, fallbackWorldHalfXZ?: number): void {
+    this.group = group;
+    this.entries.length = 0;
+    this.bodyList.length = 0;
+    this.staticObstacles.length = 0;
+    this.groundCandidates.length = 0;
+    this.lastCorrections = 0;
+    if (!group) return;
+
+    group.updateWorldMatrix(true, true);
+    this.parentInvTmp.copy(group.matrixWorld).invert();
+
+    // 1. Collect dynamic rigid bodies: vehicles and animated land animals.
+    const dynamicSubtreeSet = new Set<THREE.Object3D>();
+    const dynamicObjects: Array<{
+      object: THREE.Object3D;
+      category: PhysicsBodyCategory;
+      isVehicle: boolean;
+    }> = [];
+
+    group.traverse((obj) => {
+      if (obj === group) return;
+      const isVehicle = obj.userData?.isVehicle === true;
+      const isQuadruped =
+        typeof obj.userData?.animate === 'function' &&
+        (obj.name.startsWith('quadruped:') ||
+          obj.name.includes('elephant') ||
+          obj.name.includes('penguin') ||
+          obj.name.includes('hippo') ||
+          obj.name.includes('flamingo') ||
+          obj.name.includes('dassie') ||
+          obj.name.includes('gemsbok'));
+
+      if (!isVehicle && !isQuadruped) return;
+      // Avoid double-registering nested child rigs inside already-registered parent bodies.
+      let ancestor: THREE.Object3D | null = obj.parent;
+      while (ancestor && ancestor !== group) {
+        if (dynamicSubtreeSet.has(ancestor)) return;
+        ancestor = ancestor.parent;
+      }
+
+      obj.traverse((child) => dynamicSubtreeSet.add(child));
+      dynamicObjects.push({
+        object: obj,
+        category: isVehicle ? 'vehicle' : 'animal',
+        isVehicle,
+      });
+    });
+
+    let nextId = 1;
+    for (const item of dynamicObjects) {
+      const box = this.measureMeshBoundsInGroupSpace(item.object, group);
+      if (box.isEmpty()) continue;
+      box.getSize(this.sizeTmp);
+
+      // Measure unrotated local half-extents by temporarily zeroing object Y rotation
+      const savedRotY = item.object.rotation.y;
+      const savedQuat = item.object.quaternion.clone();
+      item.object.rotation.y = 0;
+      const localBox = this.measureMeshBoundsInGroupSpace(item.object, group);
+      item.object.quaternion.copy(savedQuat);
+      item.object.rotation.y = savedRotY;
+      item.object.updateMatrixWorld(true);
+
+      const unrotSize = localBox.isEmpty() ? this.sizeTmp : localBox.getSize(new THREE.Vector3());
+      const localHalfX = Math.max(0.06, unrotSize.x * 0.43);
+      const localHalfZ = Math.max(0.06, unrotSize.z * 0.43);
+
+      // Extract position in `group` space
+      this.getObjectPositionInGroup(item.object, group, this.localPosTmp);
+
+      // Initial XZ extents projected from current yaw
+      const yaw = item.object.rotation.y;
+      const cosA = Math.abs(Math.cos(yaw));
+      const sinA = Math.abs(Math.sin(yaw));
+      const halfX = cosA * localHalfX + sinA * localHalfZ;
+      const halfY = Math.max(0.06, this.sizeTmp.y * 0.5);
+      const halfZ = sinA * localHalfX + cosA * localHalfZ;
+      const footOffsetY = box.min.y - this.localPosTmp.y;
+
+      const body: RigidBodyState = {
+        id: nextId++,
+        label: item.object.name || `${item.category}#${item.object.id}`,
+        category: item.category,
+        x: this.localPosTmp.x,
+        y: this.localPosTmp.y,
+        z: this.localPosTmp.z,
+        prevX: this.localPosTmp.x,
+        prevY: this.localPosTmp.y,
+        prevZ: this.localPosTmp.z,
+        vx: 0,
+        vy: 0,
+        vz: 0,
+        halfX,
+        halfY,
+        halfZ,
+        footOffsetY,
+        inverseMass: item.isVehicle ? 0.35 : 1.0,
+        restitution: 0.08,
+        grounded: true,
+        maxHoverGap: 0.025,
+        maxStepUp: item.isVehicle ? 0.2 : 0.25,
+        maxSnapDown: item.isVehicle ? 0.48 : 0.42,
+        kinematic: true,
+        collideStatic: true,
+        clampToPlinth: true,
+      };
+      this.entries.push({
+        object: item.object,
+        body,
+        isVehicle: item.isVehicle,
+        directChildOfGroup: item.object.parent === group,
+        localHalfX,
+        localHalfZ,
+      });
+      this.bodyList.push(body);
+    }
+
+    // 2. Collect ground candidates and plinth bounds in `group` space.
+    let minX = -7.5;
+    let maxX = 7.5;
+    let minZ = -7.5;
+    let maxZ = 7.5;
+    let hasPlinth = false;
+    let floorY = 0.02;
+
+    const rawObstacles: AabbBox[] = [];
+
+    group.traverse((obj) => {
+      if (!(obj instanceof THREE.Mesh) || !obj.visible) return;
+      if (dynamicSubtreeSet.has(obj)) return;
+      if (obj.userData.noDissolve || obj.userData.cannotReceiveAO) return;
+
+      this.boxTmp.setFromObject(obj);
+      if (this.boxTmp.isEmpty()) return;
+
+      // Convert world AABB min/max into `group` local space.
+      this.localPosTmp.copy(this.boxTmp.min).applyMatrix4(this.parentInvTmp);
+      const bMinX = this.localPosTmp.x;
+      const bMinY = this.localPosTmp.y;
+      const bMinZ = this.localPosTmp.z;
+      this.localPosTmp.copy(this.boxTmp.max).applyMatrix4(this.parentInvTmp);
+      const bMaxX = this.localPosTmp.x;
+      const bMaxY = this.localPosTmp.y;
+      const bMaxZ = this.localPosTmp.z;
+
+      const box: AabbBox = {
+        minX: Math.min(bMinX, bMaxX),
+        minY: Math.min(bMinY, bMaxY),
+        minZ: Math.min(bMinZ, bMaxZ),
+        maxX: Math.max(bMinX, bMaxX),
+        maxY: Math.max(bMinY, bMaxY),
+        maxZ: Math.max(bMinZ, bMaxZ),
+      };
+
+      const sizeX = box.maxX - box.minX;
+      const sizeY = box.maxY - box.minY;
+      const sizeZ = box.maxZ - box.minZ;
+      const spanXZ = Math.max(sizeX, sizeZ);
+
+      if (obj.userData.standGeometry && spanXZ > 6) {
+        if (!hasPlinth) {
+          minX = box.minX;
+          maxX = box.maxX;
+          minZ = box.minZ;
+          maxZ = box.maxZ;
+          floorY = Math.max(0.02, box.maxY - 0.15);
+          hasPlinth = true;
+        }
+      }
+
+      if (
+        !obj.userData.noGroundHit &&
+        !(obj instanceof THREE.InstancedMesh) &&
+        !this.hasAncestorFlag(obj, group, 'noGroundHit')
+      ) {
+        this.groundCandidates.push({
+          mesh: obj,
+          box,
+          isWater: obj.userData.isWaterSurface === true,
+        });
+      }
+
+      // Skip base slabs, sea plates, roads, tunnel portals, and concave bridge/arch superstructures when adding blocking walls.
+      if (
+        obj.userData.standGeometry ||
+        obj.userData.isWaterSurface ||
+        obj.userData.noShadow ||
+        obj.userData.noPhysicsObstacle ||
+        this.hasAncestorFlag(obj, group, 'noPhysicsObstacle') ||
+        (spanXZ > 9.0 && sizeY < 1.3) ||
+        (spanXZ > 4.2 && sizeY > 1.0) ||
+        sizeY < 0.28 ||
+        obj instanceof THREE.InstancedMesh
+      ) {
+        return;
+      }
+
+      rawObstacles.push(box);
+    });
+
+    // Exclude any concave/arch obstacle that encloses a registered vehicle/animal at mount
+    // so overhanging bridge arches or gates never eject cars off their deck.
+    for (let i = 0; i < rawObstacles.length; i++) {
+      const obs = rawObstacles[i];
+      let enclosesDynamic = false;
+      for (let b = 0; b < this.bodyList.length; b++) {
+        const body = this.bodyList[b];
+        if (
+          body.x >= obs.minX - 0.05 &&
+          body.x <= obs.maxX + 0.05 &&
+          body.z >= obs.minZ - 0.05 &&
+          body.z <= obs.maxZ + 0.05 &&
+          body.y + body.footOffsetY < obs.maxY - 0.1
+        ) {
+          enclosesDynamic = true;
+          break;
+        }
+      }
+      if (!enclosesDynamic) {
+        this.staticObstacles.push(obs);
+      }
+    }
+
+    if (!hasPlinth && typeof fallbackWorldHalfXZ === 'number' && fallbackWorldHalfXZ > 1) {
+      this.localPosTmp.set(-fallbackWorldHalfXZ, 0, -fallbackWorldHalfXZ).applyMatrix4(this.parentInvTmp);
+      const c1x = this.localPosTmp.x;
+      const c1z = this.localPosTmp.z;
+      this.localPosTmp.set(fallbackWorldHalfXZ, 0, fallbackWorldHalfXZ).applyMatrix4(this.parentInvTmp);
+      const c2x = this.localPosTmp.x;
+      const c2z = this.localPosTmp.z;
+      minX = Math.min(c1x, c2x);
+      maxX = Math.max(c1x, c2x);
+      minZ = Math.min(c1z, c2z);
+      maxZ = Math.max(c1z, c2z);
+    }
+
+    this.plinthBounds = {
+      minX: minX + 0.06,
+      maxX: maxX - 0.06,
+      minZ: minZ + 0.06,
+      maxZ: maxZ - 0.06,
+      floorY,
+    };
+  }
+
+  /**
+   * Enforce rigid-body constraints right after the landmark's tick callback moves assets.
+   */
+  step(dt: number): void {
+    const group = this.group;
+    if (!group || this.entries.length === 0) return;
+
+    group.updateWorldMatrix(true, true);
+    this.parentInvTmp.copy(group.matrixWorld).invert();
+
+    // 1. Pull latest kinematic positions & oriented AABB extents written by `userData.tick`.
+    for (let i = 0; i < this.entries.length; i++) {
+      const entry = this.entries[i];
+      this.getObjectPositionInGroup(entry.object, group, this.localPosTmp);
+      entry.body.x = this.localPosTmp.x;
+      entry.body.y = this.localPosTmp.y;
+      entry.body.z = this.localPosTmp.z;
+
+      const yaw = entry.object.rotation.y;
+      const cosA = Math.abs(Math.cos(yaw));
+      const sinA = Math.abs(Math.sin(yaw));
+      entry.body.halfX = cosA * entry.localHalfX + sinA * entry.localHalfZ;
+      entry.body.halfZ = sinA * entry.localHalfX + cosA * entry.localHalfZ;
+    }
+
+    // 2. Step collisions, grounding, and plinth containment constraints.
+    this.lastCorrections = stepPhysicsConstraints(
+      this.bodyList,
+      this.staticObstacles,
+      (x, z, fromY) => {
+        this.activeProbeCategory = 'vehicle';
+        return this.probeGround(x, z, fromY);
+      },
+      this.plinthBounds,
+      dt,
+      this.scratch
+    );
+
+    // 3. Write constrained positions back to Three.js objects cleanly.
+    for (let i = 0; i < this.entries.length; i++) {
+      const entry = this.entries[i];
+      if (!entry.object.visible) continue;
+      if (entry.directChildOfGroup) {
+        entry.object.position.set(entry.body.x, entry.body.y, entry.body.z);
+      } else {
+        const parent = entry.object.parent;
+        if (parent) {
+          this.worldPosTmp.set(entry.body.x, entry.body.y, entry.body.z).applyMatrix4(group.matrixWorld);
+          parent.worldToLocal(this.worldPosTmp);
+          entry.object.position.copy(this.worldPosTmp);
+        }
+      }
+      entry.object.updateMatrixWorld(true);
+    }
+  }
+
+  getStats(): PhysicsStats {
+    return {
+      dynamicBodies: this.entries.length,
+      staticObstacles: this.staticObstacles.length,
+      groundSurfaces: this.groundCandidates.length,
+      lastCorrections: this.lastCorrections,
+    };
+  }
+
+  private getObjectPositionInGroup(
+    object: THREE.Object3D,
+    group: THREE.Group,
+    out: THREE.Vector3
+  ): THREE.Vector3 {
+    if (object.parent === group) {
+      return out.copy(object.position);
+    }
+    object.getWorldPosition(this.worldPosTmp);
+    return out.copy(this.worldPosTmp).applyMatrix4(this.parentInvTmp);
+  }
+
+  private measureMeshBoundsInGroupSpace(object: THREE.Object3D, group: THREE.Group): THREE.Box3 {
+    const agg = new THREE.Box3();
+    const partBox = new THREE.Box3();
+    object.updateWorldMatrix(true, true);
+    object.traverse((child) => {
+      if (!(child instanceof THREE.Mesh) || !child.visible) return;
+      if (child.userData.noDissolve || child.userData.cannotReceiveAO) return;
+      partBox.setFromObject(child);
+      if (partBox.isEmpty()) return;
+      this.localPosTmp.copy(partBox.min).applyMatrix4(this.parentInvTmp);
+      agg.expandByPoint(this.localPosTmp);
+      this.localPosTmp.copy(partBox.max).applyMatrix4(this.parentInvTmp);
+      agg.expandByPoint(this.localPosTmp);
+    });
+    void group;
+    return agg;
+  }
+
+  private hasAncestorFlag(
+    object: THREE.Object3D,
+    root: THREE.Group,
+    flag: 'noGroundHit' | 'noPhysicsObstacle'
+  ): boolean {
+    let cur: THREE.Object3D | null = object.parent;
+    while (cur && cur !== root) {
+      if (cur.userData?.[flag] === true) return true;
+      cur = cur.parent;
+    }
+    return false;
+  }
+}

@@ -159,6 +159,7 @@ export function createSculptedRoad(
     im.instanceMatrix.needsUpdate = true;
     im.receiveShadow = true;
     im.userData.noShadow = true;
+    im.userData.noGroundHit = true;
     group.add(im);
   }
 
@@ -250,6 +251,10 @@ export function createSculptedRoad(
     }
     postIM.instanceMatrix.needsUpdate = true;
     railIM.instanceMatrix.needsUpdate = true;
+    postIM.userData.noGroundHit = true;
+    postIM.userData.noPhysicsObstacle = true;
+    railIM.userData.noGroundHit = true;
+    railIM.userData.noPhysicsObstacle = true;
     group.add(postIM, railIM);
   }
 
@@ -361,6 +366,10 @@ export function addTunnelPortal(
     add(portal, new THREE.SphereGeometry(0.034, 8, 6), lampMat, 0.18, 0.52, s * (archR * 0.86));
   }
 
+  portal.traverse((child) => {
+    child.userData.noGroundHit = true;
+    child.userData.noPhysicsObstacle = true;
+  });
   group.add(portal);
   return portal;
 }

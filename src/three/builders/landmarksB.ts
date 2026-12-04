@@ -1073,14 +1073,17 @@ export function chapman(): THREE.Group {
   const canopyT = cv.getTangentAt(0.38);
   const canopyBasis = computeRoadBasis(canopyT, 0);
   const canopyYaw = Math.atan2(-canopyT.z, canopyT.x);
-  add(
+  const canopySlab = add(
     g,
     CB(1.42, 0.12, 0.96, 0.02),
     MStone('#6d695f', 0.92),
     canopyP.x,
     canopyP.y + 0.76,
     canopyP.z
-  ).rotation.y = canopyYaw;
+  );
+  canopySlab.rotation.y = canopyYaw;
+  canopySlab.userData.noGroundHit = true;
+  canopySlab.userData.noPhysicsObstacle = true;
   for (const d of [-0.46, 0.46]) {
     const colMesh = add(
       g,
