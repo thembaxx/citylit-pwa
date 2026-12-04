@@ -45,11 +45,7 @@ test('computeVehicleRoadPose offsets along left lane and stays aligned to sloped
 });
 
 test('computeCorneringDynamics leans outward and steers into bend smoothly', () => {
-  const rightTurn = computeCorneringDynamics(
-    { x: 1, y: 0, z: 0 },
-    { x: 0.9, y: 0, z: 0.435 },
-    1.0
-  );
+  const rightTurn = computeCorneringDynamics({ x: 1, y: 0, z: 0 }, { x: 0.9, y: 0, z: 0.435 }, 1.0);
   assert.ok(rightTurn.curvature > 0);
   assert.ok(rightTurn.bodyRoll < 0);
   assert.ok(rightTurn.frontSteer < 0);

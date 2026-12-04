@@ -58,7 +58,13 @@ import { TopBar } from './components/TopBar';
 import { MyCitylitSheet, type MyCitylitTab } from './components/MyCitylitSheet';
 import { WeatherWidget } from './components/WeatherWidget';
 import { LANDMARKS, PROVINCES, slugifyLandmark } from './data/landmarks';
-import { formatMetres, referenceHeightM, SCALE_FACTS, scaleRatio } from './data/scaleFacts';
+import {
+  DEFAULT_PROP_SCALES,
+  formatMetres,
+  referenceHeightM,
+  SCALE_FACTS,
+  scaleRatio,
+} from './data/scaleFacts';
 import { HERITAGE_ROUTES } from './data/routes';
 import { getSkyEvent, getUpcomingSkyEvents } from './data/skyEvents';
 import {
@@ -676,6 +682,8 @@ export function App() {
         instance.setScaleReference(
           initialSettings.scaleMode ? (initialSettings.scaleReference ?? 'person') : null
         );
+        instance.setPropScales(initialSettings.propScales ?? DEFAULT_PROP_SCALES, true);
+        instance.setDebugBounds(initialSettings.debugBounds ?? false);
         for (const [lmKey, lmNotes] of Object.entries(notesByLandmarkRef.current)) {
           instance.setUserNotes(Number(lmKey), lmNotes);
         }
@@ -803,6 +811,8 @@ export function App() {
     engineRef.current?.setScaleReference(
       settings.scaleMode ? (settings.scaleReference ?? 'person') : null
     );
+    engineRef.current?.setPropScales(settings.propScales ?? DEFAULT_PROP_SCALES);
+    engineRef.current?.setDebugBounds(settings.debugBounds ?? false);
     engineRef.current?.setWildlifeEnabled(settings.wildlife ?? true);
     engineRef.current?.setHiddenDetailsEnabled(settings.hiddenDetails ?? true);
     try {

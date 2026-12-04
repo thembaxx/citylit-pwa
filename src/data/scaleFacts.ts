@@ -1,3 +1,5 @@
+import type { PropScaleGroupId, PropScales } from '../types/citylit';
+
 /**
  * Which dimension a real-world landmark number describes. A bridge can be
  * compared by its arch span or its deck height; a dam by wall height or crest
@@ -317,6 +319,89 @@ export const SCALE_FACTS: Readonly<Record<string, ScaleFact>> = {
     label: 'dolerite column height',
   },
 };
+
+/**
+ * One independently tunable prop family. `authored` is the multiplier the
+ * builders authored (1 = untouched); `min`/`max` bound how far a user can
+ * correct an asset that reads out of proportion with its site.
+ */
+export interface PropScaleGroupSpec {
+  id: PropScaleGroupId;
+  label: string;
+  hint: string;
+  min: number;
+  max: number;
+  step: number;
+  authored: number;
+}
+
+/** The prop families the calibration sliders expose, in display order. */
+export const PROP_SCALE_GROUPS: readonly PropScaleGroupSpec[] = [
+  {
+    id: 'human',
+    label: 'People',
+    hint: 'Foot traffic, performers and gathering figures',
+    min: 0.4,
+    max: 2,
+    step: 0.05,
+    authored: 1,
+  },
+  {
+    id: 'vehicle',
+    label: 'Vehicles',
+    hint: 'Cars, taxis, buses and safari trucks',
+    min: 0.4,
+    max: 2,
+    step: 0.05,
+    authored: 1,
+  },
+  {
+    id: 'flora',
+    label: 'Flora',
+    hint: 'Trees, shrubs and planted canopies',
+    min: 0.4,
+    max: 2,
+    step: 0.05,
+    authored: 1,
+  },
+];
+
+/** Group ids in the same order the sliders render them. */
+export const PROP_SCALE_GROUP_IDS: readonly PropScaleGroupId[] = PROP_SCALE_GROUPS.map(
+  (group) => group.id
+);
+
+/** Neutral calibration: every family keeps the scale its builder authored. */
+export const DEFAULT_PROP_SCALES: PropScales = { human: 1, vehicle: 1, flora: 1 };
+
+/** Read one family's spec. */
+export function propScaleGroup(id: PropScaleGroupId): PropScaleGroupSpec {
+  return PROP_SCALE_GROUPS.find((group) => group.id === id) ?? PROP_SCALE_GROUPS[0];
+}
+
+/** Clamp a requested multiplier into its family's supported range. */
+export function clampPropScale(id: PropScaleGroupId, value: number): number {
+  const spec = propScaleGroup(id);
+  if (!Number.isFinite(value)) return spec.authored;
+  return Math.min(spec.max, Math.max(spec.min, value));
+}
+
+/** Validate whatever came out of storage or the UI into a full calibration. */
+export function normalizePropScales(value: unknown): PropScales {
+  const source = (value ?? {}) as Partial<Record<PropScaleGroupId, unknown>>;
+  const next: PropScales = { ...DEFAULT_PROP_SCALES };
+  for (const id of PROP_SCALE_GROUP_IDS) {
+    const raw = source[id];
+    if (typeof raw === 'number') next[id] = clampPropScale(id, raw);
+  }
+  return next;
+}
+
+/** Present a multiplier as `×1.05`, marking the neutral value as `×1.00`. */
+export function formatPropScale(value: number): string {
+  if (!Number.isFinite(value)) return '×1.00';
+  return `×${value.toFixed(2)}`;
+}
 
 /** Reference heights used to turn a magnitude into a familiar comparison. */
 export const REFERENCE_HEIGHTS: Readonly<Record<'person' | 'springbok' | 'eiffel', number>> = {

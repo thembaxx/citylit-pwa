@@ -1,5 +1,6 @@
 import { EASTER_EGGS } from '../data/easterEggs.ts';
 import { LANDMARKS } from '../data/landmarks.ts';
+import { DEFAULT_PROP_SCALES, normalizePropScales } from '../data/scaleFacts.ts';
 import type { LandmarkCollection } from '../lib/tripPlanning';
 import type {
   CitylitSettings,
@@ -241,6 +242,8 @@ export function readSettings(): CitylitSettings {
     scaleReference: 'person',
     wildlife: true,
     hiddenDetails: true,
+    propScales: { ...DEFAULT_PROP_SCALES },
+    debugBounds: false,
   };
   try {
     const raw = readStorage('cl-st');
@@ -284,6 +287,8 @@ export function readSettings(): CitylitSettings {
           : 'person',
       wildlife: parsed.wildlife ?? true,
       hiddenDetails: parsed.hiddenDetails ?? true,
+      propScales: normalizePropScales(parsed.propScales),
+      debugBounds: parsed.debugBounds ?? false,
     };
   } catch {
     return fallback;

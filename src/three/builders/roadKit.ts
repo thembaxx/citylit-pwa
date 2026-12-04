@@ -499,7 +499,14 @@ export function createDetailedVehicle(
     }
     add(bodyPivot, CB(0.06, 0.012, 0.32, 0.004), trimMat, -0.02, 0.445, 0);
     add(bodyPivot, CB(0.06, 0.012, 0.32, 0.004), trimMat, -0.28, 0.445, 0);
-    const spare = add(bodyPivot, C(0.088, 0.088, 0.055, 14).rotateZ(Math.PI / 2), rubberMat, -0.525, 0.24, 0);
+    const spare = add(
+      bodyPivot,
+      C(0.088, 0.088, 0.055, 14).rotateZ(Math.PI / 2),
+      rubberMat,
+      -0.525,
+      0.24,
+      0
+    );
     spare.add(new THREE.Mesh(C(0.048, 0.048, 0.06, 10).rotateZ(Math.PI / 2), alloyMat));
   } else if (kind === 'bakkie' || kind === 'safari') {
     // Rugged double-cab South African bakkie / safari game viewer
@@ -771,7 +778,8 @@ function applyWheelAndSuspension(
 
   const bodyPivot = vehicle.userData.bodyPivot as THREE.Object3D | undefined;
   if (bodyPivot) {
-    const roadJitter = Math.sin(time * 9.5 + phase) * 0.0024 + Math.sin(time * 4.3 + phase * 1.7) * 0.0014;
+    const roadJitter =
+      Math.sin(time * 9.5 + phase) * 0.0024 + Math.sin(time * 4.3 + phase * 1.7) * 0.0014;
     bodyPivot.position.y = roadJitter;
     bodyPivot.rotation.x = bodyRoll;
     bodyPivot.rotation.z = Math.cos(time * 6.2 + phase) * 0.007;

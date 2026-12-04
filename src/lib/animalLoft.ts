@@ -115,10 +115,7 @@ function catmullRom(p0: number, p1: number, p2: number, p3: number, t: number): 
   );
 }
 
-export function sampleSections(
-  sections: readonly AnimalSection[],
-  count: number
-): AnimalSection[] {
+export function sampleSections(sections: readonly AnimalSection[], count: number): AnimalSection[] {
   if (sections.length === 0) return [];
   if (sections.length === 1) return [{ ...sections[0] }];
   const n = Math.max(2, Math.floor(count));
@@ -293,7 +290,8 @@ export function buildLoftedBody(
 
       // Asymmetric superellipse-like cross section: narrower dorsal ridge when ridge > 1
       const ry = sinT >= 0 ? s.ryTop : s.ryBottom;
-      const lateralFactor = sinT > 0 ? Math.pow(Math.max(0, 1 - sinT * 0.25 * (ridge - 1)), 0.7) : 1;
+      const lateralFactor =
+        sinT > 0 ? Math.pow(Math.max(0, 1 - sinT * 0.25 * (ridge - 1)), 0.7) : 1;
       const lx = cosT * s.rx * lateralFactor;
       const ly = sinT * ry;
 
@@ -511,7 +509,7 @@ function computeSmoothNormals(
   // Merge normals along seam j=0 and j=radial so there is no shading crease.
   const radial = ringStride - 1;
   for (let i = 0; i < ringCount; i++) {
-    const a = (i * ringStride) * 3;
+    const a = i * ringStride * 3;
     const b = (i * ringStride + radial) * 3;
     const nx = normals[a] + normals[b];
     const ny = normals[a + 1] + normals[b + 1];

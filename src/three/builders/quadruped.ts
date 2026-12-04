@@ -316,10 +316,7 @@ function buildHorns(head: THREE.Group, style: HornStyle, len: number, mat: THREE
 /* Vertex-Baked Color Samplers                                         */
 /* ------------------------------------------------------------------ */
 
-function bodyColorSampler(
-  profile: Profile,
-  coatHex: string
-): AnimalColorSampler {
+function bodyColorSampler(profile: Profile, coatHex: string): AnimalColorSampler {
   const coat = hexToRgbNorm(coatHex);
   const belly = hexToRgbNorm(profile.belly);
   const accent = hexToRgbNorm(profile.accent);
@@ -341,7 +338,10 @@ function bodyColorSampler(
 
       // Black spinal stripe + dark chest brisket trim
       const spineStripe = smoothstep01(0.84, 0.95, sinUp) * smoothstep01(0.08, 0.16, u);
-      const brisket = smoothstep01(0.55, 0.68, u) * (1 - smoothstep01(0.75, 0.84, u)) * smoothstep01(-0.2, -0.75, sinUp);
+      const brisket =
+        smoothstep01(0.55, 0.68, u) *
+        (1 - smoothstep01(0.75, 0.84, u)) *
+        smoothstep01(-0.2, -0.75, sinUp);
       col = mixRgb(col, accent, Math.min(1, spineStripe * 0.88 + brisket * 0.85));
     } else if (profile.markings === 'impala') {
       // Rich rufous top with golden tan flank transition band & dark tail-base shadow
@@ -387,7 +387,8 @@ function headColorSampler(profile: Profile, coatHex: string): AnimalColorSampler
     if (profile.markings === 'gemsbok') {
       // Iconic black cheek/muzzle mask bisected by crisp white frontal blaze
       const topCenter = smoothstep01(0.45, 0.72, sinUp) * smoothstep01(0.28, 0.92, u);
-      const sideCheek = (1 - topCenter) * smoothstep01(0.24, 0.65, u) * smoothstep01(-0.3, 0.45, sinUp);
+      const sideCheek =
+        (1 - topCenter) * smoothstep01(0.24, 0.65, u) * smoothstep01(-0.3, 0.45, sinUp);
       const noseBand = smoothstep01(0.75, 0.94, u);
       col = mixRgb(col, accent, Math.min(1, sideCheek * 0.92 + noseBand * 0.9));
       col = mixRgb(col, belly, topCenter * (1 - noseBand) * 0.95);
@@ -425,11 +426,51 @@ function buildHead(
 
   // Seamless sculpted skull -> bridge -> tapered muzzle loft
   const headSections: AnimalSection[] = [
-    { x: -0.05 * h, y: 0.0, z: 0, rx: 0.068 * h, ryTop: 0.068 * h, ryBottom: 0.056 * h, ridge: 1.05 },
-    { x: 0.035 * h, y: 0.014 * h, z: 0, rx: 0.098 * h, ryTop: 0.108 * h, ryBottom: 0.092 * h, ridge: 1.1 },
-    { x: 0.125 * h, y: -0.01 * h, z: 0, rx: 0.072 * h, ryTop: 0.076 * h, ryBottom: 0.078 * h, ridge: 1.12 },
-    { x: 0.23 * h, y: -0.032 * h, z: 0, rx: 0.05 * h, ryTop: 0.05 * h, ryBottom: 0.054 * h, ridge: 1.08 },
-    { x: 0.315 * h, y: -0.048 * h, z: 0, rx: 0.036 * h, ryTop: 0.034 * h, ryBottom: 0.038 * h, ridge: 1.0 },
+    {
+      x: -0.05 * h,
+      y: 0.0,
+      z: 0,
+      rx: 0.068 * h,
+      ryTop: 0.068 * h,
+      ryBottom: 0.056 * h,
+      ridge: 1.05,
+    },
+    {
+      x: 0.035 * h,
+      y: 0.014 * h,
+      z: 0,
+      rx: 0.098 * h,
+      ryTop: 0.108 * h,
+      ryBottom: 0.092 * h,
+      ridge: 1.1,
+    },
+    {
+      x: 0.125 * h,
+      y: -0.01 * h,
+      z: 0,
+      rx: 0.072 * h,
+      ryTop: 0.076 * h,
+      ryBottom: 0.078 * h,
+      ridge: 1.12,
+    },
+    {
+      x: 0.23 * h,
+      y: -0.032 * h,
+      z: 0,
+      rx: 0.05 * h,
+      ryTop: 0.05 * h,
+      ryBottom: 0.054 * h,
+      ridge: 1.08,
+    },
+    {
+      x: 0.315 * h,
+      y: -0.048 * h,
+      z: 0,
+      rx: 0.036 * h,
+      ryTop: 0.034 * h,
+      ryBottom: 0.038 * h,
+      ridge: 1.0,
+    },
   ].map((s) => ({
     x: s.x * K,
     y: s.y * K,
@@ -481,9 +522,27 @@ function buildHead(
   const earData = buildSculptedBlade(
     [
       { span: 0, sweep: 0, camber: 0, halfChord: 0.016 * K, halfThick: 0.01 * K },
-      { span: earLen * 0.42 * K, sweep: 0.012 * K, camber: 0.01 * K, halfChord: 0.042 * K, halfThick: 0.009 * K },
-      { span: earLen * 0.78 * K, sweep: 0.005 * K, camber: 0.006 * K, halfChord: 0.03 * K, halfThick: 0.006 * K },
-      { span: earLen * K, sweep: -0.006 * K, camber: 0, halfChord: 0.008 * K, halfThick: 0.003 * K },
+      {
+        span: earLen * 0.42 * K,
+        sweep: 0.012 * K,
+        camber: 0.01 * K,
+        halfChord: 0.042 * K,
+        halfThick: 0.009 * K,
+      },
+      {
+        span: earLen * 0.78 * K,
+        sweep: 0.005 * K,
+        camber: 0.006 * K,
+        halfChord: 0.03 * K,
+        halfThick: 0.006 * K,
+      },
+      {
+        span: earLen * K,
+        sweep: -0.006 * K,
+        camber: 0,
+        halfChord: 0.008 * K,
+        halfThick: 0.003 * K,
+      },
     ],
     {
       axis: 'x',
@@ -546,7 +605,7 @@ function buildArticulatedLimb(
 
   // Hip/shoulder pivot sits directly under shoulder blades/croup in normalized units
   const hipY = isFront ? 0.56 : 0.57;
-  const kneeY = isFront ? 0.30 : 0.31;
+  const kneeY = isFront ? 0.3 : 0.31;
   const hip = new THREE.Group();
   hip.position.set(x * K, hipY * K, z * K);
   parent.add(hip);
@@ -555,9 +614,30 @@ function buildArticulatedLimb(
   const upperDy = kneeY - hipY;
   const upperForward = isFront ? 0.028 : 0.045;
   const upperSections: AnimalSection[] = [
-    { x: 0, y: 0.02 * K, z: 0, rx: (isFront ? 0.072 : 0.088) * K, ryTop: (isFront ? 0.085 : 0.1) * K, ryBottom: (isFront ? 0.085 : 0.1) * K },
-    { x: upperForward * 0.55 * K, y: upperDy * 0.5 * K, z: 0, rx: 0.052 * K, ryTop: 0.056 * K, ryBottom: 0.056 * K },
-    { x: upperForward * K, y: upperDy * K, z: 0, rx: 0.041 * K, ryTop: 0.042 * K, ryBottom: 0.042 * K },
+    {
+      x: 0,
+      y: 0.02 * K,
+      z: 0,
+      rx: (isFront ? 0.072 : 0.088) * K,
+      ryTop: (isFront ? 0.085 : 0.1) * K,
+      ryBottom: (isFront ? 0.085 : 0.1) * K,
+    },
+    {
+      x: upperForward * 0.55 * K,
+      y: upperDy * 0.5 * K,
+      z: 0,
+      rx: 0.052 * K,
+      ryTop: 0.056 * K,
+      ryBottom: 0.056 * K,
+    },
+    {
+      x: upperForward * K,
+      y: upperDy * K,
+      z: 0,
+      rx: 0.041 * K,
+      ryTop: 0.042 * K,
+      ryBottom: 0.042 * K,
+    },
   ];
   const upperLoft = buildLoftedBody(upperSections, {
     spineSegments: 8,
@@ -587,8 +667,22 @@ function buildArticulatedLimb(
   const cannonBottom = -kneeY + 0.068;
   const lowerSections: AnimalSection[] = [
     { x: 0, y: 0.015 * K, z: 0, rx: 0.04 * K, ryTop: 0.041 * K, ryBottom: 0.041 * K },
-    { x: -0.012 * K, y: cannonBottom * 0.55 * K, z: 0, rx: 0.028 * K, ryTop: 0.03 * K, ryBottom: 0.03 * K },
-    { x: -0.014 * K, y: cannonBottom * K, z: 0, rx: 0.026 * K, ryTop: 0.027 * K, ryBottom: 0.027 * K },
+    {
+      x: -0.012 * K,
+      y: cannonBottom * 0.55 * K,
+      z: 0,
+      rx: 0.028 * K,
+      ryTop: 0.03 * K,
+      ryBottom: 0.03 * K,
+    },
+    {
+      x: -0.014 * K,
+      y: cannonBottom * K,
+      z: 0,
+      rx: 0.026 * K,
+      ryTop: 0.027 * K,
+      ryBottom: 0.027 * K,
+    },
   ];
   const lowerLoft = buildLoftedBody(lowerSections, {
     spineSegments: 7,
@@ -619,11 +713,7 @@ function buildArticulatedLimb(
   tube(
     knee,
     hoofMat,
-    [
-      v3(-0.014, -kneeY + 0.072, 0),
-      v3(-0.01, -kneeY + 0.03, 0),
-      v3(-0.006, -kneeY, 0),
-    ],
+    [v3(-0.014, -kneeY + 0.072, 0), v3(-0.01, -kneeY + 0.03, 0), v3(-0.006, -kneeY, 0)],
     0.028,
     0.034,
     { radial: 7, tubular: 3 }
@@ -671,7 +761,15 @@ export function buildQuadruped(
     { x: 0.19 * len, y: 0.61, z: 0, rx: 0.215 * bulk, ryTop: 0.195, ryBottom: 0.23, ridge: 1.16 },
     { x: 0.34 * len, y: 0.67, z: 0, rx: 0.145 * bulk, ryTop: 0.135, ryBottom: 0.15, ridge: 1.14 },
     { x: 0.45 * len, y: 0.78, z: 0, rx: 0.105 * bulk, ryTop: 0.11, ryBottom: 0.125, ridge: 1.12 },
-    { x: 0.54 * len, y: neckTop, z: 0, rx: 0.072 * bulk, ryTop: 0.082, ryBottom: 0.085, ridge: 1.05 },
+    {
+      x: 0.54 * len,
+      y: neckTop,
+      z: 0,
+      rx: 0.072 * bulk,
+      ryTop: 0.082,
+      ryBottom: 0.085,
+      ridge: 1.05,
+    },
   ].map((s) => ({
     x: s.x * K,
     y: s.y * K,
@@ -696,9 +794,27 @@ export function buildQuadruped(
     // Zebra stiff upright mane ridge built smoothly with a tapered blade
     const maneData = buildSculptedBlade(
       [
-        { span: 0.32 * len * K, sweep: 0, camber: 0.76 * K, halfChord: 0.016 * K, halfThick: 0.015 * K },
-        { span: 0.43 * len * K, sweep: 0, camber: 0.87 * K, halfChord: 0.02 * K, halfThick: 0.032 * K },
-        { span: 0.54 * len * K, sweep: 0, camber: (neckTop + 0.07) * K, halfChord: 0.014 * K, halfThick: 0.026 * K },
+        {
+          span: 0.32 * len * K,
+          sweep: 0,
+          camber: 0.76 * K,
+          halfChord: 0.016 * K,
+          halfThick: 0.015 * K,
+        },
+        {
+          span: 0.43 * len * K,
+          sweep: 0,
+          camber: 0.87 * K,
+          halfChord: 0.02 * K,
+          halfThick: 0.032 * K,
+        },
+        {
+          span: 0.54 * len * K,
+          sweep: 0,
+          camber: (neckTop + 0.07) * K,
+          halfChord: 0.014 * K,
+          halfThick: 0.026 * K,
+        },
       ],
       {
         axis: 'x',

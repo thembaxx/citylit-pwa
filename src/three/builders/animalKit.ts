@@ -308,11 +308,15 @@ function createAnimalTemplate(kind: AnimalKind, color: string, p: PrimitiveModul
   return holder;
 }
 
-function findAnimateFn(obj: THREE.Object3D): ((phase: number, frozen: boolean) => void) | undefined {
+function findAnimateFn(
+  obj: THREE.Object3D
+): ((phase: number, frozen: boolean) => void) | undefined {
   const fn = obj.userData.animate as ((phase: number, frozen: boolean) => void) | undefined;
   if (typeof fn === 'function') return fn;
   for (const child of obj.children) {
-    const childFn = child.userData.animate as ((phase: number, frozen: boolean) => void) | undefined;
+    const childFn = child.userData.animate as
+      | ((phase: number, frozen: boolean) => void)
+      | undefined;
     if (typeof childFn === 'function') return childFn;
   }
   return undefined;

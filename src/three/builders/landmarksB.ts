@@ -582,7 +582,12 @@ export function bloukrans(): THREE.Group {
   const cr = [0, 1, 2, 3].map((i) => {
     const d = i % 2 ? 1 : -1;
     const lane = leftLaneOffset(d, 0, 0.2);
-    const c = createDetailedVehicle(bridgeKinds[i], ['#c33', '#fff', '#36c', '#222'][i], 0.6, false);
+    const c = createDetailedVehicle(
+      bridgeKinds[i],
+      ['#c33', '#fff', '#36c', '#222'][i],
+      0.6,
+      false
+    );
     c.position.set(0, 4.82, lane.z);
     c.rotation.y = headingYaw(d, 0);
     g.add(c);
@@ -932,11 +937,13 @@ export function robben(): THREE.Group {
       sz: 0.45,
     });
   }
-  const robbenBushIm = instancedMeshes(g, new THREE.IcosahedronGeometry(0.3, 1), Mc('#79836a'), bushT, [
-    '#79836a',
-    '#9a9a7a',
-    '#6e7f5e',
-  ]);
+  const robbenBushIm = instancedMeshes(
+    g,
+    new THREE.IcosahedronGeometry(0.3, 1),
+    Mc('#79836a'),
+    bushT,
+    ['#79836a', '#9a9a7a', '#6e7f5e']
+  );
   if (robbenBushIm) markNoGroundHit(robbenBushIm);
   const tallT: InstanceTransform[] = [];
   for (let i = 0; i < 12; i++) {
@@ -944,10 +951,13 @@ export function robben(): THREE.Group {
     const r = 2.4 + R(i + 30) * 1.2;
     tallT.push({ x: -0.3 + r * Math.cos(a), y: 0.5, z: 0.2 + r * Math.sin(a), sy: 1.5 });
   }
-  const robbenTallIm = instancedMeshes(g, new THREE.ConeGeometry(0.14, 0.5, 5), Mc('#6e7f5e'), tallT, [
-    '#6e7f5e',
-    '#8a8a6a',
-  ]);
+  const robbenTallIm = instancedMeshes(
+    g,
+    new THREE.ConeGeometry(0.14, 0.5, 5),
+    Mc('#6e7f5e'),
+    tallT,
+    ['#6e7f5e', '#8a8a6a']
+  );
   if (robbenTallIm) markNoGroundHit(robbenTallIm);
 
   const bt = boat('#3d6fa8', 1.0);
@@ -1195,10 +1205,13 @@ export function chapman(): THREE.Group {
       sz: 0.52,
     });
   }
-  const chapBushIm = instancedMeshes(g, new THREE.IcosahedronGeometry(0.32, 1), Mc('#74805e'), bushT, [
-    '#74805e',
-    '#8a8260',
-  ]);
+  const chapBushIm = instancedMeshes(
+    g,
+    new THREE.IcosahedronGeometry(0.32, 1),
+    Mc('#74805e'),
+    bushT,
+    ['#74805e', '#8a8260']
+  );
   if (chapBushIm) markNoGroundHit(chapBushIm);
   const spray = drift(
     g,
@@ -2041,10 +2054,18 @@ export function groot(): THREE.Group {
 
   const truck = createDetailedVehicle('suv', '#8d2f2b', 0.56, false);
   g.add(truck);
-  driveVehicleAlongCurve(truck, grootCurve, 0.18, { laneOffsetLeft: 0.13, deckHeightOffset: 0.008, dt: 0 });
+  driveVehicleAlongCurve(truck, grootCurve, 0.18, {
+    laneOffsetLeft: 0.13,
+    deckHeightOffset: 0.008,
+    dt: 0,
+  });
   const bakkie = createDetailedVehicle('bakkie', '#d8d3c4', 0.52, false);
   g.add(bakkie);
-  driveVehicleAlongCurve(bakkie, grootCurve, 0.78, { laneOffsetLeft: -0.14, deckHeightOffset: 0.008, dt: 0 });
+  driveVehicleAlongCurve(bakkie, grootCurve, 0.78, {
+    laneOffsetLeft: -0.14,
+    deckHeightOffset: 0.008,
+    dt: 0,
+  });
   const grootLights = attachVehicleLights(g, [truck, bakkie]);
   const picnic = picnicTable();
   picnic.position.set(3.2, 0.2 + hAt(3.2, 3.6), 3.6);
@@ -2553,7 +2574,12 @@ export function sani(): THREE.Group {
   grassTufts(g, tuftT, ['#85855e', '#a79a69', '#8f9154']);
   const saniKinds = ['safari', 'suv', 'bakkie'] as const;
   const cs = [0, 1, 2].map((i) => {
-    const c = createDetailedVehicle(saniKinds[i], ['#a6382e', '#d6d0c0', '#2e5d84'][i], 0.48, false);
+    const c = createDetailedVehicle(
+      saniKinds[i],
+      ['#a6382e', '#d6d0c0', '#2e5d84'][i],
+      0.48,
+      false
+    );
     g.add(c);
     return c;
   });
@@ -3055,7 +3081,10 @@ export function knysna(): THREE.Group {
     const r = R(i + 90) * (west ? 1.65 : 1.3);
     const bx = cx + r * Math.cos(a);
     const bz = cz + r * Math.sin(a);
-    if (!west && (Math.hypot(bx - 2.52, bz + 0.52) < 0.9 || Math.hypot(bx - 2.95, bz + 0.62) < 0.55)) {
+    if (
+      !west &&
+      (Math.hypot(bx - 2.52, bz + 0.52) < 0.9 || Math.hypot(bx - 2.95, bz + 0.62) < 0.55)
+    ) {
       continue;
     }
     bushT.push({
@@ -3067,11 +3096,13 @@ export function knysna(): THREE.Group {
       sz: west ? 0.56 : 0.45,
     });
   }
-  const knysnaBushIm = instancedMeshes(g, new THREE.IcosahedronGeometry(0.3, 1), Mc('#455e3d'), bushT, [
-    '#455e3d',
-    '#4f6748',
-    '#637d50',
-  ]);
+  const knysnaBushIm = instancedMeshes(
+    g,
+    new THREE.IcosahedronGeometry(0.3, 1),
+    Mc('#455e3d'),
+    bushT,
+    ['#455e3d', '#4f6748', '#637d50']
+  );
   if (knysnaBushIm) markNoGroundHit(knysnaBushIm);
   // #11 named species: yellowwood in the indigenous Outeniqua canopy.
   for (let i = 0; i < 9; i++) {
@@ -4297,11 +4328,12 @@ export function orlando(): THREE.Group {
   catenaryTube(g, [-6.2, 2.7, 2.6], [5.8, 2.5, 3.4], 0.45, 0.012, darkSteel, 18, 6);
   catenaryTube(g, [-6.2, 2.35, 2.6], [5.8, 2.15, 3.4], 0.45, 0.012, darkSteel, 18, 6);
 
-  const parkedSpecs: Array<readonly [number, number, number, 'suv' | 'bakkie' | 'sedan', string]> = [
-    [-3.6, -3.4, 0.5, 'suv', '#e2ded2'],
-    [3.7, -2.6, -0.7, 'bakkie', '#3a6289'],
-    [0.2, -4.4, 1.2, 'sedan', '#b5483a'],
-  ];
+  const parkedSpecs: Array<readonly [number, number, number, 'suv' | 'bakkie' | 'sedan', string]> =
+    [
+      [-3.6, -3.4, 0.5, 'suv', '#e2ded2'],
+      [3.7, -2.6, -0.7, 'bakkie', '#3a6289'],
+      [0.2, -4.4, 1.2, 'sedan', '#b5483a'],
+    ];
   const parkedCars = parkedSpecs.map(([x, z, ry, kind, col]) => {
     const c = createDetailedVehicle(kind, col, 0.58, false);
     c.position.set(x, orlandoGroundHeight(x, z), z);

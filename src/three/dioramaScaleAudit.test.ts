@@ -79,7 +79,9 @@ test('all landmarks enforce calibrated miniature human scale, vehicle scale, and
   );
 
   try {
-    const { LANDMARK_BUILDERS } = (await vite.ssrLoadModule('/src/three/builders/landmarksB.ts')) as {
+    const { LANDMARK_BUILDERS } = (await vite.ssrLoadModule(
+      '/src/three/builders/landmarksB.ts'
+    )) as {
       LANDMARK_BUILDERS: Record<string, () => THREE.Group>;
     };
     const propKit = (await vite.ssrLoadModule('/src/three/builders/propKit.ts')) as {
@@ -98,7 +100,11 @@ test('all landmarks enforce calibrated miniature human scale, vehicle scale, and
       propKit.washingLine(propGroup, 0, 0, 0, 0.36),
       propKit.taxiShelter(propGroup, 0, 0, 0, 0.32),
     ]) {
-      assert.equal(prop.userData.noGroundHit, true, 'propKit prop should be excluded from ground probes');
+      assert.equal(
+        prop.userData.noGroundHit,
+        true,
+        'propKit prop should be excluded from ground probes'
+      );
     }
 
     let checkedPeople = 0;
@@ -194,8 +200,14 @@ test('all landmarks enforce calibrated miniature human scale, vehicle scale, and
       }
     }
 
-    assert.ok(checkedPeople >= 15, `expected at least 15 people across sites, saw ${checkedPeople}`);
-    assert.ok(checkedVehicles >= 20, `expected at least 20 vehicles across sites, saw ${checkedVehicles}`);
+    assert.ok(
+      checkedPeople >= 15,
+      `expected at least 15 people across sites, saw ${checkedPeople}`
+    );
+    assert.ok(
+      checkedVehicles >= 20,
+      `expected at least 20 vehicles across sites, saw ${checkedVehicles}`
+    );
   } finally {
     await vite.close();
     restoreDom();

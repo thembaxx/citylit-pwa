@@ -47,6 +47,19 @@ export interface CitylitSettings {
   wildlife?: boolean;
   /** Show hidden details (they are still discoverable when off via Passport). */
   hiddenDetails?: boolean;
+  /** Per-family calibration multipliers for people, vehicles and flora (1 = authored). */
+  propScales?: PropScales;
+  /** Diagnostic wireframe bounds and scale labels around loaded models. */
+  debugBounds?: boolean;
+}
+
+/** The prop families the 3D engine can scale independently. */
+export type PropScaleGroupId = 'human' | 'vehicle' | 'flora';
+
+export interface PropScales {
+  human: number;
+  vehicle: number;
+  flora: number;
 }
 
 export type ScaleReferenceKind = 'person' | 'springbok' | 'eiffel';

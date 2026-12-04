@@ -98,11 +98,7 @@ function parseHexRgb(hex: string): readonly [number, number, number] {
   const r = Number.parseInt(full.slice(0, 2), 16) / 255;
   const g = Number.parseInt(full.slice(2, 4), 16) / 255;
   const b = Number.parseInt(full.slice(4, 6), 16) / 255;
-  return [
-    Number.isFinite(r) ? r : 0.3,
-    Number.isFinite(g) ? g : 0.3,
-    Number.isFinite(b) ? b : 0.3,
-  ];
+  return [Number.isFinite(r) ? r : 0.3, Number.isFinite(g) ? g : 0.3, Number.isFinite(b) ? b : 0.3];
 }
 
 /**

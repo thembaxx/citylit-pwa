@@ -54,7 +54,13 @@ import {
   weatherVertexColors,
   type InstanceTransform,
 } from './primitives';
-import { buildLoftedBody, buildSculptedBlade, hexToRgbNorm, mixRgb, smoothstep01 } from '../../lib/animalLoft';
+import {
+  buildLoftedBody,
+  buildSculptedBlade,
+  hexToRgbNorm,
+  mixRgb,
+  smoothstep01,
+} from '../../lib/animalLoft';
 import { loftToGeo, vertexMat } from './heroAnimals';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { headingYaw, leftLaneOffset } from '../../lib/trafficMath';
@@ -1239,7 +1245,12 @@ export function bridge(): THREE.Group {
     // left (south, +Z). Lights are batched below instead of per-car meshes.
     const dirX = i % 2 ? 1 : -1;
     const lane = leftLaneOffset(dirX, 0, 0.31);
-    const c = createDetailedVehicle(bridgeKinds[i], ['#c33', '#dedad2', '#36c', '#fc3'][i], 0.64, false);
+    const c = createDetailedVehicle(
+      bridgeKinds[i],
+      ['#c33', '#dedad2', '#36c', '#fc3'][i],
+      0.64,
+      false
+    );
     c.position.set(0, 1.77, lane.z);
     c.rotation.y = headingYaw(dirX, 0);
     g.add(c);
@@ -3424,7 +3435,12 @@ export function golden(): THREE.Group {
     centerLineDash: [0.22, 0.24],
   });
   const rvCars = [0, 1].map((i) => {
-    const c = createDetailedVehicle(i === 0 ? 'suv' : 'bakkie', i === 0 ? '#d8d4c8' : '#3a6289', 0.58, false);
+    const c = createDetailedVehicle(
+      i === 0 ? 'suv' : 'bakkie',
+      i === 0 ? '#d8d4c8' : '#3a6289',
+      0.58,
+      false
+    );
     g.add(c);
     return c;
   });
@@ -4105,8 +4121,7 @@ export function boulders(): THREE.Group {
         colorAt: (u, sinUp) => {
           const inBelly = smoothstep01(-0.08, -0.24, sinUp);
           const belowNeck = 1 - smoothstep01(0.72, 0.78, u);
-          const chestBand =
-            smoothstep01(0.54, 0.58, u) * (1 - smoothstep01(0.63, 0.67, u));
+          const chestBand = smoothstep01(0.54, 0.58, u) * (1 - smoothstep01(0.63, 0.67, u));
           return mixRgb(penBlk, penWht, inBelly * belowNeck * (1 - chestBand));
         },
       }
@@ -4122,8 +4137,15 @@ export function boulders(): THREE.Group {
       { axis: 'x', spanSegments: 5, radialSegments: 6, baseRgb: penBlk, tipRgb: penBlk }
     )
   ).toNonIndexed();
-  const flipLGeo = colonyFlip.clone().rotateZ(-Math.PI * 0.44).translate(0.053, 0.155, 0.006);
-  const flipRGeo = colonyFlip.clone().scale(1, 1, -1).rotateZ(Math.PI * 0.44).translate(-0.053, 0.155, 0.006);
+  const flipLGeo = colonyFlip
+    .clone()
+    .rotateZ(-Math.PI * 0.44)
+    .translate(0.053, 0.155, 0.006);
+  const flipRGeo = colonyFlip
+    .clone()
+    .scale(1, 1, -1)
+    .rotateZ(Math.PI * 0.44)
+    .translate(-0.053, 0.155, 0.006);
   const mergedColony = mergeGeometries([colonyBodyGeo, flipLGeo, flipRGeo], false);
   colonyBodyGeo.dispose();
   colonyFlip.dispose();

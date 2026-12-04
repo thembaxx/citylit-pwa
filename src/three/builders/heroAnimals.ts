@@ -139,7 +139,14 @@ function addEyePair(
     addMesh(parent, new THREE.SphereGeometry(radius, 8, 6), iris, ex, y, ez);
     const gx = forwardAxis === 'x' ? ex + radius * 0.48 : ex + s * radius * 0.32;
     const gz = forwardAxis === 'x' ? ez + s * radius * 0.38 : ez + radius * 0.48;
-    addMesh(parent, new THREE.SphereGeometry(radius * 0.36, 5, 4), glint, gx, y + radius * 0.42, gz);
+    addMesh(
+      parent,
+      new THREE.SphereGeometry(radius * 0.36, 5, 4),
+      glint,
+      gx,
+      y + radius * 0.42,
+      gz
+    );
   }
 }
 
@@ -319,7 +326,7 @@ export function buildHeroElephant(
       [
         { x: 0, y: 0.04, z: 0, rx: isFront ? 0.082 : 0.092, ryTop: 0.088, ryBottom: 0.088 },
         { x: 0.008, y: -0.15, z: 0, rx: 0.068, ryTop: 0.072, ryBottom: 0.072 },
-        { x: 0.004, y: -0.30, z: 0, rx: 0.064, ryTop: 0.066, ryBottom: 0.066 },
+        { x: 0.004, y: -0.3, z: 0, rx: 0.064, ryTop: 0.066, ryBottom: 0.066 },
       ],
       {
         spineSegments: 8,
@@ -331,7 +338,14 @@ export function buildHeroElephant(
     );
     addMesh(hip, loftToGeo(legLoft), skinMat);
     // Broad circular elephant foot pad sitting flush on y = 0 (at hip local y = -0.34)
-    addMesh(hip, new THREE.CylinderGeometry(0.066, 0.072, 0.05, 10), padMat, 0.004, -hipY + 0.025, 0);
+    addMesh(
+      hip,
+      new THREE.CylinderGeometry(0.066, 0.072, 0.05, 10),
+      padMat,
+      0.004,
+      -hipY + 0.025,
+      0
+    );
     legs.push({ hip, isFront, phaseIdx });
   }
 
@@ -381,7 +395,9 @@ export function buildHeroElephant(
 
     // Gentle ear fanning for thermoregulation
     const fanL = frozen ? 0 : Math.sin(t * 1.15) * 0.2 + Math.max(0, Math.sin(t * 0.42)) * 0.16;
-    const fanR = frozen ? 0 : Math.sin(t * 1.15 + 0.4) * 0.2 + Math.max(0, Math.sin(t * 0.42)) * 0.16;
+    const fanR = frozen
+      ? 0
+      : Math.sin(t * 1.15 + 0.4) * 0.2 + Math.max(0, Math.sin(t * 0.42)) * 0.16;
     earL.rotation.y = fanL;
     earR.rotation.y = -fanR;
 
@@ -441,15 +457,17 @@ export function buildHeroPenguin(
         // bisected cleanly by the iconic African penguin black chest band at u ~ 0.60!
         const inBellySide = smoothstep01(-0.08, -0.24, sinUp);
         const belowNeck = 1 - smoothstep01(0.72, 0.78, u);
-        const chestBand =
-          smoothstep01(0.54, 0.58, u) * (1 - smoothstep01(0.63, 0.67, u));
+        const chestBand = smoothstep01(0.54, 0.58, u) * (1 - smoothstep01(0.63, 0.67, u));
         // Side white facial cheeks above collar
         const faceHighlight =
           smoothstep01(0.78, 0.86, u) *
           (1 - smoothstep01(0.92, 0.96, u)) *
           smoothstep01(-0.3, -0.05, sinUp) *
           (1 - smoothstep01(0.25, 0.45, sinUp));
-        const whiteAmount = Math.max(faceHighlight * 0.75, inBellySide * belowNeck * (1 - chestBand));
+        const whiteAmount = Math.max(
+          faceHighlight * 0.75,
+          inBellySide * belowNeck * (1 - chestBand)
+        );
         return mixRgb(blk, wht, whiteAmount);
       },
     }
@@ -475,11 +493,14 @@ export function buildHeroPenguin(
     6
   );
   for (const s of [-1, 1]) {
-    addMesh(headGroup, new THREE.SphereGeometry(0.0085, 6, 5), pinkMat, s * 0.021, 0.006, 0.022).scale.set(
-      0.7,
-      0.8,
-      1.15
-    );
+    addMesh(
+      headGroup,
+      new THREE.SphereGeometry(0.0085, 6, 5),
+      pinkMat,
+      s * 0.021,
+      0.006,
+      0.022
+    ).scale.set(0.7, 0.8, 1.15);
   }
   addEyePair(headGroup, 0.018, -0.002, 0.032, 0.0065, 'z');
 
@@ -626,7 +647,13 @@ export function buildHeroWhale(sc = 1): THREE.Group {
       { span: 0.18, sweep: -0.09, camber: 0.006, halfChord: 0.135, halfThick: 0.012 },
       { span: 0.34, sweep: -0.18, camber: 0.002, halfChord: 0.045, halfThick: 0.005 },
     ],
-    { axis: 'z', spanSegments: 9, radialSegments: 8, baseRgb: slate, tipRgb: hexToRgbNorm('#36424f') }
+    {
+      axis: 'z',
+      spanSegments: 9,
+      radialSegments: 8,
+      baseRgb: slate,
+      tipRgb: hexToRgbNorm('#36424f'),
+    }
   );
   const flukeGeo = loftToGeo(flukeL);
   const f1 = addMesh(tailPivot, flukeGeo, skinMat, -0.06, 0, 0.01);
@@ -855,11 +882,23 @@ export function buildHeroSeabird(
       spineSegments: 12,
       radialSegments: 12,
       closed: true,
-      colorAt: (u, sinUp) => mixRgb(wht, gold, smoothstep01(0.7, 0.96, u) * smoothstep01(0.05, 0.65, sinUp)),
+      colorAt: (u, sinUp) =>
+        mixRgb(wht, gold, smoothstep01(0.7, 0.96, u) * smoothstep01(0.05, 0.65, sinUp)),
     }
   );
   addMesh(sb, loftToGeo(bodyLoft), skinMat);
-  makeTube(sb, billMat, [[0, 0.4, 0.16], [0, 0.395, 0.25]], 0.016, 0.002, 5, 6);
+  makeTube(
+    sb,
+    billMat,
+    [
+      [0, 0.4, 0.16],
+      [0, 0.395, 0.25],
+    ],
+    0.016,
+    0.002,
+    5,
+    6
+  );
   addEyePair(sb, 0.034, 0.41, 0.16, 0.0075, 'z');
 
   const wingGeo = loftToGeo(
@@ -926,14 +965,30 @@ export function buildHeroSugarbird(
       radialSegments: 12,
       closed: true,
       colorAt: (u, sinUp) => {
-        let c = mixRgb(olive, amber, smoothstep01(-0.1, -0.65, sinUp) * (1 - smoothstep01(0.75, 0.9, u)));
+        let c = mixRgb(
+          olive,
+          amber,
+          smoothstep01(-0.1, -0.65, sinUp) * (1 - smoothstep01(0.75, 0.9, u))
+        );
         c = mixRgb(c, cap, smoothstep01(0.75, 0.94, u) * smoothstep01(0.15, 0.75, sinUp));
         return c;
       },
     }
   );
   addMesh(sg, loftToGeo(bodyLoft), skinMat);
-  makeTube(sg, billMat, [[0, 0.39, 0.13], [0, 0.382, 0.21], [0, 0.365, 0.27]], 0.011, 0.002, 7, 6);
+  makeTube(
+    sg,
+    billMat,
+    [
+      [0, 0.39, 0.13],
+      [0, 0.382, 0.21],
+      [0, 0.365, 0.27],
+    ],
+    0.011,
+    0.002,
+    7,
+    6
+  );
   addEyePair(sg, 0.032, 0.405, 0.13, 0.007, 'z');
 
   const tail = new THREE.Group();
@@ -998,9 +1053,33 @@ export function buildHeroVulture(
     }
   );
   addMesh(vu, loftToGeo(bodyLoft), skinMat);
-  makeTube(vu, bareMat, [[0.11, 0.42, 0], [0.17, 0.51, 0], [0.21, 0.56, 0]], 0.038, 0.028, 7, 7);
+  makeTube(
+    vu,
+    bareMat,
+    [
+      [0.11, 0.42, 0],
+      [0.17, 0.51, 0],
+      [0.21, 0.56, 0],
+    ],
+    0.038,
+    0.028,
+    7,
+    7
+  );
   addMesh(vu, new THREE.SphereGeometry(0.046, 8, 6), bareMat, 0.21, 0.56, 0);
-  makeTube(vu, beakMat, [[0.235, 0.55, 0], [0.28, 0.535, 0], [0.285, 0.49, 0]], 0.015, 0.003, 6, 6);
+  makeTube(
+    vu,
+    beakMat,
+    [
+      [0.235, 0.55, 0],
+      [0.28, 0.535, 0],
+      [0.285, 0.49, 0],
+    ],
+    0.015,
+    0.003,
+    6,
+    6
+  );
   addEyePair(vu, 0.222, 0.57, 0.032, 0.0085, 'x');
 
   const wingGeo = loftToGeo(
@@ -1010,7 +1089,13 @@ export function buildHeroVulture(
         { span: 0.24, sweep: -0.04, camber: 0.015, halfChord: 0.072, halfThick: 0.009 },
         { span: 0.44, sweep: -0.1, camber: 0.005, halfChord: 0.028, halfThick: 0.004 },
       ],
-      { axis: 'z', spanSegments: 9, radialSegments: 8, baseRgb: ruffCol, tipRgb: hexToRgbNorm('#28221e') }
+      {
+        axis: 'z',
+        spanSegments: 9,
+        radialSegments: 8,
+        baseRgb: ruffCol,
+        tipRgb: hexToRgbNorm('#28221e'),
+      }
     )
   );
   const wL = new THREE.Group();

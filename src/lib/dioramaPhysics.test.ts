@@ -54,7 +54,13 @@ describe('dioramaPhysics', () => {
 
     aabbFromBody(carA, scratch.boxA);
     aabbFromBody(carB, scratch.boxB);
-    const hit = resolveDynamicPairCollision(carA, carB, scratch.boxA, scratch.boxB, scratch.overlap);
+    const hit = resolveDynamicPairCollision(
+      carA,
+      carB,
+      scratch.boxA,
+      scratch.boxB,
+      scratch.overlap
+    );
 
     assert.equal(hit, true);
     aabbFromBody(carA, scratch.boxA);

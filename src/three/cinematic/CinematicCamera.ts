@@ -134,7 +134,13 @@ export class CinematicCamera {
     for (let i = 0; i < cameraPoints.length; i++) {
       const cp = cameraPoints[i];
       const tp = targetPoints[i];
-      validateCameraCollisionVector(tp, cp, this.obstacles, this.collisionConfig, this.validatedVecTmp);
+      validateCameraCollisionVector(
+        tp,
+        cp,
+        this.obstacles,
+        this.collisionConfig,
+        this.validatedVecTmp
+      );
       const validPt = {
         x: this.validatedVecTmp.x,
         y: this.validatedVecTmp.y,
@@ -215,12 +221,11 @@ export class CinematicCamera {
     // cannot intersect near-plane sightlines.
     if (this.colliderMeshes.length > 0) {
       this.rayOriginTmp.copy(this.splineTargetTmp);
-      this.rayDirTmp
-        .set(
-          this.validatedVecTmp.x - this.rayOriginTmp.x,
-          this.validatedVecTmp.y - this.rayOriginTmp.y,
-          this.validatedVecTmp.z - this.rayOriginTmp.z
-        );
+      this.rayDirTmp.set(
+        this.validatedVecTmp.x - this.rayOriginTmp.x,
+        this.validatedVecTmp.y - this.rayOriginTmp.y,
+        this.validatedVecTmp.z - this.rayOriginTmp.z
+      );
       const dist = this.rayDirTmp.length();
       if (dist > 1e-4) {
         this.rayDirTmp.divideScalar(dist);
@@ -234,7 +239,10 @@ export class CinematicCamera {
           // Lift gracefully above outer blocker to maintain sweeping scenic line-of-sight.
           const liftedY = Math.min(
             this.collisionConfig.maxElevationY,
-            Math.max(this.validatedVecTmp.y, hit.point.y + this.collisionConfig.clearanceRadius * 1.4)
+            Math.max(
+              this.validatedVecTmp.y,
+              hit.point.y + this.collisionConfig.clearanceRadius * 1.4
+            )
           );
           this.validatedVecTmp.y = liftedY;
         }

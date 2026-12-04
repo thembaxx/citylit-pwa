@@ -53,7 +53,8 @@ export interface GlobeController {
     dt: number,
     elapsed: number,
     motionScale: number,
-    keyLight?: THREE.DirectionalLight
+    keyLight?: THREE.DirectionalLight,
+    night?: number
   ) => void;
   hoverPin: (ndcX: number, ndcY: number, radiusPx?: number) => number | null;
   clearHover: () => void;
@@ -97,18 +98,24 @@ export function createGlobeScene(
   group.visible = false;
 
   // Ocean sphere with a gentle Fresnel limb so the disc reads as a lit globe.
+  const oceanMat = new THREE.ShaderMaterial({
+    uniforms: { uNight: { value: 0 } },
+    vertexShader:
+      'varying vec3 N,V;void main(){N=normalize(normalMatrix*normal);vec4 p=modelViewMatrix*vec4(position,1.);V=normalize(-p.xyz);gl_Position=projectionMatrix*p;}',
+    fragmentShader:
+      'uniform float uNight;varying vec3 N,V;void main(){float f=pow(1.-abs(dot(N,V)),2.2);vec3 base=vec3(.043,.063,.094);vec3 col=base+vec3(.018,.045,.085)*f;col*=1.0-uNight*.42;gl_FragColor=vec4(col,1.);}',
+  });
+  // Globe materials have no colour uniforms, so the WebGPU adapter cannot
+  // infer a stand-in colour and would draw the ocean/limb flat white. Tag them
+  // so webgpuCompat can rebuild the ocean disc and its rim glow in TSL.
+  oceanMat.userData.citylitCompat = 'globeOcean';
   const sphere = new THREE.Mesh(
     new THREE.SphereGeometry(
       GLOBE_RADIUS,
       Math.max(24, Math.round(48 * detail)),
       Math.max(18, Math.round(36 * detail))
     ),
-    new THREE.ShaderMaterial({
-      vertexShader:
-        'varying vec3 N,V;void main(){N=normalize(normalMatrix*normal);vec4 p=modelViewMatrix*vec4(position,1.);V=normalize(-p.xyz);gl_Position=projectionMatrix*p;}',
-      fragmentShader:
-        'varying vec3 N,V;void main(){float f=pow(1.-abs(dot(N,V)),2.2);vec3 base=vec3(.043,.063,.094);vec3 col=base+vec3(.018,.045,.085)*f;gl_FragColor=vec4(col,1.);}',
-    })
+    oceanMat
   );
   group.add(sphere);
 
@@ -119,12 +126,16 @@ export function createGlobeScene(
     transparent: true,
     depthWrite: false,
     blending: THREE.AdditiveBlending,
-    uniforms: { uGlow: { value: new THREE.Vector3(0.28, 0.55, 0.95) } },
+    uniforms: {
+      uGlow: { value: new THREE.Vector3(0.28, 0.55, 0.95) },
+      uNight: { value: 0 },
+    },
     vertexShader:
       'varying vec3 N,V;void main(){N=normalize(normalMatrix*normal);vec4 p=modelViewMatrix*vec4(position,1.);V=normalize(-p.xyz);gl_Position=projectionMatrix*p;}',
     fragmentShader:
-      'uniform vec3 uGlow;varying vec3 N,V;void main(){float a=1.-abs(dot(N,V));float f=a*a*a*a;gl_FragColor=vec4(uGlow,f*.55);}',
+      'uniform vec3 uGlow;uniform float uNight;varying vec3 N,V;void main(){float a=1.-abs(dot(N,V));float f=a*a*a*a;gl_FragColor=vec4(uGlow,f*(.55+.3*uNight));}',
   });
+  atmosphereMat.userData.citylitCompat = 'globeAtmosphere';
   const atmosphere = new THREE.Mesh(
     new THREE.SphereGeometry(
       GLOBE_RADIUS * 1.045,
@@ -560,7 +571,8 @@ export function createGlobeScene(
     dt: number,
     _elapsed: number,
     motionScale: number,
-    keyLight?: THREE.DirectionalLight
+    keyLight?: THREE.DirectionalLight,
+    nightWeight = 0
   ) => {
     // Smooth reveal instead of a hard visibility toggle.
     const target = controller.isOpen ? 1 : 0;
@@ -637,6 +649,11 @@ export function createGlobeScene(
       1
     );
     atmosphereMat.uniforms.uGlow.value.copy(globeDayRim).lerp(globeDuskRim, duskBlend);
+    // Night reads as a deeper ocean with a brighter limb; without this the
+    // globe looked identical at noon and at 22:00.
+    const nightMix = THREE.MathUtils.clamp(nightWeight, 0, 1);
+    atmosphereMat.uniforms.uNight.value = nightMix;
+    oceanMat.uniforms.uNight.value = nightMix;
 
     controls.update();
   };

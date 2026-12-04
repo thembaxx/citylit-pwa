@@ -8,7 +8,10 @@ test('DioramaPhysicsController keeps bridge vehicles grounded above river water 
   const group = new THREE.Group();
 
   // Stand base
-  const stand = new THREE.Mesh(new THREE.BoxGeometry(12, 0.4, 12), new THREE.MeshStandardMaterial());
+  const stand = new THREE.Mesh(
+    new THREE.BoxGeometry(12, 0.4, 12),
+    new THREE.MeshStandardMaterial()
+  );
   stand.position.set(0, -0.2, 0);
   stand.userData.standGeometry = true;
   group.add(stand);
@@ -25,7 +28,10 @@ test('DioramaPhysicsController keeps bridge vehicles grounded above river water 
   group.add(deck);
 
   // Overlapping pillar outside road center
-  const pillar = new THREE.Mesh(new THREE.BoxGeometry(0.8, 1.8, 0.8), new THREE.MeshStandardMaterial());
+  const pillar = new THREE.Mesh(
+    new THREE.BoxGeometry(0.8, 1.8, 0.8),
+    new THREE.MeshStandardMaterial()
+  );
   pillar.position.set(2.5, 2.9, 0.9);
   group.add(pillar);
 
@@ -33,7 +39,10 @@ test('DioramaPhysicsController keeps bridge vehicles grounded above river water 
     const car = new THREE.Group();
     car.name = name;
     car.userData.isVehicle = true;
-    const body = new THREE.Mesh(new THREE.BoxGeometry(0.6, 0.3, 0.36), new THREE.MeshStandardMaterial());
+    const body = new THREE.Mesh(
+      new THREE.BoxGeometry(0.6, 0.3, 0.36),
+      new THREE.MeshStandardMaterial()
+    );
     body.position.set(0, 0.15, 0);
     car.add(body);
     car.position.set(x, y, z);
@@ -55,16 +64,22 @@ test('DioramaPhysicsController keeps bridge vehicles grounded above river water 
   assert.ok(stats.groundSurfaces >= 2);
 
   // Floating car snaps down onto bridge deck (y ~= 2.0), never falling to river (0.1)
-  assert.ok(Math.abs(carA.position.y - 2.0) < 0.06, `expected grounded y ~2.0, got ${carA.position.y}`);
+  assert.ok(
+    Math.abs(carA.position.y - 2.0) < 0.06,
+    `expected grounded y ~2.0, got ${carA.position.y}`
+  );
   // Overlapping cars separate cleanly along MTV (either lane Z or longitudinal X)
   const sepX = Math.abs(carA.position.x - carB.position.x);
   const sepZ = Math.abs(carA.position.z - carB.position.z);
-  assert.ok(sepX >= 0.50 || sepZ >= 0.305, `expected AABB separation, sepX=${sepX}, sepZ=${sepZ}`);
+  assert.ok(sepX >= 0.5 || sepZ >= 0.305, `expected AABB separation, sepX=${sepX}, sepZ=${sepZ}`);
 });
 
 test('CinematicCamera drives smooth spline movement and validates sightlines against tall spires', () => {
   const group = new THREE.Group();
-  const spire = new THREE.Mesh(new THREE.BoxGeometry(2.5, 8, 2.5), new THREE.MeshStandardMaterial());
+  const spire = new THREE.Mesh(
+    new THREE.BoxGeometry(2.5, 8, 2.5),
+    new THREE.MeshStandardMaterial()
+  );
   spire.position.set(6, 4, 0);
   group.add(spire);
 
@@ -86,7 +101,10 @@ test('CinematicCamera drives smooth spline movement and validates sightlines aga
     cine.update(0.05, 1, camera, target);
     assert.ok(camera.position.y >= 1.0, `camera dipped under floor: y=${camera.position.y}`);
   }
-  assert.ok(camera.position.distanceTo(startPos) > 0.25, 'camera should glide smoothly along spline');
+  assert.ok(
+    camera.position.distanceTo(startPos) > 0.25,
+    'camera should glide smoothly along spline'
+  );
 
   const debug = cine.getDebugState();
   assert.equal(debug.active, true);

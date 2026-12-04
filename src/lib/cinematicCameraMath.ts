@@ -46,7 +46,10 @@ export function buildCinematicWaypoints(
 
   const aspectBoost = aspect < 0.85 ? 1.14 : compactViewport ? 1.08 : 1.0;
   const orbitRadius = Math.max(baseDistance * aspectBoost, footprintRadius * 1.48 + 1.8, 8.0);
-  const baseElevation = Math.max(bounds.minY + 2.4, heroCenter.y + Math.min(4.8, spanY * 0.55 + 1.8));
+  const baseElevation = Math.max(
+    bounds.minY + 2.4,
+    heroCenter.y + Math.min(4.8, spanY * 0.55 + 1.8)
+  );
   const targetOffsetSpan = Math.min(0.45, Math.max(0.18, footprintRadius * 0.045));
 
   const n = Math.max(6, count);
@@ -138,14 +141,7 @@ function pushCameraPointOutOfBox(p: Vec3, target: Vec3, box: AabbBox, pad: numbe
   const minZ = box.minZ - pad;
   const maxZ = box.maxZ + pad;
 
-  if (
-    p.x <= minX ||
-    p.x >= maxX ||
-    p.y <= minY ||
-    p.y >= maxY ||
-    p.z <= minZ ||
-    p.z >= maxZ
-  ) {
+  if (p.x <= minX || p.x >= maxX || p.y <= minY || p.y >= maxY || p.z <= minZ || p.z >= maxZ) {
     return;
   }
 

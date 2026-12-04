@@ -16,7 +16,19 @@ export interface WebGPUCompat {
   dispose(): void;
 }
 
-const COLOR_UNIFORMS = ['uCol', 'uColor', 'color', 'uTint', 'uBase', 'top', 'uZenith', 'diffuse'];
+const COLOR_UNIFORMS = [
+  'uCol',
+  'uColor',
+  'color',
+  'uTint',
+  'uBase',
+  'top',
+  'uZenith',
+  'diffuse',
+  // Drifting leaf litter reads green/gold from uColA; without it the generic
+  // points fallback tinted every leaf pure white.
+  'uColA',
+];
 const ALPHA_UNIFORMS = ['uAlpha', 'uOpacity', 'opacity'];
 const INTENSITY_UNIFORMS = ['uLit', 'uIntensity', 'uGlow'];
 const UV_MAP_KEYS = [
@@ -67,6 +79,50 @@ export function createWebGPUCompat(webgpu: WebGPUModule, tsl: TSLModule): WebGPU
       if (uniform && typeof uniform.value === 'number') return uniform;
     }
     return null;
+  }
+
+  /**
+   * Globe ocean disc: a dark navy sphere with a fresnel limb. The GLSL version
+   * has no colour uniform, so the generic fallback rendered it as flat white.
+   */
+  function tryGlobeOcean(src: THREE.ShaderMaterial): THREE.Material | null {
+    if (src.userData.citylitCompat !== 'globeOcean') return null;
+    const facing = tsl.abs(tsl.dot(tsl.normalView, tsl.positionViewDirection));
+    const limb = tsl.pow(tsl.float(1).sub(facing), 2.2);
+    const night = uniformNumber(src.uniforms.uNight, 0);
+    const material = new webgpu.MeshBasicNodeMaterial();
+    material.colorNode = tsl
+      .vec3(0.043, 0.063, 0.094)
+      .add(tsl.vec3(0.018, 0.045, 0.085).mul(limb))
+      .mul(tsl.float(1).sub(night.mul(0.42)));
+    material.side = src.side;
+    material.depthWrite = src.depthWrite;
+    material.fog = false;
+    return material;
+  }
+
+  /** Additive atmosphere rim of the globe, tinted by the animated uGlow vector. */
+  function tryGlobeAtmosphere(src: THREE.ShaderMaterial): THREE.Material | null {
+    if (src.userData.citylitCompat !== 'globeAtmosphere') return null;
+    const glowUniform = src.uniforms.uGlow;
+    const glowValue =
+      glowUniform?.value instanceof THREE.Vector3
+        ? glowUniform.value
+        : new THREE.Vector3(0.28, 0.55, 0.95);
+    const glow = tsl.uniform(glowValue.clone());
+    if (glowUniform) links.push({ source: glowUniform, node: glow });
+    const facing = tsl.abs(tsl.dot(tsl.normalView, tsl.positionViewDirection));
+    const rim = tsl.pow(tsl.float(1).sub(facing), 4);
+    const night = uniformNumber(src.uniforms.uNight, 0);
+    const material = new webgpu.MeshBasicNodeMaterial();
+    material.colorNode = glow;
+    material.opacityNode = rim.mul(tsl.float(0.55).add(night.mul(0.3)));
+    material.transparent = true;
+    material.depthWrite = false;
+    material.blending = THREE.AdditiveBlending;
+    material.side = src.side;
+    material.fog = false;
+    return material;
   }
 
   /** TSL versions of the two sky domes (procedural PMREM env and live weather sky). */
@@ -354,6 +410,18 @@ export function createWebGPUCompat(webgpu: WebGPUModule, tsl: TSLModule): WebGPU
     }
 
     const src = material as THREE.ShaderMaterial;
+    const ocean = tryGlobeOcean(src);
+    if (ocean) {
+      converted.set(material, ocean);
+      replacements.add(ocean);
+      return ocean;
+    }
+    const atmosphere = tryGlobeAtmosphere(src);
+    if (atmosphere) {
+      converted.set(material, atmosphere);
+      replacements.add(atmosphere);
+      return atmosphere;
+    }
     const sky = trySkyMaterial(src);
     if (sky) {
       converted.set(material, sky);
@@ -391,7 +459,11 @@ export function createWebGPUCompat(webgpu: WebGPUModule, tsl: TSLModule): WebGPU
     if (baseColor) links.push({ source: baseColor, node: baseNode });
     const intensityNode = intensity ? tsl.uniform(intensity.value as number) : null;
     if (intensity && intensityNode) links.push({ source: intensity, node: intensityNode });
-    const colorNode = intensityNode ? baseNode.mul(intensityNode) : baseNode;
+    // uLit gates unlit glow materials (lamp halos, pools, bulbs) that have no
+    // authored colour uniform. Materials WITH a colour (e.g. the Places cloud
+    // tint) already encode their own day/night value; multiplying them by uLit
+    // made daytime cloud puffs render black.
+    const colorNode = intensityNode && !baseColor ? baseNode.mul(intensityNode) : baseNode;
 
     const replacement = isPoints
       ? new webgpu.PointsNodeMaterial()

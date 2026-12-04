@@ -331,10 +331,14 @@ export class DioramaPhysicsController {
     }
 
     if (!hasPlinth && typeof fallbackWorldHalfXZ === 'number' && fallbackWorldHalfXZ > 1) {
-      this.localPosTmp.set(-fallbackWorldHalfXZ, 0, -fallbackWorldHalfXZ).applyMatrix4(this.parentInvTmp);
+      this.localPosTmp
+        .set(-fallbackWorldHalfXZ, 0, -fallbackWorldHalfXZ)
+        .applyMatrix4(this.parentInvTmp);
       const c1x = this.localPosTmp.x;
       const c1z = this.localPosTmp.z;
-      this.localPosTmp.set(fallbackWorldHalfXZ, 0, fallbackWorldHalfXZ).applyMatrix4(this.parentInvTmp);
+      this.localPosTmp
+        .set(fallbackWorldHalfXZ, 0, fallbackWorldHalfXZ)
+        .applyMatrix4(this.parentInvTmp);
       const c2x = this.localPosTmp.x;
       const c2z = this.localPosTmp.z;
       minX = Math.min(c1x, c2x);
@@ -399,7 +403,9 @@ export class DioramaPhysicsController {
       } else {
         const parent = entry.object.parent;
         if (parent) {
-          this.worldPosTmp.set(entry.body.x, entry.body.y, entry.body.z).applyMatrix4(group.matrixWorld);
+          this.worldPosTmp
+            .set(entry.body.x, entry.body.y, entry.body.z)
+            .applyMatrix4(group.matrixWorld);
           parent.worldToLocal(this.worldPosTmp);
           entry.object.position.copy(this.worldPosTmp);
         }

@@ -18,6 +18,7 @@ import { m } from 'motion/react';
 import { ambientAudio } from '../audio/ambientAudio';
 import { PRESS_SCALE } from '../lib/motion';
 import { resolveTheme } from '../lib/theme';
+import { PropScaleSection } from './PropScaleSection';
 import { detectNativeHost } from '../three/cinematic/nativeHost';
 import type {
   AmbientMixerPreset,
@@ -468,6 +469,8 @@ function SettingsPanel({
             />
           </div>
         </div>
+
+        <PropScaleSection settings={settings} onUpdate={onUpdate} reducedMotion={reducedMotion} />
 
         <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-2">
           <span className="text-[14px] text-[#f3efe6] inline-flex items-center gap-2 whitespace-nowrap">

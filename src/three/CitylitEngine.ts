@@ -9,6 +9,7 @@ import { UnrealBloomPass } from 'three/examples/jsm/postprocessing/UnrealBloomPa
 import { N8AOPass } from 'n8ao';
 import { ambientAudio, type SpatialListener } from '../audio/ambientAudio';
 import { LANDMARKS } from '../data/landmarks';
+import { clampPropScale, PROP_SCALE_GROUP_IDS } from '../data/scaleFacts';
 import { frameThrottleMs, stageQuiet } from '../lib/framePacing';
 import type { OsmPlaceData } from '../services/osmService';
 import type {
@@ -23,6 +24,8 @@ import type {
   QualityIndex,
   QualitySetting,
   ResolvedTheme,
+  PropScaleGroupId,
+  PropScales,
   ScaleReferenceKind,
   SkyEvent,
   ThemeSetting,
@@ -141,6 +144,12 @@ import { createSceneRenderer } from './renderer/SceneRenderer';
 import { setMicroDetailEnabled } from './detailPass';
 import { bakeGroupSurfaces } from './surfaceBakePass';
 import { auditOpenShells } from '../lib/openShellAudit';
+import {
+  applyPropScaleFactors,
+  collectPropScaleTargets,
+  type PropScaleTarget,
+} from './propScaleGroups';
+import { createDebugBoundsLayer, type DebugBoundsLayer } from './debugBounds';
 import {
   auditGrounding,
   settleOffset,
@@ -421,6 +430,13 @@ export class CitylitEngine {
   private interactives: InteractiveTarget[] = [];
   private foundEggIds: ReadonlySet<string> = new Set<string>();
   private scaleReference: ScaleReferenceKind | null = null;
+  /** Prop-family calibration: the UI goal and the eased value on screen. */
+  private readonly propScaleGoal: PropScales = { human: 1, vehicle: 1, flora: 1 };
+  private readonly propScaleCurrent: PropScales = { human: 1, vehicle: 1, flora: 1 };
+  private propScaleTargets: PropScaleTarget[] = [];
+  /** Diagnostic wireframe bounds, enabled from the Settings toggle. */
+  private debugBoundsEnabled = false;
+  private debugBoundsLayer: DebugBoundsLayer | null = null;
   private wildlifeEnabled = true;
   private hiddenDetailsEnabled = true;
   private readonly pickRaycaster = new THREE.Raycaster();
@@ -1759,6 +1775,86 @@ export class CitylitEngine {
     const active = refs?.find((ref) => ref.kind === this.scaleReference && ref.object.visible);
     const factor = active?.object.userData.displayFactor as number | undefined;
     return typeof factor === 'number' && Number.isFinite(factor) ? factor : null;
+  }
+
+  /**
+   * Calibration UI: multiply one prop family's authored scale. Values ease to
+   * their goal in the frame loop, so dragging a slider resizes every figure,
+   * car or tree gracefully instead of snapping a hundred props at once.
+   */
+  setPropScales(scales: Partial<PropScales>, immediate = false): void {
+    let appliedNow = false;
+    for (const id of PROP_SCALE_GROUP_IDS) {
+      const requested = scales[id];
+      if (typeof requested !== 'number' || !Number.isFinite(requested)) continue;
+      const next = clampPropScale(id, requested);
+      if (next === this.propScaleGoal[id]) continue;
+      this.propScaleGoal[id] = next;
+      if (immediate || this.motionScale === 0) {
+        this.propScaleCurrent[id] = next;
+        appliedNow = true;
+      }
+    }
+    if (appliedNow) this.applyPropScaleCalibration(true);
+  }
+
+  /** The multipliers currently on screen (not the eased goal). */
+  getPropScales(): PropScales {
+    return { ...this.propScaleCurrent };
+  }
+
+  /** Dev diagnostic: wireframe bounds + live scale labels for every model. */
+  setDebugBounds(enabled: boolean): void {
+    if (this.debugBoundsEnabled === enabled) return;
+    this.debugBoundsEnabled = enabled;
+    this.rebuildDebugBounds();
+  }
+
+  /** Collect the prop roots of the mounted diorama for the calibration UI. */
+  private refreshPropScaleTargets(): void {
+    this.propScaleTargets = this.currentGroup ? collectPropScaleTargets(this.currentGroup) : [];
+    this.applyPropScaleCalibration(true);
+  }
+
+  private applyPropScaleCalibration(refreshDebug: boolean): void {
+    applyPropScaleFactors(this.propScaleTargets, this.propScaleCurrent);
+    if (refreshDebug) this.debugBoundsLayer?.refresh();
+  }
+
+  /** Ease every family toward its goal once per frame. */
+  private updatePropScaleCalibration(dt: number): void {
+    let changed = false;
+    for (const id of PROP_SCALE_GROUP_IDS) {
+      const goal = this.propScaleGoal[id];
+      const current = this.propScaleCurrent[id];
+      if (goal === current) continue;
+      changed = true;
+      const next =
+        this.motionScale === 0 ? goal : current + (goal - current) * (1 - Math.exp(-dt * 9));
+      this.propScaleCurrent[id] = Math.abs(goal - next) < 1e-3 ? goal : next;
+    }
+    if (!changed) return;
+    applyPropScaleFactors(this.propScaleTargets, this.propScaleCurrent);
+    if (PROP_SCALE_GROUP_IDS.every((id) => this.propScaleGoal[id] === this.propScaleCurrent[id])) {
+      this.debugBoundsLayer?.refresh();
+    }
+  }
+
+  private rebuildDebugBounds(): void {
+    this.debugBoundsLayer?.dispose();
+    this.debugBoundsLayer = null;
+    if (!this.debugBoundsEnabled || !this.currentGroup) return;
+    const families = new Map<THREE.Object3D, { group: PropScaleGroupId; factor: number }>();
+    for (const target of this.propScaleTargets) {
+      families.set(target.object, {
+        group: target.group,
+        factor: this.propScaleCurrent[target.group],
+      });
+    }
+    this.debugBoundsLayer = createDebugBoundsLayer(this.heroRoot, this.currentGroup, {
+      familyOf: (object) => families.get(object)?.group ?? null,
+      factorOf: (object) => families.get(object)?.factor ?? null,
+    });
   }
 
   setWildlifeEnabled(enabled: boolean): void {
@@ -3100,6 +3196,10 @@ export class CitylitEngine {
     // so the build-time fit is confirmed/corrected here with final visibility.
     this.fitGroupToPlinth(this.currentGroup);
     this.heroRoot.add(this.currentGroup);
+    // Re-collect the calibration targets on every mount: cached groups come
+    // back with their authored scales, so the user's factors re-apply cleanly.
+    this.refreshPropScaleTargets();
+    this.rebuildDebugBounds();
     const initTick = this.currentGroup.userData.tick as
       | ((t: number, dt: number) => void)
       | undefined;
@@ -5067,7 +5167,10 @@ export class CitylitEngine {
     onBatch: (batch: Record<number, string>) => void,
     onDone?: () => void
   ): () => void {
-    if (this.isSoftwareGl || (!this.renderer.supportsReadback && !this.renderer.supportsAsyncReadback)) {
+    if (
+      this.isSoftwareGl ||
+      (!this.renderer.supportsReadback && !this.renderer.supportsAsyncReadback)
+    ) {
       onDone?.();
       return () => {};
     }
@@ -6100,6 +6203,9 @@ export class CitylitEngine {
       // One dissolve driver for every camera mode: a landmark switch armed while
       // another stage is open still completes instead of stranding the cut plane.
       this.stepSwitchDissolve(dt);
+      // Prop-family calibration eases in every stage so a slider drag is never
+      // stranded when the user switches between hero, globe and places.
+      this.updatePropScaleCalibration(dt);
 
       // Window schedule advances in every camera mode: Places and Globe share the
       // same facade materials, so a frozen schedule would show the hero's hour.
@@ -6143,7 +6249,13 @@ export class CitylitEngine {
       }
 
       if (this.globe.isOpen) {
-        this.globe.update(dt, this.elapsed, this.motionScale, this.keyLight);
+        this.globe.update(
+          dt,
+          this.elapsed,
+          this.motionScale,
+          this.keyLight,
+          this.weather.current.night
+        );
         // Auto-rotation and fly-to moves the globe camera; only a settled view
         // drops to the shared 30 fps idle cadence.
         const globeCamMoving =
@@ -6326,7 +6438,11 @@ export class CitylitEngine {
         this.heroRoot.scale.setScalar(1 - 0.025 * settleEase);
 
         // Warm upcoming & previous landmarks in the LRU pool between transitions
-        if (!this.isSoftwareGl && this.dissolvePhase === 0 && this.elapsed - this.lastSwitchAt > 2.5) {
+        if (
+          !this.isSoftwareGl &&
+          this.dissolvePhase === 0 &&
+          this.elapsed - this.lastSwitchAt > 2.5
+        ) {
           this.prewarmNextLandmark();
         }
 
@@ -6814,6 +6930,8 @@ export class CitylitEngine {
     if (this.overdrawActive) this.setOverdrawDebug(false);
     this.overdrawMaterial?.dispose();
     this.silhouetteReviewMaterial?.dispose();
+    this.debugBoundsLayer?.dispose();
+    this.debugBoundsLayer = null;
     this.normalReviewMaterial?.dispose();
     this.wireframeReviewMaterial?.dispose();
     cancelAnimationFrame(this.rafId);

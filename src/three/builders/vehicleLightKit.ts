@@ -143,11 +143,7 @@ function placeInstance(
     tmpCarQuat.setFromEuler(tmpEuler);
   }
   tmpLocalOffset.set(localX * scale, localY * scale, localZ * scale).applyQuaternion(tmpCarQuat);
-  tmpPos.set(
-    pose.x + tmpLocalOffset.x,
-    pose.y + tmpLocalOffset.y,
-    pose.z + tmpLocalOffset.z
-  );
+  tmpPos.set(pose.x + tmpLocalOffset.x, pose.y + tmpLocalOffset.y, pose.z + tmpLocalOffset.z);
   if (Math.abs(localRz) > 1e-5) {
     tmpEuler.set(0, 0, localRz);
     tmpLocalQuat.setFromEuler(tmpEuler);

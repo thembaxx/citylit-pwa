@@ -86,6 +86,13 @@ export interface PlacesController {
 const HERO_TARGET = new THREE.Vector3(0, 0.72, 0);
 const HERO_CAM = new THREE.Vector3(4.9, 3.6, 5.5);
 
+/** Slices that keep a light ambient snowfall even in clear weather. */
+const ALPINE_SNOW_SLICES = new Set([
+  'Sani Pass',
+  'Drakensberg Amphitheatre',
+  'Golden Gate Highlands',
+]);
+
 export function createPlacesScene(
   rendererDom: HTMLElement,
   initialAspect: number,
@@ -759,6 +766,15 @@ export function createPlacesScene(
     // lead the visible one for a few frames while the wipe runs).
     const s = slices[visibleSliceIndex];
     if (!s) return;
+
+    // The weather field relies on a per-particle GLSL intensity cull. The WebGPU
+    // backend cannot run that shader, so every droplet would draw as a white dot
+    // in clear skies. Gate the whole layer on the same weather instead.
+    const alpineSlice = ALPINE_SNOW_SLICES.has(s.spec.landmarkName);
+    weatherParticles.points.visible =
+      env.rainIntensity.value > 0.02 ||
+      env.snowIntensity.value > 0.02 ||
+      (alpineSlice && env.alpineAmbientSnow.value > 0.02);
 
     const animTime = elapsed * motionScale;
     const scaleK = motionScale === 0 ? 1 : 1 - Math.exp(-dt * 12.0);

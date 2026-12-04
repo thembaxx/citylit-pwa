@@ -468,8 +468,26 @@ function buildGull(lod: SpeciesLod): SpeciesBuild {
       phase: -0.32,
     },
     // Folded feet tucked under the body.
-    { geo: ball(0.018, 5, lod), color: '#c98f4a', x: 0.026, y: -0.055, z: -0.04, sx: 0.6, sy: 0.5, sz: 1.5 },
-    { geo: ball(0.018, 5, lod), color: '#c98f4a', x: -0.026, y: -0.055, z: -0.04, sx: 0.6, sy: 0.5, sz: 1.5 },
+    {
+      geo: ball(0.018, 5, lod),
+      color: '#c98f4a',
+      x: 0.026,
+      y: -0.055,
+      z: -0.04,
+      sx: 0.6,
+      sy: 0.5,
+      sz: 1.5,
+    },
+    {
+      geo: ball(0.018, 5, lod),
+      color: '#c98f4a',
+      x: -0.026,
+      y: -0.055,
+      z: -0.04,
+      sx: 0.6,
+      sy: 0.5,
+      sz: 1.5,
+    },
   ];
   const assembled = assembleParts(parts);
   const eyes =

@@ -2,7 +2,13 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { LANDMARKS } from './landmarks.ts';
 import {
+  clampPropScale,
+  DEFAULT_PROP_SCALES,
   formatMetres,
+  formatPropScale,
+  normalizePropScales,
+  PROP_SCALE_GROUP_IDS,
+  PROP_SCALE_GROUPS,
   REFERENCE_HEIGHTS,
   referenceHeightM,
   SCALE_FACTS,
@@ -33,6 +39,26 @@ test('formatting and ratios handle real and unusable values', () => {
   assert.equal(scaleRatio(1086, 1.7), 1086 / 1.7);
   assert.equal(scaleRatio(Number.NaN, 1), 0);
   assert.equal(scaleRatio(10, 0), 0);
+});
+
+test('prop scale calibration clamps, normalises and formats every family', () => {
+  assert.deepEqual(PROP_SCALE_GROUP_IDS, ['human', 'vehicle', 'flora']);
+  assert.deepEqual(DEFAULT_PROP_SCALES, { human: 1, vehicle: 1, flora: 1 });
+  for (const group of PROP_SCALE_GROUPS) {
+    assert.equal(group.authored, 1);
+    assert.ok(group.min < 1 && group.max > 1);
+    assert.equal(clampPropScale(group.id, group.min - 1), group.min);
+    assert.equal(clampPropScale(group.id, group.max + 1), group.max);
+    assert.equal(clampPropScale(group.id, Number.NaN), 1);
+  }
+  assert.deepEqual(normalizePropScales({ human: 1.4, vehicle: 'nope', flora: 99 }), {
+    human: 1.4,
+    vehicle: 1,
+    flora: 2,
+  });
+  assert.deepEqual(normalizePropScales(null), DEFAULT_PROP_SCALES);
+  assert.equal(formatPropScale(1), '×1.00');
+  assert.equal(formatPropScale(0.857), '×0.86');
 });
 
 test('reference heights are ordered from person to tower', () => {
