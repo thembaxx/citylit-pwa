@@ -46,6 +46,37 @@ function solidMat(
   return mat;
 }
 
+const heroGeoCache = new Map<string, THREE.BufferGeometry>();
+
+function cachedHeroGeo(
+  key: string,
+  create: () => THREE.BufferGeometry
+): THREE.BufferGeometry {
+  let geo = heroGeoCache.get(key);
+  if (!geo) {
+    geo = create();
+    geo.userData.sharedResource = true;
+    heroGeoCache.set(key, geo);
+  }
+  return geo;
+}
+
+function sharedSphere(r: number, w = 8, h = 6): THREE.BufferGeometry {
+  return cachedHeroGeo(`hsph_${r.toFixed(4)}_${w}_${h}`, () => new THREE.SphereGeometry(r, w, h));
+}
+
+function sharedCyl(
+  rt: number,
+  rb: number,
+  h: number,
+  seg = 6
+): THREE.BufferGeometry {
+  return cachedHeroGeo(
+    `hcyl_${rt.toFixed(4)}_${rb.toFixed(4)}_${h.toFixed(4)}_${seg}`,
+    () => new THREE.CylinderGeometry(rt, rb, h, seg)
+  );
+}
+
 export function loftToGeo(data: LoftMeshData): THREE.BufferGeometry {
   const geo = new THREE.BufferGeometry();
   geo.setAttribute('position', new THREE.BufferAttribute(data.positions, 3));
@@ -99,26 +130,36 @@ function addMesh(
 function makeTube(
   parent: THREE.Object3D,
   mat: THREE.Material,
+  cacheKey: string,
   pts: readonly [number, number, number][],
   r0: number,
   r1: number,
   tubular = 10,
   radial = 8
 ): THREE.Mesh | null {
-  const points: TubePoint[] = pts.map(([x, y, z]) => ({ x, y, z }));
-  const data = taperedTube(points, {
-    radiusStart: r0,
-    radiusEnd: r1,
-    tubularSegments: tubular,
-    radialSegments: radial,
-  });
-  if (!data) return null;
-  const geo = new THREE.BufferGeometry();
-  geo.setAttribute('position', new THREE.BufferAttribute(data.positions, 3));
-  geo.setAttribute('normal', new THREE.BufferAttribute(data.normals, 3));
-  geo.setAttribute('uv', new THREE.BufferAttribute(data.uvs, 2));
-  geo.setIndex(new THREE.BufferAttribute(data.indices, 1));
-  geo.computeBoundingSphere();
+  let geo = heroGeoCache.get(cacheKey);
+  if (!geo) {
+    const points: TubePoint[] = new Array(pts.length);
+    for (let i = 0; i < pts.length; i++) {
+      const p = pts[i];
+      points[i] = { x: p[0], y: p[1], z: p[2] };
+    }
+    const data = taperedTube(points, {
+      radiusStart: r0,
+      radiusEnd: r1,
+      tubularSegments: tubular,
+      radialSegments: radial,
+    });
+    if (!data) return null;
+    geo = new THREE.BufferGeometry();
+    geo.setAttribute('position', new THREE.BufferAttribute(data.positions, 3));
+    geo.setAttribute('normal', new THREE.BufferAttribute(data.normals, 3));
+    geo.setAttribute('uv', new THREE.BufferAttribute(data.uvs, 2));
+    geo.setIndex(new THREE.BufferAttribute(data.indices, 1));
+    geo.computeBoundingSphere();
+    geo.userData.sharedResource = true;
+    heroGeoCache.set(cacheKey, geo);
+  }
   return addMesh(parent, geo, mat);
 }
 
@@ -133,20 +174,15 @@ function addEyePair(
 ): void {
   const iris = solidMat(irisHex, 0.25, 0, 0.7);
   const glint = solidMat('#fbfaf6', 0.12, 0, 0.9);
+  const irisGeo = sharedSphere(radius, 8, 6);
+  const glintGeo = sharedSphere(radius * 0.36, 5, 4);
   for (const s of [-1, 1]) {
     const ex = forwardAxis === 'x' ? x : s * x;
     const ez = forwardAxis === 'x' ? s * z : z;
-    addMesh(parent, new THREE.SphereGeometry(radius, 8, 6), iris, ex, y, ez);
+    addMesh(parent, irisGeo, iris, ex, y, ez);
     const gx = forwardAxis === 'x' ? ex + radius * 0.48 : ex + s * radius * 0.32;
     const gz = forwardAxis === 'x' ? ez + s * radius * 0.38 : ez + radius * 0.48;
-    addMesh(
-      parent,
-      new THREE.SphereGeometry(radius * 0.36, 5, 4),
-      glint,
-      gx,
-      y + radius * 0.42,
-      gz
-    );
+    addMesh(parent, glintGeo, glint, gx, y + radius * 0.42, gz);
   }
 }
 
@@ -179,52 +215,57 @@ export function buildHeroElephant(
   const body = new THREE.Group();
   el.add(body);
 
-  // Continuous concave saddle-back torso -> shoulder ridge -> domed forehead
-  const bodySections: AnimalSection[] = [
-    { x: -0.34, y: 0.42, z: 0, rx: 0.17, ryTop: 0.17, ryBottom: 0.16, ridge: 1.04 },
-    { x: -0.17, y: 0.45, z: 0, rx: 0.21, ryTop: 0.19, ryBottom: 0.21, ridge: 1.05 },
-    { x: 0.02, y: 0.43, z: 0, rx: 0.225, ryTop: 0.16, ryBottom: 0.25, ridge: 1.02 }, // authentic saddle dip!
-    { x: 0.21, y: 0.48, z: 0, rx: 0.2, ryTop: 0.21, ryBottom: 0.22, ridge: 1.12 }, // shoulder hump
-    { x: 0.34, y: 0.52, z: 0, rx: 0.145, ryTop: 0.17, ryBottom: 0.15, ridge: 1.08 },
-  ];
-  const bodyLoft = buildLoftedBody(bodySections, {
-    spineSegments: 20,
-    radialSegments: 16,
-    closed: true,
-    capDomeStart: 0.42,
-    capDomeEnd: 0.38,
-    colorAt: (u, sinUp) => {
-      const mud = smoothstep01(0.0, -0.7, sinUp);
-      let c = mixRgb(hideTop, bellyTone, smoothstep01(-0.1, -0.5, sinUp) * 0.4);
-      c = mixRgb(c, hideMud, mud * 0.72);
-      // Subtle wrinkled back-fold warmth
-      const fold = Math.sin(u * Math.PI * 16) * 0.03 * smoothstep01(0.2, 0.8, sinUp);
-      return [c[0] + fold, c[1] + fold, c[2] + fold];
-    },
+  const bodyGeo = cachedHeroGeo('el_body', () => {
+    const bodySections: AnimalSection[] = [
+      { x: -0.34, y: 0.42, z: 0, rx: 0.17, ryTop: 0.17, ryBottom: 0.16, ridge: 1.04 },
+      { x: -0.17, y: 0.45, z: 0, rx: 0.21, ryTop: 0.19, ryBottom: 0.21, ridge: 1.05 },
+      { x: 0.02, y: 0.43, z: 0, rx: 0.225, ryTop: 0.16, ryBottom: 0.25, ridge: 1.02 },
+      { x: 0.21, y: 0.48, z: 0, rx: 0.2, ryTop: 0.21, ryBottom: 0.22, ridge: 1.12 },
+      { x: 0.34, y: 0.52, z: 0, rx: 0.145, ryTop: 0.17, ryBottom: 0.15, ridge: 1.08 },
+    ];
+    return loftToGeo(
+      buildLoftedBody(bodySections, {
+        spineSegments: 20,
+        radialSegments: 16,
+        closed: true,
+        capDomeStart: 0.42,
+        capDomeEnd: 0.38,
+        colorAt: (u, sinUp) => {
+          const mud = smoothstep01(0.0, -0.7, sinUp);
+          let c = mixRgb(hideTop, bellyTone, smoothstep01(-0.1, -0.5, sinUp) * 0.4);
+          c = mixRgb(c, hideMud, mud * 0.72);
+          const fold = Math.sin(u * Math.PI * 16) * 0.03 * smoothstep01(0.2, 0.8, sinUp);
+          return [c[0] + fold, c[1] + fold, c[2] + fold];
+        },
+      })
+    );
   });
-  addMesh(body, loftToGeo(bodyLoft), skinMat);
+  addMesh(body, bodyGeo, skinMat);
 
-  // Articulated Head Pivot (domed African cranium + brow + cheekbones + curved tusks + fanning ears + trunk)
   const head = new THREE.Group();
   head.position.set(0.32, 0.52, 0);
   body.add(head);
 
-  const headLoft = buildLoftedBody(
-    [
-      { x: -0.04, y: 0.01, z: 0, rx: 0.135, ryTop: 0.165, ryBottom: 0.125, ridge: 1.08 },
-      { x: 0.07, y: 0.045, z: 0, rx: 0.138, ryTop: 0.17, ryBottom: 0.14, ridge: 1.06 },
-      { x: 0.16, y: 0.01, z: 0, rx: 0.095, ryTop: 0.11, ryBottom: 0.11, ridge: 1.02 },
-    ],
-    {
-      spineSegments: 10,
-      radialSegments: 14,
-      closed: true,
-      capDomeStart: 0.4,
-      capDomeEnd: 0.45,
-      colorAt: (_u, sinUp) => mixRgb(hideTop, hideMud, smoothstep01(-0.2, -0.8, sinUp) * 0.5),
-    }
+  const headGeo = cachedHeroGeo('el_head', () =>
+    loftToGeo(
+      buildLoftedBody(
+        [
+          { x: -0.04, y: 0.01, z: 0, rx: 0.135, ryTop: 0.165, ryBottom: 0.125, ridge: 1.08 },
+          { x: 0.07, y: 0.045, z: 0, rx: 0.138, ryTop: 0.17, ryBottom: 0.14, ridge: 1.06 },
+          { x: 0.16, y: 0.01, z: 0, rx: 0.095, ryTop: 0.11, ryBottom: 0.11, ridge: 1.02 },
+        ],
+        {
+          spineSegments: 10,
+          radialSegments: 14,
+          closed: true,
+          capDomeStart: 0.4,
+          capDomeEnd: 0.45,
+          colorAt: (_u, sinUp) => mixRgb(hideTop, hideMud, smoothstep01(-0.2, -0.8, sinUp) * 0.5),
+        }
+      )
+    )
   );
-  addMesh(head, loftToGeo(headLoft), skinMat);
+  addMesh(head, headGeo, skinMat);
   addEyePair(head, 0.125, 0.068, 0.088, 0.014, 'x');
 
   // Sweeping curved ivory tusks
@@ -232,6 +273,7 @@ export function buildHeroElephant(
     makeTube(
       head,
       ivory,
+      `el_tusk_${s}`,
       [
         [0.14, -0.055, s * 0.058],
         [0.24, -0.095, s * 0.078],
@@ -246,29 +288,31 @@ export function buildHeroElephant(
   }
 
   // Broad Africa-shaped African elephant ears on independent fanning pivots
-  const earBlade = buildSculptedBlade(
-    [
-      { span: 0, sweep: 0, camber: 0, halfChord: 0.075, halfThick: 0.013 },
-      { span: 0.09, sweep: -0.025, camber: 0.025, halfChord: 0.135, halfThick: 0.011 },
-      { span: 0.18, sweep: -0.05, camber: 0.005, halfChord: 0.125, halfThick: 0.009 },
-      { span: 0.25, sweep: -0.065, camber: -0.02, halfChord: 0.065, halfThick: 0.005 },
-    ],
-    {
-      axis: 'x',
-      spanSegments: 9,
-      radialSegments: 10,
-      baseRgb: hideTop,
-      tipRgb: mixRgb(hideTop, hideMud, 0.45),
-    }
+  const earGeo = cachedHeroGeo('el_ear', () =>
+    loftToGeo(
+      buildSculptedBlade(
+        [
+          { span: 0, sweep: 0, camber: 0, halfChord: 0.075, halfThick: 0.013 },
+          { span: 0.09, sweep: -0.025, camber: 0.025, halfChord: 0.135, halfThick: 0.011 },
+          { span: 0.18, sweep: -0.05, camber: 0.005, halfChord: 0.125, halfThick: 0.009 },
+          { span: 0.25, sweep: -0.065, camber: -0.02, halfChord: 0.065, halfThick: 0.005 },
+        ],
+        {
+          axis: 'x',
+          spanSegments: 9,
+          radialSegments: 10,
+          baseRgb: hideTop,
+          tipRgb: mixRgb(hideTop, hideMud, 0.45),
+        }
+      )
+    )
   );
-  const earGeo = loftToGeo(earBlade);
   const earL = new THREE.Group();
   const earR = new THREE.Group();
   for (const s of [-1, 1]) {
     const ep = s > 0 ? earL : earR;
     ep.position.set(0.015, 0.045, s * 0.12);
     const blade = addMesh(ep, earGeo, skinMat);
-    // Point ear outwards laterally along +-Z and slightly sloped downward/back
     blade.rotation.y = s * (-Math.PI * 0.42);
     blade.rotation.z = -0.35;
     head.add(ep);
@@ -281,6 +325,7 @@ export function buildHeroElephant(
   makeTube(
     trunkBase,
     solidMat('#6e6860', 0.9),
+    'el_trunk_up',
     [
       [0, 0.02, 0],
       [0.055, -0.09, 0],
@@ -297,6 +342,7 @@ export function buildHeroElephant(
   makeTube(
     trunkMid,
     solidMat('#665f57', 0.92),
+    'el_trunk_lo',
     [
       [0, 0.01, 0],
       [0.01, -0.09, 0],
@@ -317,35 +363,32 @@ export function buildHeroElephant(
     [-0.19, 0.105, false, 2],
     [-0.19, -0.105, false, 3],
   ];
+  const padGeo = sharedCyl(0.066, 0.072, 0.05, 10);
   for (const [lx, lz, isFront, phaseIdx] of legSpecs) {
     const hipY = 0.34;
     const hip = new THREE.Group();
     hip.position.set(lx, hipY, lz);
     el.add(hip);
-    const legLoft = buildLoftedBody(
-      [
-        { x: 0, y: 0.04, z: 0, rx: isFront ? 0.082 : 0.092, ryTop: 0.088, ryBottom: 0.088 },
-        { x: 0.008, y: -0.15, z: 0, rx: 0.068, ryTop: 0.072, ryBottom: 0.072 },
-        { x: 0.004, y: -0.3, z: 0, rx: 0.064, ryTop: 0.066, ryBottom: 0.066 },
-      ],
-      {
-        spineSegments: 8,
-        radialSegments: 10,
-        upHint: [1, 0, 0],
-        closed: true,
-        colorAt: (u) => mixRgb(hideTop, hideMud, smoothstep01(0.35, 0.95, u)),
-      }
+    const legGeo = cachedHeroGeo(`el_leg_${isFront ? 'f' : 'r'}`, () =>
+      loftToGeo(
+        buildLoftedBody(
+          [
+            { x: 0, y: 0.04, z: 0, rx: isFront ? 0.082 : 0.092, ryTop: 0.088, ryBottom: 0.088 },
+            { x: 0.008, y: -0.15, z: 0, rx: 0.068, ryTop: 0.072, ryBottom: 0.072 },
+            { x: 0.004, y: -0.3, z: 0, rx: 0.064, ryTop: 0.066, ryBottom: 0.066 },
+          ],
+          {
+            spineSegments: 8,
+            radialSegments: 10,
+            upHint: [1, 0, 0],
+            closed: true,
+            colorAt: (u) => mixRgb(hideTop, hideMud, smoothstep01(0.35, 0.95, u)),
+          }
+        )
+      )
     );
-    addMesh(hip, loftToGeo(legLoft), skinMat);
-    // Broad circular elephant foot pad sitting flush on y = 0 (at hip local y = -0.34)
-    addMesh(
-      hip,
-      new THREE.CylinderGeometry(0.066, 0.072, 0.05, 10),
-      padMat,
-      0.004,
-      -hipY + 0.025,
-      0
-    );
+    addMesh(hip, legGeo, skinMat);
+    addMesh(hip, padGeo, padMat, 0.004, -hipY + 0.025, 0);
     legs.push({ hip, isFront, phaseIdx });
   }
 
@@ -356,6 +399,7 @@ export function buildHeroElephant(
   makeTube(
     tail,
     solidMat('#645d55', 0.9),
+    'el_tail',
     [
       [0, 0, 0],
       [-0.045, -0.11, 0],
@@ -438,43 +482,43 @@ export function buildHeroPenguin(
   const pivot = new THREE.Group();
   pg.add(pivot);
 
-  const bodyLoft = buildLoftedBody(
-    [
-      { x: 0, y: 0.015, z: -0.004, rx: 0.045, ryTop: 0.044, ryBottom: 0.042 },
-      { x: 0, y: 0.085, z: 0.004, rx: 0.062, ryTop: 0.064, ryBottom: 0.058 },
-      { x: 0, y: 0.155, z: 0.008, rx: 0.054, ryTop: 0.056, ryBottom: 0.048 },
-      { x: 0, y: 0.205, z: 0.01, rx: 0.036, ryTop: 0.038, ryBottom: 0.036 },
-    ],
-    {
-      spineSegments: 14,
-      radialSegments: 16,
-      upHint: [0, 0, -1], // dorsal upHint = -Z so sinUp > 0 is black back, sinUp < 0 is white belly (+Z)!
-      closed: true,
-      capDomeStart: 0.2,
-      capDomeEnd: 0.45,
-      colorAt: (u, sinUp) => {
-        // White belly on front (+Z => sinUp < -0.1) below the neck collar,
-        // bisected cleanly by the iconic African penguin black chest band at u ~ 0.60!
-        const inBellySide = smoothstep01(-0.08, -0.24, sinUp);
-        const belowNeck = 1 - smoothstep01(0.72, 0.78, u);
-        const chestBand = smoothstep01(0.54, 0.58, u) * (1 - smoothstep01(0.63, 0.67, u));
-        // Side white facial cheeks above collar
-        const faceHighlight =
-          smoothstep01(0.78, 0.86, u) *
-          (1 - smoothstep01(0.92, 0.96, u)) *
-          smoothstep01(-0.3, -0.05, sinUp) *
-          (1 - smoothstep01(0.25, 0.45, sinUp));
-        const whiteAmount = Math.max(
-          faceHighlight * 0.75,
-          inBellySide * belowNeck * (1 - chestBand)
-        );
-        return mixRgb(blk, wht, whiteAmount);
-      },
-    }
+  const bodyGeo = cachedHeroGeo('pg_body', () =>
+    loftToGeo(
+      buildLoftedBody(
+        [
+          { x: 0, y: 0.015, z: -0.004, rx: 0.045, ryTop: 0.044, ryBottom: 0.042 },
+          { x: 0, y: 0.085, z: 0.004, rx: 0.062, ryTop: 0.064, ryBottom: 0.058 },
+          { x: 0, y: 0.155, z: 0.008, rx: 0.054, ryTop: 0.056, ryBottom: 0.048 },
+          { x: 0, y: 0.205, z: 0.01, rx: 0.036, ryTop: 0.038, ryBottom: 0.036 },
+        ],
+        {
+          spineSegments: 14,
+          radialSegments: 16,
+          upHint: [0, 0, -1],
+          closed: true,
+          capDomeStart: 0.2,
+          capDomeEnd: 0.45,
+          colorAt: (u, sinUp) => {
+            const inBellySide = smoothstep01(-0.08, -0.24, sinUp);
+            const belowNeck = 1 - smoothstep01(0.72, 0.78, u);
+            const chestBand = smoothstep01(0.54, 0.58, u) * (1 - smoothstep01(0.63, 0.67, u));
+            const faceHighlight =
+              smoothstep01(0.78, 0.86, u) *
+              (1 - smoothstep01(0.92, 0.96, u)) *
+              smoothstep01(-0.3, -0.05, sinUp) *
+              (1 - smoothstep01(0.25, 0.45, sinUp));
+            const whiteAmount = Math.max(
+              faceHighlight * 0.75,
+              inBellySide * belowNeck * (1 - chestBand)
+            );
+            return mixRgb(blk, wht, whiteAmount);
+          },
+        }
+      )
+    )
   );
-  addMesh(pivot, loftToGeo(bodyLoft), skinMat);
+  addMesh(pivot, bodyGeo, skinMat);
 
-  // Sharp tapered bill + pink supraorbital eye glands + glossy eyes
   const headGroup = new THREE.Group();
   headGroup.position.set(0, 0.202, 0.01);
   pivot.add(headGroup);
@@ -482,6 +526,7 @@ export function buildHeroPenguin(
   makeTube(
     headGroup,
     darkMat,
+    'pg_bill',
     [
       [0, -0.005, 0.025],
       [0, -0.007, 0.052],
@@ -492,57 +537,53 @@ export function buildHeroPenguin(
     6,
     6
   );
+  const glandGeo = sharedSphere(0.0085, 6, 5);
   for (const s of [-1, 1]) {
-    addMesh(
-      headGroup,
-      new THREE.SphereGeometry(0.0085, 6, 5),
-      pinkMat,
-      s * 0.021,
-      0.006,
-      0.022
-    ).scale.set(0.7, 0.8, 1.15);
+    addMesh(headGroup, glandGeo, pinkMat, s * 0.021, 0.006, 0.022).scale.set(0.7, 0.8, 1.15);
   }
   addEyePair(headGroup, 0.018, -0.002, 0.032, 0.0065, 'z');
 
-  // Sculpted streamlined airfoil flippers on shoulder pivots
-  const flipperData = buildSculptedBlade(
-    [
-      { span: 0, sweep: 0, camber: 0, halfChord: 0.02, halfThick: 0.007 },
-      { span: 0.045, sweep: -0.006, camber: 0.003, halfChord: 0.023, halfThick: 0.006 },
-      { span: 0.095, sweep: -0.014, camber: 0.002, halfChord: 0.011, halfThick: 0.003 },
-    ],
-    {
-      axis: 'x',
-      spanSegments: 7,
-      radialSegments: 8,
-      baseRgb: blk,
-      tipRgb: hexToRgbNorm('#2c3442'),
-    }
+  const flipGeo = cachedHeroGeo('pg_flipper', () =>
+    loftToGeo(
+      buildSculptedBlade(
+        [
+          { span: 0, sweep: 0, camber: 0, halfChord: 0.02, halfThick: 0.007 },
+          { span: 0.045, sweep: -0.006, camber: 0.003, halfChord: 0.023, halfThick: 0.006 },
+          { span: 0.095, sweep: -0.014, camber: 0.002, halfChord: 0.011, halfThick: 0.003 },
+        ],
+        {
+          axis: 'x',
+          spanSegments: 7,
+          radialSegments: 8,
+          baseRgb: blk,
+          tipRgb: hexToRgbNorm('#2c3442'),
+        }
+      )
+    )
   );
-  const flipGeo = loftToGeo(flipperData);
   const flipperL = new THREE.Group();
   const flipperR = new THREE.Group();
   for (const s of [-1, 1]) {
     const fp = s > 0 ? flipperL : flipperR;
     fp.position.set(s * 0.055, 0.155, 0.006);
     const fl = addMesh(fp, flipGeo, skinMat);
-    // Point flipper downward along shoulders
     fl.rotation.z = s > 0 ? -Math.PI * 0.44 : Math.PI * 0.44;
     if (s < 0) fl.scale.z = -1;
     pivot.add(fp);
   }
 
-  // Black webbed feet planted cleanly at y = 0
   const footL = new THREE.Group();
   const footR = new THREE.Group();
-  const footGeo = loftToGeo(
-    buildSculptedBlade(
-      [
-        { span: 0, sweep: 0, camber: 0.005, halfChord: 0.011, halfThick: 0.005 },
-        { span: 0.024, sweep: 0, camber: 0.004, halfChord: 0.015, halfThick: 0.004 },
-        { span: 0.042, sweep: 0, camber: 0.003, halfChord: 0.018, halfThick: 0.0025 },
-      ],
-      { axis: 'z', spanSegments: 5, radialSegments: 6, baseRgb: blk, tipRgb: blk }
+  const footGeo = cachedHeroGeo('pg_foot', () =>
+    loftToGeo(
+      buildSculptedBlade(
+        [
+          { span: 0, sweep: 0, camber: 0.005, halfChord: 0.011, halfThick: 0.005 },
+          { span: 0.024, sweep: 0, camber: 0.004, halfChord: 0.015, halfThick: 0.004 },
+          { span: 0.042, sweep: 0, camber: 0.003, halfChord: 0.018, halfThick: 0.0025 },
+        ],
+        { axis: 'z', spanSegments: 5, radialSegments: 6, baseRgb: blk, tipRgb: blk }
+      )
     )
   );
   footL.position.set(0.024, 0, 0.006);
@@ -583,50 +624,53 @@ export function buildHeroWhale(sc = 1): THREE.Group {
   const slate = hexToRgbNorm('#27313d');
   const bellyPale = hexToRgbNorm('#a7b1b6');
 
-  const bodyLoft = buildLoftedBody(
-    [
-      { x: -0.68, y: 0, z: 0, rx: 0.042, ryTop: 0.048, ryBottom: 0.048, ridge: 1.05 },
-      { x: -0.35, y: 0, z: 0, rx: 0.14, ryTop: 0.12, ryBottom: 0.115, ridge: 1.05 },
-      { x: 0.02, y: 0.01, z: 0, rx: 0.26, ryTop: 0.2, ryBottom: 0.22, ridge: 1.02 },
-      { x: 0.34, y: 0.01, z: 0, rx: 0.22, ryTop: 0.18, ryBottom: 0.21, ridge: 1.0 },
-      { x: 0.54, y: -0.01, z: 0, rx: 0.13, ryTop: 0.125, ryBottom: 0.15, ridge: 0.96 },
-    ],
-    {
-      spineSegments: 22,
-      radialSegments: 16,
-      closed: true,
-      capDomeStart: 0.3,
-      capDomeEnd: 0.42,
-      colorAt: (u, sinUp) => {
-        const blaze = smoothstep01(-0.22, -0.78, sinUp) * smoothstep01(0.25, 0.82, u);
-        return mixRgb(slate, bellyPale, blaze * 0.92);
-      },
-    }
+  const bodyGeo = cachedHeroGeo('wh_body', () =>
+    loftToGeo(
+      buildLoftedBody(
+        [
+          { x: -0.68, y: 0, z: 0, rx: 0.042, ryTop: 0.048, ryBottom: 0.048, ridge: 1.05 },
+          { x: -0.35, y: 0, z: 0, rx: 0.14, ryTop: 0.12, ryBottom: 0.115, ridge: 1.05 },
+          { x: 0.02, y: 0.01, z: 0, rx: 0.26, ryTop: 0.2, ryBottom: 0.22, ridge: 1.02 },
+          { x: 0.34, y: 0.01, z: 0, rx: 0.22, ryTop: 0.18, ryBottom: 0.21, ridge: 1.0 },
+          { x: 0.54, y: -0.01, z: 0, rx: 0.13, ryTop: 0.125, ryBottom: 0.15, ridge: 0.96 },
+        ],
+        {
+          spineSegments: 22,
+          radialSegments: 16,
+          closed: true,
+          capDomeStart: 0.3,
+          capDomeEnd: 0.42,
+          colorAt: (u, sinUp) => {
+            const blaze = smoothstep01(-0.22, -0.78, sinUp) * smoothstep01(0.25, 0.82, u);
+            return mixRgb(slate, bellyPale, blaze * 0.92);
+          },
+        }
+      )
+    )
   );
-  addMesh(wh, loftToGeo(bodyLoft), skinMat);
+  addMesh(wh, bodyGeo, skinMat);
 
-  // Crusty white right-whale callosity bonnets on arched rostrum + brow
-  addMesh(wh, new THREE.SphereGeometry(0.05, 8, 6), callosityMat, 0.52, 0.095, 0).scale.set(
-    1.3,
-    0.58,
-    0.65
-  );
+  addMesh(wh, sharedSphere(0.05, 8, 6), callosityMat, 0.52, 0.095, 0).scale.set(1.3, 0.58, 0.65);
+  const calMid = sharedSphere(0.028, 6, 5);
+  const calSm = sharedSphere(0.021, 6, 5);
   for (const s of [-1, 1]) {
-    addMesh(wh, new THREE.SphereGeometry(0.028, 6, 5), callosityMat, 0.39, 0.125, s * 0.075);
-    addMesh(wh, new THREE.SphereGeometry(0.021, 6, 5), callosityMat, 0.27, 0.14, s * 0.045);
+    addMesh(wh, calMid, callosityMat, 0.39, 0.125, s * 0.075);
+    addMesh(wh, calSm, callosityMat, 0.27, 0.14, s * 0.045);
   }
   addEyePair(wh, 0.43, 0.01, 0.145, 0.013, 'x');
 
-  // Swept wide paddle pectoral flippers
-  const finData = buildSculptedBlade(
-    [
-      { span: 0, sweep: 0, camber: 0, halfChord: 0.08, halfThick: 0.015 },
-      { span: 0.14, sweep: -0.025, camber: -0.012, halfChord: 0.115, halfThick: 0.013 },
-      { span: 0.26, sweep: -0.065, camber: -0.028, halfChord: 0.078, halfThick: 0.008 },
-    ],
-    { axis: 'z', spanSegments: 8, radialSegments: 8, baseRgb: slate, tipRgb: slate }
+  const finGeo = cachedHeroGeo('wh_fin', () =>
+    loftToGeo(
+      buildSculptedBlade(
+        [
+          { span: 0, sweep: 0, camber: 0, halfChord: 0.08, halfThick: 0.015 },
+          { span: 0.14, sweep: -0.025, camber: -0.012, halfChord: 0.115, halfThick: 0.013 },
+          { span: 0.26, sweep: -0.065, camber: -0.028, halfChord: 0.078, halfThick: 0.008 },
+        ],
+        { axis: 'z', spanSegments: 8, radialSegments: 8, baseRgb: slate, tipRgb: slate }
+      )
+    )
   );
-  const finGeo = loftToGeo(finData);
   const finL = new THREE.Group();
   const finR = new THREE.Group();
   finL.position.set(0.2, -0.08, 0.2);
@@ -637,25 +681,27 @@ export function buildHeroWhale(sc = 1): THREE.Group {
   finRM.rotation.x = -0.28;
   wh.add(finL, finR);
 
-  // Articulated caudal peduncle & broad V-notched fluke pivot
   const tailPivot = new THREE.Group();
   tailPivot.position.set(-0.62, 0, 0);
   wh.add(tailPivot);
-  const flukeL = buildSculptedBlade(
-    [
-      { span: 0, sweep: -0.02, camber: 0, halfChord: 0.095, halfThick: 0.018 },
-      { span: 0.18, sweep: -0.09, camber: 0.006, halfChord: 0.135, halfThick: 0.012 },
-      { span: 0.34, sweep: -0.18, camber: 0.002, halfChord: 0.045, halfThick: 0.005 },
-    ],
-    {
-      axis: 'z',
-      spanSegments: 9,
-      radialSegments: 8,
-      baseRgb: slate,
-      tipRgb: hexToRgbNorm('#36424f'),
-    }
+  const flukeGeo = cachedHeroGeo('wh_fluke', () =>
+    loftToGeo(
+      buildSculptedBlade(
+        [
+          { span: 0, sweep: -0.02, camber: 0, halfChord: 0.095, halfThick: 0.018 },
+          { span: 0.18, sweep: -0.09, camber: 0.006, halfChord: 0.135, halfThick: 0.012 },
+          { span: 0.34, sweep: -0.18, camber: 0.002, halfChord: 0.045, halfThick: 0.005 },
+        ],
+        {
+          axis: 'z',
+          spanSegments: 9,
+          radialSegments: 8,
+          baseRgb: slate,
+          tipRgb: hexToRgbNorm('#36424f'),
+        }
+      )
+    )
   );
-  const flukeGeo = loftToGeo(flukeL);
   const f1 = addMesh(tailPivot, flukeGeo, skinMat, -0.06, 0, 0.01);
   f1.rotation.y = 0.22;
   const f2 = addMesh(tailPivot, flukeGeo, skinMat, -0.06, 0, -0.01);
@@ -698,37 +744,41 @@ export function buildHeroHippo(
   const pivot = new THREE.Group();
   hp.add(pivot);
 
-  const loft = buildLoftedBody(
-    [
-      { x: -0.25, y: 0.01, z: 0, rx: 0.13, ryTop: 0.11, ryBottom: 0.09 },
-      { x: 0.0, y: 0.025, z: 0, rx: 0.185, ryTop: 0.145, ryBottom: 0.11 },
-      { x: 0.24, y: 0.065, z: 0, rx: 0.125, ryTop: 0.11, ryBottom: 0.09 },
-      { x: 0.38, y: 0.055, z: 0, rx: 0.105, ryTop: 0.075, ryBottom: 0.085, ridge: 0.88 },
-    ],
-    {
-      spineSegments: 14,
-      radialSegments: 14,
-      closed: true,
-      colorAt: (_u, sinUp) => mixRgb(dorsal, rosy, smoothstep01(-0.05, -0.65, sinUp) * 0.85),
-    }
+  const bodyGeo = cachedHeroGeo('hp_body', () =>
+    loftToGeo(
+      buildLoftedBody(
+        [
+          { x: -0.25, y: 0.01, z: 0, rx: 0.13, ryTop: 0.11, ryBottom: 0.09 },
+          { x: 0.0, y: 0.025, z: 0, rx: 0.185, ryTop: 0.145, ryBottom: 0.11 },
+          { x: 0.24, y: 0.065, z: 0, rx: 0.125, ryTop: 0.11, ryBottom: 0.09 },
+          { x: 0.38, y: 0.055, z: 0, rx: 0.105, ryTop: 0.075, ryBottom: 0.085, ridge: 0.88 },
+        ],
+        {
+          spineSegments: 14,
+          radialSegments: 14,
+          closed: true,
+          colorAt: (_u, sinUp) => mixRgb(dorsal, rosy, smoothstep01(-0.05, -0.65, sinUp) * 0.85),
+        }
+      )
+    )
   );
-  addMesh(pivot, loftToGeo(loft), skinMat);
+  addMesh(pivot, bodyGeo, skinMat);
 
   addEyePair(pivot, 0.245, 0.145, 0.055, 0.018, 'x');
 
-  // Nostrils + animated twitching periscope ears
   const nostrilMat = solidMat('#3d3234', 0.5);
   const earL = new THREE.Group();
   const earR = new THREE.Group();
-  const earGeo = new THREE.SphereGeometry(0.016, 7, 6);
+  const earGeo = sharedSphere(0.016, 7, 6);
   earL.position.set(0.185, 0.15, 0.065);
   earR.position.set(0.185, 0.15, -0.065);
   addMesh(earL, earGeo, nostrilMat).scale.set(0.6, 1.3, 0.85);
   addMesh(earR, earGeo, nostrilMat).scale.set(0.6, 1.3, 0.85);
   pivot.add(earL, earR);
 
+  const nostrilGeo = sharedSphere(0.013, 6, 5);
   for (const s of [-1, 1]) {
-    addMesh(pivot, new THREE.SphereGeometry(0.013, 6, 5), nostrilMat, 0.4, 0.088, s * 0.036);
+    addMesh(pivot, nostrilGeo, nostrilMat, 0.4, 0.088, s * 0.036);
   }
 
   hp.userData.animate = (phase: number, frozen: boolean): void => {
@@ -774,34 +824,37 @@ export function buildHeroFlamingo(
   const body = new THREE.Group();
   fl.add(body);
 
-  const torso = buildLoftedBody(
-    [
-      { x: -0.22, y: 0.36, z: 0, rx: 0.025, ryTop: 0.02, ryBottom: 0.02 },
-      { x: -0.06, y: 0.35, z: 0, rx: 0.095, ryTop: 0.09, ryBottom: 0.095 },
-      { x: 0.11, y: 0.37, z: 0, rx: 0.08, ryTop: 0.085, ryBottom: 0.09 },
-    ],
-    {
-      spineSegments: 12,
-      radialSegments: 12,
-      closed: true,
-      colorAt: (u, sinUp) => {
-        let c = mixRgb(rose, pale, smoothstep01(-0.1, -0.65, sinUp) * 0.75);
-        // Folded dark primary tips along rear flank
-        const wingTip = (1 - smoothstep01(0.18, 0.45, u)) * smoothstep01(-0.1, 0.35, sinUp);
-        c = mixRgb(c, darkWing, wingTip * 0.75);
-        return c;
-      },
-    }
+  const torsoGeo = cachedHeroGeo('fl_torso', () =>
+    loftToGeo(
+      buildLoftedBody(
+        [
+          { x: -0.22, y: 0.36, z: 0, rx: 0.025, ryTop: 0.02, ryBottom: 0.02 },
+          { x: -0.06, y: 0.35, z: 0, rx: 0.095, ryTop: 0.09, ryBottom: 0.095 },
+          { x: 0.11, y: 0.37, z: 0, rx: 0.08, ryTop: 0.085, ryBottom: 0.09 },
+        ],
+        {
+          spineSegments: 12,
+          radialSegments: 12,
+          closed: true,
+          colorAt: (u, sinUp) => {
+            let c = mixRgb(rose, pale, smoothstep01(-0.1, -0.65, sinUp) * 0.75);
+            const wingTip = (1 - smoothstep01(0.18, 0.45, u)) * smoothstep01(-0.1, 0.35, sinUp);
+            c = mixRgb(c, darkWing, wingTip * 0.75);
+            return c;
+          },
+        }
+      )
+    )
   );
-  addMesh(body, loftToGeo(torso), skinMat);
+  addMesh(body, torsoGeo, skinMat);
 
-  // Articulated S-curve neck + hooked down-bent filter bill
   const neckPivot = new THREE.Group();
   neckPivot.position.set(0.11, 0.39, 0);
   body.add(neckPivot);
   makeTube(
     neckPivot,
     solidMat('#ec9496', 0.8),
+    'fl_neck',
     [
       [0, 0, 0],
       [0.075, 0.13, 0],
@@ -813,10 +866,11 @@ export function buildHeroFlamingo(
     12,
     8
   );
-  addMesh(neckPivot, new THREE.SphereGeometry(0.04, 8, 6), solidMat('#f3c9c4', 0.8), 0.08, 0.24, 0);
+  addMesh(neckPivot, sharedSphere(0.04, 8, 6), solidMat('#f3c9c4', 0.8), 0.08, 0.24, 0);
   makeTube(
     neckPivot,
     blkMat,
+    'fl_bill',
     [
       [0.105, 0.235, 0],
       [0.145, 0.215, 0],
@@ -829,10 +883,11 @@ export function buildHeroFlamingo(
   );
   addEyePair(neckPivot, 0.096, 0.252, 0.028, 0.0085, 'x');
 
-  // Slender stilt legs grounded flush at y = 0
+  const legGeo = sharedCyl(0.008, 0.009, 0.32, 6);
+  const footGeo = cachedHeroGeo('fl_foot', () => new THREE.BoxGeometry(0.045, 0.008, 0.036));
   for (const s of [-1, 1]) {
-    addMesh(fl, new THREE.CylinderGeometry(0.008, 0.009, 0.32, 6), legMat, 0, 0.16, s * 0.035);
-    addMesh(fl, new THREE.BoxGeometry(0.045, 0.008, 0.036), blkMat, 0.015, 0.005, s * 0.035);
+    addMesh(fl, legGeo, legMat, 0, 0.16, s * 0.035);
+    addMesh(fl, footGeo, blkMat, 0.015, 0.005, s * 0.035);
   }
 
   fl.userData.animate = (phase: number, frozen: boolean): void => {
@@ -872,24 +927,29 @@ export function buildHeroSeabird(
   const gold = hexToRgbNorm('#d9aa4e');
   const blk = hexToRgbNorm('#22262c');
 
-  const bodyLoft = buildLoftedBody(
-    [
-      { x: 0, y: 0.29, z: -0.2, rx: 0.045, ryTop: 0.016, ryBottom: 0.014 },
-      { x: 0, y: 0.3, z: 0.0, rx: 0.1, ryTop: 0.088, ryBottom: 0.082 },
-      { x: 0, y: 0.39, z: 0.13, rx: 0.056, ryTop: 0.058, ryBottom: 0.056 },
-    ],
-    {
-      spineSegments: 12,
-      radialSegments: 12,
-      closed: true,
-      colorAt: (u, sinUp) =>
-        mixRgb(wht, gold, smoothstep01(0.7, 0.96, u) * smoothstep01(0.05, 0.65, sinUp)),
-    }
+  const bodyGeo = cachedHeroGeo('sb_body', () =>
+    loftToGeo(
+      buildLoftedBody(
+        [
+          { x: 0, y: 0.29, z: -0.2, rx: 0.045, ryTop: 0.016, ryBottom: 0.014 },
+          { x: 0, y: 0.3, z: 0.0, rx: 0.1, ryTop: 0.088, ryBottom: 0.082 },
+          { x: 0, y: 0.39, z: 0.13, rx: 0.056, ryTop: 0.058, ryBottom: 0.056 },
+        ],
+        {
+          spineSegments: 12,
+          radialSegments: 12,
+          closed: true,
+          colorAt: (u, sinUp) =>
+            mixRgb(wht, gold, smoothstep01(0.7, 0.96, u) * smoothstep01(0.05, 0.65, sinUp)),
+        }
+      )
+    )
   );
-  addMesh(sb, loftToGeo(bodyLoft), skinMat);
+  addMesh(sb, bodyGeo, skinMat);
   makeTube(
     sb,
     billMat,
+    'sb_bill',
     [
       [0, 0.4, 0.16],
       [0, 0.395, 0.25],
@@ -901,14 +961,16 @@ export function buildHeroSeabird(
   );
   addEyePair(sb, 0.034, 0.41, 0.16, 0.0075, 'z');
 
-  const wingGeo = loftToGeo(
-    buildSculptedBlade(
-      [
-        { span: 0, sweep: 0, camber: 0, halfChord: 0.05, halfThick: 0.01 },
-        { span: 0.18, sweep: -0.025, camber: 0.012, halfChord: 0.042, halfThick: 0.007 },
-        { span: 0.34, sweep: -0.075, camber: -0.008, halfChord: 0.018, halfThick: 0.003 },
-      ],
-      { axis: 'x', spanSegments: 8, radialSegments: 8, baseRgb: wht, tipRgb: blk }
+  const wingGeo = cachedHeroGeo('sb_wing', () =>
+    loftToGeo(
+      buildSculptedBlade(
+        [
+          { span: 0, sweep: 0, camber: 0, halfChord: 0.05, halfThick: 0.01 },
+          { span: 0.18, sweep: -0.025, camber: 0.012, halfChord: 0.042, halfThick: 0.007 },
+          { span: 0.34, sweep: -0.075, camber: -0.008, halfChord: 0.018, halfThick: 0.003 },
+        ],
+        { axis: 'x', spanSegments: 8, radialSegments: 8, baseRgb: wht, tipRgb: blk }
+      )
     )
   );
   const wL = new THREE.Group();
@@ -920,8 +982,9 @@ export function buildHeroSeabird(
   wRm.scale.x = -1;
   sb.add(wL, wR);
 
+  const legGeo = sharedCyl(0.007, 0.009, 0.18, 6);
   for (const s of [-1, 1]) {
-    addMesh(sb, new THREE.CylinderGeometry(0.007, 0.009, 0.18, 6), legMat, s * 0.03, 0.09, 0.02);
+    addMesh(sb, legGeo, legMat, s * 0.03, 0.09, 0.02);
   }
 
   sb.userData.animate = (phase: number, frozen: boolean): void => {
@@ -954,31 +1017,36 @@ export function buildHeroSugarbird(
   const amber = hexToRgbNorm('#cc8c3d');
   const cap = hexToRgbNorm('#3c3529');
 
-  const bodyLoft = buildLoftedBody(
-    [
-      { x: 0, y: 0.25, z: -0.11, rx: 0.04, ryTop: 0.04, ryBottom: 0.04 },
-      { x: 0, y: 0.28, z: 0.0, rx: 0.088, ryTop: 0.082, ryBottom: 0.085 },
-      { x: 0, y: 0.39, z: 0.095, rx: 0.054, ryTop: 0.056, ryBottom: 0.052 },
-    ],
-    {
-      spineSegments: 12,
-      radialSegments: 12,
-      closed: true,
-      colorAt: (u, sinUp) => {
-        let c = mixRgb(
-          olive,
-          amber,
-          smoothstep01(-0.1, -0.65, sinUp) * (1 - smoothstep01(0.75, 0.9, u))
-        );
-        c = mixRgb(c, cap, smoothstep01(0.75, 0.94, u) * smoothstep01(0.15, 0.75, sinUp));
-        return c;
-      },
-    }
+  const bodyGeo = cachedHeroGeo('sg_body', () =>
+    loftToGeo(
+      buildLoftedBody(
+        [
+          { x: 0, y: 0.25, z: -0.11, rx: 0.04, ryTop: 0.04, ryBottom: 0.04 },
+          { x: 0, y: 0.28, z: 0.0, rx: 0.088, ryTop: 0.082, ryBottom: 0.085 },
+          { x: 0, y: 0.39, z: 0.095, rx: 0.054, ryTop: 0.056, ryBottom: 0.052 },
+        ],
+        {
+          spineSegments: 12,
+          radialSegments: 12,
+          closed: true,
+          colorAt: (u, sinUp) => {
+            let c = mixRgb(
+              olive,
+              amber,
+              smoothstep01(-0.1, -0.65, sinUp) * (1 - smoothstep01(0.75, 0.9, u))
+            );
+            c = mixRgb(c, cap, smoothstep01(0.75, 0.94, u) * smoothstep01(0.15, 0.75, sinUp));
+            return c;
+          },
+        }
+      )
+    )
   );
-  addMesh(sg, loftToGeo(bodyLoft), skinMat);
+  addMesh(sg, bodyGeo, skinMat);
   makeTube(
     sg,
     billMat,
+    'sg_bill',
     [
       [0, 0.39, 0.13],
       [0, 0.382, 0.21],
@@ -994,19 +1062,22 @@ export function buildHeroSugarbird(
   const tail = new THREE.Group();
   tail.position.set(0, 0.25, -0.11);
   sg.add(tail);
-  const tailFeatherGeo = loftToGeo(
-    buildSculptedBlade(
-      [
-        { span: 0, sweep: 0, camber: 0, halfChord: 0.012, halfThick: 0.004 },
-        { span: -0.22, sweep: 0, camber: -0.012, halfChord: 0.015, halfThick: 0.003 },
-        { span: -0.44, sweep: 0, camber: -0.032, halfChord: 0.008, halfThick: 0.002 },
-      ],
-      { axis: 'z', spanSegments: 8, radialSegments: 6, baseRgb: olive, tipRgb: cap }
+  const tailFeatherGeo = cachedHeroGeo('sg_tail', () =>
+    loftToGeo(
+      buildSculptedBlade(
+        [
+          { span: 0, sweep: 0, camber: 0, halfChord: 0.012, halfThick: 0.004 },
+          { span: -0.22, sweep: 0, camber: -0.012, halfChord: 0.015, halfThick: 0.003 },
+          { span: -0.44, sweep: 0, camber: -0.032, halfChord: 0.008, halfThick: 0.002 },
+        ],
+        { axis: 'z', spanSegments: 8, radialSegments: 6, baseRgb: olive, tipRgb: cap }
+      )
     )
   );
+  const legGeo = sharedCyl(0.006, 0.008, 0.11, 6);
   for (const s of [-1, 1]) {
     addMesh(tail, tailFeatherGeo, skinMat, s * 0.018, 0, 0).rotation.y = s * 0.06;
-    addMesh(sg, new THREE.CylinderGeometry(0.006, 0.008, 0.11, 6), billMat, s * 0.028, 0.055, 0.02);
+    addMesh(sg, legGeo, billMat, s * 0.028, 0.055, 0.02);
   }
 
   sg.userData.animate = (phase: number, frozen: boolean): void => {
@@ -1039,23 +1110,28 @@ export function buildHeroVulture(
   const bodyCol = hexToRgbNorm('#6b5b4a');
   const ruffCol = hexToRgbNorm('#3a332d');
 
-  const bodyLoft = buildLoftedBody(
-    [
-      { x: -0.2, y: 0.28, z: 0, rx: 0.085, ryTop: 0.022, ryBottom: 0.02 },
-      { x: 0.0, y: 0.31, z: 0, rx: 0.145, ryTop: 0.135, ryBottom: 0.125 },
-      { x: 0.12, y: 0.41, z: 0, rx: 0.09, ryTop: 0.08, ryBottom: 0.085 },
-    ],
-    {
-      spineSegments: 12,
-      radialSegments: 12,
-      closed: true,
-      colorAt: (u) => mixRgb(bodyCol, ruffCol, smoothstep01(0.65, 0.92, u) * 0.85),
-    }
+  const bodyGeo = cachedHeroGeo('vu_body', () =>
+    loftToGeo(
+      buildLoftedBody(
+        [
+          { x: -0.2, y: 0.28, z: 0, rx: 0.085, ryTop: 0.022, ryBottom: 0.02 },
+          { x: 0.0, y: 0.31, z: 0, rx: 0.145, ryTop: 0.135, ryBottom: 0.125 },
+          { x: 0.12, y: 0.41, z: 0, rx: 0.09, ryTop: 0.08, ryBottom: 0.085 },
+        ],
+        {
+          spineSegments: 12,
+          radialSegments: 12,
+          closed: true,
+          colorAt: (u) => mixRgb(bodyCol, ruffCol, smoothstep01(0.65, 0.92, u) * 0.85),
+        }
+      )
+    )
   );
-  addMesh(vu, loftToGeo(bodyLoft), skinMat);
+  addMesh(vu, bodyGeo, skinMat);
   makeTube(
     vu,
     bareMat,
+    'vu_neck',
     [
       [0.11, 0.42, 0],
       [0.17, 0.51, 0],
@@ -1066,10 +1142,11 @@ export function buildHeroVulture(
     7,
     7
   );
-  addMesh(vu, new THREE.SphereGeometry(0.046, 8, 6), bareMat, 0.21, 0.56, 0);
+  addMesh(vu, sharedSphere(0.046, 8, 6), bareMat, 0.21, 0.56, 0);
   makeTube(
     vu,
     beakMat,
+    'vu_beak',
     [
       [0.235, 0.55, 0],
       [0.28, 0.535, 0],
@@ -1082,20 +1159,22 @@ export function buildHeroVulture(
   );
   addEyePair(vu, 0.222, 0.57, 0.032, 0.0085, 'x');
 
-  const wingGeo = loftToGeo(
-    buildSculptedBlade(
-      [
-        { span: 0, sweep: 0, camber: 0, halfChord: 0.085, halfThick: 0.012 },
-        { span: 0.24, sweep: -0.04, camber: 0.015, halfChord: 0.072, halfThick: 0.009 },
-        { span: 0.44, sweep: -0.1, camber: 0.005, halfChord: 0.028, halfThick: 0.004 },
-      ],
-      {
-        axis: 'z',
-        spanSegments: 9,
-        radialSegments: 8,
-        baseRgb: ruffCol,
-        tipRgb: hexToRgbNorm('#28221e'),
-      }
+  const wingGeo = cachedHeroGeo('vu_wing', () =>
+    loftToGeo(
+      buildSculptedBlade(
+        [
+          { span: 0, sweep: 0, camber: 0, halfChord: 0.085, halfThick: 0.012 },
+          { span: 0.24, sweep: -0.04, camber: 0.015, halfChord: 0.072, halfThick: 0.009 },
+          { span: 0.44, sweep: -0.1, camber: 0.005, halfChord: 0.028, halfThick: 0.004 },
+        ],
+        {
+          axis: 'z',
+          spanSegments: 9,
+          radialSegments: 8,
+          baseRgb: ruffCol,
+          tipRgb: hexToRgbNorm('#28221e'),
+        }
+      )
     )
   );
   const wL = new THREE.Group();
@@ -1108,8 +1187,9 @@ export function buildHeroVulture(
   wRm.rotation.x = -0.2;
   vu.add(wL, wR);
 
+  const legGeo = sharedCyl(0.012, 0.014, 0.14, 6);
   for (const s of [-1, 1]) {
-    addMesh(vu, new THREE.CylinderGeometry(0.012, 0.014, 0.14, 6), beakMat, 0, 0.07, s * 0.04);
+    addMesh(vu, legGeo, beakMat, 0, 0.07, s * 0.04);
   }
 
   vu.userData.animate = (phase: number, frozen: boolean): void => {
@@ -1144,41 +1224,40 @@ export function buildHeroDassie(
   const body = new THREE.Group();
   ds.add(body);
 
-  const loft = buildLoftedBody(
-    [
-      { x: -0.15, y: 0.1, z: 0, rx: 0.1, ryTop: 0.08, ryBottom: 0.07 },
-      { x: 0.0, y: 0.115, z: 0, rx: 0.135, ryTop: 0.105, ryBottom: 0.09 },
-      { x: 0.14, y: 0.11, z: 0, rx: 0.085, ryTop: 0.075, ryBottom: 0.07 },
-      { x: 0.23, y: 0.1, z: 0, rx: 0.055, ryTop: 0.048, ryBottom: 0.045 },
-    ],
-    {
-      spineSegments: 12,
-      radialSegments: 12,
-      closed: true,
-      colorAt: (_u, sinUp) => mixRgb(furCol, bellyCol, smoothstep01(-0.1, -0.7, sinUp) * 0.75),
-    }
+  const bodyGeo = cachedHeroGeo('ds_body', () =>
+    loftToGeo(
+      buildLoftedBody(
+        [
+          { x: -0.15, y: 0.1, z: 0, rx: 0.1, ryTop: 0.08, ryBottom: 0.07 },
+          { x: 0.0, y: 0.115, z: 0, rx: 0.135, ryTop: 0.105, ryBottom: 0.09 },
+          { x: 0.14, y: 0.11, z: 0, rx: 0.085, ryTop: 0.075, ryBottom: 0.07 },
+          { x: 0.23, y: 0.1, z: 0, rx: 0.055, ryTop: 0.048, ryBottom: 0.045 },
+        ],
+        {
+          spineSegments: 12,
+          radialSegments: 12,
+          closed: true,
+          colorAt: (_u, sinUp) => mixRgb(furCol, bellyCol, smoothstep01(-0.1, -0.7, sinUp) * 0.75),
+        }
+      )
+    )
   );
-  addMesh(body, loftToGeo(loft), skinMat);
-  addMesh(body, new THREE.SphereGeometry(0.013, 6, 5), dkMat, 0.25, 0.095, 0);
+  addMesh(body, bodyGeo, skinMat);
+  addMesh(body, sharedSphere(0.013, 6, 5), dkMat, 0.25, 0.095, 0);
   addEyePair(body, 0.215, 0.125, 0.04, 0.0085, 'x');
 
   const earL = new THREE.Group();
   const earR = new THREE.Group();
-  const earGeo = new THREE.SphereGeometry(0.024, 6, 5);
+  const earGeo = sharedSphere(0.024, 6, 5);
   earL.position.set(0.15, 0.16, 0.048);
   earR.position.set(0.15, 0.16, -0.048);
   addMesh(earL, earGeo, dkMat).scale.set(0.45, 1.0, 0.75);
   addMesh(earR, earGeo, dkMat).scale.set(0.45, 1.0, 0.75);
   body.add(earL, earR);
 
-  // Tucked paws sitting neatly on y = 0
   for (const lx of [-0.09, 0.09]) {
     for (const s of [-1, 1]) {
-      addMesh(ds, new THREE.SphereGeometry(0.024, 6, 5), dkMat, lx, 0.018, s * 0.078).scale.set(
-        1.2,
-        0.55,
-        0.8
-      );
+      addMesh(ds, earGeo, dkMat, lx, 0.018, s * 0.078).scale.set(1.2, 0.55, 0.8);
     }
   }
 

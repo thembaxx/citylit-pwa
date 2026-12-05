@@ -847,41 +847,6 @@ function addInstancedTrees(
           color: t.color,
         });
       }
-    } else {
-      // Tall full-crowned Oak or Jacaranda: five clumps arranged in a broad
-      // dome, with a smaller top tuft so the crown silhouette is rounded.
-      const isJacaranda = st === 'jacaranda';
-      const th = t.scale * (st === 'oak' ? 1.55 : 1.35);
-      trunkItems.push({ x: t.x, y: t.y + th * 0.48, z: t.z, sx: t.scale * 0.42, sy: th, r: seedA });
-      for (let k = 0; k < 5; k++) {
-        const ang = seedB * 6.28 + k * 1.31;
-        const off = k === 0 ? 0 : t.scale * (0.3 + (k % 2) * 0.14);
-        const lift = k === 0 ? 0.38 : k < 3 ? 0.2 : 0.3;
-        const size = k === 0 ? 0.96 : k < 3 ? 0.8 : 0.66;
-        const puff: TreePuff = {
-          x: t.x + Math.cos(ang) * off,
-          y: t.y + th + t.scale * lift,
-          z: t.z + Math.sin(ang) * off,
-          sx: t.scale * size,
-          sy: t.scale * size * 0.82,
-          sz: t.scale * size,
-          rx: seedA * 0.3,
-          ry: ang,
-          color: isJacaranda ? PLANT_SPECIES.jacaranda.foliageColor : t.color,
-        };
-        puffItems.push(puff);
-        if (isJacaranda) {
-          // A slightly larger shell of violet blooms wraps the green canopy so
-          // the tree stays leafy outside its Oct/Nov flowering window.
-          blossomItems.push({
-            ...puff,
-            sx: puff.sx * 1.06,
-            sy: puff.sy * 1.06,
-            sz: puff.sz * 1.06,
-            color: t.color,
-          });
-        }
-      }
     }
   }
 
@@ -904,15 +869,15 @@ function addInstancedTrees(
     parent.add(trunkMesh);
   }
 
-  if (puffItems.length > 0) {
-    const puffMesh = new THREE.InstancedMesh(shared.foliageGeo, leafMat, puffItems.length);
-    for (let i = 0; i < puffItems.length; i++) {
-      const p = puffItems[i];
+  const emitCanopyMesh = (items: TreePuff[], receiveShadow: boolean): THREE.InstancedMesh => {
+    const mesh = new THREE.InstancedMesh(shared.foliageGeo, leafMat, items.length);
+    for (let i = 0; i < items.length; i++) {
+      const p = items[i];
       dummy.position.set(p.x, p.y, p.z);
       dummy.rotation.set(p.rx, p.ry, p.rx * 0.6);
       dummy.scale.set(p.sx * 1.1, p.sy * 1.1, p.sz * 1.1);
       dummy.updateMatrix();
-      puffMesh.setMatrixAt(i, dummy.matrix);
+      mesh.setMatrixAt(i, dummy.matrix);
       c.set(p.color);
       // Small per-lobe sun variation; no saturation lift, which turned canopies
       // fluorescent under real daylight.
@@ -921,39 +886,20 @@ function addInstancedTrees(
         -0.03 + (hashSeed(i, 13) - 0.5) * 0.06,
         (hashSeed(i, 7) - 0.5) * 0.1
       );
-      puffMesh.setColorAt(i, c);
+      mesh.setColorAt(i, c);
     }
-    puffMesh.instanceMatrix.needsUpdate = true;
-    if (puffMesh.instanceColor) puffMesh.instanceColor.needsUpdate = true;
-    puffMesh.computeBoundingSphere();
-    puffMesh.castShadow = true;
-    puffMesh.receiveShadow = true;
-    parent.add(puffMesh);
-  }
+    mesh.instanceMatrix.needsUpdate = true;
+    if (mesh.instanceColor) mesh.instanceColor.needsUpdate = true;
+    mesh.computeBoundingSphere();
+    mesh.castShadow = true;
+    if (receiveShadow) mesh.receiveShadow = true;
+    parent.add(mesh);
+    return mesh;
+  };
 
+  if (puffItems.length > 0) emitCanopyMesh(puffItems, true);
   if (blossomItems.length === 0) return null;
-  const blossomMesh = new THREE.InstancedMesh(shared.foliageGeo, leafMat, blossomItems.length);
-  for (let i = 0; i < blossomItems.length; i++) {
-    const p = blossomItems[i];
-    dummy.position.set(p.x, p.y, p.z);
-    dummy.rotation.set(p.rx, p.ry, p.rx * 0.6);
-    dummy.scale.set(p.sx * 1.1, p.sy * 1.1, p.sz * 1.1);
-    dummy.updateMatrix();
-    blossomMesh.setMatrixAt(i, dummy.matrix);
-    c.set(p.color);
-    c.offsetHSL(
-      (hashSeed(i, 11) - 0.5) * 0.025,
-      -0.03 + (hashSeed(i, 13) - 0.5) * 0.06,
-      (hashSeed(i, 7) - 0.5) * 0.1
-    );
-    blossomMesh.setColorAt(i, c);
-  }
-  blossomMesh.instanceMatrix.needsUpdate = true;
-  if (blossomMesh.instanceColor) blossomMesh.instanceColor.needsUpdate = true;
-  blossomMesh.computeBoundingSphere();
-  blossomMesh.castShadow = true;
-  parent.add(blossomMesh);
-  return blossomMesh;
+  return emitCanopyMesh(blossomItems, false);
 }
 
 function addInstancedRocks(
@@ -2237,7 +2183,9 @@ export function buildPlaceSlice(
       );
 
       // Township colourful houses + minibus taxis
-      const wallCols = ['#c7664c', '#e4b354', '#5c95b8', '#dcd6cb', '#7aa169'];
+      const wallMats = ['#c7664c', '#e4b354', '#5c95b8', '#dcd6cb', '#7aa169'].map((color) =>
+        trackMat(new THREE.MeshStandardMaterial({ color, roughness: 0.82 }))
+      );
       const roofMat = trackMat(
         new THREE.MeshStandardMaterial({ color: '#4b4e54', roughness: 0.68, metalness: 0.38 })
       );
@@ -2246,12 +2194,7 @@ export function buildPlaceSlice(
           const hx = -1.24 + gx * 0.28;
           const hz = -0.15 + gz * 0.36;
           if (gx === 1 || gz === 2) continue;
-          const wm = trackMat(
-            new THREE.MeshStandardMaterial({
-              color: wallCols[(gx * 3 + gz) % wallCols.length],
-              roughness: 0.82,
-            })
-          );
+          const wm = wallMats[(gx * 3 + gz) % wallMats.length];
           root.add(
             makeGabledHouse(
               shared,
@@ -2662,16 +2605,16 @@ export function buildPlaceSlice(
       const whiteRoof = trackMat(
         new THREE.MeshStandardMaterial({ color: '#f2f0ea', roughness: 0.5 })
       );
-      const truckCols = ['#c94436', '#ebe9e1', '#d9d4c7'];
+      const truckMats = ['#c94436', '#ebe9e1', '#d9d4c7'].map((color) =>
+        trackMat(new THREE.MeshStandardMaterial({ color, roughness: 0.55 }))
+      );
       [
         [0.42, 0.92, 0.4],
         [-0.24, 0.52, -0.5],
         [0.45, 0.14, 0.35],
         [0.24, -0.56, -0.4],
       ].forEach(([tx, tz, rot], idx) => {
-        const tm = trackMat(
-          new THREE.MeshStandardMaterial({ color: truckCols[idx % 3], roughness: 0.55 })
-        );
+        const tm = truckMats[idx % truckMats.length];
         root.add(
           makeSafariVehicle(
             shared,
@@ -5003,27 +4946,31 @@ export function buildPlaceSlice(
   roadHeightSink = terrainHeightAt;
   terrainHeightSink = terrainHeightAt;
   terrainNormalSink = terrainHeightAt.normalAt;
-  const builtTerrain = buildTerrainAndWaterMeshes(shared, name, {
-    ...terrainCfg,
-    heightAt: terrainHeightAt,
-  });
-  localGeometries.push(...builtTerrain.localGeometries);
-  root.add(builtTerrain.terrainMesh);
-  if (builtTerrain.waterTopMesh) root.add(builtTerrain.waterTopMesh);
-  if (builtTerrain.waterWallMesh) root.add(builtTerrain.waterWallMesh);
+  try {
+    const builtTerrain = buildTerrainAndWaterMeshes(shared, name, {
+      ...terrainCfg,
+      heightAt: terrainHeightAt,
+    });
+    localGeometries.push(...builtTerrain.localGeometries);
+    root.add(builtTerrain.terrainMesh);
+    if (builtTerrain.waterTopMesh) root.add(builtTerrain.waterTopMesh);
+    if (builtTerrain.waterWallMesh) root.add(builtTerrain.waterWallMesh);
 
-  for (const dec of postDecorators) {
-    dec(terrainHeightAt);
+    for (const dec of postDecorators) {
+      dec(terrainHeightAt);
+    }
+  } finally {
+    // Clear module-level sinks even if a slice decorator throws so subsequent
+    // slices never inherit stale samplers/arrays.
+    roadLampSink = null;
+    roadMaterialSink = null;
+    roadHeightSink = null;
+    terrainHeightSink = null;
+    terrainNormalSink = null;
   }
-
   // Street furniture lamps sampled from the curated road ribbons. Reuses the
   // diorama instanced hardware/bulb/pool shaders without promoting a light or
   // queuing contact stamps — the hero-only 4-light pool is untouched.
-  roadLampSink = null;
-  roadMaterialSink = null;
-  roadHeightSink = null;
-  terrainHeightSink = null;
-  terrainNormalSink = null;
   if (sliceLamps.length) {
     addStreetLampSet(root, sliceLamps, { anchors: false, contactShadows: false });
   }

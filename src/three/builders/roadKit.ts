@@ -57,24 +57,57 @@ const tmpMat4 = new THREE.Matrix4();
 const tmpQuat = new THREE.Quaternion();
 const tmpEuler = new THREE.Euler();
 
-const dashGeoCache = new Map<string, THREE.BufferGeometry>();
-const postGeoCache = new Map<string, THREE.BufferGeometry>();
-const railGeoCache = new Map<string, THREE.BufferGeometry>();
+const roadGeoCache = new Map<string, THREE.BufferGeometry>();
+const vehiclePaintCache = new Map<string, THREE.MeshPhysicalMaterial>();
 
-function cachedBox(
-  cache: Map<string, THREE.BufferGeometry>,
+function cachedRoadGeo(
   key: string,
-  w: number,
-  h: number,
-  d: number
+  create: () => THREE.BufferGeometry
 ): THREE.BufferGeometry {
-  let g = cache.get(key);
+  let g = roadGeoCache.get(key);
   if (!g) {
-    g = new THREE.BoxGeometry(w, h, d);
+    g = create();
     g.userData.sharedResource = true;
-    cache.set(key, g);
+    roadGeoCache.set(key, g);
   }
   return g;
+}
+
+function cachedBox(key: string, w: number, h: number, d: number): THREE.BufferGeometry {
+  return cachedRoadGeo(key, () => new THREE.BoxGeometry(w, h, d));
+}
+
+function getVehiclePaintMat(col: string): THREE.MeshPhysicalMaterial {
+  let mat = vehiclePaintCache.get(col);
+  if (!mat) {
+    mat = new THREE.MeshPhysicalMaterial({
+      color: col,
+      roughness: 0.28,
+      metalness: 0.24,
+      clearcoat: 0.85,
+      clearcoatRoughness: 0.12,
+      envMapIntensity: 1.35,
+    });
+    mat.userData.sharedResource = true;
+    vehiclePaintCache.set(col, mat);
+  }
+  return mat;
+}
+
+let sharedVehicleGlassMat: THREE.MeshPhysicalMaterial | null = null;
+function getVehicleGlassMat(): THREE.MeshPhysicalMaterial {
+  if (!sharedVehicleGlassMat) {
+    sharedVehicleGlassMat = new THREE.MeshPhysicalMaterial({
+      color: '#16202c',
+      roughness: 0.08,
+      metalness: 0.42,
+      clearcoat: 0.9,
+      clearcoatRoughness: 0.06,
+      envMapIntensity: 1.6,
+    });
+    sharedVehicleGlassMat.userData.sharedResource = true;
+  }
+  return sharedVehicleGlassMat;
 }
 
 /**
@@ -136,7 +169,7 @@ export function createSculptedRoad(
     const step = dashLen + gapLen;
     const totalLen = curve.getLength();
     const dashCount = Math.max(2, Math.floor(totalLen / step));
-    const dashGeo = cachedBox(dashGeoCache, `dash_${dashLen.toFixed(2)}`, dashLen, 0.008, 0.03);
+    const dashGeo = cachedBox(`dash_${dashLen.toFixed(2)}`, dashLen, 0.008, 0.03);
     const dashMat = M(lineColor, 0.65);
     const im = new THREE.InstancedMesh(dashGeo, dashMat, dashCount);
     for (let i = 0; i < dashCount; i++) {
@@ -169,8 +202,8 @@ export function createSculptedRoad(
     const totalLen = curve.getLength();
     const postSpacing = 0.42;
     const postCount = Math.max(4, Math.floor(totalLen / postSpacing));
-    const postGeo = cachedBox(postGeoCache, 'guard_post', 0.032, 0.14, 0.032);
-    const railUnitGeo = cachedBox(railGeoCache, 'guard_rail_unit', 1, 0.032, 0.022);
+    const postGeo = cachedBox('guard_post', 0.032, 0.14, 0.032);
+    const railUnitGeo = cachedBox('guard_rail_unit', 1, 0.032, 0.022);
     const railMat = MStone(options.guardrailColor ?? '#8f949a', 0.56, 0.012, 0.25);
     const originX = options.outerOriginXZ?.[0] ?? 0;
     const originZ = options.outerOriginXZ?.[1] ?? 0;
@@ -200,13 +233,14 @@ export function createSculptedRoad(
     const railIM = new THREE.InstancedMesh(railUnitGeo, railMat, railCountTotal);
     let postIdx = 0;
     let railIdx = 0;
-    const postTops: THREE.Vector3[] = [];
+    const postTopFlat = new Float32Array(postCount * 3);
+    const ptA = new THREE.Vector3();
+    const ptB = new THREE.Vector3();
     const segDelta = new THREE.Vector3();
     const segMid = new THREE.Vector3();
     const segScale = new THREE.Vector3();
 
     for (const sgn of sidesToBuild) {
-      postTops.length = 0;
       const latOffset = sgn * (hw + sw * 0.5);
       for (let i = 0; i < postCount; i++) {
         const u = 0.02 + (i / Math.max(1, postCount - 1)) * 0.96;
@@ -223,18 +257,19 @@ export function createSculptedRoad(
         tmpMat4.compose(tmpFwd.set(px, py, pz), tmpQuat, tmpUp.set(1, 1, 1));
         postIM.setMatrixAt(postIdx++, tmpMat4);
 
-        postTops.push(
-          new THREE.Vector3(
-            p.x + basis.right.x * (latOffset - sgn * 0.01) + basis.up.x * (curbH + 0.1),
-            p.y + basis.right.y * (latOffset - sgn * 0.01) + basis.up.y * (curbH + 0.1),
-            p.z + basis.right.z * (latOffset - sgn * 0.01) + basis.up.z * (curbH + 0.1)
-          )
-        );
+        const b = i * 3;
+        postTopFlat[b] = p.x + basis.right.x * (latOffset - sgn * 0.01) + basis.up.x * (curbH + 0.1);
+        postTopFlat[b + 1] =
+          p.y + basis.right.y * (latOffset - sgn * 0.01) + basis.up.y * (curbH + 0.1);
+        postTopFlat[b + 2] =
+          p.z + basis.right.z * (latOffset - sgn * 0.01) + basis.up.z * (curbH + 0.1);
       }
-      for (let i = 0; i < postTops.length - 1; i++) {
-        const a = postTops[i];
-        const b = postTops[i + 1];
-        segDelta.subVectors(b, a);
+      for (let i = 0; i < postCount - 1; i++) {
+        const o0 = i * 3;
+        const o1 = o0 + 3;
+        ptA.set(postTopFlat[o0], postTopFlat[o0 + 1], postTopFlat[o0 + 2]);
+        ptB.set(postTopFlat[o1], postTopFlat[o1 + 1], postTopFlat[o1 + 2]);
+        segDelta.subVectors(ptB, ptA);
         const segLen = Math.max(0.05, segDelta.length());
         tmpFwd.copy(segDelta).divideScalar(segLen);
         tmpRight.crossVectors(tmpFwd, tmpUp.set(0, 1, 0));
@@ -243,7 +278,7 @@ export function createSculptedRoad(
         tmpUp.crossVectors(tmpRight, tmpFwd).normalize();
         tmpMat4.makeBasis(tmpFwd, tmpUp, tmpRight);
         tmpQuat.setFromRotationMatrix(tmpMat4);
-        segMid.addVectors(a, b).multiplyScalar(0.5);
+        segMid.addVectors(ptA, ptB).multiplyScalar(0.5);
         segScale.set(segLen + 0.02, 1, 1);
         tmpMat4.compose(segMid, tmpQuat, segScale);
         railIM.setMatrixAt(railIdx++, tmpMat4);
@@ -341,7 +376,9 @@ export function addTunnelPortal(
   // Voussoir arch trim ring & dark deep bore recess
   const archRing = add(
     portal,
-    new THREE.TorusGeometry(archR, 0.065, 8, 18, Math.PI),
+    cachedRoadGeo(`tunnel_arch_${archR.toFixed(3)}`, () =>
+      new THREE.TorusGeometry(archR, 0.065, 8, 18, Math.PI)
+    ),
     trim,
     0.16,
     0.42,
@@ -362,8 +399,9 @@ export function addTunnelPortal(
 
   // Subtle warm portal beacons mounted inside tunnel lip
   const lampMat = G('#ffcf78', 1.25);
+  const portalLampGeo = cachedRoadGeo('tunnel_lamp', () => new THREE.SphereGeometry(0.034, 8, 6));
   for (const s of [-1, 1]) {
-    add(portal, new THREE.SphereGeometry(0.034, 8, 6), lampMat, 0.18, 0.52, s * (archR * 0.86));
+    add(portal, portalLampGeo, lampMat, 0.18, 0.52, s * (archR * 0.86));
   }
 
   portal.traverse((child) => {
@@ -431,22 +469,8 @@ export function createDetailedVehicle(
   bodyPivot.name = 'vehicle:bodyPivot';
   root.add(bodyPivot);
 
-  const paintMat = new THREE.MeshPhysicalMaterial({
-    color: col,
-    roughness: 0.28,
-    metalness: 0.24,
-    clearcoat: 0.85,
-    clearcoatRoughness: 0.12,
-    envMapIntensity: 1.35,
-  });
-  const glassMat = new THREE.MeshPhysicalMaterial({
-    color: '#16202c',
-    roughness: 0.08,
-    metalness: 0.42,
-    clearcoat: 0.9,
-    clearcoatRoughness: 0.06,
-    envMapIntensity: 1.6,
-  });
+  const paintMat = getVehiclePaintMat(col);
+  const glassMat = getVehicleGlassMat();
   const trimMat = M('#1f2328', 0.72, 0.15);
   const chromeMat = M('#d0d5db', 0.22, 0.88);
   const rubberMat = M('#14161a', 0.86, 0.05);
@@ -501,13 +525,22 @@ export function createDetailedVehicle(
     add(bodyPivot, CB(0.06, 0.012, 0.32, 0.004), trimMat, -0.28, 0.445, 0);
     const spare = add(
       bodyPivot,
-      C(0.088, 0.088, 0.055, 14).rotateZ(Math.PI / 2),
+      cachedRoadGeo('veh_spare_tire', () =>
+        new THREE.CylinderGeometry(0.088, 0.088, 0.055, 14).rotateZ(Math.PI / 2)
+      ),
       rubberMat,
       -0.525,
       0.24,
       0
     );
-    spare.add(new THREE.Mesh(C(0.048, 0.048, 0.06, 10).rotateZ(Math.PI / 2), alloyMat));
+    spare.add(
+      new THREE.Mesh(
+        cachedRoadGeo('veh_spare_rim', () =>
+          new THREE.CylinderGeometry(0.048, 0.048, 0.06, 10).rotateZ(Math.PI / 2)
+        ),
+        alloyMat
+      )
+    );
   } else if (kind === 'bakkie' || kind === 'safari') {
     // Rugged double-cab South African bakkie / safari game viewer
     add(bodyPivot, CB(1.02, 0.15, 0.45, 0.035), paintMat, 0, 0.2, 0);
@@ -581,12 +614,12 @@ export function createDetailedVehicle(
   }
 
   if (withLights) {
-    const beamGeo = new THREE.ConeGeometry(0.24, 1.35, 10, 1, true)
-      .rotateZ(Math.PI / 2)
-      .translate(0.675, 0, 0);
-    beamGeo.userData.sharedResource = true;
-    const tailGeo = new THREE.PlaneGeometry(0.26, 0.26).rotateY(Math.PI / 2);
-    tailGeo.userData.sharedResource = true;
+    const beamGeo = cachedRoadGeo('veh_beam', () =>
+      new THREE.ConeGeometry(0.24, 1.35, 10, 1, true).rotateZ(Math.PI / 2).translate(0.675, 0, 0)
+    );
+    const tailGeo = cachedRoadGeo('veh_tail', () =>
+      new THREE.PlaneGeometry(0.26, 0.26).rotateY(Math.PI / 2)
+    );
 
     const hBeamMat = getCarHeadlightMat();
     const tGlowMat = getCarTaillightMat();

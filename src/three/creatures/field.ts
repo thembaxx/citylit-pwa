@@ -62,6 +62,15 @@ function angleDelta(a: number, b: number): number {
 
 const M_PERCH: readonly SpeciesId[] = ['gull', 'vulture'];
 
+let sharedShadowGeo: THREE.BufferGeometry | null = null;
+function getSharedShadowGeo(): THREE.BufferGeometry {
+  if (!sharedShadowGeo) {
+    sharedShadowGeo = new THREE.PlaneGeometry(1, 1).rotateX(-Math.PI / 2);
+    sharedShadowGeo.userData.sharedResource = true;
+  }
+  return sharedShadowGeo;
+}
+
 export class CreatureField {
   readonly group = new THREE.Group();
   readonly species: SpeciesId;
@@ -91,6 +100,7 @@ export class CreatureField {
   private readonly state: Float32Array;
   private readonly wander: Float32Array;
   private readonly delay: Float32Array;
+  private readonly groundSampleY: Float32Array;
 
   /** (phase, speed, seed, state) packed into one vec4 attribute. */
   private readonly instanceAttr: THREE.InstancedBufferAttribute;
@@ -149,6 +159,7 @@ export class CreatureField {
     this.state = new Float32Array(count);
     this.wander = new Float32Array(count);
     this.delay = new Float32Array(count);
+    this.groundSampleY = new Float32Array(count);
 
     const placements = scatterRing(this.rng, {
       count,
@@ -191,6 +202,7 @@ export class CreatureField {
       instances[i * 4 + 2] = this.rng.next();
       this.state[i] = 0;
       const localGround = this.groundHeightAt(sx, sz);
+      this.groundSampleY[i] = localGround;
       if (this.zone === 'air') {
         const altitude = this.airAltitude(this.species);
         this.ay[i] = localGround + altitude;
@@ -246,9 +258,8 @@ export class CreatureField {
       this.eyeMaterial = null;
     }
 
-    // One shared blob-shadow material; one instanced mesh per species.
-    const shadowGeo = new THREE.PlaneGeometry(1, 1).rotateX(-Math.PI / 2);
-    this.shadow = new THREE.InstancedMesh(shadowGeo, getBlobShadowMaterial(), count);
+    // One shared blob-shadow geometry + material; one instanced mesh per species.
+    this.shadow = new THREE.InstancedMesh(getSharedShadowGeo(), getBlobShadowMaterial(), count);
     this.shadow.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
     this.shadow.frustumCulled = false;
     this.shadow.renderOrder = 1;
@@ -452,23 +463,27 @@ export class CreatureField {
       this.heading[i] += drift * dt;
 
       // Ring constraints: steer back inside rather than clamping (avoids walls).
-      const r = Math.hypot(this.ax[i], this.az[i]);
+      const px = this.ax[i];
+      const pz = this.az[i];
+      const r = Math.sqrt(px * px + pz * pz);
       if (r > this.outer * 0.97 || r < this.inner * 1.02) {
-        const outward = Math.atan2(this.ax[i], this.az[i]);
+        const outward = Math.atan2(px, pz);
         const desired = r > this.outer * 0.97 ? outward + Math.PI : outward;
         this.heading[i] += angleDelta(this.heading[i], desired) * Math.min(1, dt * steer);
       }
 
       this.speed[i] += (this.targetSpeed[i] - this.speed[i]) * Math.min(1, dt * 1.6);
-      const nextX = this.ax[i] + Math.sin(this.heading[i]) * this.speed[i] * dt;
-      const nextZ = this.az[i] + Math.cos(this.heading[i]) * this.speed[i] * dt;
+      const nextX = px + Math.sin(this.heading[i]) * this.speed[i] * dt;
+      const nextZ = pz + Math.cos(this.heading[i]) * this.speed[i] * dt;
       if (this.zone === 'ground' && !this.canOccupy(nextX, nextZ)) {
         this.heading[i] += Math.PI * 0.65;
       } else {
         this.ax[i] = nextX;
         this.az[i] = nextZ;
+        const sampledGround = this.groundHeightAt(nextX, nextZ);
+        this.groundSampleY[i] = sampledGround;
         if (this.zone === 'ground') {
-          this.ay[i] = this.groundHeightAt(nextX, nextZ);
+          this.ay[i] = sampledGround;
         }
       }
 
@@ -492,7 +507,7 @@ export class CreatureField {
           } else if (this.zone === 'ground' && this.state[i] >= 1.5 && this.speed[i] > 0.12) {
             this.effects.spawnDust(
               this.ax[i],
-              this.groundHeightAt(this.ax[i], this.az[i]) + 0.01,
+              this.groundSampleY[i] + 0.01,
               this.az[i],
               2,
               0.15,
@@ -515,7 +530,9 @@ export class CreatureField {
     if (this.zone === 'ground' && this.count > 1) {
       separateCircleAgentsXZ(this.ax, this.az, this.scale, this.count, 0.24);
       for (let i = 0; i < this.count; i++) {
-        this.ay[i] = this.groundHeightAt(this.ax[i], this.az[i]);
+        const y = this.groundHeightAt(this.ax[i], this.az[i]);
+        this.groundSampleY[i] = y;
+        this.ay[i] = y;
       }
     }
     this.needsWrite = true;
@@ -544,7 +561,7 @@ export class CreatureField {
       this.mesh.setMatrixAt(i, matrix);
       if (this.eyes) this.eyes.setMatrixAt(i, matrix);
 
-      const groundLevel = this.groundHeightAt(this.ax[i], this.az[i]);
+      const groundLevel = this.groundSampleY[i];
       const lift = Math.max(0, this.ay[i] - groundLevel);
       const shadowSize =
         s * (this.build.length > 1 ? 1.5 : 2.2) * Math.min(1.9, 1 + lift * 0.35) * intro;
@@ -598,11 +615,15 @@ export class CreatureField {
   dispose(): void {
     this.mesh.geometry.dispose();
     this.bodyMaterial.dispose();
+    this.mesh.dispose();
     if (this.eyes) {
       this.eyes.geometry.dispose();
       this.eyeMaterial?.dispose();
+      this.eyes.dispose();
     }
-    this.shadow.geometry.dispose();
+    if (!this.shadow.geometry.userData?.sharedResource) {
+      this.shadow.geometry.dispose();
+    }
     this.group.clear();
     this.shadow.dispose();
   }

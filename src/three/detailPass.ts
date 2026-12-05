@@ -129,8 +129,22 @@ export function applyMicroDetail(
   const rough = options.roughness ?? 0.5;
   const bump = options.bump ?? 0.16;
 
+  const prevCompile = standard.onBeforeCompile;
+  const prevCacheKey = standard.customProgramCacheKey;
+
   standard.userData.microDetail = true;
-  standard.onBeforeCompile = (shader) => {
+  standard.onBeforeCompile = function (shader, renderer) {
+    if (prevCompile) {
+      prevCompile.call(this, shader, renderer);
+    }
+    if (
+      shader.fragmentShader.includes('vDetailPos') ||
+      !shader.vertexShader.includes('#include <begin_vertex>') ||
+      !shader.fragmentShader.includes('#include <normal_fragment_maps>')
+    ) {
+      return;
+    }
+
     shader.uniforms.uDetailScale = { value: scale };
     shader.uniforms.uDetailAlbedo = { value: albedo };
     shader.uniforms.uDetailRough = { value: rough };
@@ -159,7 +173,10 @@ export function applyMicroDetail(
       .replace('#include <common>', '#include <common>\n' + FRAGMENT_HELPERS)
       .replace('#include <normal_fragment_maps>', FRAGMENT_BODY);
   };
-  standard.customProgramCacheKey = () => 'microDetail';
+  standard.customProgramCacheKey = function () {
+    const base = prevCacheKey ? prevCacheKey.call(this) : '';
+    return base ? `${base}|microDetail` : 'microDetail';
+  };
   standard.needsUpdate = true;
   return true;
 }

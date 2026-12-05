@@ -207,6 +207,7 @@ class AmbientAudioController {
     hero: false,
   };
   private uiLastPlayed = new Map<UiCueKind, number>();
+  private retireTimers = new Map<number, SpatialEmitter[]>();
 
   constructor() {
     this.setSeasonMonth(this.seasonMonth, true);
@@ -272,18 +273,94 @@ class AmbientAudioController {
     return Math.max(-0.95, Math.min(0.95, p));
   }
 
-  private connectPanned(node: AudioNode, pan: number): void {
+  private routeToBus(node: AudioNode, target?: AudioNode | number): void {
     const ctx = this.ctx;
     const master = this.masterGain;
     if (!ctx || !master) return;
-    if (typeof ctx.createStereoPanner === 'function') {
+    if (target && typeof target !== 'number') {
+      node.connect(target);
+      return;
+    }
+    if (typeof target === 'number' && typeof ctx.createStereoPanner === 'function') {
       const panner = ctx.createStereoPanner();
-      panner.pan.value = pan;
+      panner.pan.value = target;
       node.connect(panner);
       panner.connect(master);
     } else {
       node.connect(master);
     }
+  }
+
+  private playToneNode(opts: {
+    type?: OscillatorType;
+    f0: number;
+    f1?: number;
+    dur: number;
+    peak: number;
+    delay?: number;
+    attack?: number;
+    endGain?: number;
+    target?: AudioNode | number;
+  }): void {
+    const ctx = this.ctx;
+    if (!ctx || !this.masterGain) return;
+    const at = ctx.currentTime + (opts.delay ?? 0);
+    const osc = ctx.createOscillator();
+    const g = ctx.createGain();
+    osc.type = opts.type ?? 'sine';
+    osc.frequency.setValueAtTime(opts.f0, at);
+    if (opts.f1 !== undefined) {
+      osc.frequency.exponentialRampToValueAtTime(Math.max(20, opts.f1), at + opts.dur);
+    }
+    const attack = opts.attack ?? Math.min(0.012, opts.dur * 0.25);
+    g.gain.setValueAtTime(0, at);
+    g.gain.linearRampToValueAtTime(opts.peak, at + attack);
+    g.gain.exponentialRampToValueAtTime(opts.endGain ?? 0.0008, at + opts.dur);
+    osc.connect(g);
+    this.routeToBus(g, opts.target);
+    osc.start(at);
+    osc.stop(at + opts.dur + 0.04);
+    osc.onended = () => g.disconnect();
+  }
+
+  private playNoiseNode(opts: {
+    buf: AudioBuffer | null;
+    filterType: BiquadFilterType;
+    f0: number;
+    f1?: number;
+    q?: number;
+    dur: number;
+    peak: number;
+    attack?: number;
+    endGain?: number;
+    target?: AudioNode | number;
+  }): void {
+    const ctx = this.ctx;
+    if (!ctx || !this.masterGain || !opts.buf) return;
+    const now = ctx.currentTime;
+    const src = ctx.createBufferSource();
+    src.buffer = opts.buf;
+    const fl = ctx.createBiquadFilter();
+    fl.type = opts.filterType;
+    fl.Q.value = opts.q ?? 1;
+    fl.frequency.setValueAtTime(opts.f0, now);
+    if (opts.f1 !== undefined) {
+      fl.frequency.exponentialRampToValueAtTime(Math.max(40, opts.f1), now + opts.dur);
+    }
+    const g = ctx.createGain();
+    const attack = opts.attack ?? Math.min(0.08, opts.dur * 0.2);
+    g.gain.setValueAtTime(0, now);
+    g.gain.linearRampToValueAtTime(opts.peak, now + attack);
+    g.gain.exponentialRampToValueAtTime(opts.endGain ?? 0.001, now + opts.dur);
+    src.connect(fl);
+    fl.connect(g);
+    this.routeToBus(g, opts.target);
+    src.start(now);
+    src.stop(now + opts.dur + 0.08);
+    src.onended = () => {
+      fl.disconnect();
+      g.disconnect();
+    };
   }
 
   setPreferences(opts: {
@@ -410,6 +487,21 @@ class AmbientAudioController {
   /* Positional emitters                                                 */
   /* ------------------------------------------------------------------ */
 
+  private stopRetiringEmitters(emitters: readonly SpatialEmitter[]): void {
+    for (const emitter of emitters) {
+      for (const source of emitter.sources) {
+        try {
+          source.stop();
+        } catch {
+          // Source may already have ended; disconnecting below is enough.
+        }
+      }
+      for (const node of emitter.nodes) {
+        node.disconnect();
+      }
+    }
+  }
+
   private rebuildSpatialEmitters(): void {
     const ctx = this.ctx;
     const master = this.masterGain;
@@ -422,26 +514,13 @@ class AmbientAudioController {
         for (const emitter of retiring) {
           emitter.gain.gain.setTargetAtTime(0, now, 0.11);
         }
-        window.setTimeout(() => {
-          for (const emitter of retiring) {
-            for (const source of emitter.sources) {
-              try {
-                source.stop();
-              } catch {
-                // Source may already have ended; disconnecting below is enough.
-              }
-            }
-            for (const node of emitter.nodes) {
-              node.disconnect();
-            }
-          }
+        const timerId = window.setTimeout(() => {
+          this.retireTimers.delete(timerId);
+          this.stopRetiringEmitters(retiring);
         }, 420);
+        this.retireTimers.set(timerId, retiring);
       } else {
-        for (const emitter of retiring) {
-          for (const node of emitter.nodes) {
-            node.disconnect();
-          }
-        }
+        this.stopRetiringEmitters(retiring);
       }
     }
 
@@ -577,7 +656,7 @@ class AmbientAudioController {
         const seasonBird =
           0.55 + this.curSpring * 0.65 + this.curSummer * 0.35 + this.curAutumn * 0.25;
         if (Math.random() < Math.min(0.95, 0.72 * timeBird * rainFade * fogFade * seasonBird)) {
-          this.emitterChirp(emitter, biome);
+          this.triggerChirp(biome, 1, emitter.gain);
         }
         emitter.timer = (1.5 + Math.random() * 3.1) / Math.max(0.2, this.mixer.birds * seasonBird);
       } else if (emitter.def.kind === 'insects') {
@@ -585,9 +664,12 @@ class AmbientAudioController {
         const duskNightMix = clamp01(this.curDusk * 0.65 + this.curNight);
         if (summerWarmth > 0.08 && Math.random() < summerWarmth * rainFade) {
           if (Math.random() < duskNightMix) {
-            this.emitterCricket(emitter, 0.55 + 0.55 * summerWarmth * (0.4 + 0.6 * duskNightMix));
+            this.triggerCricket(
+              0.55 + 0.55 * summerWarmth * (0.4 + 0.6 * duskNightMix),
+              emitter.gain
+            );
           } else {
-            this.emitterCicada(emitter);
+            this.triggerCicada(1, emitter.gain);
           }
         }
         emitter.timer = (1.1 + Math.random() * 2.2) / Math.max(0.4, 0.6 + summerWarmth * 0.8);
@@ -595,36 +677,26 @@ class AmbientAudioController {
     }
   }
 
-  private emitterChirp(emitter: SpatialEmitter, biome: LandmarkBiome): void {
-    const ctx = this.ctx;
-    if (!ctx) return;
-    const now = ctx.currentTime;
-    const coastal = biome === 'coastal';
-    const osc = ctx.createOscillator();
-    const gain = ctx.createGain();
-    const freq = coastal ? 1150 + Math.random() * 550 : 2200 + Math.random() * 1900;
-    const duration = coastal ? 0.32 : 0.16;
-
-    osc.type = coastal ? 'triangle' : 'sine';
-    osc.frequency.setValueAtTime(freq, now);
-    osc.frequency.exponentialRampToValueAtTime(
-      freq * (coastal ? 0.65 + Math.random() * 0.2 : 0.7 + Math.random() * 0.7),
-      now + duration * 0.85
-    );
-    gain.gain.setValueAtTime(0, now);
-    gain.gain.linearRampToValueAtTime(coastal ? 0.045 : 0.055, now + 0.025);
-    gain.gain.exponentialRampToValueAtTime(0.001, now + duration);
-    osc.connect(gain);
-    gain.connect(emitter.gain);
-    osc.start(now);
-    osc.stop(now + duration + 0.04);
-    osc.onended = () => gain.disconnect();
+  private triggerChirp(biome: LandmarkBiome, gainScale: number, target?: AudioNode | number): void {
+    const isCoastal = biome === 'coastal';
+    const f0 = isCoastal ? 1150 + Math.random() * 550 : 2200 + Math.random() * 1900;
+    const dur = isCoastal ? 0.32 : 0.16;
+    this.playToneNode({
+      type: isCoastal ? 'triangle' : 'sine',
+      f0,
+      f1: f0 * (isCoastal ? 0.65 + Math.random() * 0.2 : 0.7 + Math.random() * 0.7),
+      dur: dur * 0.85,
+      attack: 0.025,
+      peak: (isCoastal ? 0.045 : 0.055) * gainScale,
+      endGain: 0.001,
+      target,
+    });
   }
 
-  private emitterCicada(emitter: SpatialEmitter): void {
+  private triggerCicada(gainScale: number, target?: AudioNode | number): void {
     const ctx = this.ctx;
     const white = this.whiteBuf;
-    if (!ctx || !white) return;
+    if (!ctx || !white || !this.masterGain) return;
     const now = ctx.currentTime;
     const duration = 0.5 + Math.random() * 0.4;
     const source = ctx.createBufferSource();
@@ -634,18 +706,19 @@ class AmbientAudioController {
     filter.frequency.value = 4200 + Math.random() * 900;
     filter.Q.value = 9;
     const gain = ctx.createGain();
-    gain.gain.setValueAtTime(0.018, now);
-    gain.gain.linearRampToValueAtTime(0.018, now + 0.05);
+    const base = 0.018 * gainScale;
+    gain.gain.setValueAtTime(base, now);
+    gain.gain.linearRampToValueAtTime(base, now + 0.05);
     gain.gain.exponentialRampToValueAtTime(0.001, now + duration);
     const lfo = ctx.createOscillator();
     const lfoGain = ctx.createGain();
     lfo.frequency.value = 38 + Math.random() * 10;
-    lfoGain.gain.value = 0.011;
+    lfoGain.gain.value = 0.011 * (target && typeof target !== 'number' ? 1 : gainScale);
     lfo.connect(lfoGain);
     lfoGain.connect(gain.gain);
     source.connect(filter);
     filter.connect(gain);
-    gain.connect(emitter.gain);
+    this.routeToBus(gain, target);
     source.start(now);
     source.stop(now + duration + 0.05);
     lfo.start(now);
@@ -657,28 +730,21 @@ class AmbientAudioController {
     };
   }
 
-  private emitterCricket(emitter: SpatialEmitter, intensity = 1): void {
-    const ctx = this.ctx;
-    if (!ctx) return;
-    const now = ctx.currentTime;
+  private triggerCricket(peak: number, target?: AudioNode | number): void {
     const pulses = 3 + Math.floor(Math.random() * 2);
-    const baseFreq = 4200 + Math.random() * 550;
+    const baseFreq = (target && typeof target !== 'number' ? 4200 : 4150) + Math.random() * 600;
     for (let i = 0; i < pulses; i++) {
-      const at = now + i * 0.058;
-      const dur = 0.036;
-      const osc = ctx.createOscillator();
-      const gain = ctx.createGain();
-      osc.type = 'sine';
-      osc.frequency.setValueAtTime(baseFreq, at);
-      osc.frequency.exponentialRampToValueAtTime(baseFreq * 0.94, at + dur);
-      gain.gain.setValueAtTime(0, at);
-      gain.gain.linearRampToValueAtTime(0.022 * intensity, at + 0.006);
-      gain.gain.exponentialRampToValueAtTime(0.001, at + dur);
-      osc.connect(gain);
-      gain.connect(emitter.gain);
-      osc.start(at);
-      osc.stop(at + dur + 0.015);
-      osc.onended = () => gain.disconnect();
+      this.playToneNode({
+        type: 'sine',
+        f0: baseFreq,
+        f1: baseFreq * 0.94,
+        dur: 0.036,
+        delay: i * 0.058,
+        attack: 0.006,
+        peak,
+        endGain: 0.001,
+        target,
+      });
     }
   }
 
@@ -739,50 +805,17 @@ class AmbientAudioController {
 
   playSfx(kind: 'whoosh' | 'ping' | 'thunder' | 'open'): void {
     if (!this.ctx || !this.enabled || !this.masterGain) return;
-    const ctx = this.ctx;
-    const t = ctx.currentTime;
-    const m = this.masterGain;
-
     const playNoise = (
       buf: AudioBuffer | null,
-      type: BiquadFilterType,
+      filterType: BiquadFilterType,
       f0: number,
       f1: number,
       dur: number,
-      gain: number,
+      peak: number,
       q: number
-    ) => {
-      if (!buf) return;
-      const src = ctx.createBufferSource();
-      src.buffer = buf;
-      const fl = ctx.createBiquadFilter();
-      fl.type = type;
-      fl.Q.value = q;
-      fl.frequency.setValueAtTime(f0, t);
-      fl.frequency.exponentialRampToValueAtTime(f1, t + dur);
-      const g = ctx.createGain();
-      g.gain.setValueAtTime(0, t);
-      g.gain.linearRampToValueAtTime(gain, t + dur * 0.3);
-      g.gain.exponentialRampToValueAtTime(0.001, t + dur);
-      src.connect(fl);
-      fl.connect(g);
-      g.connect(m);
-      src.start(t);
-      src.stop(t + dur + 0.1);
-    };
-
-    const playTone = (freq: number, dur: number, gain: number, delay: number) => {
-      const osc = ctx.createOscillator();
-      const g = ctx.createGain();
-      osc.frequency.value = freq;
-      g.gain.setValueAtTime(0, t + delay);
-      g.gain.linearRampToValueAtTime(gain, t + delay + 0.01);
-      g.gain.exponentialRampToValueAtTime(0.001, t + delay + dur);
-      osc.connect(g);
-      g.connect(m);
-      osc.start(t + delay);
-      osc.stop(t + delay + dur + 0.05);
-    };
+    ) => this.playNoiseNode({ buf, filterType, f0, f1, dur, peak, q, attack: dur * 0.3 });
+    const playTone = (f0: number, dur: number, peak: number, delay: number) =>
+      this.playToneNode({ f0, dur, peak, delay, attack: 0.01, endGain: 0.001 });
 
     if (kind === 'whoosh') {
       playNoise(this.whiteBuf, 'bandpass', 300, 3000, 0.7, 0.35, 0.8);
@@ -819,31 +852,15 @@ class AmbientAudioController {
       this.uiLastPlayed.set(kind, now);
     }
     const intensity = Math.max(0.2, Math.min(1.3, opts.intensity ?? 1));
-    const bus = this.masterGain;
 
     const tone = (
-      freq: number,
+      f0: number,
       dur: number,
       gain: number,
       delay = 0,
       type: OscillatorType = 'sine',
-      endFreq?: number
-    ) => {
-      const at = now + delay;
-      const osc = ctx.createOscillator();
-      const g = ctx.createGain();
-      osc.type = type;
-      osc.frequency.setValueAtTime(freq, at);
-      if (endFreq !== undefined) osc.frequency.exponentialRampToValueAtTime(endFreq, at + dur);
-      g.gain.setValueAtTime(0, at);
-      g.gain.linearRampToValueAtTime(gain * intensity, at + Math.min(0.012, dur * 0.25));
-      g.gain.exponentialRampToValueAtTime(0.0008, at + dur);
-      osc.connect(g);
-      g.connect(bus);
-      osc.start(at);
-      osc.stop(at + dur + 0.02);
-      osc.onended = () => g.disconnect();
-    };
+      f1?: number
+    ) => this.playToneNode({ type, f0, f1, dur, delay, peak: gain * intensity });
 
     const click = (
       f0: number,
@@ -851,31 +868,19 @@ class AmbientAudioController {
       dur: number,
       gain: number,
       q = 1,
-      type: BiquadFilterType = 'bandpass'
-    ) => {
-      const buf = this.whiteBuf;
-      if (!buf) return;
-      const src = ctx.createBufferSource();
-      src.buffer = buf;
-      const fl = ctx.createBiquadFilter();
-      fl.type = type;
-      fl.Q.value = q;
-      fl.frequency.setValueAtTime(f0, now);
-      fl.frequency.exponentialRampToValueAtTime(Math.max(40, f1), now + dur);
-      const g = ctx.createGain();
-      g.gain.setValueAtTime(0, now);
-      g.gain.linearRampToValueAtTime(gain * intensity, now + Math.min(0.008, dur * 0.3));
-      g.gain.exponentialRampToValueAtTime(0.0008, now + dur);
-      src.connect(fl);
-      fl.connect(g);
-      g.connect(bus);
-      src.start(now);
-      src.stop(now + dur + 0.02);
-      src.onended = () => {
-        fl.disconnect();
-        g.disconnect();
-      };
-    };
+      filterType: BiquadFilterType = 'bandpass'
+    ) =>
+      this.playNoiseNode({
+        buf: this.whiteBuf,
+        filterType,
+        f0,
+        f1,
+        q,
+        dur,
+        peak: gain * intensity,
+        attack: Math.min(0.008, dur * 0.3),
+        endGain: 0.0008,
+      });
 
     switch (kind) {
       case 'tap':
@@ -948,161 +953,76 @@ class AmbientAudioController {
 
   private chirp(biome: LandmarkBiome, intensity = 1): void {
     if (!this.ctx || !this.masterGain || this.mixer.birds <= 0.001 || intensity <= 0.01) return;
-    const osc = this.ctx.createOscillator();
-    const g = this.ctx.createGain();
-    const t = this.ctx.currentTime;
-    const isCoastal = biome === 'coastal';
-    const f = isCoastal ? 1150 + Math.random() * 550 : 2200 + Math.random() * 1900;
-    const dur = isCoastal ? 0.32 : 0.16;
-    const peak = (isCoastal ? 0.045 : 0.055) * this.mixer.birds * intensity;
-    osc.type = isCoastal ? 'triangle' : 'sine';
-    osc.frequency.setValueAtTime(f, t);
-    osc.frequency.exponentialRampToValueAtTime(
-      f * (isCoastal ? 0.65 + Math.random() * 0.2 : 0.7 + Math.random() * 0.7),
-      t + dur * 0.85
-    );
-    g.gain.setValueAtTime(0, t);
-    g.gain.linearRampToValueAtTime(peak, t + 0.025);
-    g.gain.exponentialRampToValueAtTime(0.001, t + dur);
-    osc.connect(g);
-    this.connectPanned(g, this.eventPan((Math.random() - 0.5) * 0.45));
-    osc.start(t);
-    osc.stop(t + dur + 0.04);
-    osc.onended = () => g.disconnect();
+    this.triggerChirp(biome, this.mixer.birds * intensity, this.eventPan((Math.random() - 0.5) * 0.45));
   }
 
   private trafficPassby(intensity: number): void {
-    if (!this.ctx || !this.masterGain || !this.brownBuf || intensity <= 0.001) return;
-    const ctx = this.ctx;
-    const t = ctx.currentTime;
+    if (intensity <= 0.001) return;
     const dur = 1.5 + Math.random() * 0.9;
-    const src = ctx.createBufferSource();
-    src.buffer = this.brownBuf;
-    const fl = ctx.createBiquadFilter();
-    fl.type = 'bandpass';
-    fl.Q.value = 1.1;
-    fl.frequency.setValueAtTime(420 + Math.random() * 140, t);
-    fl.frequency.exponentialRampToValueAtTime(140 + Math.random() * 50, t + dur);
-    const g = ctx.createGain();
-    g.gain.setValueAtTime(0, t);
-    g.gain.linearRampToValueAtTime(0.05 * intensity, t + dur * 0.4);
-    g.gain.exponentialRampToValueAtTime(0.001, t + dur);
-    src.connect(fl);
-    fl.connect(g);
-    this.connectPanned(g, this.eventPan((Math.random() - 0.5) * 0.35));
-    src.start(t);
-    src.stop(t + dur + 0.1);
+    this.playNoiseNode({
+      buf: this.brownBuf,
+      filterType: 'bandpass',
+      f0: 420 + Math.random() * 140,
+      f1: 140 + Math.random() * 50,
+      q: 1.1,
+      dur,
+      peak: 0.05 * intensity,
+      attack: dur * 0.4,
+      target: this.eventPan((Math.random() - 0.5) * 0.35),
+    });
   }
 
   private shorebird(intensity = 1): void {
     if (!this.ctx || !this.masterGain || intensity <= 0.01) return;
-    const ctx = this.ctx;
-    const t = ctx.currentTime;
     const notes = 2 + Math.floor(Math.random() * 2);
     for (let i = 0; i < notes; i++) {
-      const osc = ctx.createOscillator();
-      const g = ctx.createGain();
-      const f = 1400 + Math.random() * 520;
-      const dur = 0.12 + Math.random() * 0.1;
-      const at = t + i * (0.18 + Math.random() * 0.12);
-      osc.type = 'triangle';
-      osc.frequency.setValueAtTime(f, at);
-      osc.frequency.exponentialRampToValueAtTime(f * 0.62, at + dur);
-      g.gain.setValueAtTime(0, at);
-      g.gain.linearRampToValueAtTime(0.032 * this.mixer.birds * intensity, at + 0.012);
-      g.gain.exponentialRampToValueAtTime(0.001, at + dur);
-      osc.connect(g);
-      this.connectPanned(g, this.eventPan((Math.random() - 0.5) * 0.5));
-      osc.start(at);
-      osc.stop(at + dur + 0.05);
-      osc.onended = () => g.disconnect();
+      const f0 = 1400 + Math.random() * 520;
+      this.playToneNode({
+        type: 'triangle',
+        f0,
+        f1: f0 * 0.62,
+        dur: 0.12 + Math.random() * 0.1,
+        delay: i * (0.18 + Math.random() * 0.12),
+        attack: 0.012,
+        peak: 0.032 * this.mixer.birds * intensity,
+        endGain: 0.001,
+        target: this.eventPan((Math.random() - 0.5) * 0.5),
+      });
     }
   }
 
   private cicada(intensity = 1): void {
-    if (!this.ctx || !this.masterGain || !this.whiteBuf || intensity <= 0.01) return;
-    const ctx = this.ctx;
-    const t = ctx.currentTime;
-    const dur = 0.5 + Math.random() * 0.4;
-    const src = ctx.createBufferSource();
-    src.buffer = this.whiteBuf;
-    const fl = ctx.createBiquadFilter();
-    fl.type = 'bandpass';
-    fl.frequency.value = 4200 + Math.random() * 900;
-    fl.Q.value = 9;
-    const g = ctx.createGain();
-    const base = 0.018 * this.mixer.birds * intensity;
-    g.gain.setValueAtTime(base, t);
-    g.gain.linearRampToValueAtTime(base, t + 0.05);
-    g.gain.exponentialRampToValueAtTime(0.001, t + dur);
-    const lfo = ctx.createOscillator();
-    const lfoGain = ctx.createGain();
-    lfo.frequency.value = 38 + Math.random() * 10;
-    lfoGain.gain.value = 0.011 * intensity;
-    lfo.connect(lfoGain);
-    lfoGain.connect(g.gain);
-    src.connect(fl);
-    fl.connect(g);
-    this.connectPanned(g, this.eventPan((Math.random() - 0.5) * 0.55));
-    src.start(t);
-    src.stop(t + dur + 0.05);
-    lfo.start(t);
-    lfo.stop(t + dur + 0.05);
-    src.onended = () => {
-      fl.disconnect();
-      g.disconnect();
-      lfoGain.disconnect();
-    };
+    if (intensity <= 0.01) return;
+    this.triggerCicada(
+      this.mixer.birds * intensity,
+      this.eventPan((Math.random() - 0.5) * 0.55)
+    );
   }
 
   private frog(intensity = 1): void {
     if (!this.ctx || !this.masterGain || intensity <= 0.01) return;
-    const ctx = this.ctx;
-    const t = ctx.currentTime;
     const croaks = 2 + Math.floor(Math.random() * 2);
     for (let i = 0; i < croaks; i++) {
-      const osc = ctx.createOscillator();
-      const g = ctx.createGain();
-      const at = t + i * 0.16;
-      osc.type = 'square';
-      osc.frequency.setValueAtTime(210 + Math.random() * 60, at);
-      osc.frequency.exponentialRampToValueAtTime(150, at + 0.08);
-      g.gain.setValueAtTime(0, at);
-      g.gain.linearRampToValueAtTime(0.018 * this.mixer.birds * intensity, at + 0.01);
-      g.gain.exponentialRampToValueAtTime(0.001, at + 0.12);
-      osc.connect(g);
-      this.connectPanned(g, this.eventPan((Math.random() - 0.5) * 0.7));
-      osc.start(at);
-      osc.stop(at + 0.16);
-      osc.onended = () => g.disconnect();
+      this.playToneNode({
+        type: 'square',
+        f0: 210 + Math.random() * 60,
+        f1: 150,
+        dur: 0.12,
+        delay: i * 0.16,
+        attack: 0.01,
+        peak: 0.018 * this.mixer.birds * intensity,
+        endGain: 0.001,
+        target: this.eventPan((Math.random() - 0.5) * 0.7),
+      });
     }
   }
 
   private cricket(intensity = 1): void {
     if (!this.ctx || !this.masterGain || this.mixer.birds <= 0.001 || intensity <= 0.01) return;
-    const ctx = this.ctx;
-    const t = ctx.currentTime;
-    const pulses = 3 + Math.floor(Math.random() * 2);
-    const baseFreq = 4150 + Math.random() * 620;
-    const pan = this.eventPan((Math.random() - 0.5) * 0.72);
-    const peak = 0.02 * intensity * this.mixer.birds;
-    for (let i = 0; i < pulses; i++) {
-      const at = t + i * 0.058;
-      const dur = 0.036;
-      const osc = ctx.createOscillator();
-      const g = ctx.createGain();
-      osc.type = 'sine';
-      osc.frequency.setValueAtTime(baseFreq, at);
-      osc.frequency.exponentialRampToValueAtTime(baseFreq * 0.94, at + dur);
-      g.gain.setValueAtTime(0, at);
-      g.gain.linearRampToValueAtTime(peak, at + 0.006);
-      g.gain.exponentialRampToValueAtTime(0.001, at + dur);
-      osc.connect(g);
-      this.connectPanned(g, pan);
-      osc.start(at);
-      osc.stop(at + dur + 0.015);
-      osc.onended = () => g.disconnect();
-    }
+    this.triggerCricket(
+      0.02 * intensity * this.mixer.birds,
+      this.eventPan((Math.random() - 0.5) * 0.72)
+    );
   }
 
   /**
@@ -1122,11 +1042,8 @@ class AmbientAudioController {
     }
     if (kind === 'whale-blow' && this.reducedMotion) return;
 
-    const ctx = this.ctx;
-    const t = ctx.currentTime;
     const amp = Math.max(0.2, Math.min(1, intensity));
     const pan = this.eventPan((Math.random() - 0.5) * 0.5);
-
     const tone = (
       type: OscillatorType,
       f0: number,
@@ -1134,80 +1051,47 @@ class AmbientAudioController {
       dur: number,
       gain: number,
       delay = 0
-    ) => {
-      const at = t + delay;
-      const osc = ctx.createOscillator();
-      const g = ctx.createGain();
-      osc.type = type;
-      osc.frequency.setValueAtTime(f0, at);
-      osc.frequency.exponentialRampToValueAtTime(Math.max(20, f1), at + dur);
-      g.gain.setValueAtTime(0, at);
-      g.gain.linearRampToValueAtTime(gain * amp, at + Math.min(0.05, dur * 0.25));
-      g.gain.exponentialRampToValueAtTime(0.0008, at + dur);
-      osc.connect(g);
-      this.connectPanned(g, pan);
-      osc.start(at);
-      osc.stop(at + dur + 0.04);
-      osc.onended = () => g.disconnect();
-    };
-
+    ) =>
+      this.playToneNode({
+        type,
+        f0,
+        f1,
+        dur,
+        delay,
+        peak: gain * amp,
+        attack: Math.min(0.05, dur * 0.25),
+        target: pan,
+      });
     const noise = (
       buf: AudioBuffer | null,
-      type: BiquadFilterType,
+      filterType: BiquadFilterType,
       f0: number,
       f1: number,
       dur: number,
       gain: number,
       q: number
-    ) => {
-      if (!buf) return;
-      const src = ctx.createBufferSource();
-      src.buffer = buf;
-      const fl = ctx.createBiquadFilter();
-      fl.type = type;
-      fl.Q.value = q;
-      fl.frequency.setValueAtTime(f0, t);
-      fl.frequency.exponentialRampToValueAtTime(Math.max(40, f1), t + dur);
-      const g = ctx.createGain();
-      g.gain.setValueAtTime(0, t);
-      g.gain.linearRampToValueAtTime(gain * amp, t + Math.min(0.08, dur * 0.2));
-      g.gain.exponentialRampToValueAtTime(0.001, t + dur);
-      src.connect(fl);
-      fl.connect(g);
-      this.connectPanned(g, pan);
-      src.start(t);
-      src.stop(t + dur + 0.05);
-      src.onended = () => {
-        fl.disconnect();
-        g.disconnect();
-      };
-    };
+    ) => this.playNoiseNode({ buf, filterType, f0, f1, dur, peak: gain * amp, q, target: pan });
 
     switch (kind) {
       case 'elephant-rumble':
-        // Low, long infrasonic swell with a breathy body.
         tone('sine', 42, 26, 1.8, 0.16);
         tone('triangle', 84, 54, 1.5, 0.035);
         noise(this.brownBuf, 'lowpass', 180, 70, 1.7, 0.05, 0.7);
         break;
       case 'penguin-bray':
-        // Boulders colony: harsh, nasal brays in quick succession.
         for (let i = 0; i < 3; i++) {
           tone('sawtooth', 470 + i * 45 + Math.random() * 30, 250, 0.16, 0.032, i * 0.19);
         }
         break;
       case 'whale-blow':
-        // Breath blast descending into the low moan of the surfacing whale.
         noise(this.brownBuf, 'bandpass', 900, 320, 0.85, 0.11, 0.9);
         tone('sine', 120, 70, 0.7, 0.045);
         break;
       case 'hippo-grunt':
-        // St Lucia: two guttural, short grunts.
         tone('sawtooth', 115, 68, 0.34, 0.075);
         tone('square', 78, 52, 0.22, 0.028, 0.38);
         break;
       case 'hadeda-alarm':
-        // Dawn patrol: three rising, squawking alarm notes.
         for (let i = 0; i < 3; i++) {
           tone('sawtooth', 950 + i * 90, 520, 0.14, 0.03, i * 0.22);
         }
@@ -1238,7 +1122,7 @@ class AmbientAudioController {
   }
 
   update(
-    dt: number,
+    rawDt: number,
     elapsed: number,
     kind: AmbientKind,
     biome: LandmarkBiome,
@@ -1249,6 +1133,7 @@ class AmbientAudioController {
     fog = 0,
     timeOfDay?: number
   ): void {
+    const dt = Math.min(0.25, Math.max(0, rawDt));
     if (
       !this.ctx ||
       !this.windBand ||
@@ -1530,6 +1415,34 @@ class AmbientAudioController {
     } else if (this.enabled) {
       void this.ctx.resume();
     }
+  }
+
+  dispose(): void {
+    for (const [id, emitters] of this.retireTimers.entries()) {
+      window.clearTimeout(id);
+      this.stopRetiringEmitters(emitters);
+    }
+    this.retireTimers.clear();
+    if (this.spatialEmitters.size > 0) {
+      this.stopRetiringEmitters(Array.from(this.spatialEmitters.values()));
+      this.spatialEmitters.clear();
+    }
+    if (this.ctx) {
+      void this.ctx.close().catch(() => {});
+      this.ctx = null;
+    }
+    this.masterGain = null;
+    this.analyser = null;
+    this.analyserData = null;
+    this.brownBuf = null;
+    this.whiteBuf = null;
+    this.windBand = null;
+    this.gustBand = null;
+    this.waterBand = null;
+    this.hissBand = null;
+    this.rainBodyBand = null;
+    this.stormRumbleBand = null;
+    this.trafficBand = null;
   }
 }
 

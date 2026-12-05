@@ -49,6 +49,51 @@ export function normalizeSiteVisualKey(key: string): string {
   return key.replace(/[’‘`]/g, "'");
 }
 
+type Grade = SiteVisualProfile['grade'];
+
+const g = (
+  contrast: number,
+  saturation: number,
+  shadowLift: number,
+  shadowTint: readonly [number, number, number],
+  highlightTint: readonly [number, number, number],
+  clarity: number,
+  nightLift: number
+): Grade => ({
+  contrast,
+  saturation,
+  shadowLift,
+  shadowTint,
+  highlightTint,
+  clarity,
+  nightLift,
+});
+
+const l = (
+  x: number,
+  y: number,
+  z: number,
+  color: string,
+  intensity: number,
+  distance: number
+): SitePointLightSpec => ({ pos: [x, y, z], color, intensity, distance });
+
+interface CompactSpec {
+  biome: LandmarkBiome;
+  bounceDay?: string;
+  bounceNight?: string;
+  rimColor?: string;
+  rimBoost?: number;
+  skyTopTint?: string;
+  skyHorizonTint?: string;
+  aoShadowColor?: string;
+  plinthRingDay?: string;
+  plinthRingNight?: string;
+  grade?: Partial<Grade>;
+  primary: SitePointLightSpec;
+  secondary?: SitePointLightSpec;
+}
+
 const DEFAULT_BY_BIOME: Record<LandmarkBiome, SiteVisualProfile> = {
   mountain: {
     bounceDay: '#b9d4ee',
@@ -60,18 +105,10 @@ const DEFAULT_BY_BIOME: Record<LandmarkBiome, SiteVisualProfile> = {
     aoShadowColor: '#0e1828',
     plinthRingDay: '#7f9cb8',
     plinthRingNight: '#9cc8ff',
-    grade: {
-      contrast: 1.08,
-      saturation: 1.11,
-      shadowLift: 0.022,
-      shadowTint: [0.94, 0.98, 1.07],
-      highlightTint: [1.05, 1.02, 0.96],
-      clarity: 0.24,
-      nightLift: 0.22,
-    },
+    grade: g(1.08, 1.11, 0.022, [0.94, 0.98, 1.07], [1.05, 1.02, 0.96], 0.24, 0.22),
     nightLights: {
-      primary: { pos: [0, 2.8, 1.8], color: '#ffd99e', intensity: 1.5, distance: 16 },
-      secondary: { pos: [-2.2, 2.2, -1.6], color: '#8ab8ff', intensity: 1.1, distance: 14 },
+      primary: l(0, 2.8, 1.8, '#ffd99e', 1.5, 16),
+      secondary: l(-2.2, 2.2, -1.6, '#8ab8ff', 1.1, 14),
     },
   },
   coastal: {
@@ -84,18 +121,10 @@ const DEFAULT_BY_BIOME: Record<LandmarkBiome, SiteVisualProfile> = {
     aoShadowColor: '#0a1c28',
     plinthRingDay: '#3d9ab0',
     plinthRingNight: '#70e2ff',
-    grade: {
-      contrast: 1.08,
-      saturation: 1.14,
-      shadowLift: 0.02,
-      shadowTint: [0.92, 0.99, 1.07],
-      highlightTint: [1.06, 1.02, 0.95],
-      clarity: 0.22,
-      nightLift: 0.2,
-    },
+    grade: g(1.08, 1.14, 0.02, [0.92, 0.99, 1.07], [1.06, 1.02, 0.95], 0.22, 0.2),
     nightLights: {
-      primary: { pos: [0.4, 3.1, 1.4], color: '#ffe1a6', intensity: 1.75, distance: 16 },
-      secondary: { pos: [-1.8, 1.8, 2.2], color: '#78d4f2', intensity: 1.05, distance: 14 },
+      primary: l(0.4, 3.1, 1.4, '#ffe1a6', 1.75, 16),
+      secondary: l(-1.8, 1.8, 2.2, '#78d4f2', 1.05, 14),
     },
   },
   urban: {
@@ -108,18 +137,10 @@ const DEFAULT_BY_BIOME: Record<LandmarkBiome, SiteVisualProfile> = {
     aoShadowColor: '#121324',
     plinthRingDay: '#c48d38',
     plinthRingNight: '#ffc05c',
-    grade: {
-      contrast: 1.1,
-      saturation: 1.14,
-      shadowLift: 0.024,
-      shadowTint: [0.95, 0.96, 1.06],
-      highlightTint: [1.06, 1.01, 0.94],
-      clarity: 0.26,
-      nightLift: 0.25,
-    },
+    grade: g(1.1, 1.14, 0.024, [0.95, 0.96, 1.06], [1.06, 1.01, 0.94], 0.26, 0.25),
     nightLights: {
-      primary: { pos: [0, 2.6, 2.0], color: '#ffbe6b', intensity: 2.35, distance: 17 },
-      secondary: { pos: [0, 4.4, -1.2], color: '#8ab8ff', intensity: 1.35, distance: 15 },
+      primary: l(0, 2.6, 2.0, '#ffbe6b', 2.35, 17),
+      secondary: l(0, 4.4, -1.2, '#8ab8ff', 1.35, 15),
     },
   },
   desert: {
@@ -132,18 +153,10 @@ const DEFAULT_BY_BIOME: Record<LandmarkBiome, SiteVisualProfile> = {
     aoShadowColor: '#221412',
     plinthRingDay: '#c97842',
     plinthRingNight: '#ff9b59',
-    grade: {
-      contrast: 1.09,
-      saturation: 1.15,
-      shadowLift: 0.022,
-      shadowTint: [0.98, 0.94, 1.04],
-      highlightTint: [1.07, 1.01, 0.92],
-      clarity: 0.24,
-      nightLift: 0.2,
-    },
+    grade: g(1.09, 1.15, 0.022, [0.98, 0.94, 1.04], [1.07, 1.01, 0.92], 0.24, 0.2),
     nightLights: {
-      primary: { pos: [0, 2.8, 1.6], color: '#ffae66', intensity: 1.65, distance: 16 },
-      secondary: { pos: [-2.2, 1.8, -1.6], color: '#789ef0', intensity: 0.95, distance: 14 },
+      primary: l(0, 2.8, 1.6, '#ffae66', 1.65, 16),
+      secondary: l(-2.2, 1.8, -1.6, '#789ef0', 0.95, 14),
     },
   },
   savannah: {
@@ -156,18 +169,10 @@ const DEFAULT_BY_BIOME: Record<LandmarkBiome, SiteVisualProfile> = {
     aoShadowColor: '#191810',
     plinthRingDay: '#a88c42',
     plinthRingNight: '#f5c45e',
-    grade: {
-      contrast: 1.08,
-      saturation: 1.13,
-      shadowLift: 0.022,
-      shadowTint: [0.96, 0.97, 1.03],
-      highlightTint: [1.06, 1.02, 0.93],
-      clarity: 0.23,
-      nightLift: 0.21,
-    },
+    grade: g(1.08, 1.13, 0.022, [0.96, 0.97, 1.03], [1.06, 1.02, 0.93], 0.23, 0.21),
     nightLights: {
-      primary: { pos: [0.8, 2.2, 1.8], color: '#ffbe6e', intensity: 1.6, distance: 15 },
-      secondary: { pos: [-1.8, 2.6, -1.2], color: '#8ab4e8', intensity: 0.9, distance: 13 },
+      primary: l(0.8, 2.2, 1.8, '#ffbe6e', 1.6, 15),
+      secondary: l(-1.8, 2.6, -1.2, '#8ab4e8', 0.9, 13),
     },
   },
   waterfall: {
@@ -180,18 +185,10 @@ const DEFAULT_BY_BIOME: Record<LandmarkBiome, SiteVisualProfile> = {
     aoShadowColor: '#0b1926',
     plinthRingDay: '#4697b5',
     plinthRingNight: '#7ad8ff',
-    grade: {
-      contrast: 1.09,
-      saturation: 1.13,
-      shadowLift: 0.022,
-      shadowTint: [0.92, 0.99, 1.07],
-      highlightTint: [1.04, 1.02, 0.97],
-      clarity: 0.25,
-      nightLift: 0.22,
-    },
+    grade: g(1.09, 1.13, 0.022, [0.92, 0.99, 1.07], [1.04, 1.02, 0.97], 0.25, 0.22),
     nightLights: {
-      primary: { pos: [0, 3.2, 1.4], color: '#ffd99e', intensity: 1.7, distance: 16 },
-      secondary: { pos: [0, 1.4, 2.6], color: '#82dfff', intensity: 1.25, distance: 14 },
+      primary: l(0, 3.2, 1.4, '#ffd99e', 1.7, 16),
+      secondary: l(0, 1.4, 2.6, '#82dfff', 1.25, 14),
     },
   },
   wetland: {
@@ -204,24 +201,37 @@ const DEFAULT_BY_BIOME: Record<LandmarkBiome, SiteVisualProfile> = {
     aoShadowColor: '#0b1b16',
     plinthRingDay: '#4d916e',
     plinthRingNight: '#7be0ae',
-    grade: {
-      contrast: 1.07,
-      saturation: 1.13,
-      shadowLift: 0.022,
-      shadowTint: [0.93, 1.0, 1.04],
-      highlightTint: [1.05, 1.02, 0.95],
-      clarity: 0.21,
-      nightLift: 0.21,
-    },
+    grade: g(1.07, 1.13, 0.022, [0.93, 1.0, 1.04], [1.05, 1.02, 0.95], 0.21, 0.21),
     nightLights: {
-      primary: { pos: [0.5, 2.2, 1.8], color: '#ffd285', intensity: 1.5, distance: 15 },
-      secondary: { pos: [-1.4, 1.5, -1.2], color: '#78d8b0', intensity: 0.95, distance: 13 },
+      primary: l(0.5, 2.2, 1.8, '#ffd285', 1.5, 15),
+      secondary: l(-1.4, 1.5, -1.2, '#78d8b0', 0.95, 13),
     },
   },
 };
 
+function site(spec: CompactSpec): SiteVisualProfile {
+  const base = DEFAULT_BY_BIOME[spec.biome];
+  return {
+    bounceDay: spec.bounceDay ?? base.bounceDay,
+    bounceNight: spec.bounceNight ?? base.bounceNight,
+    rimColor: spec.rimColor ?? base.rimColor,
+    rimBoost: spec.rimBoost ?? base.rimBoost,
+    skyTopTint: spec.skyTopTint ?? base.skyTopTint,
+    skyHorizonTint: spec.skyHorizonTint ?? base.skyHorizonTint,
+    aoShadowColor: spec.aoShadowColor ?? base.aoShadowColor,
+    plinthRingDay: spec.plinthRingDay ?? base.plinthRingDay,
+    plinthRingNight: spec.plinthRingNight ?? base.plinthRingNight,
+    grade: spec.grade ? { ...base.grade, ...spec.grade } : base.grade,
+    nightLights: {
+      primary: spec.primary,
+      ...(spec.secondary ? { secondary: spec.secondary } : {}),
+    },
+  };
+}
+
 const SITE_VISUALS_MAP: Record<string, SiteVisualProfile> = {
-  'Table Mountain': {
+  'Table Mountain': site({
+    biome: 'mountain',
     bounceDay: '#9ecae8',
     bounceNight: '#4f7bb5',
     rimColor: '#cfe4ff',
@@ -240,36 +250,31 @@ const SITE_VISUALS_MAP: Record<string, SiteVisualProfile> = {
       clarity: 0.26,
       nightLift: 0.23,
     },
-    nightLights: {
-      primary: { pos: [1.0, 2.0, 5.8], color: '#ffd394', intensity: 1.85, distance: 16 },
-      secondary: { pos: [0.8, 3.8, 2.6], color: '#9cc4ff', intensity: 1.35, distance: 16 },
-    },
-  },
-  'Union Buildings': {
+    primary: l(1.0, 2.0, 5.8, '#ffd394', 1.85, 16),
+    secondary: l(0.8, 3.8, 2.6, '#9cc4ff', 1.35, 16),
+  }),
+  'Union Buildings': site({
+    biome: 'urban',
     bounceDay: '#e8cfa6',
     bounceNight: '#8c694a',
     rimColor: '#ffdca8',
-    rimBoost: 1.12,
     skyTopTint: '#2b4f82',
     skyHorizonTint: '#c89ee0',
     aoShadowColor: '#1b1424',
     plinthRingDay: '#c2984e',
     plinthRingNight: '#ffca70',
     grade: {
-      contrast: 1.1,
-      saturation: 1.14,
       shadowLift: 0.025,
       shadowTint: [0.96, 0.96, 1.06],
       highlightTint: [1.07, 1.02, 0.93],
       clarity: 0.28,
       nightLift: 0.26,
     },
-    nightLights: {
-      primary: { pos: [0, 2.2, 2.8], color: '#ffca78', intensity: 2.45, distance: 17 },
-      secondary: { pos: [0, 3.6, -1.6], color: '#d8a6ff', intensity: 1.2, distance: 15 },
-    },
-  },
-  'Moses Mabhida Stadium': {
+    primary: l(0, 2.2, 2.8, '#ffca78', 2.45, 17),
+    secondary: l(0, 3.6, -1.6, '#d8a6ff', 1.2, 15),
+  }),
+  'Moses Mabhida Stadium': site({
+    biome: 'urban',
     bounceDay: '#b4e3f2',
     bounceNight: '#4a8ab8',
     rimColor: '#d9f2ff',
@@ -281,19 +286,16 @@ const SITE_VISUALS_MAP: Record<string, SiteVisualProfile> = {
     plinthRingNight: '#70dcff',
     grade: {
       contrast: 1.11,
-      saturation: 1.14,
-      shadowLift: 0.024,
       shadowTint: [0.93, 0.98, 1.07],
       highlightTint: [1.05, 1.02, 0.96],
       clarity: 0.28,
       nightLift: 0.27,
     },
-    nightLights: {
-      primary: { pos: [0, 4.6, 0.4], color: '#f2f7ff', intensity: 2.85, distance: 18 },
-      secondary: { pos: [0, 1.6, 3.8], color: '#ffd088', intensity: 1.5, distance: 15 },
-    },
-  },
-  'Nelson Mandela Bridge': {
+    primary: l(0, 4.6, 0.4, '#f2f7ff', 2.85, 18),
+    secondary: l(0, 1.6, 3.8, '#ffd088', 1.5, 15),
+  }),
+  'Nelson Mandela Bridge': site({
+    biome: 'urban',
     bounceDay: '#9ec4e8',
     bounceNight: '#4c73b0',
     rimColor: '#b5dcff',
@@ -312,12 +314,11 @@ const SITE_VISUALS_MAP: Record<string, SiteVisualProfile> = {
       clarity: 0.28,
       nightLift: 0.28,
     },
-    nightLights: {
-      primary: { pos: [-2.1, 4.2, 0.2], color: '#6ec4ff', intensity: 2.4, distance: 17 },
-      secondary: { pos: [2.2, 3.0, 0.8], color: '#ffbe66', intensity: 2.1, distance: 16 },
-    },
-  },
-  'The Big Hole': {
+    primary: l(-2.1, 4.2, 0.2, '#6ec4ff', 2.4, 17),
+    secondary: l(2.2, 3.0, 0.8, '#ffbe66', 2.1, 16),
+  }),
+  'The Big Hole': site({
+    biome: 'desert',
     bounceDay: '#e8b682',
     bounceNight: '#7c5c44',
     rimColor: '#ffd29e',
@@ -336,16 +337,14 @@ const SITE_VISUALS_MAP: Record<string, SiteVisualProfile> = {
       clarity: 0.26,
       nightLift: 0.22,
     },
-    nightLights: {
-      primary: { pos: [0, 1.6, 2.2], color: '#ffc275', intensity: 1.9, distance: 16 },
-      secondary: { pos: [0, -0.4, 0], color: '#42b8b2', intensity: 1.1, distance: 12 },
-    },
-  },
-  'Voortrekker Monument': {
+    primary: l(0, 1.6, 2.2, '#ffc275', 1.9, 16),
+    secondary: l(0, -0.4, 0, '#42b8b2', 1.1, 12),
+  }),
+  'Voortrekker Monument': site({
+    biome: 'urban',
     bounceDay: '#dfc79e',
     bounceNight: '#886b4c',
     rimColor: '#ffe0ab',
-    rimBoost: 1.12,
     skyTopTint: '#2b4d7d',
     skyHorizonTint: '#c2996e',
     aoShadowColor: '#1a1510',
@@ -360,12 +359,11 @@ const SITE_VISUALS_MAP: Record<string, SiteVisualProfile> = {
       clarity: 0.28,
       nightLift: 0.26,
     },
-    nightLights: {
-      primary: { pos: [0, 2.4, 3.6], color: '#ffca73', intensity: 2.35, distance: 17 },
-      secondary: { pos: [0, 5.2, -1.2], color: '#ffe6b8', intensity: 1.4, distance: 15 },
-    },
-  },
-  'Cape Point Lighthouse': {
+    primary: l(0, 2.4, 3.6, '#ffca73', 2.35, 17),
+    secondary: l(0, 5.2, -1.2, '#ffe6b8', 1.4, 15),
+  }),
+  'Cape Point Lighthouse': site({
+    biome: 'coastal',
     bounceDay: '#8ad4e6',
     bounceNight: '#4583a3',
     rimColor: '#d0f2ff',
@@ -377,23 +375,20 @@ const SITE_VISUALS_MAP: Record<string, SiteVisualProfile> = {
     plinthRingNight: '#ffd670',
     grade: {
       contrast: 1.09,
-      saturation: 1.14,
       shadowLift: 0.022,
       shadowTint: [0.92, 0.98, 1.08],
       highlightTint: [1.06, 1.02, 0.94],
       clarity: 0.25,
       nightLift: 0.23,
     },
-    nightLights: {
-      primary: { pos: [-1.6, 5.8, -0.2], color: '#ffe594', intensity: 2.35, distance: 18 },
-      secondary: { pos: [1.9, 3.3, 0.8], color: '#ffd080', intensity: 1.65, distance: 14 },
-    },
-  },
-  'Bo-Kaap': {
+    primary: l(-1.6, 5.8, -0.2, '#ffe594', 2.35, 18),
+    secondary: l(1.9, 3.3, 0.8, '#ffd080', 1.65, 14),
+  }),
+  'Bo-Kaap': site({
+    biome: 'urban',
     bounceDay: '#f2c8e0',
     bounceNight: '#a86488',
     rimColor: '#ffe0a8',
-    rimBoost: 1.12,
     skyTopTint: '#25558a',
     skyHorizonTint: '#e09ec2',
     aoShadowColor: '#1c1226',
@@ -408,12 +403,11 @@ const SITE_VISUALS_MAP: Record<string, SiteVisualProfile> = {
       clarity: 0.27,
       nightLift: 0.26,
     },
-    nightLights: {
-      primary: { pos: [0, 2.2, 2.8], color: '#ffcb7a', intensity: 2.35, distance: 17 },
-      secondary: { pos: [5.2, 1.8, -0.4], color: '#ffd98f', intensity: 1.45, distance: 13 },
-    },
-  },
-  'FNB Stadium (Soccer City)': {
+    primary: l(0, 2.2, 2.8, '#ffcb7a', 2.35, 17),
+    secondary: l(5.2, 1.8, -0.4, '#ffd98f', 1.45, 13),
+  }),
+  'FNB Stadium (Soccer City)': site({
+    biome: 'urban',
     bounceDay: '#ebbb84',
     bounceNight: '#945b3a',
     rimColor: '#ffcb88',
@@ -426,18 +420,16 @@ const SITE_VISUALS_MAP: Record<string, SiteVisualProfile> = {
     grade: {
       contrast: 1.11,
       saturation: 1.16,
-      shadowLift: 0.024,
       shadowTint: [0.96, 0.95, 1.05],
       highlightTint: [1.08, 1.01, 0.92],
       clarity: 0.27,
       nightLift: 0.27,
     },
-    nightLights: {
-      primary: { pos: [0, 3.6, 0], color: '#ffd080', intensity: 2.65, distance: 18 },
-      secondary: { pos: [0, 1.4, 5.2], color: '#ff8c42', intensity: 1.6, distance: 15 },
-    },
-  },
-  'Three Rondavels': {
+    primary: l(0, 3.6, 0, '#ffd080', 2.65, 18),
+    secondary: l(0, 1.4, 5.2, '#ff8c42', 1.6, 15),
+  }),
+  'Three Rondavels': site({
+    biome: 'mountain',
     bounceDay: '#c2deaa',
     bounceNight: '#4a7a78',
     rimColor: '#ffe3ad',
@@ -450,18 +442,16 @@ const SITE_VISUALS_MAP: Record<string, SiteVisualProfile> = {
     grade: {
       contrast: 1.09,
       saturation: 1.15,
-      shadowLift: 0.022,
       shadowTint: [0.93, 0.99, 1.05],
       highlightTint: [1.06, 1.02, 0.94],
       clarity: 0.25,
       nightLift: 0.21,
     },
-    nightLights: {
-      primary: { pos: [-0.8, 3.2, 2.2], color: '#ffd28e', intensity: 1.5, distance: 16 },
-      secondary: { pos: [1.8, 2.4, -1.6], color: '#7eb8ff', intensity: 1.1, distance: 15 },
-    },
-  },
-  Baobab: {
+    primary: l(-0.8, 3.2, 2.2, '#ffd28e', 1.5, 16),
+    secondary: l(1.8, 2.4, -1.6, '#7eb8ff', 1.1, 15),
+  }),
+  Baobab: site({
+    biome: 'savannah',
     bounceDay: '#f2ca88',
     bounceNight: '#856242',
     rimColor: '#ffdb99',
@@ -472,7 +462,6 @@ const SITE_VISUALS_MAP: Record<string, SiteVisualProfile> = {
     plinthRingDay: '#b88244',
     plinthRingNight: '#ffbd6e',
     grade: {
-      contrast: 1.08,
       saturation: 1.14,
       shadowLift: 0.023,
       shadowTint: [0.96, 0.96, 1.04],
@@ -480,12 +469,11 @@ const SITE_VISUALS_MAP: Record<string, SiteVisualProfile> = {
       clarity: 0.24,
       nightLift: 0.22,
     },
-    nightLights: {
-      primary: { pos: [1.2, 1.8, 2.0], color: '#ffae54', intensity: 1.75, distance: 15 },
-      secondary: { pos: [-1.4, 3.8, -1.2], color: '#92baff', intensity: 0.95, distance: 14 },
-    },
-  },
-  'Hole in the Wall': {
+    primary: l(1.2, 1.8, 2.0, '#ffae54', 1.75, 15),
+    secondary: l(-1.4, 3.8, -1.2, '#92baff', 0.95, 14),
+  }),
+  'Hole in the Wall': site({
+    biome: 'coastal',
     bounceDay: '#7ad8e8',
     bounceNight: '#387e9e',
     rimColor: '#b5f2ff',
@@ -504,12 +492,11 @@ const SITE_VISUALS_MAP: Record<string, SiteVisualProfile> = {
       clarity: 0.24,
       nightLift: 0.21,
     },
-    nightLights: {
-      primary: { pos: [0, 1.8, 1.6], color: '#7be0ff', intensity: 1.55, distance: 15 },
-      secondary: { pos: [0, 2.6, -4.4], color: '#ffc275', intensity: 1.35, distance: 13 },
-    },
-  },
-  'Castle of Good Hope': {
+    primary: l(0, 1.8, 1.6, '#7be0ff', 1.55, 15),
+    secondary: l(0, 2.6, -4.4, '#ffc275', 1.35, 13),
+  }),
+  'Castle of Good Hope': site({
+    biome: 'urban',
     bounceDay: '#e8d49c',
     bounceNight: '#8f6c48',
     rimColor: '#ffe0a8',
@@ -520,20 +507,17 @@ const SITE_VISUALS_MAP: Record<string, SiteVisualProfile> = {
     plinthRingDay: '#b89444',
     plinthRingNight: '#ffcb6b',
     grade: {
-      contrast: 1.1,
       saturation: 1.13,
       shadowLift: 0.025,
       shadowTint: [0.96, 0.96, 1.05],
       highlightTint: [1.07, 1.02, 0.93],
       clarity: 0.28,
-      nightLift: 0.25,
     },
-    nightLights: {
-      primary: { pos: [0, 2.2, 1.6], color: '#ffc66e', intensity: 2.3, distance: 16 },
-      secondary: { pos: [0, 1.8, 3.8], color: '#ffd994', intensity: 1.4, distance: 14 },
-    },
-  },
-  'Drakensberg Amphitheatre': {
+    primary: l(0, 2.2, 1.6, '#ffc66e', 2.3, 16),
+    secondary: l(0, 1.8, 3.8, '#ffd994', 1.4, 14),
+  }),
+  'Drakensberg Amphitheatre': site({
+    biome: 'mountain',
     bounceDay: '#9ad6f0',
     bounceNight: '#4b7ab3',
     rimColor: '#c4e6ff',
@@ -548,16 +532,14 @@ const SITE_VISUALS_MAP: Record<string, SiteVisualProfile> = {
       saturation: 1.13,
       shadowLift: 0.024,
       shadowTint: [0.92, 0.98, 1.08],
-      highlightTint: [1.05, 1.02, 0.96],
       clarity: 0.26,
       nightLift: 0.23,
     },
-    nightLights: {
-      primary: { pos: [-2.2, 3.8, -1.8], color: '#9ecbff', intensity: 1.6, distance: 17 },
-      secondary: { pos: [1.6, 1.8, 2.4], color: '#ffd08f', intensity: 1.2, distance: 15 },
-    },
-  },
-  'Palace of the Lost City': {
+    primary: l(-2.2, 3.8, -1.8, '#9ecbff', 1.6, 17),
+    secondary: l(1.6, 1.8, 2.4, '#ffd08f', 1.2, 15),
+  }),
+  'Palace of the Lost City': site({
+    biome: 'urban',
     bounceDay: '#f2cb94',
     bounceNight: '#946246',
     rimColor: '#ffdb9c',
@@ -576,12 +558,11 @@ const SITE_VISUALS_MAP: Record<string, SiteVisualProfile> = {
       clarity: 0.27,
       nightLift: 0.27,
     },
-    nightLights: {
-      primary: { pos: [0, 3.0, 2.4], color: '#ffc86b', intensity: 2.55, distance: 18 },
-      secondary: { pos: [0, 6.2, -0.5], color: '#ffa65c', intensity: 1.65, distance: 16 },
-    },
-  },
-  'Golden Gate Highlands': {
+    primary: l(0, 3.0, 2.4, '#ffc86b', 2.55, 18),
+    secondary: l(0, 6.2, -0.5, '#ffa65c', 1.65, 16),
+  }),
+  'Golden Gate Highlands': site({
+    biome: 'mountain',
     bounceDay: '#f4ba76',
     bounceNight: '#9c5f3e',
     rimColor: '#ffcb78',
@@ -598,25 +579,20 @@ const SITE_VISUALS_MAP: Record<string, SiteVisualProfile> = {
       shadowTint: [0.97, 0.95, 1.05],
       highlightTint: [1.08, 1.01, 0.91],
       clarity: 0.25,
-      nightLift: 0.22,
     },
-    nightLights: {
-      primary: { pos: [-1.4, 3.2, 1.6], color: '#ffba66', intensity: 1.75, distance: 16 },
-      secondary: { pos: [1.8, 2.0, -1.6], color: '#8ab4f8', intensity: 1.05, distance: 15 },
-    },
-  },
-  'Kruger National Park': {
+    primary: l(-1.4, 3.2, 1.6, '#ffba66', 1.75, 16),
+    secondary: l(1.8, 2.0, -1.6, '#8ab4f8', 1.05, 15),
+  }),
+  'Kruger National Park': site({
+    biome: 'savannah',
     bounceDay: '#ebd088',
     bounceNight: '#85623d',
-    rimColor: '#ffe099',
     rimBoost: 1.06,
-    skyTopTint: '#2d5c88',
     skyHorizonTint: '#cfb070',
     aoShadowColor: '#1a160e',
     plinthRingDay: '#ad8942',
     plinthRingNight: '#ffb95e',
     grade: {
-      contrast: 1.08,
       saturation: 1.14,
       shadowLift: 0.023,
       shadowTint: [0.96, 0.97, 1.04],
@@ -624,12 +600,11 @@ const SITE_VISUALS_MAP: Record<string, SiteVisualProfile> = {
       clarity: 0.24,
       nightLift: 0.22,
     },
-    nightLights: {
-      primary: { pos: [2.4, 1.5, 2.4], color: '#ffa94d', intensity: 1.75, distance: 15 },
-      secondary: { pos: [-1.4, 2.8, -1.0], color: '#8cb8f0', intensity: 0.95, distance: 14 },
-    },
-  },
-  'Ponte City': {
+    primary: l(2.4, 1.5, 2.4, '#ffa94d', 1.75, 15),
+    secondary: l(-1.4, 2.8, -1.0, '#8cb8f0', 0.95, 14),
+  }),
+  'Ponte City': site({
+    biome: 'urban',
     bounceDay: '#c2c8e8',
     bounceNight: '#706ca8',
     rimColor: '#ffb599',
@@ -648,12 +623,11 @@ const SITE_VISUALS_MAP: Record<string, SiteVisualProfile> = {
       clarity: 0.28,
       nightLift: 0.28,
     },
-    nightLights: {
-      primary: { pos: [0, 7.2, 0.6], color: '#ff6652', intensity: 2.3, distance: 18 },
-      secondary: { pos: [0, 2.0, 4.4], color: '#ffcb78', intensity: 1.85, distance: 16 },
-    },
-  },
-  'Boulders Beach': {
+    primary: l(0, 7.2, 0.6, '#ff6652', 2.3, 18),
+    secondary: l(0, 2.0, 4.4, '#ffcb78', 1.85, 16),
+  }),
+  'Boulders Beach': site({
+    biome: 'coastal',
     bounceDay: '#7fe2ec',
     bounceNight: '#3c8da6',
     rimColor: '#c9f6ff',
@@ -664,7 +638,6 @@ const SITE_VISUALS_MAP: Record<string, SiteVisualProfile> = {
     plinthRingDay: '#3aa8bd',
     plinthRingNight: '#6ae8ff',
     grade: {
-      contrast: 1.08,
       saturation: 1.15,
       shadowLift: 0.022,
       shadowTint: [0.92, 0.99, 1.06],
@@ -672,12 +645,11 @@ const SITE_VISUALS_MAP: Record<string, SiteVisualProfile> = {
       clarity: 0.24,
       nightLift: 0.21,
     },
-    nightLights: {
-      primary: { pos: [0, 2.2, 2.0], color: '#9cd8ff', intensity: 1.5, distance: 15 },
-      secondary: { pos: [-2.2, 1.6, -1.8], color: '#ffd594', intensity: 1.05, distance: 14 },
-    },
-  },
-  'Cape Agulhas Lighthouse': {
+    primary: l(0, 2.2, 2.0, '#9cd8ff', 1.5, 15),
+    secondary: l(-2.2, 1.6, -1.8, '#ffd594', 1.05, 14),
+  }),
+  'Cape Agulhas Lighthouse': site({
+    biome: 'coastal',
     bounceDay: '#94d4ec',
     bounceNight: '#447ba6',
     rimColor: '#ffe0a8',
@@ -696,12 +668,11 @@ const SITE_VISUALS_MAP: Record<string, SiteVisualProfile> = {
       clarity: 0.26,
       nightLift: 0.24,
     },
-    nightLights: {
-      primary: { pos: [-0.4, 5.2, 0.2], color: '#ffe694', intensity: 2.4, distance: 18 },
-      secondary: { pos: [1.3, 1.2, 2.2], color: '#ffbe6e', intensity: 1.45, distance: 14 },
-    },
-  },
-  'Orlando Towers': {
+    primary: l(-0.4, 5.2, 0.2, '#ffe694', 2.4, 18),
+    secondary: l(1.3, 1.2, 2.2, '#ffbe6e', 1.45, 14),
+  }),
+  'Orlando Towers': site({
+    biome: 'urban',
     bounceDay: '#b4d8e8',
     bounceNight: '#5b76a8',
     rimColor: '#ffcb88',
@@ -712,7 +683,6 @@ const SITE_VISUALS_MAP: Record<string, SiteVisualProfile> = {
     plinthRingDay: '#e0583c',
     plinthRingNight: '#4be8d8',
     grade: {
-      contrast: 1.1,
       saturation: 1.22,
       shadowLift: 0.026,
       shadowTint: [0.94, 0.97, 1.07],
@@ -720,16 +690,14 @@ const SITE_VISUALS_MAP: Record<string, SiteVisualProfile> = {
       clarity: 0.27,
       nightLift: 0.28,
     },
-    nightLights: {
-      primary: { pos: [0, 3.8, 1.6], color: '#ffd078', intensity: 2.35, distance: 17 },
-      secondary: { pos: [0, 1.8, 3.8], color: '#5ce8dc', intensity: 1.7, distance: 15 },
-    },
-  },
-  "Bourke's Luck Potholes": {
+    primary: l(0, 3.8, 1.6, '#ffd078', 2.35, 17),
+    secondary: l(0, 1.8, 3.8, '#5ce8dc', 1.7, 15),
+  }),
+  "Bourke's Luck Potholes": site({
+    biome: 'waterfall',
     bounceDay: '#a8dde8',
     bounceNight: '#4a7f9c',
     rimColor: '#ffcf99',
-    rimBoost: 1.08,
     skyTopTint: '#245d8c',
     skyHorizonTint: '#c48f6e',
     aoShadowColor: '#141924',
@@ -742,18 +710,15 @@ const SITE_VISUALS_MAP: Record<string, SiteVisualProfile> = {
       shadowTint: [0.94, 0.98, 1.06],
       highlightTint: [1.06, 1.01, 0.94],
       clarity: 0.26,
-      nightLift: 0.22,
     },
-    nightLights: {
-      primary: { pos: [0, 2.2, 0.8], color: '#ffd594', intensity: 1.75, distance: 15 },
-      secondary: { pos: [0, 1.0, -0.6], color: '#6fd4ff', intensity: 1.15, distance: 13 },
-    },
-  },
-  'Augrabies Falls': {
+    primary: l(0, 2.2, 0.8, '#ffd594', 1.75, 15),
+    secondary: l(0, 1.0, -0.6, '#6fd4ff', 1.15, 13),
+  }),
+  'Augrabies Falls': site({
+    biome: 'waterfall',
     bounceDay: '#e8c290',
     bounceNight: '#5e769c',
     rimColor: '#ffd4a3',
-    rimBoost: 1.08,
     skyTopTint: '#285685',
     skyHorizonTint: '#cf966b',
     aoShadowColor: '#1a1516',
@@ -766,14 +731,12 @@ const SITE_VISUALS_MAP: Record<string, SiteVisualProfile> = {
       shadowTint: [0.95, 0.97, 1.06],
       highlightTint: [1.07, 1.01, 0.93],
       clarity: 0.26,
-      nightLift: 0.22,
     },
-    nightLights: {
-      primary: { pos: [0, 2.4, 1.2], color: '#ffd596', intensity: 1.65, distance: 16 },
-      secondary: { pos: [0, 1.4, -2.8], color: '#7fdcff', intensity: 1.35, distance: 15 },
-    },
-  },
-  'SALT Telescope': {
+    primary: l(0, 2.4, 1.2, '#ffd596', 1.65, 16),
+    secondary: l(0, 1.4, -2.8, '#7fdcff', 1.35, 15),
+  }),
+  'SALT Telescope': site({
+    biome: 'desert',
     bounceDay: '#e8c49e',
     bounceNight: '#3b4f78',
     rimColor: '#ffd9b0',
@@ -792,12 +755,11 @@ const SITE_VISUALS_MAP: Record<string, SiteVisualProfile> = {
       clarity: 0.28,
       nightLift: 0.24,
     },
-    nightLights: {
-      primary: { pos: [0, 3.6, 1.6], color: '#8ab4ff', intensity: 1.55, distance: 16 },
-      secondary: { pos: [2.2, 1.4, -1.6], color: '#ff7b24', intensity: 1.5, distance: 14 },
-    },
-  },
-  'Bloukrans Bridge': {
+    primary: l(0, 3.6, 1.6, '#8ab4ff', 1.55, 16),
+    secondary: l(2.2, 1.4, -1.6, '#ff7b24', 1.5, 14),
+  }),
+  'Bloukrans Bridge': site({
+    biome: 'waterfall',
     bounceDay: '#94dec8',
     bounceNight: '#437d8c',
     rimColor: '#c9f2e6',
@@ -816,12 +778,11 @@ const SITE_VISUALS_MAP: Record<string, SiteVisualProfile> = {
       clarity: 0.27,
       nightLift: 0.25,
     },
-    nightLights: {
-      primary: { pos: [0, 5.2, 0.8], color: '#ffd078', intensity: 2.25, distance: 17 },
-      secondary: { pos: [0, 2.2, 0], color: '#62d9c8', intensity: 1.25, distance: 15 },
-    },
-  },
-  'Pilanesberg Crater': {
+    primary: l(0, 5.2, 0.8, '#ffd078', 2.25, 17),
+    secondary: l(0, 2.2, 0, '#62d9c8', 1.25, 15),
+  }),
+  'Pilanesberg Crater': site({
+    biome: 'savannah',
     bounceDay: '#ebd090',
     bounceNight: '#706848',
     rimColor: '#ffda96',
@@ -833,19 +794,15 @@ const SITE_VISUALS_MAP: Record<string, SiteVisualProfile> = {
     plinthRingNight: '#f5be58',
     grade: {
       contrast: 1.09,
-      saturation: 1.13,
-      shadowLift: 0.022,
       shadowTint: [0.96, 0.97, 1.04],
       highlightTint: [1.07, 1.02, 0.93],
       clarity: 0.24,
-      nightLift: 0.21,
     },
-    nightLights: {
-      primary: { pos: [0, 1.8, 1.8], color: '#ffc270', intensity: 1.5, distance: 15 },
-      secondary: { pos: [2.4, 2.4, -1.6], color: '#8ab4e8', intensity: 1.0, distance: 14 },
-    },
-  },
-  'Robben Island': {
+    primary: l(0, 1.8, 1.8, '#ffc270', 1.5, 15),
+    secondary: l(2.4, 2.4, -1.6, '#8ab4e8', 1.0, 14),
+  }),
+  'Robben Island': site({
+    biome: 'coastal',
     bounceDay: '#94d4e8',
     bounceNight: '#44769c',
     rimColor: '#ffe0a8',
@@ -864,12 +821,11 @@ const SITE_VISUALS_MAP: Record<string, SiteVisualProfile> = {
       clarity: 0.26,
       nightLift: 0.25,
     },
-    nightLights: {
-      primary: { pos: [-2.0, 2.8, 0.5], color: '#ffe08a', intensity: 2.1, distance: 16 },
-      secondary: { pos: [2.8, 1.4, 1.8], color: '#ffbe6e', intensity: 1.65, distance: 14 },
-    },
-  },
-  "Chapman's Peak Drive": {
+    primary: l(-2.0, 2.8, 0.5, '#ffe08a', 2.1, 16),
+    secondary: l(2.8, 1.4, 1.8, '#ffbe6e', 1.65, 14),
+  }),
+  "Chapman's Peak Drive": site({
+    biome: 'coastal',
     bounceDay: '#8ad8eb',
     bounceNight: '#4580a6',
     rimColor: '#ffd4a3',
@@ -888,12 +844,11 @@ const SITE_VISUALS_MAP: Record<string, SiteVisualProfile> = {
       clarity: 0.26,
       nightLift: 0.24,
     },
-    nightLights: {
-      primary: { pos: [0, 3.0, 1.8], color: '#ffb85c', intensity: 2.0, distance: 16 },
-      secondary: { pos: [-2.4, 2.4, 2.2], color: '#78d4ff', intensity: 1.1, distance: 14 },
-    },
-  },
-  Isandlwana: {
+    primary: l(0, 3.0, 1.8, '#ffb85c', 2.0, 16),
+    secondary: l(-2.4, 2.4, 2.2, '#78d4ff', 1.1, 14),
+  }),
+  Isandlwana: site({
+    biome: 'mountain',
     bounceDay: '#d4d694',
     bounceNight: '#5b7268',
     rimColor: '#ffe0a6',
@@ -906,18 +861,16 @@ const SITE_VISUALS_MAP: Record<string, SiteVisualProfile> = {
     grade: {
       contrast: 1.09,
       saturation: 1.12,
-      shadowLift: 0.022,
       shadowTint: [0.95, 0.98, 1.04],
       highlightTint: [1.06, 1.02, 0.94],
       clarity: 0.25,
       nightLift: 0.21,
     },
-    nightLights: {
-      primary: { pos: [0, 2.4, 1.8], color: '#ffd994', intensity: 1.5, distance: 16 },
-      secondary: { pos: [0, 3.6, -2.4], color: '#9cc4f8', intensity: 1.1, distance: 15 },
-    },
-  },
-  'Gariep Dam': {
+    primary: l(0, 2.4, 1.8, '#ffd994', 1.5, 16),
+    secondary: l(0, 3.6, -2.4, '#9cc4f8', 1.1, 15),
+  }),
+  'Gariep Dam': site({
+    biome: 'waterfall',
     bounceDay: '#8cd9eb',
     bounceNight: '#43799c',
     rimColor: '#d4f0ff',
@@ -936,12 +889,11 @@ const SITE_VISUALS_MAP: Record<string, SiteVisualProfile> = {
       clarity: 0.27,
       nightLift: 0.25,
     },
-    nightLights: {
-      primary: { pos: [0, 2.4, 0.2], color: '#ffd278', intensity: 2.15, distance: 16 },
-      secondary: { pos: [0, 1.2, 3.2], color: '#74d6ff', intensity: 1.35, distance: 15 },
-    },
-  },
-  'Cradle of Humankind': {
+    primary: l(0, 2.4, 0.2, '#ffd278', 2.15, 16),
+    secondary: l(0, 1.2, 3.2, '#74d6ff', 1.35, 15),
+  }),
+  'Cradle of Humankind': site({
+    biome: 'mountain',
     bounceDay: '#d4cc9e',
     bounceNight: '#626f82',
     rimColor: '#ffdfb0',
@@ -958,14 +910,12 @@ const SITE_VISUALS_MAP: Record<string, SiteVisualProfile> = {
       shadowTint: [0.95, 0.97, 1.05],
       highlightTint: [1.06, 1.02, 0.94],
       clarity: 0.25,
-      nightLift: 0.22,
     },
-    nightLights: {
-      primary: { pos: [0, 2.0, 0.8], color: '#ffcb75', intensity: 1.85, distance: 15 },
-      secondary: { pos: [0.9, 1.2, 3.2], color: '#9ec4ff', intensity: 1.0, distance: 13 },
-    },
-  },
-  'Mapungubwe Hill': {
+    primary: l(0, 2.0, 0.8, '#ffcb75', 1.85, 15),
+    secondary: l(0.9, 1.2, 3.2, '#9ec4ff', 1.0, 13),
+  }),
+  'Mapungubwe Hill': site({
+    biome: 'savannah',
     bounceDay: '#f0c47a',
     bounceNight: '#8c6139',
     rimColor: '#ffcf70',
@@ -984,12 +934,11 @@ const SITE_VISUALS_MAP: Record<string, SiteVisualProfile> = {
       clarity: 0.25,
       nightLift: 0.22,
     },
-    nightLights: {
-      primary: { pos: [-0.4, 3.8, -0.4], color: '#ffd063', intensity: 1.9, distance: 16 },
-      secondary: { pos: [2.2, 1.2, 2.2], color: '#ffa952', intensity: 1.15, distance: 14 },
-    },
-  },
-  'Kgalagadi Red Dunes': {
+    primary: l(-0.4, 3.8, -0.4, '#ffd063', 1.9, 16),
+    secondary: l(2.2, 1.2, 2.2, '#ffa952', 1.15, 14),
+  }),
+  'Kgalagadi Red Dunes': site({
+    biome: 'desert',
     bounceDay: '#f5a672',
     bounceNight: '#944f38',
     rimColor: '#ffbf80',
@@ -1000,24 +949,19 @@ const SITE_VISUALS_MAP: Record<string, SiteVisualProfile> = {
     plinthRingDay: '#cc6839',
     plinthRingNight: '#ff8e52',
     grade: {
-      contrast: 1.09,
       saturation: 1.18,
-      shadowLift: 0.022,
       shadowTint: [0.98, 0.94, 1.05],
       highlightTint: [1.08, 1.0, 0.91],
       clarity: 0.23,
-      nightLift: 0.2,
     },
-    nightLights: {
-      primary: { pos: [0, 2.0, 1.6], color: '#ffb578', intensity: 1.55, distance: 16 },
-      secondary: { pos: [2.2, 2.4, -2.0], color: '#8ab0f0', intensity: 1.0, distance: 15 },
-    },
-  },
-  'Storms River Mouth': {
+    primary: l(0, 2.0, 1.6, '#ffb578', 1.55, 16),
+    secondary: l(2.2, 2.4, -2.0, '#8ab0f0', 1.0, 15),
+  }),
+  'Storms River Mouth': site({
+    biome: 'coastal',
     bounceDay: '#82d8e3',
     bounceNight: '#3c7e91',
     rimColor: '#c2f2ea',
-    rimBoost: 1.08,
     skyTopTint: '#1b5778',
     skyHorizonTint: '#6ebdc4',
     aoShadowColor: '#091b1f',
@@ -1032,12 +976,11 @@ const SITE_VISUALS_MAP: Record<string, SiteVisualProfile> = {
       clarity: 0.25,
       nightLift: 0.22,
     },
-    nightLights: {
-      primary: { pos: [0, 2.6, 0.8], color: '#ffd596', intensity: 1.65, distance: 15 },
-      secondary: { pos: [0, 1.4, 2.4], color: '#6ee0eb', intensity: 1.15, distance: 14 },
-    },
-  },
-  'Groot Constantia': {
+    primary: l(0, 2.6, 0.8, '#ffd596', 1.65, 15),
+    secondary: l(0, 1.4, 2.4, '#6ee0eb', 1.15, 14),
+  }),
+  'Groot Constantia': site({
+    biome: 'savannah',
     bounceDay: '#cce0a6',
     bounceNight: '#70754a',
     rimColor: '#ffe0a8',
@@ -1056,16 +999,14 @@ const SITE_VISUALS_MAP: Record<string, SiteVisualProfile> = {
       clarity: 0.27,
       nightLift: 0.25,
     },
-    nightLights: {
-      primary: { pos: [0, 1.8, 1.4], color: '#ffc66b', intensity: 2.2, distance: 16 },
-      secondary: { pos: [-4.2, 1.4, -1.2], color: '#ffd285', intensity: 1.35, distance: 13 },
-    },
-  },
-  'Hermanus Whale Watching': {
+    primary: l(0, 1.8, 1.4, '#ffc66b', 2.2, 16),
+    secondary: l(-4.2, 1.4, -1.2, '#ffd285', 1.35, 13),
+  }),
+  'Hermanus Whale Watching': site({
+    biome: 'coastal',
     bounceDay: '#7fe0f0',
     bounceNight: '#3a84a8',
     rimColor: '#c4f2ff',
-    rimBoost: 1.08,
     skyTopTint: '#1b5785',
     skyHorizonTint: '#72c8db',
     aoShadowColor: '#091a26',
@@ -1080,12 +1021,11 @@ const SITE_VISUALS_MAP: Record<string, SiteVisualProfile> = {
       clarity: 0.24,
       nightLift: 0.22,
     },
-    nightLights: {
-      primary: { pos: [-2.8, 2.8, -0.8], color: '#ffd088', intensity: 1.65, distance: 15 },
-      secondary: { pos: [2.0, 1.4, 1.6], color: '#74dfff', intensity: 1.25, distance: 14 },
-    },
-  },
-  'iSimangaliso Wetland Park': {
+    primary: l(-2.8, 2.8, -0.8, '#ffd088', 1.65, 15),
+    secondary: l(2.0, 1.4, 1.6, '#74dfff', 1.25, 14),
+  }),
+  'iSimangaliso Wetland Park': site({
+    biome: 'wetland',
     bounceDay: '#98dbad',
     bounceNight: '#437d64',
     rimColor: '#c7f5d4',
@@ -1098,18 +1038,14 @@ const SITE_VISUALS_MAP: Record<string, SiteVisualProfile> = {
     grade: {
       contrast: 1.08,
       saturation: 1.15,
-      shadowLift: 0.022,
       shadowTint: [0.92, 1.0, 1.04],
-      highlightTint: [1.05, 1.02, 0.95],
       clarity: 0.23,
-      nightLift: 0.21,
     },
-    nightLights: {
-      primary: { pos: [0, 1.8, 1.8], color: '#ffd588', intensity: 1.55, distance: 15 },
-      secondary: { pos: [-1.4, 1.4, -2.0], color: '#6fd8ad', intensity: 1.05, distance: 14 },
-    },
-  },
-  'Sani Pass': {
+    primary: l(0, 1.8, 1.8, '#ffd588', 1.55, 15),
+    secondary: l(-1.4, 1.4, -2.0, '#6fd8ad', 1.05, 14),
+  }),
+  'Sani Pass': site({
+    biome: 'mountain',
     bounceDay: '#a8d2ec',
     bounceNight: '#4d77ab',
     rimColor: '#d1e8ff',
@@ -1124,16 +1060,14 @@ const SITE_VISUALS_MAP: Record<string, SiteVisualProfile> = {
       saturation: 1.12,
       shadowLift: 0.024,
       shadowTint: [0.92, 0.98, 1.08],
-      highlightTint: [1.05, 1.02, 0.96],
       clarity: 0.26,
       nightLift: 0.23,
     },
-    nightLights: {
-      primary: { pos: [0.3, 6.5, -2.0], color: '#ffca75', intensity: 1.9, distance: 16 },
-      secondary: { pos: [0.9, 2.2, 2.0], color: '#9cc4ff', intensity: 1.1, distance: 14 },
-    },
-  },
-  Richtersveld: {
+    primary: l(0.3, 6.5, -2.0, '#ffca75', 1.9, 16),
+    secondary: l(0.9, 2.2, 2.0, '#9cc4ff', 1.1, 14),
+  }),
+  Richtersveld: site({
+    biome: 'desert',
     bounceDay: '#f2b882',
     bounceNight: '#8f5b44',
     rimColor: '#ffd096',
@@ -1144,20 +1078,17 @@ const SITE_VISUALS_MAP: Record<string, SiteVisualProfile> = {
     plinthRingDay: '#c27646',
     plinthRingNight: '#ff9e61',
     grade: {
-      contrast: 1.09,
       saturation: 1.16,
-      shadowLift: 0.022,
       shadowTint: [0.97, 0.95, 1.05],
       highlightTint: [1.08, 1.01, 0.92],
       clarity: 0.25,
       nightLift: 0.21,
     },
-    nightLights: {
-      primary: { pos: [-1.0, 2.6, 1.0], color: '#ffbd75', intensity: 1.55, distance: 15 },
-      secondary: { pos: [1.8, 2.0, -2.4], color: '#84aef0', intensity: 1.0, distance: 14 },
-    },
-  },
-  'Vredefort Dome': {
+    primary: l(-1.0, 2.6, 1.0, '#ffbd75', 1.55, 15),
+    secondary: l(1.8, 2.0, -2.4, '#84aef0', 1.0, 14),
+  }),
+  'Vredefort Dome': site({
+    biome: 'mountain',
     bounceDay: '#d8d29c',
     bounceNight: '#5e7382',
     rimColor: '#ffe0ab',
@@ -1174,22 +1105,18 @@ const SITE_VISUALS_MAP: Record<string, SiteVisualProfile> = {
       shadowTint: [0.95, 0.97, 1.05],
       highlightTint: [1.06, 1.02, 0.94],
       clarity: 0.25,
-      nightLift: 0.22,
     },
-    nightLights: {
-      primary: { pos: [0, 2.4, 1.6], color: '#ffd596', intensity: 1.55, distance: 16 },
-      secondary: { pos: [-2.0, 1.8, -1.6], color: '#8ab4f8', intensity: 1.05, distance: 15 },
-    },
-  },
-  'Hartbeespoort Dam': {
+    primary: l(0, 2.4, 1.6, '#ffd596', 1.55, 16),
+    secondary: l(-2.0, 1.8, -1.6, '#8ab4f8', 1.05, 15),
+  }),
+  'Hartbeespoort Dam': site({
+    biome: 'waterfall',
     bounceDay: '#94daeb',
     bounceNight: '#44799e',
     rimColor: '#ffe0a8',
     rimBoost: 1.1,
     skyTopTint: '#22598a',
-    skyHorizonTint: '#7ec4db',
     aoShadowColor: '#0e1924',
-    plinthRingDay: '#4697b5',
     plinthRingNight: '#ffc96e',
     grade: {
       contrast: 1.1,
@@ -1200,16 +1127,14 @@ const SITE_VISUALS_MAP: Record<string, SiteVisualProfile> = {
       clarity: 0.27,
       nightLift: 0.25,
     },
-    nightLights: {
-      primary: { pos: [-0.8, 2.2, 0.4], color: '#ffca72', intensity: 2.1, distance: 16 },
-      secondary: { pos: [4.2, 4.2, -1.2], color: '#8ad4ff', intensity: 1.35, distance: 15 },
-    },
-  },
-  'Knysna Heads': {
+    primary: l(-0.8, 2.2, 0.4, '#ffca72', 2.1, 16),
+    secondary: l(4.2, 4.2, -1.2, '#8ad4ff', 1.35, 15),
+  }),
+  'Knysna Heads': site({
+    biome: 'coastal',
     bounceDay: '#82dce8',
     bounceNight: '#3e84a3',
     rimColor: '#ffd4a3',
-    rimBoost: 1.08,
     skyTopTint: '#1d5a82',
     skyHorizonTint: '#72c6cf',
     aoShadowColor: '#0a1b24',
@@ -1224,12 +1149,11 @@ const SITE_VISUALS_MAP: Record<string, SiteVisualProfile> = {
       clarity: 0.25,
       nightLift: 0.22,
     },
-    nightLights: {
-      primary: { pos: [-2.8, 3.8, -0.4], color: '#ffd594', intensity: 1.7, distance: 16 },
-      secondary: { pos: [0, 1.2, -3.2], color: '#6ee0ff', intensity: 1.2, distance: 14 },
-    },
-  },
-  'Hector Pieterson Memorial': {
+    primary: l(-2.8, 3.8, -0.4, '#ffd594', 1.7, 16),
+    secondary: l(0, 1.2, -3.2, '#6ee0ff', 1.2, 14),
+  }),
+  'Hector Pieterson Memorial': site({
+    biome: 'urban',
     bounceDay: '#dfc7ad',
     bounceNight: '#765f68',
     rimColor: '#f1d1a7',
@@ -1240,20 +1164,15 @@ const SITE_VISUALS_MAP: Record<string, SiteVisualProfile> = {
     plinthRingDay: '#a8694e',
     plinthRingNight: '#f0bd76',
     grade: {
-      contrast: 1.1,
       saturation: 1.12,
-      shadowLift: 0.024,
       shadowTint: [0.97, 0.95, 1.02],
-      highlightTint: [1.06, 1.02, 0.94],
-      clarity: 0.26,
       nightLift: 0.24,
     },
-    nightLights: {
-      primary: { pos: [0.2, 2.0, 0.5], color: '#ffd08a', intensity: 1.8, distance: 16 },
-      secondary: { pos: [-2.4, 1.4, 1.2], color: '#d18f6f', intensity: 1.0, distance: 14 },
-    },
-  },
-  "Pilgrim's Rest": {
+    primary: l(0.2, 2.0, 0.5, '#ffd08a', 1.8, 16),
+    secondary: l(-2.4, 1.4, 1.2, '#d18f6f', 1.0, 14),
+  }),
+  "Pilgrim's Rest": site({
+    biome: 'mountain',
     bounceDay: '#c7d2b4',
     bounceNight: '#657b78',
     rimColor: '#ead4a2',
@@ -1264,20 +1183,17 @@ const SITE_VISUALS_MAP: Record<string, SiteVisualProfile> = {
     plinthRingDay: '#87956b',
     plinthRingNight: '#c5d8a1',
     grade: {
-      contrast: 1.08,
       saturation: 1.1,
       shadowLift: 0.024,
       shadowTint: [0.94, 0.99, 1.02],
       highlightTint: [1.04, 1.03, 0.95],
-      clarity: 0.24,
       nightLift: 0.23,
     },
-    nightLights: {
-      primary: { pos: [0, 2.0, 1.2], color: '#ffd28a', intensity: 1.65, distance: 15 },
-      secondary: { pos: [2.0, 1.5, -1.8], color: '#a9c8de', intensity: 0.9, distance: 13 },
-    },
-  },
-  'Map of Africa Viewpoint': {
+    primary: l(0, 2.0, 1.2, '#ffd28a', 1.65, 15),
+    secondary: l(2.0, 1.5, -1.8, '#a9c8de', 0.9, 13),
+  }),
+  'Map of Africa Viewpoint': site({
+    biome: 'coastal',
     bounceDay: '#b8d8d1',
     bounceNight: '#4d8186',
     rimColor: '#d4e8c0',
@@ -1288,7 +1204,6 @@ const SITE_VISUALS_MAP: Record<string, SiteVisualProfile> = {
     plinthRingDay: '#548f80',
     plinthRingNight: '#8cdbc5',
     grade: {
-      contrast: 1.08,
       saturation: 1.13,
       shadowLift: 0.023,
       shadowTint: [0.92, 1.0, 1.03],
@@ -1296,12 +1211,11 @@ const SITE_VISUALS_MAP: Record<string, SiteVisualProfile> = {
       clarity: 0.25,
       nightLift: 0.23,
     },
-    nightLights: {
-      primary: { pos: [-1.0, 2.6, -3.6], color: '#ffd18c', intensity: 1.55, distance: 15 },
-      secondary: { pos: [2.1, 1.6, 1.4], color: '#8ed6cb', intensity: 1.0, distance: 14 },
-    },
-  },
-  Hogsback: {
+    primary: l(-1.0, 2.6, -3.6, '#ffd18c', 1.55, 15),
+    secondary: l(2.1, 1.6, 1.4, '#8ed6cb', 1.0, 14),
+  }),
+  Hogsback: site({
+    biome: 'waterfall',
     bounceDay: '#b7d1ba',
     bounceNight: '#4b716e',
     rimColor: '#d6e0b6',
@@ -1317,26 +1231,22 @@ const SITE_VISUALS_MAP: Record<string, SiteVisualProfile> = {
       shadowLift: 0.024,
       shadowTint: [0.92, 0.99, 1.02],
       highlightTint: [1.04, 1.03, 0.95],
-      clarity: 0.25,
       nightLift: 0.24,
     },
-    nightLights: {
-      primary: { pos: [0.2, 2.5, -1.0], color: '#ffe0a0', intensity: 1.55, distance: 15 },
-      secondary: { pos: [-2.3, 1.5, 2.2], color: '#8ec7a4', intensity: 0.95, distance: 13 },
-    },
-  },
-  'Donkin Reserve': {
+    primary: l(0.2, 2.5, -1.0, '#ffe0a0', 1.55, 15),
+    secondary: l(-2.3, 1.5, 2.2, '#8ec7a4', 0.95, 13),
+  }),
+  'Donkin Reserve': site({
+    biome: 'urban',
     bounceDay: '#e8d0a6',
     bounceNight: '#7074a3',
     rimColor: '#ffe0a8',
-    rimBoost: 1.12,
     skyTopTint: '#215488',
     skyHorizonTint: '#7ac0d4',
     aoShadowColor: '#121826',
     plinthRingDay: '#cc6f42',
     plinthRingNight: '#ffd06e',
     grade: {
-      contrast: 1.1,
       saturation: 1.18,
       shadowLift: 0.025,
       shadowTint: [0.95, 0.97, 1.06],
@@ -1344,11 +1254,9 @@ const SITE_VISUALS_MAP: Record<string, SiteVisualProfile> = {
       clarity: 0.28,
       nightLift: 0.26,
     },
-    nightLights: {
-      primary: { pos: [0.2, 2.8, 0.4], color: '#ffd078', intensity: 2.3, distance: 16 },
-      secondary: { pos: [-1.4, 2.2, 1.8], color: '#78d0ff', intensity: 1.35, distance: 14 },
-    },
-  },
+    primary: l(0.2, 2.8, 0.4, '#ffd078', 2.3, 16),
+    secondary: l(-1.4, 2.2, 1.8, '#78d0ff', 1.35, 14),
+  }),
 };
 
 type RegionalColourField = Exclude<keyof RegionalPalette, 'region'>;

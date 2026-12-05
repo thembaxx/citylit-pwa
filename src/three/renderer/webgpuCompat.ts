@@ -6,6 +6,7 @@ type TSLModule = typeof import('three/tsl');
 interface UniformLink {
   source: { value: unknown };
   node: { value: unknown };
+  owner: THREE.Material;
 }
 
 export interface WebGPUCompat {
@@ -44,6 +45,14 @@ const UV_MAP_KEYS = [
   'metalnessMap',
 ];
 
+function materialNeedsUv(mat: THREE.Material): boolean {
+  const rec = mat as unknown as Record<string, unknown>;
+  for (let i = 0; i < UV_MAP_KEYS.length; i++) {
+    if (rec[UV_MAP_KEYS[i]]) return true;
+  }
+  return false;
+}
+
 /**
  * WebGPU cannot compile GLSL ShaderMaterial or onBeforeCompile patches. This
  * adapter keeps the WebGL stack untouched and provides a deliberately simple
@@ -55,30 +64,53 @@ export function createWebGPUCompat(webgpu: WebGPUModule, tsl: TSLModule): WebGPU
   const converted = new WeakMap<THREE.Material, THREE.Material>();
   const replacements = new Set<THREE.Material>();
   const uvPatched = new WeakSet<THREE.BufferGeometry>();
+  const adaptedMaterialOf = new WeakMap<THREE.Object3D, THREE.Material | THREE.Material[]>();
+  const trackedSources = new WeakSet<THREE.Material>();
   const links: UniformLink[] = [];
+  const traverseStack: THREE.Object3D[] = [];
 
-  function findColorUniform(src: THREE.ShaderMaterial): { value: unknown } | null {
-    for (const key of COLOR_UNIFORMS) {
-      const uniform = src.uniforms[key];
-      if (uniform && uniform.value instanceof THREE.Color) return uniform;
+  function findUniform(
+    src: THREE.ShaderMaterial,
+    keys: readonly string[],
+    check: (val: unknown) => boolean
+  ): { value: unknown } | null {
+    for (let i = 0; i < keys.length; i++) {
+      const uniform = src.uniforms[keys[i]];
+      if (uniform && check(uniform.value)) return uniform;
     }
     return null;
   }
 
-  function findAlphaUniform(src: THREE.ShaderMaterial): { value: unknown } | null {
-    for (const key of ALPHA_UNIFORMS) {
-      const uniform = src.uniforms[key];
-      if (uniform && typeof uniform.value === 'number') return uniform;
-    }
-    return null;
+  function addLink(
+    owner: THREE.Material,
+    source: { value: unknown } | undefined,
+    node: { value: unknown }
+  ): void {
+    if (!source) return;
+    links.push({ owner, source, node });
   }
 
-  function findIntensityUniform(src: THREE.ShaderMaterial): { value: unknown } | null {
-    for (const key of INTENSITY_UNIFORMS) {
-      const uniform = src.uniforms[key];
-      if (uniform && typeof uniform.value === 'number') return uniform;
+  function pruneOwnerLinks(owner: THREE.Material): void {
+    for (let i = links.length - 1; i >= 0; i--) {
+      if (links[i].owner === owner) {
+        links[i] = links[links.length - 1];
+        links.pop();
+      }
     }
-    return null;
+  }
+
+  function registerReplacement(src: THREE.Material, replacement: THREE.Material): THREE.Material {
+    converted.set(src, replacement);
+    replacements.add(replacement);
+    if (!trackedSources.has(src)) {
+      trackedSources.add(src);
+      src.addEventListener('dispose', () => {
+        converted.delete(src);
+        pruneOwnerLinks(src);
+        if (replacements.delete(replacement)) replacement.dispose();
+      });
+    }
+    return replacement;
   }
 
   /**
@@ -89,7 +121,7 @@ export function createWebGPUCompat(webgpu: WebGPUModule, tsl: TSLModule): WebGPU
     if (src.userData.citylitCompat !== 'globeOcean') return null;
     const facing = tsl.abs(tsl.dot(tsl.normalView, tsl.positionViewDirection));
     const limb = tsl.pow(tsl.float(1).sub(facing), 2.2);
-    const night = uniformNumber(src.uniforms.uNight, 0);
+    const night = uniformNumber(src, src.uniforms.uNight, 0);
     const material = new webgpu.MeshBasicNodeMaterial();
     material.colorNode = tsl
       .vec3(0.043, 0.063, 0.094)
@@ -110,10 +142,10 @@ export function createWebGPUCompat(webgpu: WebGPUModule, tsl: TSLModule): WebGPU
         ? glowUniform.value
         : new THREE.Vector3(0.28, 0.55, 0.95);
     const glow = tsl.uniform(glowValue.clone());
-    if (glowUniform) links.push({ source: glowUniform, node: glow });
+    addLink(src, glowUniform, glow);
     const facing = tsl.abs(tsl.dot(tsl.normalView, tsl.positionViewDirection));
     const rim = tsl.pow(tsl.float(1).sub(facing), 4);
-    const night = uniformNumber(src.uniforms.uNight, 0);
+    const night = uniformNumber(src, src.uniforms.uNight, 0);
     const material = new webgpu.MeshBasicNodeMaterial();
     material.colorNode = glow;
     material.opacityNode = rim.mul(tsl.float(0.55).add(night.mul(0.3)));
@@ -134,13 +166,13 @@ export function createWebGPUCompat(webgpu: WebGPUModule, tsl: TSLModule): WebGPU
   function tryPlacesMist(src: THREE.ShaderMaterial): THREE.Material | null {
     const u = src.uniforms;
     if (!u.uFogColor || !u.uFogDeepColor || !u.uFogDensity || !u.uTime) return null;
-    const fog = uniformColor(u.uFogColor, '#243044');
-    const deep = uniformColor(u.uFogDeepColor, '#131b2b');
-    const density = uniformNumber(u.uFogDensity, 0.0115);
-    const time = uniformNumber(u.uTime, 0);
-    const wind = u.uWind ? uniformNumber(u.uWind, 1) : null;
-    const sun = u.uSun ? uniformNumber(u.uSun, 1) : null;
-    const sunColor = u.uSunColor ? uniformColor(u.uSunColor, '#fff2d0') : null;
+    const fog = uniformColor(src, u.uFogColor, '#243044');
+    const deep = uniformColor(src, u.uFogDeepColor, '#131b2b');
+    const density = uniformNumber(src, u.uFogDensity, 0.0115);
+    const time = uniformNumber(src, u.uTime, 0);
+    const wind = u.uWind ? uniformNumber(src, u.uWind, 1) : null;
+    const sun = u.uSun ? uniformNumber(src, u.uSun, 1) : null;
+    const sunColor = u.uSunColor ? uniformColor(src, u.uSunColor, '#fff2d0') : null;
 
     const world = tsl.positionWorld;
     const driftX = time.mul(wind ? wind.mul(0.08).add(0.14) : 0.14);
@@ -153,8 +185,6 @@ export function createWebGPUCompat(webgpu: WebGPUModule, tsl: TSLModule): WebGPU
     const inner = tsl.smoothstep(2.6, 4.4, radial);
     const outer = tsl.float(1).sub(tsl.smoothstep(5.8, 11.4, radial));
     const densityNorm = tsl.clamp(density.sub(0.006).div(0.028), 0.14, 1.5);
-    // Clear skies sit just above the base density, so keep that thin; rain and
-    // the fog preset push it up and should read as a real bank of mist.
     const thick = tsl.smoothstep(0.016, 0.032, density);
     const alpha = tsl.clamp(
       bank
@@ -186,29 +216,22 @@ export function createWebGPUCompat(webgpu: WebGPUModule, tsl: TSLModule): WebGPU
     const weatherSky = u.top && u.bot && u.sunDir;
     if (!envSky && !weatherSky) return null;
 
-    const toColorNode = (uniform: { value: unknown } | undefined, fallback: string) => {
-      const value =
-        uniform?.value instanceof THREE.Color ? uniform.value : new THREE.Color(fallback);
-      const node = tsl.uniform(value.clone());
-      if (uniform) links.push({ source: uniform, node });
-      return node;
-    };
-    const zenith = toColorNode(envSky ? u.uZenith : u.top, '#27476e');
-    const horizon = toColorNode(envSky ? u.uHorizon : u.bot, '#0c0e16');
-    const ground = toColorNode(envSky ? u.uGround : u.bot, '#3a2d20');
-    const glowColor = toColorNode(envSky ? u.uSunGlow : u.uSiteHor, '#ffd394');
+    const zenith = uniformColor(src, envSky ? u.uZenith : u.top, '#27476e');
+    const horizon = uniformColor(src, envSky ? u.uHorizon : u.bot, '#0c0e16');
+    const ground = uniformColor(src, envSky ? u.uGround : u.bot, '#3a2d20');
+    const glowColor = uniformColor(src, envSky ? u.uSunGlow : u.uSiteHor, '#ffd394');
     const sunUniform = envSky ? u.uSunDir : u.sunDir;
     const sunValue =
       sunUniform?.value instanceof THREE.Vector3
         ? sunUniform.value
         : new THREE.Vector3(0.5, 0.8, 0.3);
     const sunDir = tsl.uniform(sunValue.clone());
-    if (sunUniform) links.push({ source: sunUniform, node: sunDir });
+    addLink(src, sunUniform, sunDir);
     const strengthUniform = envSky ? u.uSunStrength : undefined;
     const strength = tsl.uniform(
       strengthUniform && typeof strengthUniform.value === 'number' ? strengthUniform.value : 1
     );
-    if (strengthUniform) links.push({ source: strengthUniform, node: strength });
+    addLink(src, strengthUniform, strength);
 
     const dir = tsl.normalize(tsl.positionLocal);
     const up = dir.y;
@@ -229,17 +252,25 @@ export function createWebGPUCompat(webgpu: WebGPUModule, tsl: TSLModule): WebGPU
     return material;
   }
 
-  function uniformColor(uniform: { value: unknown } | undefined, fallback: string) {
+  function uniformColor(
+    owner: THREE.Material,
+    uniform: { value: unknown } | undefined,
+    fallback: string
+  ) {
     const value = uniform?.value instanceof THREE.Color ? uniform.value : new THREE.Color(fallback);
     const node = tsl.uniform(value.clone());
-    if (uniform) links.push({ source: uniform, node });
+    addLink(owner, uniform, node);
     return node;
   }
 
-  function uniformNumber(uniform: { value: unknown } | undefined, fallback: number) {
+  function uniformNumber(
+    owner: THREE.Material,
+    uniform: { value: unknown } | undefined,
+    fallback: number
+  ) {
     const value = typeof uniform?.value === 'number' ? uniform.value : fallback;
     const node = tsl.uniform(value);
-    if (uniform) links.push({ source: uniform, node });
+    addLink(owner, uniform, node);
     return node;
   }
 
@@ -248,17 +279,17 @@ export function createWebGPUCompat(webgpu: WebGPUModule, tsl: TSLModule): WebGPU
     const u = src.uniforms;
     if (!u.uBaseCol || !u.uHorizonCol || !u.uWeights || !u.uAlpha) return null;
 
-    const base = uniformColor(u.uBaseCol, '#2d3c4e');
-    const horizon = uniformColor(u.uHorizonCol, '#7fa3c4');
-    const glow = uniformColor(u.uGlowCol, '#ff9d5c');
+    const base = uniformColor(src, u.uBaseCol, '#2d3c4e');
+    const horizon = uniformColor(src, u.uHorizonCol, '#7fa3c4');
+    const glow = uniformColor(src, u.uGlowCol, '#ff9d5c');
     const weightsValue =
       u.uWeights.value instanceof THREE.Vector4 ? u.uWeights.value : new THREE.Vector4(1, 0, 0, 0);
     const weights = tsl.uniform(weightsValue.clone());
-    links.push({ source: u.uWeights, node: weights });
-    const seed = uniformNumber(u.uSeed, 0);
-    const alpha = uniformNumber(u.uAlpha, 0.4);
-    const golden = uniformNumber(u.uHor, 0);
-    const night = uniformNumber(u.uNight, 0);
+    addLink(src, u.uWeights, weights);
+    const seed = uniformNumber(src, u.uSeed, 0);
+    const alpha = uniformNumber(src, u.uAlpha, 0.4);
+    const golden = uniformNumber(src, u.uHor, 0);
+    const night = uniformNumber(src, u.uNight, 0);
 
     const local = tsl.positionLocal;
     const ang = tsl.atan(local.z, local.x);
@@ -315,14 +346,14 @@ export function createWebGPUCompat(webgpu: WebGPUModule, tsl: TSLModule): WebGPU
   function tryGroundSheen(src: THREE.ShaderMaterial): THREE.Material | null {
     const u = src.uniforms;
     if (!u.uGroundCol || !u.uOpacity || !u.uGlowCol) return null;
-    const ground = uniformColor(u.uGroundCol, '#0e131d');
-    const glow = uniformColor(u.uGlowCol, '#ff9d5c');
-    const opacity = uniformNumber(u.uOpacity, 0.4);
-    const night = uniformNumber(u.uNight, 0);
-    const golden = uniformNumber(u.uHor, 0);
-    const rain = uniformNumber(u.uRain, 0);
-    const coastal = uniformNumber(u.uCoastal, 0);
-    const time = uniformNumber(u.uTime, 0);
+    const ground = uniformColor(src, u.uGroundCol, '#0e131d');
+    const glow = uniformColor(src, u.uGlowCol, '#ff9d5c');
+    const opacity = uniformNumber(src, u.uOpacity, 0.4);
+    const night = uniformNumber(src, u.uNight, 0);
+    const golden = uniformNumber(src, u.uHor, 0);
+    const rain = uniformNumber(src, u.uRain, 0);
+    const coastal = uniformNumber(src, u.uCoastal, 0);
+    const time = uniformNumber(src, u.uTime, 0);
 
     const r = tsl.uv().sub(0.5).mul(2).length();
     const inside = tsl.float(1).sub(tsl.step(1, r));
@@ -369,12 +400,12 @@ export function createWebGPUCompat(webgpu: WebGPUModule, tsl: TSLModule): WebGPU
   function tryWaterMaterial(src: THREE.ShaderMaterial): THREE.Material | null {
     const u = src.uniforms;
     if (!u.uShallow || !u.uDeep || !u.uTime) return null;
-    const shallow = uniformColor(u.uShallow, '#7fc6d6');
-    const deep = uniformColor(u.uDeep, '#123a52');
-    const time = uniformNumber(u.uTime, 0);
-    const wind = u.uWind ? uniformNumber(u.uWind, 0) : null;
-    const minAlpha = u.uMinAlpha ? uniformNumber(u.uMinAlpha, 0.32) : null;
-    const sun = u.uSun ? uniformNumber(u.uSun, 0) : null;
+    const shallow = uniformColor(src, u.uShallow, '#7fc6d6');
+    const deep = uniformColor(src, u.uDeep, '#123a52');
+    const time = uniformNumber(src, u.uTime, 0);
+    const wind = u.uWind ? uniformNumber(src, u.uWind, 0) : null;
+    const minAlpha = u.uMinAlpha ? uniformNumber(src, u.uMinAlpha, 0.32) : null;
+    const sun = u.uSun ? uniformNumber(src, u.uSun, 0) : null;
 
     const local = tsl.positionLocal;
     const displaced = wind
@@ -415,10 +446,10 @@ export function createWebGPUCompat(webgpu: WebGPUModule, tsl: TSLModule): WebGPU
     if (!isPoints || !u.uTime || !u.uWind || !u.uOpacity || !u.uColor) return null;
     const isRain = src.vertexShader.includes('vec4 aSeed');
 
-    const time = uniformNumber(u.uTime, 0);
-    const wind = uniformNumber(u.uWind, 0);
-    const opacity = uniformNumber(u.uOpacity, 0);
-    const color = uniformColor(u.uColor, '#f2f6ff');
+    const time = uniformNumber(src, u.uTime, 0);
+    const wind = uniformNumber(src, u.uWind, 0);
+    const opacity = uniformNumber(src, u.uOpacity, 0);
+    const color = uniformColor(src, u.uColor, '#f2f6ff');
 
     const seed4 = isRain ? tsl.attribute('aSeed', 'vec4') : null;
     const seed3 = isRain ? null : tsl.attribute('aSeed', 'vec3');
@@ -463,65 +494,24 @@ export function createWebGPUCompat(webgpu: WebGPUModule, tsl: TSLModule): WebGPU
     }
 
     const src = material as THREE.ShaderMaterial;
-    const ocean = tryGlobeOcean(src);
-    if (ocean) {
-      converted.set(material, ocean);
-      replacements.add(ocean);
-      return ocean;
-    }
-    const atmosphere = tryGlobeAtmosphere(src);
-    if (atmosphere) {
-      converted.set(material, atmosphere);
-      replacements.add(atmosphere);
-      return atmosphere;
-    }
-    const sky = trySkyMaterial(src);
-    if (sky) {
-      converted.set(material, sky);
-      replacements.add(sky);
-      return sky;
-    }
-    const mist = tryPlacesMist(src);
-    if (mist) {
-      converted.set(material, mist);
-      replacements.add(mist);
-      return mist;
-    }
-    const ridge = tryHorizonRing(src);
-    if (ridge) {
-      converted.set(material, ridge);
-      replacements.add(ridge);
-      return ridge;
-    }
-    const ground = tryGroundSheen(src);
-    if (ground) {
-      converted.set(material, ground);
-      replacements.add(ground);
-      return ground;
-    }
-    const particles = tryWeatherParticles(src, isPoints);
-    if (particles) {
-      converted.set(material, particles);
-      replacements.add(particles);
-      return particles;
-    }
-    const water = tryWaterMaterial(src);
-    if (water) {
-      converted.set(material, water);
-      replacements.add(water);
-      return water;
-    }
-    const baseColor = findColorUniform(src);
-    const alpha = findAlphaUniform(src);
-    const intensity = findIntensityUniform(src);
+    const specialised =
+      tryGlobeOcean(src) ??
+      tryGlobeAtmosphere(src) ??
+      trySkyMaterial(src) ??
+      tryPlacesMist(src) ??
+      tryHorizonRing(src) ??
+      tryGroundSheen(src) ??
+      tryWeatherParticles(src, isPoints) ??
+      tryWaterMaterial(src);
+    if (specialised) return registerReplacement(material, specialised);
+
+    const baseColor = findUniform(src, COLOR_UNIFORMS, (v) => v instanceof THREE.Color);
+    const alpha = findUniform(src, ALPHA_UNIFORMS, (v) => typeof v === 'number');
+    const intensity = findUniform(src, INTENSITY_UNIFORMS, (v) => typeof v === 'number');
     const baseNode = tsl.uniform(new THREE.Color((baseColor?.value as THREE.Color) ?? '#ffffff'));
-    if (baseColor) links.push({ source: baseColor, node: baseNode });
+    addLink(src, baseColor ?? undefined, baseNode);
     const intensityNode = intensity ? tsl.uniform(intensity.value as number) : null;
-    if (intensity && intensityNode) links.push({ source: intensity, node: intensityNode });
-    // uLit gates unlit glow materials (lamp halos, pools, bulbs) that have no
-    // authored colour uniform. Materials WITH a colour (e.g. the Places cloud
-    // tint) already encode their own day/night value; multiplying them by uLit
-    // made daytime cloud puffs render black.
+    if (intensityNode) addLink(src, intensity ?? undefined, intensityNode);
     const colorNode = intensityNode && !baseColor ? baseNode.mul(intensityNode) : baseNode;
 
     const replacement = isPoints
@@ -531,17 +521,12 @@ export function createWebGPUCompat(webgpu: WebGPUModule, tsl: TSLModule): WebGPU
     if (alpha) {
       const opacityNode = tsl.uniform(alpha.value as number);
       replacement.opacityNode = opacityNode;
-      links.push({ source: alpha, node: opacityNode });
+      addLink(src, alpha, opacityNode);
     }
     replacement.transparent = src.transparent;
-    // Additive GLSL glows fade via shader math; without their alpha expression
-    // a plain node quad would be a harsh full-strength block.
     const additive = src.blending === THREE.AdditiveBlending;
     replacement.opacity = alpha || !additive ? src.opacity : Math.min(src.opacity, 0.18);
     if (additive && !alpha) {
-      // GLSL glows fade with distance from the sprite centre. Reproduce that
-      // shape with a radial alpha falloff so additive quads do not read as
-      // flat rectangular blocks.
       const radial = tsl
         .pow(tsl.max(tsl.float(1).sub(tsl.uv().sub(0.5).mul(2).length()), 0), 1.5)
         .mul(replacement.opacity);
@@ -555,48 +540,62 @@ export function createWebGPUCompat(webgpu: WebGPUModule, tsl: TSLModule): WebGPU
     replacement.toneMapped = src.toneMapped;
     replacement.vertexColors = src.vertexColors;
 
-    converted.set(material, replacement);
-    replacements.add(replacement);
-    return replacement;
+    return registerReplacement(material, replacement);
+  }
+
+  function ensureGeometryUvs(geometry: THREE.BufferGeometry | undefined, mat: THREE.Material | THREE.Material[]): void {
+    if (!geometry || geometry.getAttribute('uv') || uvPatched.has(geometry)) return;
+    let needsUv = false;
+    if (Array.isArray(mat)) {
+      for (let i = 0; i < mat.length; i++) {
+        if (materialNeedsUv(mat[i])) {
+          needsUv = true;
+          break;
+        }
+      }
+    } else {
+      needsUv = materialNeedsUv(mat);
+    }
+    if (!needsUv) return;
+    uvPatched.add(geometry);
+    const count = geometry.getAttribute('position')?.count ?? 0;
+    if (count > 0) {
+      geometry.setAttribute('uv', new THREE.BufferAttribute(new Float32Array(count * 2).fill(0.5), 2));
+    }
   }
 
   return {
     adaptScene(root) {
-      root.traverse((object) => {
+      traverseStack.length = 0;
+      traverseStack.push(root);
+      while (traverseStack.length > 0) {
+        const object = traverseStack.pop()!;
+        const children = object.children;
+        for (let i = children.length - 1; i >= 0; i--) {
+          traverseStack.push(children[i]);
+        }
         const candidate = object as THREE.Mesh;
-        if (!candidate.material) return;
+        const mat = candidate.material;
+        if (!mat) continue;
+        ensureGeometryUvs(candidate.geometry, mat);
+        if (adaptedMaterialOf.get(object) === mat) continue;
+
         const isPoints = object instanceof THREE.Points;
-        const materials = Array.isArray(candidate.material)
-          ? candidate.material
-          : [candidate.material];
-
-        // WebGL silently substitutes (0,0) when a texture needs uv but the
-        // geometry has none. three's node path warns instead, so supply a
-        // neutral attribute: centre for point sprites, origin elsewhere.
-        const geometry = candidate.geometry;
-        if (geometry && !geometry.getAttribute('uv') && !uvPatched.has(geometry)) {
-          const needsUv = materials.some((mat) =>
-            UV_MAP_KEYS.some((key) => (mat as unknown as Record<string, unknown>)[key])
-          );
-          if (needsUv) {
-            uvPatched.add(geometry);
-            const count = geometry.getAttribute('position')?.count ?? 0;
-            if (count > 0) {
-              const data = new Float32Array(count * 2).fill(0.5);
-              geometry.setAttribute('uv', new THREE.BufferAttribute(data, 2));
-            }
+        if (Array.isArray(mat)) {
+          for (let i = 0; i < mat.length; i++) {
+            mat[i] = convert(mat[i], isPoints);
           }
-        }
-
-        if (Array.isArray(candidate.material)) {
-          candidate.material = candidate.material.map((mat) => convert(mat, isPoints));
+          adaptedMaterialOf.set(object, mat);
         } else {
-          candidate.material = convert(candidate.material, isPoints);
+          const next = convert(mat, isPoints);
+          candidate.material = next;
+          adaptedMaterialOf.set(object, next);
         }
-      });
+      }
     },
     syncUniforms() {
-      for (const link of links) {
+      for (let i = 0; i < links.length; i++) {
+        const link = links[i];
         const sourceValue = link.source.value;
         if (sourceValue instanceof THREE.Vector4) {
           if (link.node.value instanceof THREE.Vector4) link.node.value.copy(sourceValue);
@@ -615,6 +614,7 @@ export function createWebGPUCompat(webgpu: WebGPUModule, tsl: TSLModule): WebGPU
     dispose() {
       for (const material of replacements) material.dispose();
       replacements.clear();
+      links.length = 0;
     },
   };
 }

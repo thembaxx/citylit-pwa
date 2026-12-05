@@ -70,9 +70,10 @@ function buildAdjacency(vertexCount: number, indices: ArrayLike<number> | null):
   const triangles = triangleCount(indices, vertexCount);
   const degree = new Int32Array(vertexCount + 1);
   for (let t = 0; t < triangles; t++) {
-    const a = vertexAt(indices, t, 0);
-    const b = vertexAt(indices, t, 1);
-    const c = vertexAt(indices, t, 2);
+    const base = t * 3;
+    const a = indices ? indices[base] : base;
+    const b = indices ? indices[base + 1] : base + 1;
+    const c = indices ? indices[base + 2] : base + 2;
     if (a >= 0 && a < vertexCount) degree[a] += 2;
     if (b >= 0 && b < vertexCount) degree[b] += 2;
     if (c >= 0 && c < vertexCount) degree[c] += 2;
@@ -87,23 +88,50 @@ function buildAdjacency(vertexCount: number, indices: ArrayLike<number> | null):
 
   const targets = new Int32Array(running);
   const cursor = new Int32Array(vertexCount);
-  const link = (from: number, to: number) => {
-    if (from < 0 || from >= vertexCount || to < 0 || to >= vertexCount || from === to) return;
-    const slot = offsets[from] + cursor[from];
-    if (slot >= offsets[from + 1]) return;
-    targets[slot] = to;
-    cursor[from]++;
-  };
   for (let t = 0; t < triangles; t++) {
-    const a = vertexAt(indices, t, 0);
-    const b = vertexAt(indices, t, 1);
-    const c = vertexAt(indices, t, 2);
-    link(a, b);
-    link(a, c);
-    link(b, a);
-    link(b, c);
-    link(c, a);
-    link(c, b);
+    const base = t * 3;
+    const a = indices ? indices[base] : base;
+    const b = indices ? indices[base + 1] : base + 1;
+    const c = indices ? indices[base + 2] : base + 2;
+    const validA = a >= 0 && a < vertexCount;
+    const validB = b >= 0 && b < vertexCount;
+    const validC = c >= 0 && c < vertexCount;
+    if (validA && validB && a !== b) {
+      let s = offsets[a] + cursor[a];
+      if (s < offsets[a + 1]) {
+        targets[s] = b;
+        cursor[a]++;
+      }
+      s = offsets[b] + cursor[b];
+      if (s < offsets[b + 1]) {
+        targets[s] = a;
+        cursor[b]++;
+      }
+    }
+    if (validA && validC && a !== c) {
+      let s = offsets[a] + cursor[a];
+      if (s < offsets[a + 1]) {
+        targets[s] = c;
+        cursor[a]++;
+      }
+      s = offsets[c] + cursor[c];
+      if (s < offsets[c + 1]) {
+        targets[s] = a;
+        cursor[c]++;
+      }
+    }
+    if (validB && validC && b !== c) {
+      let s = offsets[b] + cursor[b];
+      if (s < offsets[b + 1]) {
+        targets[s] = c;
+        cursor[b]++;
+      }
+      s = offsets[c] + cursor[c];
+      if (s < offsets[c + 1]) {
+        targets[s] = b;
+        cursor[c]++;
+      }
+    }
   }
   return { offsets, targets };
 }
@@ -118,7 +146,12 @@ export function bakeSurface(
   input: SurfaceBakeInput,
   options: SurfaceBakeOptions = {}
 ): Float32Array {
-  const settings = { ...DEFAULTS, ...options };
+  const cavityStrength = options.cavityStrength ?? DEFAULTS.cavityStrength;
+  const edgeLift = options.edgeLift ?? DEFAULTS.edgeLift;
+  const skyMix = options.skyMix ?? DEFAULTS.skyMix;
+  const smoothPasses = options.smoothPasses ?? DEFAULTS.smoothPasses;
+  const floor = options.floor ?? DEFAULTS.floor;
+  const ceiling = options.ceiling ?? DEFAULTS.ceiling;
   const { positions, normals } = input;
   const vertexCount = Math.floor(positions.length / 3);
   const result = new Float32Array(vertexCount);
@@ -128,51 +161,60 @@ export function bakeSurface(
 
   // Cavity term: how far the neighbours sit along the normal. Positive means
   // the surface folds away from us (a pocket), negative means it crests.
-  const concavity = new Float32Array(vertexCount);
   for (let i = 0; i < vertexCount; i++) {
     const start = offsets[i];
     const end = offsets[i + 1];
-    if (start === end) continue;
+    const i3 = i * 3;
+    const ny = normals[i3 + 1];
+    const sky = 1 - skyMix * (0.5 - 0.5 * ny);
+    if (start === end) {
+      result[i] = sky;
+      continue;
+    }
+    const px = positions[i3];
+    const py = positions[i3 + 1];
+    const pz = positions[i3 + 2];
     let dx = 0;
     let dy = 0;
     let dz = 0;
     for (let k = start; k < end; k++) {
       const j = targets[k] * 3;
-      dx += positions[j] - positions[i * 3];
-      dy += positions[j + 1] - positions[i * 3 + 1];
-      dz += positions[j + 2] - positions[i * 3 + 2];
+      dx += positions[j] - px;
+      dy += positions[j + 1] - py;
+      dz += positions[j + 2] - pz;
     }
-    const length = Math.hypot(dx, dy, dz);
-    if (length < 1e-9) continue;
-    const nx = normals[i * 3];
-    const ny = normals[i * 3 + 1];
-    const nz = normals[i * 3 + 2];
-    concavity[i] = (dx * nx + dy * ny + dz * nz) / length;
-  }
-
-  for (let i = 0; i < vertexCount; i++) {
-    const fold = concavity[i];
+    const lenSq = dx * dx + dy * dy + dz * dz;
+    if (lenSq < 1e-18) {
+      result[i] = sky;
+      continue;
+    }
+    const length = Math.sqrt(lenSq);
+    const fold = (dx * normals[i3] + dy * ny + dz * normals[i3 + 2]) / length;
     const pocket = fold > 0 ? Math.pow(fold, 0.75) : 0;
     const crest = fold < 0 ? Math.pow(-fold, 0.9) : 0;
-    const sky = 1 - settings.skyMix * (0.5 - 0.5 * normals[i * 3 + 1]);
-    result[i] = (1 - settings.cavityStrength * pocket + settings.edgeLift * crest) * sky;
+    result[i] = (1 - cavityStrength * pocket + edgeLift * crest) * sky;
   }
 
-  for (let pass = 0; pass < settings.smoothPasses; pass++) {
-    const next = new Float32Array(result);
-    for (let i = 0; i < vertexCount; i++) {
-      const start = offsets[i];
-      const end = offsets[i + 1];
-      if (start === end) continue;
-      let sum = result[i] * 2;
-      for (let k = start; k < end; k++) sum += result[targets[k]];
-      next[i] = sum / (end - start + 2);
+  if (smoothPasses > 0) {
+    const next = new Float32Array(vertexCount);
+    for (let pass = 0; pass < smoothPasses; pass++) {
+      for (let i = 0; i < vertexCount; i++) {
+        const start = offsets[i];
+        const end = offsets[i + 1];
+        if (start === end) {
+          next[i] = result[i];
+          continue;
+        }
+        let sum = result[i] * 2;
+        for (let k = start; k < end; k++) sum += result[targets[k]];
+        next[i] = sum / (end - start + 2);
+      }
+      result.set(next);
     }
-    result.set(next);
   }
 
   for (let i = 0; i < vertexCount; i++) {
-    result[i] = clamp(result[i], settings.floor, settings.ceiling);
+    result[i] = clamp(result[i], floor, ceiling);
   }
   return result;
 }

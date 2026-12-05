@@ -128,7 +128,7 @@ import {
   sunAltitudeDeg,
   type StreetLampAnchor,
 } from './streetLights';
-import { updateWindowLights, windowLitFraction } from './windowLights';
+import { disposeWindowFacades, updateWindowLights, windowLitFraction } from './windowLights';
 import { collectBeacons, createBeaconMesh } from './beacons';
 import { collectBirdPerchPoints, DaylightBirdsController } from './daylightBirds';
 import { nightPaletteForBiome, type NightPalette } from './nightPalette';
@@ -160,6 +160,21 @@ import {
 } from '../lib/groundAudit';
 import { CinematicCamera, type CinematicCameraDebugState } from './cinematic/CinematicCamera';
 import { DioramaPhysicsController, type PhysicsStats } from './dioramaPhysicsSystem';
+import { CutawayController } from './engine/cutaway';
+import { createDissolveDustRig, type DissolveDustRig } from './engine/dissolveDust';
+import {
+  collectNightEmissives,
+  VehicleNightLightRig,
+  type NightEmissiveSet,
+} from './engine/nightRig';
+import { VisualReviewController, type VisualReviewMode } from './engine/visualReview';
+import {
+  captureGalleryShots as runGalleryCapture,
+  capturePostcardImage,
+  generateThumbnailsAsync as runThumbnailsAsync,
+  generateThumbnailsSync,
+  type CaptureHost,
+} from './engine/captureThumbnails';
 import type {
   PMREMGeneratorLike,
   RendererBackend,
@@ -253,8 +268,6 @@ const LAMP_IGNITE_FLICKER_SECONDS = 0.1;
 
 /** Default night sky. Shared by the background, fog and particles so they stay in sync. */
 const SKY_COLOR = new THREE.Color('#0e0f13');
-
-type VisualReviewMode = 'none' | 'neutral' | 'silhouette' | 'normals' | 'wireframe';
 
 /**
  * A downward surface probe for anything standing in the group.
@@ -363,18 +376,11 @@ export class CitylitEngine {
   /** Fixed pool of streetlamp point lights (see syncStreetLamps). */
   private streetLampPool: THREE.PointLight[] = [];
   private streetLampAnchors: StreetLampAnchor[] = [];
-  /** Fixed pool of small moving vehicle point lights active during night mode. */
-  private static readonly VEHICLE_LIGHT_POOL_SIZE = 4;
-  private vehicleLightPool: THREE.PointLight[] = [];
-  private activeVehicles: THREE.Object3D[] = [];
-  private vehicleLightMix = 0;
-  private readonly vehicleBulbGeo: THREE.BufferGeometry;
-  private readonly vehicleHaloGeo: THREE.BufferGeometry;
-  private readonly vehicleHeadBulbMat: THREE.MeshStandardMaterial;
-  private readonly vehicleTailBulbMat: THREE.MeshStandardMaterial;
-  private readonly vehicleHeadHaloMat: THREE.ShaderMaterial;
-  private readonly tmpVehicleLocal = new THREE.Vector3();
+  /** Fixed pool of moving vehicle emitters & point lights active during night mode. */
+  private readonly vehicleLights: VehicleNightLightRig;
   private readonly visitedNightEmissiveMats = new Set<THREE.Material>();
+  private currentNightEmissives: NightEmissiveSet | null = null;
+  private outgoingNightEmissives: NightEmissiveSet | null = null;
   private coastalWaterMeshes: Array<{ mesh: THREE.Object3D; baseY: number }> = [];
   private coastalTideOffset = 0;
   private readonly daylightBirds: DaylightBirdsController;
@@ -385,6 +391,9 @@ export class CitylitEngine {
     glow: THREE.MeshStandardMaterial[];
     sway: SwayItem[];
     wet: WetMaterialEntry[];
+    nightEmissives: NightEmissiveSet;
+    hoverMeshes: THREE.Object3D[];
+    hoverSphere: THREE.Sphere;
   } | null = null;
   private nightSecondaryIntensity = 1.35;
   private nightPrimaryDistance = 16;
@@ -418,9 +427,7 @@ export class CitylitEngine {
   private readonly directionChevronMat: THREE.MeshBasicMaterial;
   private readonly directionPulse: THREE.Mesh;
   private readonly directionPulseMat: THREE.MeshBasicMaterial;
-  private readonly dustPoints: THREE.Points;
-  private readonly dustGeo: THREE.BufferGeometry;
-  private readonly dustMat: THREE.ShaderMaterial;
+  private readonly dust: DissolveDustRig;
 
   private currentGroup: THREE.Group | null = null;
   /** Landmark currently mounted in currentGroup; activeIndex may lead during a dissolve. */
@@ -466,45 +473,7 @@ export class CitylitEngine {
   private qualityTierResolved = false;
   /** Continuous frame interval from the user cap; 0 keeps adaptive pacing. */
   private fpsCapMs = 0;
-  /** Dev-only additive overdraw heatmap (toggle with ?overdraw=1 or the console). */
-  private overdrawActive = false;
-  private overdrawMaterial: THREE.MeshBasicMaterial | null = null;
-  private overdrawPrevBackground: THREE.Scene['background'] = null;
-  private overdrawPrevShadows = false;
-  /** Temporary internal review modes, used by the visual capture harness. */
-  private visualReviewMode: VisualReviewMode = 'none';
-  private visualReviewReturnTheme: ResolvedTheme | null = null;
-  private visualReviewReturnBackground: THREE.Scene['background'] = null;
-  private visualReviewReturnFog: THREE.Scene['fog'] = null;
-  private visualReviewReturnOverride: THREE.Material | null = null;
-  private visualReviewReturnShadows = false;
-  private visualReviewPrevBackground: THREE.Scene['background'] = null;
-  private visualReviewPrevFog: THREE.Scene['fog'] = null;
-  private readonly visualReviewBackground = new THREE.Color('#f7f7f4');
-  private visualReviewPrevOverride: THREE.Material | null = null;
-  private visualReviewPrevShadows = false;
-  private visualReviewPrevVisibility: Array<[THREE.Object3D, boolean]> = [];
-  private visualReviewPrevMaterials: Array<[THREE.Mesh, THREE.Material | THREE.Material[]]> = [];
-  private visualReviewCameraPosition: THREE.Vector3 | null = null;
-  private visualReviewCameraTarget: THREE.Vector3 | null = null;
-  private visualReviewControlsEnabled: boolean | null = null;
-  private visualReviewDamping: boolean | null = null;
-  private visualReviewDampingFactor: number | null = null;
-  private visualReviewMinDistance: number | null = null;
-  private visualReviewMaxDistance: number | null = null;
-  private visualReviewMinPolarAngle: number | null = null;
-  private visualReviewMaxPolarAngle: number | null = null;
-  private visualReviewMinAzimuthAngle: number | null = null;
-  private visualReviewMaxAzimuthAngle: number | null = null;
-  private visualReviewRotateSpeed: number | null = null;
-  private visualReviewZoomSpeed: number | null = null;
-  private visualReviewCameraFov: number | null = null;
-  private visualReviewCameraNear: number | null = null;
-  private visualReviewCameraFar: number | null = null;
-  private visualReviewAutoRotate: boolean | null = null;
-  private silhouetteReviewMaterial: THREE.MeshBasicMaterial | null = null;
-  private normalReviewMaterial: THREE.MeshNormalMaterial | null = null;
-  private wireframeReviewMaterial: THREE.MeshBasicMaterial | null = null;
+  private readonly visualReview: VisualReviewController;
   private exposureSampleRT: THREE.WebGLRenderTarget | null = null;
   private exposureReadPending = false;
   private exposureReadCounter = 0;
@@ -531,6 +500,8 @@ export class CitylitEngine {
   private readonly hoverRaycaster = new THREE.Raycaster();
   private readonly hoverNdc = new THREE.Vector2();
   private readonly hoverHits: THREE.Intersection[] = [];
+  private activeHoverMeshes: THREE.Object3D[] = [];
+  private readonly hoverBoundsSphere = new THREE.Sphere();
   private autoScaleTimer = 0;
   private autoScaleSamples = 0;
   private autoScaleAcc = 0;
@@ -545,6 +516,9 @@ export class CitylitEngine {
       glow: THREE.MeshStandardMaterial[];
       sway: SwayItem[];
       wet: WetMaterialEntry[];
+      nightEmissives: NightEmissiveSet;
+      hoverMeshes: THREE.Object3D[];
+      hoverSphere: THREE.Sphere;
     }
   >();
   private readonly prewarmInFlight = new Set<number>();
@@ -660,20 +634,7 @@ export class CitylitEngine {
   private pinDropMode = false;
   private cutawayActive = false;
   private cutawayAmount = 0;
-  /**
-   * Phase 2 cross-section reveal. A single reusable world-space plane sweeps in
-   * from just beyond the diorama's front face to its middle, cutting away the
-   * camera-facing half so the existing strata/rock geometry reads as a geological
-   * section. Materials are clipped locally (never globally) so markers, stars,
-   * weather and the studio plinth are untouched.
-   */
-  private readonly cutawayPlane = new THREE.Plane(new THREE.Vector3(0, 0, -1), 1e4);
-  private readonly cutawayClippedMaterials = new Set<THREE.Material>();
-  private readonly cutawayCapMat: THREE.ShaderMaterial;
-  private readonly cutawayCap: THREE.Mesh;
-  private cutawayReady = false;
-  private cutawayFrontZ = 1e4;
-  private cutawaySectionZ = 0;
+  private readonly cutaway: CutawayController;
   private activePinCursor = -1;
   private readonly prevFrameCamPos = new THREE.Vector3();
   private readonly dropLocalTmp = new THREE.Vector3();
@@ -719,7 +680,7 @@ export class CitylitEngine {
     // Handle for browser evals and perf measurements.
     (window as { citylitEngine?: CitylitEngine }).citylitEngine = this;
 
-    this.isSoftwareGl = CitylitEngine.detectSoftwareGl();
+    this.isSoftwareGl = detectSoftwareGlBackend();
     const resolved =
       selection ?? createWebGLRendererSelection(this.isSoftwareGl, 'default WebGL renderer');
     this.renderer = createSceneRenderer(resolved);
@@ -1043,55 +1004,7 @@ export class CitylitEngine {
     this.scene.add(this.heroRoot);
     this.daylightBirds = new DaylightBirdsController(this.heroRoot);
 
-    // Cutaway section face. One quad, one shader, no textures: soft horizontal
-    // strata banding that reads as a sliced rock face. It is world-fixed (added
-    // to the scene, not heroRoot) so orbiting does not spin the cut plane.
-    this.cutawayCapMat = new THREE.ShaderMaterial({
-      transparent: true,
-      depthWrite: false,
-      side: THREE.DoubleSide,
-      uniforms: {
-        uAmount: { value: 0 },
-        uTop: { value: new THREE.Color('#6c6355') },
-        uBottom: { value: new THREE.Color('#241f1a') },
-      },
-      vertexShader: /* glsl */ `
-        varying vec2 vUv;
-        void main() {
-          vUv = uv;
-          gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
-        }
-      `,
-      fragmentShader: /* glsl */ `
-        varying vec2 vUv;
-        uniform float uAmount;
-        uniform vec3 uTop, uBottom;
-        void main() {
-          // Gently warped horizontal bands with thin lighter seams: a stylised
-          // sedimentary cross-section, deliberately low contrast.
-          float warp = sin(vUv.x * 9.0) * 0.018 + sin(vUv.x * 23.0 + 1.7) * 0.007;
-          float y = vUv.y + warp;
-          float bands = sin(y * 44.0) * 0.5 + 0.5;
-          float seam = smoothstep(0.46, 0.5, bands) - smoothstep(0.5, 0.54, bands);
-          vec3 col = mix(uBottom, uTop, clamp(y * 0.75 + bands * 0.25, 0.0, 1.0));
-          col += vec3(0.10, 0.085, 0.07) * seam * 0.55;
-          float edge = smoothstep(0.0, 0.06, vUv.x) * (1.0 - smoothstep(0.94, 1.0, vUv.x))
-                     * smoothstep(0.0, 0.04, vUv.y) * (1.0 - smoothstep(0.96, 1.0, vUv.y));
-          // Faint overall so the surviving back half stays readable; stronger
-          // toward the rock base where the section face matters most.
-          float vertical = (1.0 - smoothstep(0.3, 1.0, vUv.y));
-          gl_FragColor = vec4(col, uAmount * (0.10 + 0.26 * vertical) * edge);
-        }
-      `,
-    });
-    this.cutawayCapMat.userData.noDissolve = true;
-    this.cutawayCap = new THREE.Mesh(new THREE.PlaneGeometry(1, 1), this.cutawayCapMat);
-    this.cutawayCap.visible = false;
-    this.cutawayCap.renderOrder = 3;
-    this.cutawayCap.frustumCulled = false;
-    this.cutawayCap.userData.noShadow = true;
-    this.cutawayCap.userData.cannotReceiveAO = true;
-    this.scene.add(this.cutawayCap);
+    this.cutaway = new CutawayController(this.scene);
 
     // Local clipping is opt-in per material; global clipping would also slice
     // markers, star points and weather, which must stay whole.
@@ -1102,74 +1015,7 @@ export class CitylitEngine {
     // count never changes between landmarks: a change would recompile every
     // material on the frame a lamp-heavy diorama swaps in or out.
     this.streetLampPool = createStreetLampPool(this.scene);
-
-    // Fixed-size pool + shared micro emitter resources for night-mode vehicle lights.
-    this.vehicleBulbGeo = new THREE.SphereGeometry(0.044, 8, 6);
-    this.vehicleBulbGeo.userData.sharedResource = true;
-    this.vehicleHaloGeo = new THREE.PlaneGeometry(0.36, 0.36).rotateY(Math.PI / 2);
-    this.vehicleHaloGeo.userData.sharedResource = true;
-    this.vehicleHeadBulbMat = new THREE.MeshStandardMaterial({
-      color: '#fff6d8',
-      emissive: '#ffe7a6',
-      emissiveIntensity: 0,
-      roughness: 0.2,
-      metalness: 0.1,
-    });
-    this.vehicleHeadBulbMat.userData.sharedResource = true;
-    this.vehicleTailBulbMat = new THREE.MeshStandardMaterial({
-      color: '#ff4242',
-      emissive: '#ff2222',
-      emissiveIntensity: 0,
-      roughness: 0.25,
-      metalness: 0.1,
-    });
-    this.vehicleTailBulbMat.userData.sharedResource = true;
-    this.vehicleHeadHaloMat = new THREE.ShaderMaterial({
-      uniforms: {
-        uNightMix: { value: 0 },
-        uTime: WU.t,
-        uDY: WU.dy,
-      },
-      vertexShader: `
-        varying vec2 vUv;
-        varying vec3 vWorldPos;
-        void main() {
-          vUv = uv;
-          vec4 wp = modelMatrix * vec4(position, 1.0);
-          vWorldPos = wp.xyz;
-          gl_Position = projectionMatrix * viewMatrix * wp;
-        }
-      `,
-      fragmentShader: `
-        uniform float uNightMix, uTime, uDY;
-        varying vec2 vUv;
-        varying vec3 vWorldPos;
-        void main() {
-          if (uDY < 90.0 && vWorldPos.y > uDY && vWorldPos.y < 14.0) discard;
-          if (uNightMix <= 0.005) discard;
-          float r = length((vUv - 0.5) * 2.0);
-          if (r >= 1.0) discard;
-          float shimmer = 0.9 + 0.1 * sin(uTime * 4.5 + vWorldPos.x * 2.3 + vWorldPos.z * 1.9);
-          float glow = exp(-r * r * 4.8) * (1.0 - smoothstep(0.12, 1.0, r));
-          float alpha = glow * uNightMix * shimmer * 0.42;
-          gl_FragColor = vec4(vec3(1.0, 0.91, 0.66) * alpha * 1.6, alpha);
-        }
-      `,
-      transparent: true,
-      blending: THREE.AdditiveBlending,
-      depthWrite: false,
-      side: THREE.DoubleSide,
-      toneMapped: false,
-    });
-    this.vehicleHeadHaloMat.userData.sharedResource = true;
-    this.vehicleHeadHaloMat.userData.noDissolve = true;
-    for (let i = 0; i < CitylitEngine.VEHICLE_LIGHT_POOL_SIZE; i++) {
-      const vl = new THREE.PointLight('#ffe8b6', 0, 2.5, 2);
-      vl.castShadow = false;
-      vl.userData.vehicleNightLight = true;
-      this.scene.add(vl);
-      this.vehicleLightPool.push(vl);
-    }
+    this.vehicleLights = new VehicleNightLightRig(this.scene);
 
     this.markerGroup = new THREE.Group();
     this.scene.add(this.markerGroup);
@@ -1285,65 +1131,8 @@ export class CitylitEngine {
     this.directionPulse.renderOrder = 3;
     this.directionGroup.add(this.directionPulse);
 
-    // Dissolve dust particles (100% GPU shader animation)
-    const DN = 160;
-    const dustData = new Float32Array(DN * 3);
-    for (let i = 0; i < DN; i++) {
-      dustData[i * 3] = i;
-      dustData[i * 3 + 1] = 1 + (i % 7) * 0.9;
-      dustData[i * 3 + 2] = ((i % 9) - 4) * 0.16;
-    }
-    this.dustGeo = new THREE.BufferGeometry()
-      .setAttribute('position', new THREE.BufferAttribute(new Float32Array(DN * 3), 3))
-      .setAttribute('aDust', new THREE.BufferAttribute(dustData, 3));
-    this.dustMat = new THREE.ShaderMaterial({
-      transparent: true,
-      depthWrite: false,
-      blending: THREE.NormalBlending,
-      uniforms: {
-        uMap: { value: getSoftTexture() },
-        uColor: { value: SKY_COLOR.clone() },
-        uOpacity: { value: 0 },
-        uElapsed: { value: 0 },
-        uCutY: { value: 100 },
-        uPointScale: { value: 180 },
-      },
-      vertexShader: /* glsl */ `
-        attribute vec3 aDust;
-        uniform float uElapsed;
-        uniform float uCutY;
-        uniform float uPointScale;
-        void main() {
-          float i = aDust.x;
-          float r = aDust.y;
-          vec3 wp = vec3(
-            cos(i * 2.1 + uElapsed * 3.0) * r,
-            uCutY + aDust.z,
-            sin(i * 1.7 + uElapsed * 2.0) * r
-          );
-          vec4 mvPosition = modelViewMatrix * vec4(wp, 1.0);
-          gl_PointSize = clamp((0.28 * uPointScale) / max(1.0, -mvPosition.z), 3.0, 20.0);
-          gl_Position = projectionMatrix * mvPosition;
-        }
-      `,
-      fragmentShader: /* glsl */ `
-        uniform sampler2D uMap;
-        uniform vec3 uColor;
-        uniform float uOpacity;
-        void main() {
-          vec4 tex = texture2D(uMap, gl_PointCoord);
-          if (tex.a < 0.02) discard;
-          gl_FragColor = vec4(uColor, tex.a * uOpacity);
-        }
-      `,
-    });
-    this.dustMat.userData.noDissolve = true;
-    this.dustPoints = new THREE.Points(this.dustGeo, this.dustMat);
-    this.dustPoints.frustumCulled = false;
-    this.dustPoints.visible = false;
-    this.dustPoints.userData.noShadow = true;
-    this.dustPoints.userData.cannotReceiveAO = true;
-    this.scene.add(this.dustPoints);
+    this.dust = createDissolveDustRig(160, 0.9, SKY_COLOR);
+    this.scene.add(this.dust.points);
 
     // Weather, Wind Particles, Horizon Scenery & Globe sub-controllers
     this.weather = createWeatherScene(this.scene);
@@ -1364,14 +1153,30 @@ export class CitylitEngine {
     );
     this.scene.add(this.places.group);
 
+    this.visualReview = new VisualReviewController({
+      scene: this.scene,
+      renderer: this.renderer,
+      camera: this.camera,
+      controls: this.controls,
+      heroRoot: this.heroRoot,
+      studioShadow: this.studioShadow,
+      getCurrentGroup: () => this.currentGroup,
+      getTheme: () => this.theme,
+      setTheme: (theme, immediate) => this.setTheme(theme, immediate),
+      computeFormBounds: (group) => this.computeDioramaBounds(group, false, true),
+      clearCameraGoal: () => {
+        this.camGoal = null;
+        this.camGoalT = 1;
+        this.camSpringV = 0;
+        this.camGoalOrbital = false;
+        this.targetGoalActive = false;
+      },
+    });
+
     this.initialiseQuality();
     this.bindEvents(canvas);
     this.lastTick = performance.now();
     this.scheduleNextFrame();
-  }
-
-  private static detectSoftwareGl(): boolean {
-    return detectSoftwareGlBackend();
   }
 
   private createMarkerTexture(): THREE.CanvasTexture {
@@ -1951,123 +1756,22 @@ export class CitylitEngine {
    * vehicles for moving point-light animation.
    */
   spawnVehicleNightLights(root: THREE.Object3D | null = this.currentGroup): void {
-    const isCurrent = root === this.currentGroup;
-    if (isCurrent) this.activeVehicles = [];
-    if (!root) return;
-
-    const nightMode = this.isNightModeActive();
-    root.traverse((obj) => {
-      if (obj.userData.isVehicle !== true) return;
-      if (isCurrent) this.activeVehicles.push(obj);
-
-      let rig = obj.getObjectByName('engine-vehicle-night-lights') as THREE.Group | undefined;
-      if (nightMode && !rig) {
-        rig = new THREE.Group();
-        rig.name = 'engine-vehicle-night-lights';
-        for (const z of [-0.13, 0.13]) {
-          const headBulb = new THREE.Mesh(this.vehicleBulbGeo, this.vehicleHeadBulbMat);
-          headBulb.position.set(0.525, 0.13, z);
-          headBulb.castShadow = false;
-          headBulb.receiveShadow = false;
-          headBulb.userData.noShadow = true;
-          headBulb.userData.cannotReceiveAO = true;
-          headBulb.userData.noDissolve = true;
-          rig.add(headBulb);
-
-          const halo = new THREE.Mesh(this.vehicleHaloGeo, this.vehicleHeadHaloMat);
-          halo.position.set(0.57, 0.13, z);
-          halo.castShadow = false;
-          halo.receiveShadow = false;
-          halo.renderOrder = 4;
-          halo.userData.noShadow = true;
-          halo.userData.cannotReceiveAO = true;
-          halo.userData.noDissolve = true;
-          rig.add(halo);
-
-          const tailBulb = new THREE.Mesh(this.vehicleBulbGeo, this.vehicleTailBulbMat);
-          tailBulb.position.set(-0.525, 0.15, z);
-          tailBulb.scale.setScalar(0.85);
-          tailBulb.castShadow = false;
-          tailBulb.receiveShadow = false;
-          tailBulb.userData.noShadow = true;
-          tailBulb.userData.cannotReceiveAO = true;
-          tailBulb.userData.noDissolve = true;
-          rig.add(tailBulb);
-        }
-        obj.add(rig);
-      }
-      if (rig) {
-        rig.visible = nightMode;
-        // Cache the reference: the per-frame animation loop otherwise walks
-        // every active car's subtree with getObjectByName() at 60 fps.
-        obj.userData.nightLightRig = rig;
-      }
-    });
+    this.vehicleLights.spawn(root, this.currentGroup, this.isNightModeActive());
   }
 
-  /**
-   * Animate spawned vehicle headlight/taillight intensities and bind the fixed
-   * vehicle PointLight pool to active cars as they travel in night mode.
-   */
   animateVehicleNightLights(dt: number, immediate = false): void {
-    const heroActive = this.heroRoot.visible && !this.globe.isOpen && !this.places.isOpen;
-    const nightMode = this.isNightModeActive();
-    const targetMix = nightMode ? 1 : 0;
-    const rate = immediate || this.motionScale === 0 ? 1 : Math.min(1, dt * 5.2);
-    this.vehicleLightMix += (targetMix - this.vehicleLightMix) * rate;
-
-    if (nightMode && heroActive && this.currentGroup) {
-      let needsSync = false;
-      for (let i = 0; i < this.activeVehicles.length; i++) {
-        const rig = this.activeVehicles[i].userData.nightLightRig as THREE.Group | undefined;
-        if (!rig || !rig.visible) {
-          needsSync = true;
-          break;
-        }
-      }
-      if (needsSync || this.activeVehicles.length === 0) {
-        this.spawnVehicleNightLights(this.currentGroup);
-      }
-    } else if (!nightMode && this.activeVehicles.length > 0) {
-      for (let i = 0; i < this.activeVehicles.length; i++) {
-        const rig = this.activeVehicles[i].userData.nightLightRig as THREE.Group | undefined;
-        if (rig && rig.visible) rig.visible = false;
-      }
-    }
-
-    const overcastBoost = this.isStudio() ? 0 : this.weather.current.cover * 0.3;
-    WU.vehicleNightLit.value = Math.min(1, Math.max(this.vehicleLightMix, overcastBoost));
-
-    const shimmer = 0.92 + 0.08 * Math.sin(this.shaderTime * 4.8);
-    const brakePulse = 0.85 + 0.15 * Math.sin(this.shaderTime * 2.1);
-    this.vehicleHeadBulbMat.emissiveIntensity = this.vehicleLightMix * 2.1 * shimmer;
-    this.vehicleTailBulbMat.emissiveIntensity = this.vehicleLightMix * 1.85 * brakePulse;
-    this.vehicleHeadHaloMat.uniforms.uNightMix.value = this.vehicleLightMix;
-
-    if (heroActive && nightMode && this.activeVehicles.length > 0) {
-      this.heroRoot.updateWorldMatrix(true, true);
-    }
-    const activeLightLimit =
-      this.isSoftwareGl || this.qualityIndex >= 2
-        ? Math.min(2, this.vehicleLightPool.length)
-        : this.vehicleLightPool.length;
-
-    for (let i = 0; i < this.vehicleLightPool.length; i++) {
-      const vl = this.vehicleLightPool[i];
-      const vehicle =
-        heroActive && nightMode && i < activeLightLimit && i < this.activeVehicles.length
-          ? this.activeVehicles[i]
-          : undefined;
-      if (vehicle && this.vehicleLightMix > 0.01) {
-        this.tmpVehicleLocal.set(0.88, 0.24, 0).applyMatrix4(vehicle.matrixWorld);
-        vl.position.copy(this.tmpVehicleLocal);
-        const carPulse = 0.86 + 0.14 * Math.sin(this.shaderTime * (3.4 + i * 0.75) + i * 1.9);
-        const goal = this.vehicleLightMix * 0.45 * carPulse;
-        vl.intensity = immediate ? goal : vl.intensity + (goal - vl.intensity) * rate;
-      } else {
-        vl.intensity = immediate ? 0 : vl.intensity + (0 - vl.intensity) * rate;
-      }
-    }
+    this.vehicleLights.animate({
+      dt,
+      immediate,
+      motionScale: this.motionScale,
+      shaderTime: this.shaderTime,
+      heroRoot: this.heroRoot,
+      currentGroup: this.currentGroup,
+      heroActive: this.heroRoot.visible && !this.globe.isOpen && !this.places.isOpen,
+      nightMode: this.isNightModeActive(),
+      overcastBoost: this.isStudio() ? 0 : this.weather.current.cover * 0.3,
+      lowPower: this.isSoftwareGl || this.qualityIndex >= 2,
+    });
   }
 
   /**
@@ -2136,52 +1840,42 @@ export class CitylitEngine {
       this.lastGlowLit = glowKey;
       const visited = this.visitedNightEmissiveMats;
       visited.clear();
+      const windowIntensityMul = nightHours ? (0.06 + windowGlow * 1.55) * windowHaze : 0;
+      const lampIntensityMul = nightHours ? 0.35 + lampGlow * 1.35 : 0;
+      const glowIntensityMul = 0.15 + litStrength * 1.45;
 
-      const applyMat = (mat: THREE.Material, forceStreetLamp = false) => {
-        if (visited.has(mat)) return;
-        visited.add(mat);
-        if (mat === this.ringMat) return;
-        if (mat instanceof THREE.MeshStandardMaterial) {
-          const baseI = (mat.userData.i as number | undefined) ?? 1;
-          if (mat.userData.windowLit) {
-            mat.emissiveIntensity = nightHours
-              ? baseI * (0.06 + windowGlow * 1.55) * windowHaze
-              : 0;
-          } else if (mat.userData.streetLampEmissive || forceStreetLamp) {
-            mat.emissiveIntensity = nightHours ? baseI * (0.35 + lampGlow * 1.35) : 0;
-          } else if (glowMaterials.includes(mat)) {
-            mat.emissiveIntensity = baseI * (0.15 + litStrength * 1.45);
-          }
+      const applyEmissiveSet = (set: NightEmissiveSet | null | undefined) => {
+        if (!set) return;
+        for (let i = 0; i < set.windows.length; i++) {
+          const mat = set.windows[i];
+          if (visited.has(mat)) continue;
+          visited.add(mat);
+          mat.emissiveIntensity = ((mat.userData.i as number | undefined) ?? 1) * windowIntensityMul;
+        }
+        for (let i = 0; i < set.lamps.length; i++) {
+          const mat = set.lamps[i];
+          if (visited.has(mat)) continue;
+          visited.add(mat);
+          mat.emissiveIntensity = ((mat.userData.i as number | undefined) ?? 1) * lampIntensityMul;
         }
       };
 
-      const scanGroup = (group: THREE.Object3D | null | undefined) => {
-        if (!group) return;
-        group.traverse((obj) => {
-          const anyObj = obj as THREE.Object3D & { material?: THREE.Material | THREE.Material[] };
-          if (!anyObj.material) return;
-          const isLampObj = Boolean(obj.userData.isStreetLamp);
-          const mats = Array.isArray(anyObj.material) ? anyObj.material : [anyObj.material];
-          for (let i = 0; i < mats.length; i++) {
-            const mat = mats[i];
-            if (!mat) continue;
-            if (isLampObj || mat.userData.windowLit || mat.userData.streetLampEmissive) {
-              applyMat(mat, isLampObj);
-            }
-          }
-        });
-      };
-
-      scanGroup(this.currentGroup);
-      scanGroup(this.outgoingGroup);
+      applyEmissiveSet(this.currentNightEmissives);
+      applyEmissiveSet(this.outgoingNightEmissives);
       for (const cached of this.landmarkCache.values()) {
-        scanGroup(cached.group);
+        applyEmissiveSet(cached.nightEmissives);
         for (let i = 0; i < cached.glow.length; i++) {
-          applyMat(cached.glow[i]);
+          const mat = cached.glow[i];
+          if (visited.has(mat) || mat === this.ringMat) continue;
+          visited.add(mat);
+          mat.emissiveIntensity = ((mat.userData.i as number | undefined) ?? 1) * glowIntensityMul;
         }
       }
       for (let i = 0; i < glowMaterials.length; i++) {
-        applyMat(glowMaterials[i]);
+        const mat = glowMaterials[i];
+        if (visited.has(mat) || mat === this.ringMat) continue;
+        visited.add(mat);
+        mat.emissiveIntensity = ((mat.userData.i as number | undefined) ?? 1) * glowIntensityMul;
       }
     }
 
@@ -2686,6 +2380,24 @@ export class CitylitEngine {
     return group;
   }
 
+  private collectHoverTargetData(group: THREE.Group): {
+    meshes: THREE.Object3D[];
+    sphere: THREE.Sphere;
+  } {
+    const meshes: THREE.Object3D[] = [];
+    group.traverse((obj) => {
+      if (!(obj instanceof THREE.Mesh) || !obj.visible) return;
+      if (obj.userData.noDissolve && obj.userData.noShadow && obj.userData.cannotReceiveAO) {
+        return;
+      }
+      meshes.push(obj);
+    });
+    const sphere = new THREE.Sphere();
+    this.computeDioramaBounds(group, false, false).getBoundingSphere(sphere);
+    sphere.radius = Math.max(2.5, sphere.radius + 0.6);
+    return { meshes, sphere };
+  }
+
   /**
    * Build and compile a single upcoming/previous landmark while idle and hold up
    * to 4 entries in an LRU pool so switches cost neither a rebuild nor a shader link.
@@ -2706,19 +2418,38 @@ export class CitylitEngine {
     const savedGlow = glowMaterials.slice();
     const savedSway = swayItems.slice();
     const savedWet = wetMaterials.slice();
-    const group = this.buildLandmarkGroup(targetIndex);
-    const entry = {
-      group,
-      glow: glowMaterials.slice(savedGlow.length),
-      sway: swayItems.slice(savedSway.length),
-      wet: wetMaterials.slice(savedWet.length),
+    let group: THREE.Group;
+    let entry: {
+      group: THREE.Group;
+      glow: THREE.MeshStandardMaterial[];
+      sway: SwayItem[];
+      wet: WetMaterialEntry[];
+      nightEmissives: NightEmissiveSet;
+      hoverMeshes: THREE.Object3D[];
+      hoverSphere: THREE.Sphere;
     };
-    glowMaterials.length = 0;
-    for (const m of savedGlow) glowMaterials.push(m);
-    swayItems.length = 0;
-    for (const s of savedSway) swayItems.push(s);
-    wetMaterials.length = 0;
-    for (const w of savedWet) wetMaterials.push(w);
+    try {
+      group = this.buildLandmarkGroup(targetIndex);
+      const hoverData = this.collectHoverTargetData(group);
+      entry = {
+        group,
+        glow: glowMaterials.slice(savedGlow.length),
+        sway: swayItems.slice(savedSway.length),
+        wet: wetMaterials.slice(savedWet.length),
+        nightEmissives: collectNightEmissives(group, this.ringMat),
+        hoverMeshes: hoverData.meshes,
+        hoverSphere: hoverData.sphere,
+      };
+    } catch {
+      return;
+    } finally {
+      glowMaterials.length = 0;
+      for (const m of savedGlow) glowMaterials.push(m);
+      swayItems.length = 0;
+      for (const s of savedSway) swayItems.push(s);
+      wetMaterials.length = 0;
+      for (const w of savedWet) wetMaterials.push(w);
+    }
 
     while (this.landmarkCache.size >= 4) {
       const oldestKey = this.landmarkCache.keys().next().value;
@@ -2790,6 +2521,9 @@ export class CitylitEngine {
       glow: THREE.MeshStandardMaterial[];
       sway: SwayItem[];
       wet: WetMaterialEntry[];
+      nightEmissives: NightEmissiveSet;
+      hoverMeshes: THREE.Object3D[];
+      hoverSphere: THREE.Sphere;
     } | null
   ): void {
     if (!dynamic || this.landmarkCache.has(index)) {
@@ -2801,6 +2535,9 @@ export class CitylitEngine {
       glow: dynamic.glow,
       sway: dynamic.sway,
       wet: dynamic.wet,
+      nightEmissives: dynamic.nightEmissives,
+      hoverMeshes: dynamic.hoverMeshes,
+      hoverSphere: dynamic.hoverSphere,
     });
     while (this.landmarkCache.size > 4) {
       const oldestKey = this.landmarkCache.keys().next().value;
@@ -2874,7 +2611,7 @@ export class CitylitEngine {
     this.dissolveT = 0;
     this.pendingIndex = null;
     WU.dy.value = 100;
-    this.dustPoints.visible = false;
+    this.dust.hide();
     if (this.currentGroup) setContactShadowFade(this.currentGroup, 1);
   }
 
@@ -2885,34 +2622,28 @@ export class CitylitEngine {
    */
   private stepSwitchDissolve(dt: number): void {
     if (this.dissolvePhase === 0) return;
-    // The hero is hidden behind the Places/Globe stage. Still perform the
-    // pending swap, but skip the visual cut so we don't wipe the active stage.
     if (this.places.isOpen || this.globe.isOpen) {
       const cut = WU.dy.value;
       const pending = this.pendingIndex;
       this.dissolvePhase = 0;
       this.dissolveT = 0;
       this.pendingIndex = null;
-      this.dustPoints.visible = false;
+      this.dust.hide();
       if (pending !== null) this.showLandmarkImmediate(pending);
       WU.dy.value = cut;
       if (this.currentGroup) setContactShadowFade(this.currentGroup, 1);
       return;
     }
-    // Dust-dissolve landmark switch + choreographed orbital settle (GPU uniforms)
     if (this.dissolvePhase === 1) {
       this.dissolveT += dt * 2.2;
       const cutY = Math.max(-0.5, 9 * (1 - this.dissolveT));
       WU.dy.value = cutY;
       setContactShadowFade(this.currentGroup, Math.max(0, 1 - Math.min(1, this.dissolveT)));
-      this.dustPoints.visible = true;
-      this.dustMat.uniforms.uColor.value.copy(this.scene.background as THREE.Color);
-      this.dustMat.uniforms.uOpacity.value = Math.sin(Math.min(1, this.dissolveT) * Math.PI) * 0.9;
-      this.dustMat.uniforms.uElapsed.value = this.elapsed;
-      this.dustMat.uniforms.uCutY.value = cutY;
-      this.dustMat.uniforms.uPointScale.value = Math.min(
-        260,
-        Math.max(100, window.innerHeight * 0.22)
+      this.dust.show(
+        this.scene.background as THREE.Color,
+        Math.sin(Math.min(1, this.dissolveT) * Math.PI) * 0.9,
+        this.elapsed,
+        cutY
       );
       if (this.dissolveT >= 1) {
         if (this.pendingIndex !== null) {
@@ -2926,7 +2657,7 @@ export class CitylitEngine {
         } else {
           this.dissolvePhase = 0;
           WU.dy.value = 100;
-          this.dustPoints.visible = false;
+          this.dust.hide();
         }
       }
     } else if (this.dissolvePhase === 2) {
@@ -2935,98 +2666,36 @@ export class CitylitEngine {
       const cutY = -0.5 + 9.5 * progress;
       WU.dy.value = cutY;
       setContactShadowFade(this.currentGroup, progress);
-      this.dustPoints.visible = true;
-      this.dustMat.uniforms.uColor.value.copy(this.scene.background as THREE.Color);
-      this.dustMat.uniforms.uOpacity.value = Math.sin(progress * Math.PI) * 0.85;
-      this.dustMat.uniforms.uElapsed.value = this.elapsed;
-      this.dustMat.uniforms.uCutY.value = cutY;
-      this.dustMat.uniforms.uPointScale.value = Math.min(
-        260,
-        Math.max(100, window.innerHeight * 0.22)
+      this.dust.show(
+        this.scene.background as THREE.Color,
+        Math.sin(progress * Math.PI) * 0.85,
+        this.elapsed,
+        cutY
       );
       if (this.dissolveT >= 1) {
         this.dissolvePhase = 0;
         WU.dy.value = 100;
         setContactShadowFade(this.currentGroup, 1);
-        this.dustPoints.visible = false;
+        this.dust.hide();
       }
     }
   }
 
   private resetCutawayOffsets(): void {
-    this.cutawayReady = false;
     this.cutawayAmount = 0;
-    this.cutawayCap.visible = false;
-    this.cutawayCapMat.uniforms.uAmount.value = 0;
-    // Park the plane just beyond any diorama so a disabled cutaway clips nothing.
-    this.cutawayPlane.constant = 1e4;
+    this.cutaway.reset();
   }
 
-  /**
-   * Rebuild the section geometry for the newly shown landmark. Instead of
-   * lifting upper meshes apart, we attach one reusable clipping plane to the
-   * landmark's own materials (shared materials are tracked once for the whole
-   * session) and size a procedural cut-face to the hero bounds. No new assets,
-   * no per-frame allocation, and sky/horizon/markers keep their own materials.
-   */
   private computeCutawayEntries(group: THREE.Group): void {
-    this.cutawayReady = false;
     this.cutawayAmount = 0;
-    this.cutawayCap.visible = false;
-    this.cutawayCapMat.uniforms.uAmount.value = 0;
-    const heroBox = this.computeDioramaBounds(group);
-    if (heroBox.isEmpty()) return;
-
-    heroBox.getSize(this.dropSizeTmp);
-    heroBox.getCenter(this.dropCenterTmp);
-    const sizeX = Math.max(1, this.dropSizeTmp.x);
-    const sizeY = Math.max(0.8, this.dropSizeTmp.y);
-
-    // Sweep from just in front of the hero to a little past its middle, so the
-    // front half is removed and the sliced strata face is exposed.
-    this.cutawayFrontZ = heroBox.max.z + Math.max(1, sizeX * 0.12);
-    this.cutawaySectionZ = heroBox.min.z + this.dropSizeTmp.z * 0.52;
-    this.cutawayPlane.constant = this.cutawayFrontZ;
-
-    // Size and place the cut face. Scale-only changes reuse one PlaneGeometry.
-    this.cutawayCap.scale.set(sizeX * 1.04, sizeY * 1.06, 1);
-    this.cutawayCap.position.set(this.dropCenterTmp.x, this.dropCenterTmp.y, this.cutawaySectionZ);
-
-    // Collect every material used by the hero group and clip it locally. Cached
-    // materials persist across landmarks, so each is only ever tagged once.
-    group.traverse((node) => {
-      const anyNode = node as THREE.Object3D & {
-        isMesh?: boolean;
-        isPoints?: boolean;
-        isLine?: boolean;
-        material?: THREE.Material | THREE.Material[];
-      };
-      if (!anyNode.isMesh && !anyNode.isPoints && !anyNode.isLine) return;
-      const mat = anyNode.material;
-      if (!mat) return;
-      const list = Array.isArray(mat) ? mat : [mat];
-      for (let i = 0; i < list.length; i++) {
-        const m = list[i];
-        if (this.cutawayClippedMaterials.has(m)) continue;
-        this.cutawayClippedMaterials.add(m);
-        m.clippingPlanes = [this.cutawayPlane];
-        m.needsUpdate = true;
-      }
-    });
-    this.cutawayReady = true;
+    this.cutaway.prepare(group, this.computeDioramaBounds(group));
   }
 
-  /** Drive the sweep plane + cut face from the single eased cutaway amount. */
   private applyCutawayAmount(amount: number): void {
-    this.cutawayPlane.constant = THREE.MathUtils.lerp(
-      this.cutawayFrontZ,
-      this.cutawaySectionZ,
-      amount
+    this.cutaway.applyAmount(
+      amount,
+      this.heroRoot.visible && !this.globe.isOpen && !this.places.isOpen
     );
-    this.cutawayCap.position.z = this.cutawayPlane.constant;
-    this.cutawayCapMat.uniforms.uAmount.value = amount;
-    this.cutawayCap.visible =
-      amount > 0.01 && this.heroRoot.visible && !this.globe.isOpen && !this.places.isOpen;
   }
 
   showLandmarkImmediate(index: number): void {
@@ -3035,12 +2704,10 @@ export class CitylitEngine {
       this.lastTick = performance.now();
       this.scheduleNextFrame();
     }
-    // The departing diorama returns to the LRU pool instead of being disposed,
-    // so revisiting a landmark is a cache hit rather than a rebuild: no new
-    // materials, no shader recompiles, no multi-hundred-millisecond swap frame.
     const prevIndex = this.currentGroupIndex;
     const prevGroup = this.currentGroup;
     const prevDynamic = this.currentDynamic;
+    const wasEmpty = !prevGroup;
     this.activeIndex = index;
     this.currentGroupIndex = index;
     this.lastSwitchAt = this.elapsed;
@@ -3055,6 +2722,7 @@ export class CitylitEngine {
       this.heroRoot.remove(out);
       this.disposeTransientResources(out);
       this.outgoingGroup = null;
+      this.outgoingNightEmissives = null;
     }
     resetSceneDynamicLists(this.ringMat);
     const cached = this.landmarkCache.get(index);
@@ -3072,26 +2740,37 @@ export class CitylitEngine {
         this.currentGroup = new THREE.Group();
       }
     }
-    // Fit-to-stand is finalised after the group's visibility/contact-shadow
-    // state is settled (see below), just before it is mounted.
+    const nightEmissives =
+      cached?.nightEmissives ?? collectNightEmissives(this.currentGroup, this.ringMat);
+    const hoverData = cached
+      ? { meshes: cached.hoverMeshes, sphere: cached.hoverSphere }
+      : this.collectHoverTargetData(this.currentGroup);
+    this.currentNightEmissives = nightEmissives;
+    this.activeHoverMeshes = hoverData.meshes;
+    this.hoverBoundsSphere.copy(hoverData.sphere);
     this.currentDynamic = cached
-      ? { glow: cached.glow.slice(), sway: cached.sway.slice(), wet: cached.wet.slice() }
+      ? {
+          glow: cached.glow.slice(),
+          sway: cached.sway.slice(),
+          wet: cached.wet.slice(),
+          nightEmissives,
+          hoverMeshes: hoverData.meshes,
+          hoverSphere: hoverData.sphere,
+        }
       : {
           glow: glowMaterials.filter((m) => m !== this.ringMat),
           sway: swayItems.slice(),
           wet: wetMaterials.slice(),
+          nightEmissives,
+          hoverMeshes: hoverData.meshes,
+          hoverSphere: hoverData.sphere,
         };
-    // Re-anchor the fixed streetlamp pool to this landmark's fixtures. Because
-    // the light count is constant, swapping between a lamp-heavy and a lamp-free
-    // diorama cannot recompile a single material.
     this.streetLampTint.set(lampTintForBiome(LANDMARKS[index].biome));
     this.nightPalette = nightPaletteForBiome(LANDMARKS[index].biome);
     this.pollutionTintCol.set(this.nightPalette.pollution);
     this.paletteCounterCol.set(this.nightPalette.counter);
     const denseAnchors = collectStreetLampAnchors(this.currentGroup);
     const wanted = Math.min(this.streetLampPool.length, denseAnchors.length);
-    // Spread the pool across the whole diorama instead of lighting only the
-    // first lamp set a builder happened to add.
     this.streetLampAnchors = Array.from(
       { length: wanted },
       (_, i) => denseAnchors[Math.floor(((i + 0.5) * denseAnchors.length) / wanted)]
@@ -3106,16 +2785,12 @@ export class CitylitEngine {
       | undefined;
     const customTrimY = this.currentGroup.userData.plinthTrimY as number | undefined;
     this.plinthRing.geometry = customTrimGeo ?? this.defaultPlinthRingGeo;
-    // A pilot plinth lights its own silhouette edge; every other site uses the
-    // glow around the cut block.
     this.plinthRing.position.y = typeof customTrimY === 'number' ? customTrimY : 0;
     const birdPerches = collectBirdPerchPoints(this.currentGroup);
     this.daylightBirds.setSite(LANDMARKS[index].biome, birdPerches, true);
     this.updateDaylightBirds(0, true);
     this.updateFoliageWindSway(0, true);
 
-    // Obstruction beacons for this skyline, drawn as one instanced mesh that the
-    // beacon shader blinks on a shared clock with per-structure phase.
     if (this.beaconMesh) {
       this.heroRoot.remove(this.beaconMesh);
       (this.beaconMesh.material as THREE.Material).dispose();
@@ -3128,12 +2803,8 @@ export class CitylitEngine {
     const lods: THREE.LOD[] = [];
     const animalLods: THREE.Object3D[] = [];
     this.currentGroup.traverse((obj) => {
-      if (obj instanceof THREE.LOD) {
-        lods.push(obj);
-      }
-      if (typeof obj.userData.updateAnimalLod === 'function') {
-        animalLods.push(obj);
-      }
+      if (obj instanceof THREE.LOD) lods.push(obj);
+      if (typeof obj.userData.updateAnimalLod === 'function') animalLods.push(obj);
     });
     this.activeLods = lods;
     this.activeAnimalLods = animalLods;
@@ -3146,22 +2817,18 @@ export class CitylitEngine {
     const lmMeta = LANDMARKS[index];
     const visual = getSiteVisualProfile(lmMeta.k, lmMeta.biome);
     this.activeSiteVisual = visual;
-    const isInitialSwap = !this.currentGroup;
+    const isInitialSwap = wasEmpty;
 
     setContactShadowFade(this.currentGroup, 1);
     ambientAudio.setSiteProfile(
       (this.currentGroup.userData.audioProfile as AmbientSiteProfile | undefined) ?? null
     );
-    this.atmosphere.setSite({
-      key: lmMeta.k,
-      biome: lmMeta.biome,
-    });
+    this.atmosphere.setSite({ key: lmMeta.k, biome: lmMeta.biome });
     this.windParticles.setBiome(lmMeta.biome, lmMeta.k);
     this.horizon.setBiome(lmMeta.biome);
     this.horizon.setSiteTint(visual.skyHorizonTint);
     this.weather.setSiteSkyTint(visual.skyTopTint, visual.skyHorizonTint, isInitialSwap);
     this.weather.setSiteLatitude(lmMeta.coords[0], isInitialSwap);
-    // Re-tint the soft bounce fill, chromatic N8AO shadow ink, plinth trim & dual night point lights.
     setBounceLightBiome(
       this.bounceLight,
       (this.currentGroup.userData.biome as string | undefined) ?? lmMeta.biome
@@ -3192,12 +2859,8 @@ export class CitylitEngine {
     }
     this.applyPostGrade();
 
-    // Some builders reveal large geometry only once contact shadows are armed,
-    // so the build-time fit is confirmed/corrected here with final visibility.
     this.fitGroupToPlinth(this.currentGroup);
     this.heroRoot.add(this.currentGroup);
-    // Re-collect the calibration targets on every mount: cached groups come
-    // back with their authored scales, so the user's factors re-apply cleanly.
     this.refreshPropScaleTargets();
     this.rebuildDebugBounds();
     const initTick = this.currentGroup.userData.tick as
@@ -3226,8 +2889,12 @@ export class CitylitEngine {
     this.cursorStrengthTarget = 0;
     this.lastInteractAt = this.elapsed;
     WU.dy.value = 100;
-    this.dustPoints.visible = false;
-    // Reframes for the active theme (Studio keeps its fixed isometric shot).
+    this.dust.hide();
+    // Refresh cached hover bounding sphere after fitGroupToPlinth + tick
+    this.computeDioramaBounds(this.currentGroup, false, false).getBoundingSphere(
+      this.hoverBoundsSphere
+    );
+    this.hoverBoundsSphere.radius = Math.max(2.5, this.hoverBoundsSphere.radius + 0.6);
     this.frameCurrentLandmark();
     if (!this.isSoftwareGl && !this.isStudio()) {
       const box = this.computeDioramaBounds(this.currentGroup);
@@ -3374,7 +3041,7 @@ export class CitylitEngine {
    * Four full-width rows sample both the bright sky and the darker miniature.
    */
   private updateAutoExposure(dt: number): void {
-    if (this.isSoftwareGl || this.qualityIndex >= 2 || this.overdrawActive) return;
+    if (this.isSoftwareGl || this.qualityIndex >= 2 || this.visualReview.overdrawActive) return;
     if (!this.renderer.supportsReadback) {
       if (!this.renderer.supportsAsyncReadback || this.exposureReadPending) return;
       if (this.exposureReadCounter++ % 30 !== 0) return;
@@ -3896,285 +3563,15 @@ export class CitylitEngine {
     }
   }
 
-  /**
-   * Dev-only overdraw heatmap. Every surface is drawn as a translucent additive
-   * white layer with depth testing off, so bright areas are where fragments are
-   * shaded repeatedly. Post-processing is bypassed to keep the reading honest.
-   */
   setOverdrawDebug(enabled: boolean): void {
-    if (enabled && this.visualReviewMode !== 'none') return;
-    if (this.overdrawActive === enabled) return;
-    this.overdrawActive = enabled;
-    if (enabled) {
-      if (!this.overdrawMaterial) {
-        this.overdrawMaterial = new THREE.MeshBasicMaterial({
-          color: 0xffffff,
-          transparent: true,
-          opacity: 0.16,
-          blending: THREE.AdditiveBlending,
-          depthTest: false,
-          depthWrite: false,
-          side: THREE.DoubleSide,
-          fog: false,
-          toneMapped: false,
-        });
-      }
-      this.overdrawPrevBackground = this.scene.background;
-      this.overdrawPrevShadows = this.renderer.shadowMap.enabled;
-      this.scene.background = null;
-      this.renderer.shadowMap.enabled = false;
-      this.scene.overrideMaterial = this.overdrawMaterial;
-    } else {
-      this.scene.background = this.overdrawPrevBackground;
-      this.renderer.shadowMap.enabled = this.overdrawPrevShadows;
-      this.scene.overrideMaterial = null;
+    if (this.visualReview.setOverdrawDebug(enabled)) {
+      this.lastInteractAt = this.elapsed;
     }
-    this.lastInteractAt = this.elapsed;
   }
 
-  /**
-   * Switch the live hero scene into a temporary visual-review state. These
-   * modes are intentionally engine-only: they support reproducible internal
-   * QA without adding technical controls to the visitor experience.
-   */
   setVisualReviewMode(mode: VisualReviewMode): void {
-    if (mode === this.visualReviewMode) return;
-    if (this.overdrawActive) this.setOverdrawDebug(false);
-
-    const savedReviewState =
-      this.visualReviewMode === 'none'
-        ? null
-        : {
-            theme: this.visualReviewReturnTheme,
-            background: this.visualReviewReturnBackground,
-            fog: this.visualReviewReturnFog,
-            override: this.visualReviewReturnOverride,
-            shadows: this.visualReviewReturnShadows,
-            cameraPosition: this.visualReviewCameraPosition,
-            cameraTarget: this.visualReviewCameraTarget,
-            cameraFov: this.visualReviewCameraFov,
-            cameraNear: this.visualReviewCameraNear,
-            cameraFar: this.visualReviewCameraFar,
-            autoRotate: this.visualReviewAutoRotate,
-            controlsEnabled: this.visualReviewControlsEnabled,
-            damping: this.visualReviewDamping,
-            dampingFactor: this.visualReviewDampingFactor,
-            minDistance: this.visualReviewMinDistance,
-            maxDistance: this.visualReviewMaxDistance,
-            minPolarAngle: this.visualReviewMinPolarAngle,
-            maxPolarAngle: this.visualReviewMaxPolarAngle,
-            minAzimuthAngle: this.visualReviewMinAzimuthAngle,
-            maxAzimuthAngle: this.visualReviewMaxAzimuthAngle,
-            rotateSpeed: this.visualReviewRotateSpeed,
-            zoomSpeed: this.visualReviewZoomSpeed,
-          };
-    if (this.visualReviewMode !== 'none') {
-      if (this.visualReviewMode !== 'neutral') {
-        this.scene.background =
-          this.visualReviewPrevBackground instanceof THREE.Color
-            ? this.visualReviewPrevBackground.clone()
-            : this.visualReviewPrevBackground;
-        this.scene.fog = this.visualReviewPrevFog?.clone() ?? null;
-        this.scene.overrideMaterial = this.visualReviewPrevOverride;
-        this.renderer.shadowMap.enabled = this.visualReviewPrevShadows;
-      }
-      for (const [mesh, material] of this.visualReviewPrevMaterials) {
-        mesh.material = material;
-        delete mesh.userData.citylitReviewOriginal;
-      }
-      this.visualReviewPrevMaterials = [];
-      for (const [object, visible] of this.visualReviewPrevVisibility) object.visible = visible;
-      this.visualReviewPrevVisibility = [];
-      if (this.visualReviewMode === 'neutral' && this.visualReviewReturnTheme) {
-        this.setTheme(this.visualReviewReturnTheme, true);
-      }
-      this.scene.background =
-        savedReviewState?.background instanceof THREE.Color
-          ? savedReviewState.background.clone()
-          : (savedReviewState?.background ?? this.scene.background);
-      this.scene.fog = savedReviewState?.fog?.clone() ?? null;
-      this.scene.overrideMaterial = savedReviewState?.override ?? null;
-      this.renderer.shadowMap.enabled =
-        savedReviewState?.shadows ?? this.renderer.shadowMap.enabled;
-      if (this.visualReviewCameraPosition && this.visualReviewCameraTarget) {
-        this.camera.position.copy(this.visualReviewCameraPosition);
-        this.controls.target.copy(this.visualReviewCameraTarget);
-        if (this.visualReviewCameraFov !== null) this.camera.fov = this.visualReviewCameraFov;
-        if (this.visualReviewCameraNear !== null) this.camera.near = this.visualReviewCameraNear;
-        if (this.visualReviewCameraFar !== null) this.camera.far = this.visualReviewCameraFar;
-        this.camera.updateProjectionMatrix();
-        this.controls.autoRotate = this.visualReviewAutoRotate ?? this.controls.autoRotate;
-        this.controls.enabled = this.visualReviewControlsEnabled ?? this.controls.enabled;
-        this.controls.enableDamping = this.visualReviewDamping ?? this.controls.enableDamping;
-        this.controls.dampingFactor = this.visualReviewDampingFactor ?? this.controls.dampingFactor;
-        this.controls.minDistance = this.visualReviewMinDistance ?? this.controls.minDistance;
-        this.controls.maxDistance = this.visualReviewMaxDistance ?? this.controls.maxDistance;
-        this.controls.minPolarAngle = this.visualReviewMinPolarAngle ?? this.controls.minPolarAngle;
-        this.controls.maxPolarAngle = this.visualReviewMaxPolarAngle ?? this.controls.maxPolarAngle;
-        this.controls.minAzimuthAngle =
-          this.visualReviewMinAzimuthAngle ?? this.controls.minAzimuthAngle;
-        this.controls.maxAzimuthAngle =
-          this.visualReviewMaxAzimuthAngle ?? this.controls.maxAzimuthAngle;
-        this.controls.rotateSpeed = this.visualReviewRotateSpeed ?? this.controls.rotateSpeed;
-        this.controls.zoomSpeed = this.visualReviewZoomSpeed ?? this.controls.zoomSpeed;
-        this.controls.update();
-      }
-      this.visualReviewCameraPosition = null;
-      this.visualReviewCameraTarget = null;
-      this.visualReviewCameraFov = null;
-      this.visualReviewCameraNear = null;
-      this.visualReviewCameraFar = null;
-      this.visualReviewAutoRotate = null;
-      this.visualReviewControlsEnabled = null;
-      this.visualReviewDamping = null;
-      this.visualReviewDampingFactor = null;
-      this.visualReviewMinDistance = null;
-      this.visualReviewMaxDistance = null;
-      this.visualReviewMinPolarAngle = null;
-      this.visualReviewMaxPolarAngle = null;
-      this.visualReviewMinAzimuthAngle = null;
-      this.visualReviewMaxAzimuthAngle = null;
-      this.visualReviewRotateSpeed = null;
-      this.visualReviewZoomSpeed = null;
-      this.visualReviewMode = 'none';
-    }
-    if (mode === 'none') return;
-
-    this.visualReviewReturnTheme = savedReviewState?.theme ?? this.theme;
-    this.visualReviewReturnBackground =
-      savedReviewState?.background ??
-      (this.scene.background instanceof THREE.Color
-        ? this.scene.background.clone()
-        : this.scene.background);
-    this.visualReviewReturnFog = savedReviewState?.fog ?? this.scene.fog?.clone() ?? null;
-    this.visualReviewReturnOverride = savedReviewState?.override ?? this.scene.overrideMaterial;
-    this.visualReviewReturnShadows = savedReviewState?.shadows ?? this.renderer.shadowMap.enabled;
-    this.visualReviewCameraPosition =
-      savedReviewState?.cameraPosition ?? this.camera.position.clone();
-    this.visualReviewCameraTarget = savedReviewState?.cameraTarget ?? this.controls.target.clone();
-    this.visualReviewCameraFov = savedReviewState?.cameraFov ?? this.camera.fov;
-    this.visualReviewCameraNear = savedReviewState?.cameraNear ?? this.camera.near;
-    this.visualReviewCameraFar = savedReviewState?.cameraFar ?? this.camera.far;
-    this.visualReviewAutoRotate = savedReviewState?.autoRotate ?? this.controls.autoRotate;
-    this.visualReviewControlsEnabled = savedReviewState?.controlsEnabled ?? this.controls.enabled;
-    this.visualReviewDamping = savedReviewState?.damping ?? this.controls.enableDamping;
-    this.visualReviewDampingFactor = savedReviewState?.dampingFactor ?? this.controls.dampingFactor;
-    this.visualReviewMinDistance = savedReviewState?.minDistance ?? this.controls.minDistance;
-    this.visualReviewMaxDistance = savedReviewState?.maxDistance ?? this.controls.maxDistance;
-    this.visualReviewMinPolarAngle = savedReviewState?.minPolarAngle ?? this.controls.minPolarAngle;
-    this.visualReviewMaxPolarAngle = savedReviewState?.maxPolarAngle ?? this.controls.maxPolarAngle;
-    this.visualReviewMinAzimuthAngle =
-      savedReviewState?.minAzimuthAngle ?? this.controls.minAzimuthAngle;
-    this.visualReviewMaxAzimuthAngle =
-      savedReviewState?.maxAzimuthAngle ?? this.controls.maxAzimuthAngle;
-    this.visualReviewRotateSpeed = savedReviewState?.rotateSpeed ?? this.controls.rotateSpeed;
-    this.visualReviewZoomSpeed = savedReviewState?.zoomSpeed ?? this.controls.zoomSpeed;
-    // A pending preset spring would otherwise keep moving the camera during
-    // captures and make sequential review states drift from one another.
-    this.camGoal = null;
-    this.camGoalT = 1;
-    this.camSpringV = 0;
-    this.camGoalOrbital = false;
-    this.targetGoalActive = false;
-    this.visualReviewMode = mode;
-    this.lastInteractAt = this.elapsed;
-    if (mode === 'neutral') {
-      this.setTheme('studio', true);
-      this.camera.fov = this.visualReviewCameraFov;
-      this.camera.updateProjectionMatrix();
-    }
-
-    this.visualReviewPrevVisibility = this.scene.children.map((child) => [child, child.visible]);
-    for (const child of this.heroRoot.children) {
-      this.visualReviewPrevVisibility.push([child, child.visible]);
-    }
-    for (const child of this.scene.children) {
-      if (
-        child !== this.heroRoot &&
-        child !== this.studioShadow &&
-        !(child as THREE.Light).isLight
-      ) {
-        child.visible = false;
-      }
-    }
-    for (const child of this.heroRoot.children) {
-      if (child !== this.currentGroup) child.visible = false;
-    }
-    if (mode === 'neutral') return;
-
-    this.visualReviewPrevBackground =
-      this.scene.background instanceof THREE.Color
-        ? this.scene.background.clone()
-        : this.scene.background;
-    this.visualReviewPrevFog = this.scene.fog?.clone() ?? null;
-    this.visualReviewPrevOverride = this.scene.overrideMaterial;
-    this.visualReviewPrevShadows = this.renderer.shadowMap.enabled;
-    this.scene.background = this.visualReviewBackground.clone();
-    this.scene.fog = null;
-    this.renderer.shadowMap.enabled = false;
-    this.controls.autoRotate = false;
-    this.controls.enableDamping = false;
-
-    const reviewMaterial =
-      mode === 'silhouette'
-        ? (this.silhouetteReviewMaterial ??= new THREE.MeshBasicMaterial({
-            color: '#141820',
-            side: THREE.DoubleSide,
-            toneMapped: false,
-          }))
-        : mode === 'normals'
-          ? (this.normalReviewMaterial ??= new THREE.MeshNormalMaterial({
-              side: THREE.DoubleSide,
-              toneMapped: false,
-            }))
-          : (this.wireframeReviewMaterial ??= new THREE.MeshBasicMaterial({
-              color: '#333333',
-              wireframe: true,
-              side: THREE.DoubleSide,
-              toneMapped: false,
-            }));
-
-    // Replace only the active landmark's mesh materials. Scene.overrideMaterial
-    // is inconsistent for node-converted WebGPU materials and can leave the
-    // model in its dark live grade. Keep the authored stand out of the form test.
-    this.currentGroup?.traverse((object) => {
-      const mesh = object as THREE.Mesh;
-      if (!mesh.isMesh || !mesh.material) return;
-      this.visualReviewPrevMaterials.push([mesh, mesh.material]);
-      if (mesh.userData.standGeometry) {
-        this.visualReviewPrevVisibility.push([mesh, mesh.visible]);
-        mesh.visible = false;
-      } else {
-        mesh.userData.citylitReviewOriginal = true;
-        mesh.material = reviewMaterial;
-      }
-    });
-
-    // Frame actual landmark geometry (not its oversized stand), using a sane
-    // clip range even when the previous theme was Studio's distant narrow lens.
-    const bounds = this.currentGroup
-      ? this.computeDioramaBounds(this.currentGroup, false, true)
-      : new THREE.Box3();
-    if (!bounds.isEmpty()) {
-      const size = bounds.getSize(this.fitSizeTmp);
-      const center = bounds.getCenter(this.fitCenterTmp);
-      const radius = Math.max(size.length() * 0.5, 0.1);
-      const direction = this.camera.position.clone().sub(this.controls.target);
-      if (direction.lengthSq() < 1e-6) direction.set(11.5, 5, 13);
-      direction.normalize();
-      this.camera.fov =
-        this.visualReviewCameraFov && this.visualReviewCameraFov > 14
-          ? this.visualReviewCameraFov
-          : 42;
-      const vFov = THREE.MathUtils.degToRad(this.camera.fov);
-      const hFov = 2 * Math.atan(Math.tan(vFov / 2) * this.camera.aspect);
-      const distance = Math.max(radius / Math.tan(vFov / 2), radius / Math.tan(hFov / 2)) * 1.18;
-      this.camera.near = 0.1;
-      this.camera.far = Math.max(200, distance + radius * 4);
-      this.camera.position.copy(center).addScaledVector(direction, distance);
-      this.controls.target.copy(center);
-      this.camera.updateProjectionMatrix();
-      this.controls.update();
+    if (this.visualReview.setMode(mode)) {
+      this.lastInteractAt = this.elapsed;
     }
   }
 
@@ -4284,14 +3681,14 @@ export class CitylitEngine {
     this.heroRoot.visible = false;
     this.heroRoot.rotation.y = 0;
     this.heroRoot.scale.setScalar(1);
-    this.cutawayCap.visible = false;
+    this.cutaway.capMesh.visible = false;
     // Park the streetlamps and vehicle lights; the hero frame loop pauses in globe mode.
     this.syncStreetLamps(0, true);
     this.animateVehicleNightLights(0, true);
     this.daylightBirds.setHidden(true);
     this.plinthGroup.visible = false;
     this.markerGroup.visible = false;
-    this.dustPoints.visible = false;
+    this.dust.hide();
     this.weather.setHidden(true);
     this.windParticles.setHidden(true);
     this.horizon.setHidden(true);
@@ -4345,14 +3742,14 @@ export class CitylitEngine {
     this.heroRoot.visible = false;
     this.heroRoot.rotation.y = 0;
     this.heroRoot.scale.setScalar(1);
-    this.cutawayCap.visible = false;
+    this.cutaway.capMesh.visible = false;
     // Park the streetlamps and vehicle lights; the hero frame loop pauses in Places mode.
     this.syncStreetLamps(0, true);
     this.animateVehicleNightLights(0, true);
     this.daylightBirds.setHidden(true);
     this.plinthGroup.visible = false;
     this.markerGroup.visible = false;
-    this.dustPoints.visible = false;
+    this.dust.hide();
     this.weather.setHidden(false);
     this.weather.groundShadow.visible = false;
     this.weather.clouds.visible = false;
@@ -5163,447 +4560,70 @@ export class CitylitEngine {
    * Non-blocking progressive thumbnail generator rendering into a small offscreen
    * render target across idle slices so initial boot never freezes the UI.
    */
+  private captureHost(): CaptureHost {
+    return {
+      renderer: this.renderer,
+      scene: this.scene,
+      camera: this.camera,
+      controls: this.controls,
+      composer: this.composer,
+      renderPass: this.renderPass,
+      n8aoPass: this.n8aoPass,
+      isSoftwareGl: this.isSoftwareGl,
+      heroRoot: this.heroRoot,
+      plinthGroup: this.plinthGroup,
+      markerGroup: this.markerGroup,
+      directionGroup: this.directionGroup,
+      daylightBirdsGroup: this.daylightBirds.flockGroup,
+      globeGroup: this.globe.group,
+      placesGroup: this.places.group,
+      getDisposed: () => this.disposed,
+      getContextLost: () => this.contextLost,
+      getDissolvePhase: () => this.dissolvePhase,
+      getTheme: () => this.theme,
+      getQualityIndex: () => this.qualityIndex,
+      setQualityIndex: (index) => this.setQualityIndex(index),
+      getActiveIndex: () => this.activeIndex,
+      getCurrentGroup: () => this.currentGroup,
+      getEnvironmentHidden: () => ({
+        weather: !this.weather.root.visible,
+        wind: !this.windParticles.points.visible,
+        horizon: !this.horizon.root.visible,
+        atmosphere: !this.atmosphere.root.visible,
+      }),
+      setEnvironmentHidden: (flags) => {
+        this.weather.setHidden(flags.weather);
+        this.windParticles.setHidden(flags.wind);
+        this.horizon.setHidden(flags.horizon);
+        this.atmosphere.setHidden(flags.atmosphere);
+      },
+      buildLandmarkGroup: (idx) => this.buildLandmarkGroup(idx),
+      disposeTransientResources: (root) => this.disposeTransientResources(root),
+      forceLodLevel0: (root) => this.forceLodLevel0(root),
+      syncMiniatureDepth: (cam, target) => this.syncMiniatureDepth(cam, target),
+      showLandmarkImmediate: (idx) => this.showLandmarkImmediate(idx),
+      setShadowMapSize: (size) => this.setShadowMapSize(size),
+      renderCurrentPass: () => this.renderCurrentPass(),
+    };
+  }
+
   generateThumbnailsAsync(
     onBatch: (batch: Record<number, string>) => void,
     onDone?: () => void
   ): () => void {
-    if (
-      this.isSoftwareGl ||
-      (!this.renderer.supportsReadback && !this.renderer.supportsAsyncReadback)
-    ) {
-      onDone?.();
-      return () => {};
-    }
-    const useAsyncReadback = !this.renderer.supportsReadback;
-    const W = 210;
-    const H = 140;
-    const thumbCam = new THREE.PerspectiveCamera(36, W / H, 0.5, 60);
-    thumbCam.position.set(10.5, 5.8, 11.8);
-    thumbCam.lookAt(0, 1.4, 0);
-
-    const rt = new THREE.WebGLRenderTarget(W, H, {
-      type: THREE.UnsignedByteType,
-      colorSpace: THREE.SRGBColorSpace,
-    });
-    const pixels = new Uint8Array(W * H * 4);
-    const scratchCanvas = document.createElement('canvas');
-    scratchCanvas.width = W;
-    scratchCanvas.height = H;
-    const scratchCtx = scratchCanvas.getContext('2d');
-    const imgData = scratchCtx ? scratchCtx.createImageData(W, H) : null;
-
-    let cancelled = false;
-    let cursor = 0;
-    let handle = 0;
-    let usingIdle = false;
-    let readbackPending = false;
-    let targetDisposed = false;
-
-    const disposeTarget = () => {
-      if (targetDisposed || readbackPending) return;
-      targetDisposed = true;
-      rt.dispose();
-    };
-
-    const cleanup = () => {
-      if (cancelled) return;
-      cancelled = true;
-      if (handle) {
-        if (usingIdle && typeof window.cancelIdleCallback === 'function') {
-          window.cancelIdleCallback(handle);
-        } else {
-          window.clearTimeout(handle);
-        }
-      }
-      disposeTarget();
-    };
-
-    const schedule = (fn: () => void) => {
-      if (cancelled || this.disposed) return;
-      if (typeof window.requestIdleCallback === 'function') {
-        usingIdle = true;
-        handle = window.requestIdleCallback(fn, { timeout: 120 });
-      } else {
-        usingIdle = false;
-        handle = window.setTimeout(fn, 24);
-      }
-    };
-
-    const step = async () => {
-      if (cancelled || this.disposed) {
-        cleanup();
-        return;
-      }
-      if (this.contextLost || this.dissolvePhase > 0) {
-        schedule(step);
-        return;
-      }
-
-      const prevBg = (this.scene.background as THREE.Color).clone();
-      const prevFog = this.scene.fog;
-      const prevShowPlinth = this.plinthGroup.visible;
-      const prevShowMarkers = this.markerGroup.visible;
-      const prevShowHero = this.heroRoot.visible;
-      const prevWeatherVisible = this.weather.root.visible;
-      const prevWindVisible = this.windParticles.points.visible;
-      const prevHorizonVisible = this.horizon.root.visible;
-      const prevAtmosphereVisible = this.atmosphere.root.visible;
-      const prevBirdsVisible = this.daylightBirds.flockGroup.visible;
-      const prevGlobeVisible = this.globe.group.visible;
-      const prevPlacesVisible = this.places.group.visible;
-      const prevDissolveY = WU.dy.value;
-
-      const savedGroup = this.currentGroup;
-      if (savedGroup) this.heroRoot.remove(savedGroup);
-
-      this.scene.fog = null;
-      this.weather.setHidden(true);
-      this.windParticles.setHidden(true);
-      this.horizon.setHidden(true);
-      this.atmosphere.setHidden(true);
-      this.daylightBirds.flockGroup.visible = false;
-      this.plinthGroup.visible = true;
-      this.markerGroup.visible = false;
-      this.heroRoot.visible = true;
-      this.globe.group.visible = false;
-      this.places.group.visible = false;
-      WU.dy.value = 100;
-      (this.scene.background as THREE.Color).set(
-        this.theme === 'studio' ? '#f7f7f4' : this.theme === 'daylight' ? '#a8d8ec' : '#141721'
-      );
-
-      const batch: Record<number, string> = {};
-      const batchEnd = Math.min(LANDMARKS.length, cursor + (useAsyncReadback ? 1 : 2));
-      const prevTarget = this.renderer.getRenderTarget();
-      let captureGroup: THREE.Group | null = null;
-      let readback: Promise<ArrayBufferView> | null = null;
-      let readbackIndex = cursor;
-
-      try {
-        this.renderer.setRenderTarget(rt);
-        for (; cursor < batchEnd; cursor++) {
-          const grp = this.buildLandmarkGroup(cursor);
-          captureGroup = grp;
-          this.forceLodLevel0(grp);
-          this.heroRoot.add(grp);
-          this.renderer.render(this.scene, thumbCam);
-          if (useAsyncReadback) {
-            // Queue the copy while the thumbnail is rendered, but do not yield
-            // with the live scene or renderer target in thumbnail state.
-            readbackIndex = cursor;
-            readback = this.renderer.readRenderTargetPixelsAsync(rt, 0, 0, W, H);
-            readbackPending = true;
-            this.heroRoot.remove(grp);
-            break;
-          }
-
-          this.renderer.readRenderTargetPixels(rt, 0, 0, W, H, pixels);
-          if (scratchCtx && imgData) {
-            const dst = imgData.data;
-            for (let row = 0; row < H; row++) {
-              const srcOff = (H - 1 - row) * W * 4;
-              const dstOff = row * W * 4;
-              dst.set(pixels.subarray(srcOff, srcOff + W * 4), dstOff);
-            }
-            scratchCtx.putImageData(imgData, 0, 0);
-            batch[cursor] = scratchCanvas.toDataURL('image/webp', 0.72);
-          }
-          this.heroRoot.remove(grp);
-          this.disposeTransientResources(grp);
-          captureGroup = null;
-        }
-      } finally {
-        this.renderer.setRenderTarget(prevTarget);
-        if (savedGroup) this.heroRoot.add(savedGroup);
-        this.scene.fog = prevFog;
-        (this.scene.background as THREE.Color).copy(prevBg);
-        this.plinthGroup.visible = prevShowPlinth;
-        this.markerGroup.visible = prevShowMarkers;
-        this.heroRoot.visible = prevShowHero;
-        this.weather.setHidden(!prevWeatherVisible);
-        this.windParticles.setHidden(!prevWindVisible);
-        this.horizon.setHidden(!prevHorizonVisible);
-        this.atmosphere.setHidden(!prevAtmosphereVisible);
-        this.daylightBirds.flockGroup.visible = prevBirdsVisible;
-        this.globe.group.visible = prevGlobeVisible;
-        this.places.group.visible = prevPlacesVisible;
-        WU.dy.value = prevDissolveY;
-        if (!readbackPending && captureGroup) {
-          this.heroRoot.remove(captureGroup);
-          this.disposeTransientResources(captureGroup);
-          captureGroup = null;
-        }
-      }
-
-      if (readback) {
-        try {
-          const pixelData = (await readback) as Uint8Array;
-          if (!cancelled && !this.disposed && scratchCtx && imgData) {
-            const dst = imgData.data;
-            for (let row = 0; row < H; row++) {
-              const srcOff = (H - 1 - row) * W * 4;
-              const dstOff = row * W * 4;
-              dst.set(pixelData.subarray(srcOff, srcOff + W * 4), dstOff);
-            }
-            scratchCtx.putImageData(imgData, 0, 0);
-            batch[readbackIndex] = scratchCanvas.toDataURL('image/webp', 0.72);
-          }
-        } catch {
-          // A failed readback only drops this optional thumbnail.
-        } finally {
-          cursor = readbackIndex + 1;
-          readbackPending = false;
-          if (captureGroup) {
-            this.heroRoot.remove(captureGroup);
-            this.disposeTransientResources(captureGroup);
-            captureGroup = null;
-          }
-          if (cancelled) disposeTarget();
-        }
-      }
-
-      if (cancelled || this.disposed) return;
-      if (Object.keys(batch).length > 0) {
-        onBatch(batch);
-      }
-
-      if (cursor < LANDMARKS.length) {
-        schedule(step);
-      } else {
-        cleanup();
-        onDone?.();
-      }
-    };
-
-    schedule(step);
-    return cleanup;
+    return runThumbnailsAsync(this.captureHost(), onBatch, onDone);
   }
 
   generateThumbnails(): Record<number, string> {
-    if (!this.renderer.supportsReadback) return {};
-    const out: Record<number, string> = {};
-    const thumbCam = new THREE.PerspectiveCamera(36, 1.5, 0.5, 60);
-    thumbCam.position.set(10.5, 5.8, 11.8);
-    thumbCam.lookAt(0, 1.4, 0);
-
-    const prevBg = (this.scene.background as THREE.Color).clone();
-    const prevFog = this.scene.fog;
-    const prevQualityIndex = this.qualityIndex;
-    const prevShowPlinth = this.plinthGroup.visible;
-    const prevShowMarkers = this.markerGroup.visible;
-    const prevShowHero = this.heroRoot.visible;
-    const prevWeatherVisible = this.weather.root.visible;
-    const prevWindVisible = this.windParticles.points.visible;
-    const prevHorizonVisible = this.horizon.root.visible;
-    const prevAtmosphereVisible = this.atmosphere.root.visible;
-    const prevBirdsVisible = this.daylightBirds.flockGroup.visible;
-
-    this.scene.fog = null;
-    this.weather.setHidden(true);
-    this.windParticles.setHidden(true);
-    this.horizon.setHidden(true);
-    this.atmosphere.setHidden(true);
-    this.daylightBirds.flockGroup.visible = false;
-    this.plinthGroup.visible = true;
-    this.markerGroup.visible = false;
-    this.heroRoot.visible = true;
-    (this.scene.background as THREE.Color).set(
-      this.theme === 'studio' ? '#f7f7f4' : this.theme === 'daylight' ? '#a8d8ec' : '#141721'
-    );
-
-    if (!this.isSoftwareGl && prevQualityIndex !== 0) {
-      this.setQualityIndex(0);
-    }
-    this.renderer.setPixelRatio(1);
-    this.renderer.setSize(210, 140, false);
-    if (!this.isSoftwareGl) {
-      this.composer.setPixelRatio(1);
-      this.composer.setSize(210, 140);
-      this.renderPass.camera = thumbCam;
-      this.n8aoPass.camera = thumbCam;
-      this.syncMiniatureDepth(thumbCam, new THREE.Vector3(0, 1.4, 0));
-    }
-
-    const savedGroup = this.currentGroup;
-    if (savedGroup) this.heroRoot.remove(savedGroup);
-
-    LANDMARKS.forEach((_, idx) => {
-      const grp = this.buildLandmarkGroup(idx);
-      this.forceLodLevel0(grp);
-      this.heroRoot.add(grp);
-      if (this.isSoftwareGl) {
-        this.renderer.render(this.scene, thumbCam);
-      } else {
-        this.renderer.shadowMap.needsUpdate = true;
-        this.composer.render();
-      }
-      out[idx] = this.renderer.domElement.toDataURL('image/webp', 0.72);
-      this.heroRoot.remove(grp);
-      this.disposeTransientResources(grp);
-    });
-
-    if (savedGroup) this.heroRoot.add(savedGroup);
-
-    this.renderPass.camera = this.camera;
-    this.n8aoPass.camera = this.camera;
-    this.setQualityIndex(prevQualityIndex);
-    this.renderer.setSize(window.innerWidth, window.innerHeight, false);
-    this.scene.fog = prevFog;
-    (this.scene.background as THREE.Color).copy(prevBg);
-    this.plinthGroup.visible = prevShowPlinth;
-    this.markerGroup.visible = prevShowMarkers;
-    this.heroRoot.visible = prevShowHero;
-    this.weather.setHidden(!prevWeatherVisible);
-    this.windParticles.setHidden(!prevWindVisible);
-    this.horizon.setHidden(!prevHorizonVisible);
-    this.atmosphere.setHidden(!prevAtmosphereVisible);
-    this.daylightBirds.flockGroup.visible = prevBirdsVisible;
-    this.showLandmarkImmediate(this.activeIndex);
-    return out;
+    return generateThumbnailsSync(this.captureHost());
   }
 
   captureGalleryShots(index: number): MediaItem[] {
-    if (!this.renderer.supportsReadback) return [];
-    const lm = LANDMARKS[index];
-    const shots: Array<{ pos: [number, number, number]; label: string }> = [
-      { pos: [11.5, 6.2, 13], label: '3D view' },
-      { pos: [-12, 8.5, 8], label: '3D oblique' },
-      { pos: [0, 15, 3], label: '3D aerial' },
-      { pos: [12, 2.2, -5], label: '3D low angle' },
-    ];
-    const savedPos = this.camera.position.clone();
-    const savedTarget = this.controls.target.clone();
-    const savedMarkers = this.markerGroup.visible;
-    const savedDir = this.directionGroup.visible;
-    const prevQualityIndex = this.qualityIndex;
-    this.markerGroup.visible = false;
-    this.directionGroup.visible = false;
-    if (!this.isSoftwareGl) {
-      if (prevQualityIndex !== 0) this.setQualityIndex(0);
-      this.setShadowMapSize(4096);
-    }
-
-    const results: MediaItem[] = shots.map((sh) => {
-      this.camera.position.set(sh.pos[0], sh.pos[1], sh.pos[2]);
-      this.camera.lookAt(0, 1.5, 0);
-      if (!this.isSoftwareGl) this.renderer.shadowMap.needsUpdate = true;
-      this.renderCurrentPass();
-      const url = this.renderer.domElement.toDataURL('image/jpeg', 0.86);
-      return {
-        v: false,
-        src: url,
-        full: url,
-        cap: lm.f,
-        t: lm.f,
-        cr: `${lm.k} · ${sh.label}`,
-        lic: 'Interactive 3D render',
-        rend: true,
-      };
-    });
-
-    if (!this.isSoftwareGl) {
-      this.setShadowMapSize(prevQualityIndex === 0 ? 2048 : 1024);
-    }
-    if (prevQualityIndex !== this.qualityIndex) {
-      this.setQualityIndex(prevQualityIndex);
-    }
-    this.markerGroup.visible = savedMarkers;
-    this.directionGroup.visible = savedDir;
-    this.camera.position.copy(savedPos);
-    this.controls.target.copy(savedTarget);
-    return results;
+    return runGalleryCapture(this.captureHost(), index);
   }
 
   capturePostcard(index: number, weatherText: string, opts?: { noteText?: string }): string {
-    if (!this.renderer.supportsReadback) return '';
-    const lm = LANDMARKS[index];
-    const wasMarkersVisible = this.markerGroup.visible;
-    const wasDirVisible = this.directionGroup.visible;
-    const prevQualityIndex = this.qualityIndex;
-    this.markerGroup.visible = false;
-    this.directionGroup.visible = false;
-    if (!this.isSoftwareGl) {
-      if (prevQualityIndex !== 0) this.setQualityIndex(0);
-      this.setShadowMapSize(4096);
-      this.renderer.shadowMap.needsUpdate = true;
-    }
-    this.renderCurrentPass();
-    if (!this.isSoftwareGl) {
-      this.setShadowMapSize(prevQualityIndex === 0 ? 2048 : 1024);
-    }
-    if (prevQualityIndex !== this.qualityIndex) {
-      this.setQualityIndex(prevQualityIndex);
-    }
-    this.markerGroup.visible = wasMarkersVisible;
-    this.directionGroup.visible = wasDirVisible;
-
-    const srcCanvas = this.renderer.domElement;
-    const out = document.createElement('canvas');
-    out.width = 1080;
-    out.height = 1350;
-    const ctx = out.getContext('2d');
-    if (!ctx) return '';
-
-    ctx.fillStyle = this.theme === 'daylight' ? '#a8d8ec' : '#0e0f13';
-    ctx.fillRect(0, 0, 1080, 1350);
-
-    const aspect = srcCanvas.width / srcCanvas.height;
-    const targetW = 1080;
-    const targetH = targetW / aspect;
-    const drawY = (1350 - targetH) / 2;
-    ctx.drawImage(srcCanvas, 0, drawY, targetW, targetH);
-
-    const grad = ctx.createLinearGradient(0, 820, 0, 1350);
-    grad.addColorStop(0, 'rgba(14,15,19,0)');
-    grad.addColorStop(0.58, 'rgba(14,15,19,0.82)');
-    grad.addColorStop(1, 'rgba(14,15,19,0.97)');
-    ctx.fillStyle = grad;
-    ctx.fillRect(0, 820, 1080, 530);
-
-    ctx.fillStyle = this.theme === 'daylight' ? '#1c2330' : '#e8b04a';
-    ctx.font = 'italic 600 28px Georgia, serif';
-    ctx.fillText('cıtylit', 68, 86);
-
-    const noteClean = opts?.noteText?.trim();
-    const baseShiftY = noteClean ? -48 : 0;
-
-    ctx.fillStyle = '#e8b04a';
-    ctx.font = '600 22px system-ui, sans-serif';
-    ctx.fillText(lm.c.toUpperCase(), 68, 1140 + baseShiftY);
-
-    ctx.fillStyle = '#f3efe6';
-    ctx.font = 'italic 400 72px Georgia, serif';
-    ctx.fillText(lm.k, 68, 1222 + baseShiftY);
-
-    ctx.fillStyle = '#a9a69e';
-    ctx.font = '500 24px system-ui, sans-serif';
-    ctx.fillText(weatherText, 68, 1278 + baseShiftY);
-
-    if (noteClean) {
-      ctx.fillStyle = '#7de3bc';
-      ctx.font = 'italic 400 26px Georgia, serif';
-      const clipped = noteClean.length > 84 ? `${noteClean.slice(0, 81)}…` : noteClean;
-      ctx.fillText(`“${clipped}”`, 68, 1296);
-    }
-
-    return out.toDataURL('image/png');
-  }
-
-  /** Reapply diagnostic visibility after animated scene controllers have run. */
-  private isolateVisualReviewScene(): void {
-    if (this.scene.background instanceof THREE.Color) {
-      this.scene.background.copy(this.visualReviewBackground);
-    } else {
-      this.scene.background = this.visualReviewBackground.clone();
-    }
-    this.scene.fog = null;
-    for (const child of this.scene.children) {
-      child.visible = child === this.heroRoot || (child as THREE.Light).isLight === true;
-    }
-    this.studioShadow.visible = false;
-    for (const child of this.heroRoot.children) {
-      child.visible = child === this.currentGroup;
-    }
+    return capturePostcardImage(this.captureHost(), index, weatherText, opts);
   }
 
   private syncMiniatureDepth(camera: THREE.PerspectiveCamera, target: THREE.Vector3): void {
@@ -5628,15 +4648,15 @@ export class CitylitEngine {
   }
 
   private renderCurrentPass(): void {
-    if (this.visualReviewMode !== 'none') {
-      if (this.visualReviewMode !== 'neutral') {
-        this.isolateVisualReviewScene();
+    if (this.visualReview.mode !== 'none') {
+      if (this.visualReview.mode !== 'neutral') {
+        this.visualReview.isolateScene();
       }
       this.renderer.setRenderTarget(null);
       this.renderer.render(this.scene, this.camera, false);
       return;
     }
-    if (this.overdrawActive) {
+    if (this.visualReview.overdrawActive) {
       const cam = this.globe.isOpen
         ? this.globe.camera
         : this.places.isOpen
@@ -5799,9 +4819,13 @@ export class CitylitEngine {
         this.hoveredHero = false;
       } else if (now - this.lastHeroHoverCheck >= 48) {
         this.lastHeroHoverCheck = now;
-        this.hoverHits.length = 0;
-        this.hoverRaycaster.intersectObject(this.currentGroup, true, this.hoverHits);
-        this.hoveredHero = this.hoverHits.length > 0;
+        if (this.hoverRaycaster.ray.intersectsSphere(this.hoverBoundsSphere)) {
+          this.hoverHits.length = 0;
+          this.hoverRaycaster.intersectObjects(this.activeHoverMeshes, false, this.hoverHits);
+          this.hoveredHero = this.hoverHits.length > 0;
+        } else {
+          this.hoveredHero = false;
+        }
       }
       canvas.style.cursor = this.pinDropMode
         ? 'crosshair'
@@ -6551,7 +5575,7 @@ export class CitylitEngine {
         // existing strata/rock reads as a sliced cross-section (damped smoothly).
         const cutawayGoal = this.cutawayActive && this.dissolvePhase === 0 ? 1 : 0;
         const cutawayPrev = this.cutawayAmount;
-        if (Math.abs(cutawayGoal - this.cutawayAmount) > 0.0005 && this.cutawayReady) {
+        if (Math.abs(cutawayGoal - this.cutawayAmount) > 0.0005 && this.cutaway.ready) {
           this.cutawayAmount =
             this.motionScale === 0
               ? cutawayGoal
@@ -6917,7 +5941,7 @@ export class CitylitEngine {
         this.dissolveT = 0;
         this.pendingIndex = null;
         WU.dy.value = 100;
-        this.dustPoints.visible = false;
+        this.dust.hide();
         if (this.currentGroup) setContactShadowFade(this.currentGroup, 1);
       }
       this.afterDraw(() => this.scheduleNextFrame());
@@ -6925,31 +5949,21 @@ export class CitylitEngine {
   };
 
   dispose(): void {
-    this.setVisualReviewMode('none');
     this.disposed = true;
-    if (this.overdrawActive) this.setOverdrawDebug(false);
-    this.overdrawMaterial?.dispose();
-    this.silhouetteReviewMaterial?.dispose();
+    this.visualReview.dispose();
     this.debugBoundsLayer?.dispose();
     this.debugBoundsLayer = null;
-    this.normalReviewMaterial?.dispose();
-    this.wireframeReviewMaterial?.dispose();
     cancelAnimationFrame(this.rafId);
     window.clearTimeout(this.afterDrawTimer);
     this.unbindListeners();
-    this.scene.remove(this.cutawayCap);
-    this.cutawayCap.geometry.dispose();
-    this.cutawayCapMat.dispose();
-    for (const mat of this.cutawayClippedMaterials) {
-      mat.clippingPlanes = null;
-    }
-    this.cutawayClippedMaterials.clear();
+    this.cutaway.dispose();
     if (this.currentGroup) this.disposeTransientResources(this.currentGroup);
     if (this.outgoingGroup) this.disposeTransientResources(this.outgoingGroup);
     for (const cached of this.landmarkCache.values()) {
       this.disposeTransientResources(cached.group);
     }
     this.landmarkCache.clear();
+    this.activeVehiclesClear();
     this.markerSprites.forEach((s) => {
       this.markerGroup.remove(s);
       s.material.dispose();
@@ -6968,13 +5982,13 @@ export class CitylitEngine {
     this.directionChevronMat.dispose();
     this.directionPulse.geometry.dispose();
     this.directionPulseMat.dispose();
-    this.dustGeo.dispose();
-    this.dustMat.dispose();
-    this.vehicleBulbGeo.dispose();
-    this.vehicleHaloGeo.dispose();
-    this.vehicleHeadBulbMat.dispose();
-    this.vehicleTailBulbMat.dispose();
-    this.vehicleHeadHaloMat.dispose();
+    this.dust.dispose();
+    this.vehicleLights.dispose();
+    this.studioShadow.geometry.dispose();
+    (this.studioShadow.material as THREE.Material).dispose();
+    this.defaultPlinthRingGeo.dispose();
+    this.ringMat.dispose();
+    disposeWindowFacades();
     this.controls.dispose();
     this.globe.dispose();
     this.places.dispose();
@@ -6997,5 +6011,14 @@ export class CitylitEngine {
     if (this.renderer.domElement.parentNode === this.container) {
       this.container.removeChild(this.renderer.domElement);
     }
+  }
+
+  private activeVehiclesClear(): void {
+    this.activeHoverMeshes.length = 0;
+    this.streetLampAnchors.length = 0;
+    this.coastalWaterMeshes.length = 0;
+    this.currentNightEmissives = null;
+    this.outgoingNightEmissives = null;
+    this.currentDynamic = null;
   }
 }

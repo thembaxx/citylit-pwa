@@ -79,7 +79,12 @@ export interface PhysicsScratch {
   readonly overlap: OverlapResult;
 }
 
-export type GroundHeightProbe = (x: number, z: number, fromY: number) => number | null;
+export type GroundHeightProbe = (
+  x: number,
+  z: number,
+  fromY: number,
+  category?: PhysicsBodyCategory
+) => number | null;
 
 const GRAVITY = 22;
 
@@ -382,7 +387,7 @@ export function stepPhysicsConstraints(
       corrections++;
     }
     const probeFromY = body.y + body.footOffsetY + Math.max(0.55, body.halfY * 2.2);
-    const supportY = probeGround(body.x, body.z, probeFromY);
+    const supportY = probeGround(body.x, body.z, probeFromY, body.category);
     if (solveGroundingConstraint(body, supportY, bounds.floorY, safeDt || 1 / 60)) {
       corrections++;
     }
@@ -422,7 +427,7 @@ export function stepPhysicsConstraints(
       corrections++;
     }
     const probeFromY = body.y + body.footOffsetY + Math.max(0.55, body.halfY * 2.2);
-    const supportY = probeGround(body.x, body.z, probeFromY);
+    const supportY = probeGround(body.x, body.z, probeFromY, body.category);
     if (solveGroundingConstraint(body, supportY, bounds.floorY, safeDt || 1 / 60)) {
       corrections++;
     }

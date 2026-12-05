@@ -44,9 +44,13 @@ function bounded(value: number): number {
 
 function occludedMaterial(material: THREE.Material): THREE.Material {
   const cached = bakedClones.get(material);
-  if (cached) return cached;
+  if (cached && !cached.userData.__disposed) return cached;
   const clone = material.clone();
-  clone.userData = { ...material.userData, surfaceBakeClone: true };
+  clone.userData = { ...material.userData, surfaceBakeClone: true, __disposed: false };
+  clone.addEventListener('dispose', () => {
+    clone.userData.__disposed = true;
+    if (bakedClones.get(material) === clone) bakedClones.delete(material);
+  });
   (clone as THREE.MeshStandardMaterial).vertexColors = true;
   applyMicroDetail(clone);
   bakedClones.set(material, clone);
@@ -67,18 +71,21 @@ function canBake(mesh: THREE.Mesh): boolean {
   return true;
 }
 
-/* Cosine-weighted hemisphere directions in a +Z frame. */
-const HEMISPHERE: THREE.Vector3[] = (() => {
-  const rays: THREE.Vector3[] = [];
-  const count = 10;
+/* Cosine-weighted hemisphere directions packed into flat Float32Arrays for inner loops. */
+const RAY_COUNT = 10;
+const HEMI_X = new Float32Array(RAY_COUNT);
+const HEMI_Y = new Float32Array(RAY_COUNT);
+const HEMI_Z = new Float32Array(RAY_COUNT);
+(() => {
   const golden = Math.PI * (3 - Math.sqrt(5));
-  for (let i = 0; i < count; i++) {
-    const z = (i + 0.5) / count;
+  for (let i = 0; i < RAY_COUNT; i++) {
+    const z = (i + 0.5) / RAY_COUNT;
     const radius = Math.sqrt(1 - z * z);
     const angle = golden * i;
-    rays.push(new THREE.Vector3(Math.cos(angle) * radius, Math.sin(angle) * radius, z));
+    HEMI_X[i] = Math.cos(angle) * radius;
+    HEMI_Y[i] = Math.sin(angle) * radius;
+    HEMI_Z[i] = z;
   }
-  return rays;
 })();
 
 /** Deterministic per-vertex jitter so marching rays never band. */
@@ -89,49 +96,111 @@ function hash01(n: number): number {
 
 interface OcclusionGrid {
   cell: number;
-  min: THREE.Vector3;
-  dims: THREE.Vector3;
+  invCell: number;
+  minX: number;
+  minY: number;
+  minZ: number;
+  dimX: number;
+  dimY: number;
+  dimZ: number;
   solid: Uint8Array;
   reach: number;
 }
 
+const tmpGridBox = new THREE.Box3();
+const tmpMeshBox = new THREE.Box3();
+const tmpGridSize = new THREE.Vector3();
+const tmpNormalMat = new THREE.Matrix3();
+
 function rasterize(meshes: THREE.Mesh[]): OcclusionGrid | null {
-  const box = new THREE.Box3();
-  for (const mesh of meshes) box.expandByObject(mesh);
-  if (box.isEmpty()) return null;
+  tmpGridBox.makeEmpty();
+  for (let i = 0; i < meshes.length; i++) {
+    const mesh = meshes[i];
+    const geo = mesh.geometry;
+    if (!geo.boundingBox) geo.computeBoundingBox();
+    if (geo.boundingBox) {
+      tmpMeshBox.copy(geo.boundingBox).applyMatrix4(mesh.matrixWorld);
+      tmpGridBox.union(tmpMeshBox);
+    }
+  }
+  if (tmpGridBox.isEmpty()) return null;
 
-  const size = box.getSize(new THREE.Vector3());
-  const diagonal = size.length();
+  tmpGridBox.getSize(tmpGridSize);
+  const diagonal = tmpGridSize.length();
+  if (diagonal < 1e-4) return null;
   const cell = THREE.MathUtils.clamp(diagonal / 190, 0.04, 0.24);
-  const dims = new THREE.Vector3(
-    Math.ceil(size.x / cell) + 3,
-    Math.ceil(size.y / cell) + 3,
-    Math.ceil(size.z / cell) + 3
-  );
-  const min = box.min.clone().addScaledVector(size.clone().normalize(), -cell);
-  const solid = new Uint8Array(dims.x * dims.y * dims.z);
-  const index = (x: number, y: number, z: number) => (z * dims.y + y) * dims.x + x;
+  const invCell = 1 / cell;
+  const dimX = Math.ceil(tmpGridSize.x * invCell) + 3;
+  const dimY = Math.ceil(tmpGridSize.y * invCell) + 3;
+  const dimZ = Math.ceil(tmpGridSize.z * invCell) + 3;
+  const totalCells = dimX * dimY * dimZ;
+  if (totalCells <= 0 || totalCells > 4_000_000) return null;
 
-  const a = new THREE.Vector3();
-  const b = new THREE.Vector3();
-  const c = new THREE.Vector3();
-  const sample = new THREE.Vector3();
+  const invDiag = 1 / diagonal;
+  const minX = tmpGridBox.min.x - tmpGridSize.x * invDiag * cell;
+  const minY = tmpGridBox.min.y - tmpGridSize.y * invDiag * cell;
+  const minZ = tmpGridBox.min.z - tmpGridSize.z * invDiag * cell;
+  const solid = new Uint8Array(totalCells);
+  const invCellSq = invCell * invCell;
 
-  for (const mesh of meshes) {
+  for (let m = 0; m < meshes.length; m++) {
+    const mesh = meshes[m];
     const geometry = mesh.geometry;
     const position = geometry.attributes.position;
     const positionIndex = geometry.index;
     const count = positionIndex ? positionIndex.count : position.count;
-    mesh.updateMatrixWorld();
+    const e = mesh.matrixWorld.elements;
+    const m0 = e[0],
+      m1 = e[1],
+      m2 = e[2],
+      m4 = e[4],
+      m5 = e[5],
+      m6 = e[6],
+      m8 = e[8],
+      m9 = e[9],
+      m10 = e[10],
+      m12 = e[12],
+      m13 = e[13],
+      m14 = e[14];
+
     for (let t = 0; t + 2 < count; t += 3) {
       const ia = positionIndex ? positionIndex.getX(t) : t;
       const ib = positionIndex ? positionIndex.getX(t + 1) : t + 1;
       const ic = positionIndex ? positionIndex.getX(t + 2) : t + 2;
-      a.fromBufferAttribute(position, ia).applyMatrix4(mesh.matrixWorld);
-      b.fromBufferAttribute(position, ib).applyMatrix4(mesh.matrixWorld);
-      c.fromBufferAttribute(position, ic).applyMatrix4(mesh.matrixWorld);
-      const area = b.clone().sub(a).cross(c.clone().sub(a)).length() * 0.5;
-      const samples = THREE.MathUtils.clamp(Math.ceil(area / (cell * cell)), 1, 48);
+
+      const axl = position.getX(ia),
+        ayl = position.getY(ia),
+        azl = position.getZ(ia);
+      const ax = m0 * axl + m4 * ayl + m8 * azl + m12;
+      const ay = m1 * axl + m5 * ayl + m9 * azl + m13;
+      const az = m2 * axl + m6 * ayl + m10 * azl + m14;
+
+      const bxl = position.getX(ib),
+        byl = position.getY(ib),
+        bzl = position.getZ(ib);
+      const bx = m0 * bxl + m4 * byl + m8 * bzl + m12;
+      const by = m1 * bxl + m5 * byl + m9 * bzl + m13;
+      const bz = m2 * bxl + m6 * byl + m10 * bzl + m14;
+
+      const cxl = position.getX(ic),
+        cyl = position.getY(ic),
+        czl = position.getZ(ic);
+      const cx = m0 * cxl + m4 * cyl + m8 * czl + m12;
+      const cy = m1 * cxl + m5 * cyl + m9 * czl + m13;
+      const cz = m2 * cxl + m6 * cyl + m10 * czl + m14;
+
+      const abx = bx - ax,
+        aby = by - ay,
+        abz = bz - az;
+      const acx = cx - ax,
+        acy = cy - ay,
+        acz = cz - az;
+      const crx = aby * acz - abz * acy;
+      const cry = abz * acx - abx * acz;
+      const crz = abx * acy - aby * acx;
+      const area = Math.sqrt(crx * crx + cry * cry + crz * crz) * 0.5;
+      const samples = THREE.MathUtils.clamp(Math.ceil(area * invCellSq), 1, 32);
+
       for (let s = 0; s < samples; s++) {
         const u = hash01(t * 13.17 + s * 3.71);
         const v = hash01(t * 7.31 + s * 11.9);
@@ -139,70 +208,103 @@ function rasterize(meshes: THREE.Mesh[]): OcclusionGrid | null {
         const wa = 1 - r1;
         const wb = r1 * (1 - v);
         const wc = r1 * v;
-        sample.set(
-          a.x * wa + b.x * wb + c.x * wc,
-          a.y * wa + b.y * wb + c.y * wc,
-          a.z * wa + b.z * wb + c.z * wc
-        );
-        const gx = Math.round((sample.x - min.x) / cell);
-        const gy = Math.round((sample.y - min.y) / cell);
-        const gz = Math.round((sample.z - min.z) / cell);
-        if (gx < 0 || gy < 0 || gz < 0 || gx >= dims.x || gy >= dims.y || gz >= dims.z) continue;
-        solid[index(gx, gy, gz)] = 1;
+        const sx = ax * wa + bx * wb + cx * wc;
+        const sy = ay * wa + by * wb + cy * wc;
+        const sz = az * wa + bz * wb + cz * wc;
+        const gx = Math.round((sx - minX) * invCell);
+        const gy = Math.round((sy - minY) * invCell);
+        const gz = Math.round((sz - minZ) * invCell);
+        if (gx < 0 || gy < 0 || gz < 0 || gx >= dimX || gy >= dimY || gz >= dimZ) continue;
+        solid[(gz * dimY + gy) * dimX + gx] = 1;
       }
     }
   }
 
   return {
     cell,
-    min,
-    dims,
+    invCell,
+    minX,
+    minY,
+    minZ,
+    dimX,
+    dimY,
+    dimZ,
     solid,
     reach: THREE.MathUtils.clamp(diagonal * 0.05, 0.22, 1.35),
   };
 }
 
-function occlusionAt(
+function occlusionAtScalar(
   grid: OcclusionGrid,
-  point: THREE.Vector3,
-  normal: THREE.Vector3,
+  px: number,
+  py: number,
+  pz: number,
+  nx: number,
+  ny: number,
+  nz: number,
   seed: number
 ): number {
-  const { cell, min, dims, solid, reach } = grid;
-  const tangent =
-    Math.abs(normal.y) > 0.9 ? new THREE.Vector3(1, 0, 0) : new THREE.Vector3(0, 1, 0);
-  const u = new THREE.Vector3().crossVectors(tangent, normal).normalize();
-  const w = new THREE.Vector3().crossVectors(normal, u).normalize();
-  const direction = new THREE.Vector3();
-  const probe = new THREE.Vector3();
+  const { cell, invCell, minX, minY, minZ, dimX, dimY, dimZ, solid, reach } = grid;
+  // Tangent vector perpendicular to normal: cross(up-or-x, normal)
+  let ux: number, uy: number, uz: number;
+  if (Math.abs(ny) > 0.9) {
+    // cross((1,0,0), n) = (0, -nz, ny)
+    ux = 0;
+    uy = -nz;
+    uz = ny;
+  } else {
+    // cross((0,1,0), n) = (nz, 0, -nx)
+    ux = nz;
+    uy = 0;
+    uz = -nx;
+  }
+  const uLen = Math.hypot(ux, uy, uz) || 1;
+  ux /= uLen;
+  uy /= uLen;
+  uz /= uLen;
+  // w = cross(normal, u)
+  let wx = ny * uz - nz * uy;
+  let wy = nz * ux - nx * uz;
+  let wz = nx * uy - ny * ux;
+  const wLen = Math.hypot(wx, wy, wz) || 1;
+  wx /= wLen;
+  wy /= wLen;
+  wz /= wLen;
+
   const step = cell * 0.62;
+  const tStart = cell * 1.6;
   let blocked = 0;
 
-  for (let r = 0; r < HEMISPHERE.length; r++) {
-    const ray = HEMISPHERE[r];
-    const spin = hash01(seed + r) * Math.PI * 2;
+  for (let r = 0; r < RAY_COUNT; r++) {
+    const rx = HEMI_X[r];
+    const ry = HEMI_Y[r];
+    const rz = HEMI_Z[r];
+    const spin = hash01(seed + r) * 6.283185307179586;
     const cs = Math.cos(spin);
     const sn = Math.sin(spin);
-    direction
-      .copy(u)
-      .multiplyScalar(ray.x * cs - ray.y * sn)
-      .addScaledVector(w, ray.x * sn + ray.y * cs)
-      .addScaledVector(normal, ray.z)
-      .normalize();
-    for (let t = cell * 1.6; t <= reach; t += step) {
-      probe.copy(point).addScaledVector(direction, t);
-      const gx = Math.round((probe.x - min.x) / cell);
-      const gy = Math.round((probe.y - min.y) / cell);
-      const gz = Math.round((probe.z - min.z) / cell);
-      if (gx < 0 || gy < 0 || gz < 0 || gx >= dims.x || gy >= dims.y || gz >= dims.z) break;
-      if (solid[(gz * dims.y + gy) * dims.x + gx]) {
+    const a = rx * cs - ry * sn;
+    const b = rx * sn + ry * cs;
+    let dx = ux * a + wx * b + nx * rz;
+    let dy = uy * a + wy * b + ny * rz;
+    let dz = uz * a + wz * b + nz * rz;
+    const dLen = Math.hypot(dx, dy, dz) || 1;
+    dx /= dLen;
+    dy /= dLen;
+    dz /= dLen;
+
+    for (let t = tStart; t <= reach; t += step) {
+      const gx = Math.round((px + dx * t - minX) * invCell);
+      const gy = Math.round((py + dy * t - minY) * invCell);
+      const gz = Math.round((pz + dz * t - minZ) * invCell);
+      if (gx < 0 || gy < 0 || gz < 0 || gx >= dimX || gy >= dimY || gz >= dimZ) break;
+      if (solid[(gz * dimY + gy) * dimX + gx]) {
         blocked++;
         break;
       }
     }
   }
 
-  return 1 - 0.66 * (blocked / HEMISPHERE.length);
+  return 1 - 0.66 * (blocked / RAY_COUNT);
 }
 
 export function bakeGroupSurfaces(
@@ -210,7 +312,8 @@ export function bakeGroupSurfaces(
   options: SurfaceBakeOptions = {}
 ): SurfaceBakeReport {
   if (!readFlag('bake')) return { meshes: 0, vertices: 0, ms: 0, cavityMs: 0, occlusionMs: 0 };
-  const started = typeof performance !== 'undefined' ? performance.now() : 0;
+  const nowFn = typeof performance !== 'undefined' ? () => performance.now() : () => 0;
+  const started = nowFn();
   const report: SurfaceBakeReport = {
     meshes: 0,
     vertices: 0,
@@ -222,82 +325,147 @@ export function bakeGroupSurfaces(
   root.updateMatrixWorld(true);
 
   const targets: THREE.Mesh[] = [];
+  const geoCounts = new Map<THREE.BufferGeometry, number>();
   root.traverse((child) => {
     if (!(child as THREE.Mesh).isMesh) return;
     if ((child as THREE.InstancedMesh).isInstancedMesh) return;
     const mesh = child as THREE.Mesh;
-    if (canBake(mesh)) targets.push(mesh);
+    if (canBake(mesh)) {
+      targets.push(mesh);
+      geoCounts.set(mesh.geometry, (geoCounts.get(mesh.geometry) ?? 0) + 1);
+    }
   });
   if (targets.length === 0) {
-    report.ms = (typeof performance !== 'undefined' ? performance.now() : 0) - started;
+    report.ms = nowFn() - started;
     return report;
   }
 
-  const cavityStart = typeof performance !== 'undefined' ? performance.now() : 0;
+  const cavityStart = nowFn();
+  const cavityBakedGeos = new Set<THREE.BufferGeometry>();
 
-  for (const mesh of targets) {
-    const geometry = mesh.geometry;
-    const positions = geometry.attributes.position.array as ArrayLike<number>;
-    const normals = geometry.attributes.normal.array as ArrayLike<number>;
-    const index = geometry.index ? (geometry.index.array as ArrayLike<number>) : null;
-    const field = bakeSurface({ positions, normals, indices: index }, options);
-    const count = field.length;
-    if (count === 0) continue;
-
-    let colour = geometry.getAttribute('color') as THREE.BufferAttribute | undefined;
-    if (!colour || colour.array.length < count * 3) {
-      const white = new Float32Array(count * 3).fill(1);
-      if (colour) white.set(Array.from(colour.array as ArrayLike<number>).slice(0, white.length));
-      colour = new THREE.BufferAttribute(white, 3);
-      geometry.setAttribute('color', colour);
+  for (let m = 0; m < targets.length; m++) {
+    const mesh = targets[m];
+    let geometry = mesh.geometry;
+    // Never mutate shared static asset geometries across landmarks in-place;
+    // unique per-diorama or single-use geometries bake directly once.
+    if (geometry.userData.sharedResource) {
+      geometry = geometry.clone();
+      geometry.userData = { ...mesh.geometry.userData, sharedResource: false };
+      mesh.geometry = geometry;
+      geoCounts.set(geometry, 1);
     }
 
-    const data = colour.array as Float32Array;
-    for (let i = 0; i < count; i++) {
-      const shade = field[i];
-      data[i * 3] = bounded(data[i * 3] * shade);
-      data[i * 3 + 1] = bounded(data[i * 3 + 1] * shade);
-      data[i * 3 + 2] = bounded(data[i * 3 + 2] * shade);
+    if (!cavityBakedGeos.has(geometry)) {
+      cavityBakedGeos.add(geometry);
+      const positions = geometry.attributes.position.array as ArrayLike<number>;
+      const normals = geometry.attributes.normal.array as ArrayLike<number>;
+      const index = geometry.index ? (geometry.index.array as ArrayLike<number>) : null;
+      const field = bakeSurface({ positions, normals, indices: index }, options);
+      const count = field.length;
+      if (count === 0) continue;
+
+      let colour = geometry.getAttribute('color') as THREE.BufferAttribute | undefined;
+      if (!colour || colour.array.length < count * 3) {
+        const white = new Float32Array(count * 3).fill(1);
+        if (colour) {
+          const prev = colour.array as ArrayLike<number>;
+          const copyLen = Math.min(prev.length, white.length);
+          for (let k = 0; k < copyLen; k++) white[k] = prev[k];
+        }
+        colour = new THREE.BufferAttribute(white, 3);
+        geometry.setAttribute('color', colour);
+      }
+
+      const data = colour.array as Float32Array;
+      for (let i = 0; i < count; i++) {
+        const shade = field[i];
+        const i3 = i * 3;
+        data[i3] = bounded(data[i3] * shade);
+        data[i3 + 1] = bounded(data[i3 + 1] * shade);
+        data[i3 + 2] = bounded(data[i3 + 2] * shade);
+      }
+      colour.needsUpdate = true;
+      report.vertices += count;
     }
-    colour.needsUpdate = true;
+
     mesh.material = occludedMaterial(mesh.material as THREE.Material);
     report.meshes++;
-    report.vertices += count;
   }
 
-  report.cavityMs = (typeof performance !== 'undefined' ? performance.now() : 0) - cavityStart;
+  report.cavityMs = nowFn() - cavityStart;
 
-  const occlusionStart = typeof performance !== 'undefined' ? performance.now() : 0;
+  const occlusionStart = nowFn();
   const grid = rasterize(targets);
   if (grid) {
-    const world = new THREE.Vector3();
-    const normal = new THREE.Vector3();
-    const normalMatrix = new THREE.Matrix3();
     let seed = 1;
-    for (const mesh of targets) {
+    for (let m = 0; m < targets.length; m++) {
+      const mesh = targets[m];
       const geometry = mesh.geometry;
-      if (!geometry.userData.surfaceBaked) continue;
+      // Proximity occlusion is world-space: apply only to single-user geometries
+      // so one pillar's shadow does not darken 40 identical pillars elsewhere.
+      if (geometry.userData.surfaceBaked || (geoCounts.get(geometry) ?? 0) > 1) continue;
       const colour = geometry.getAttribute('color') as THREE.BufferAttribute | undefined;
       if (!colour) continue;
+
       const position = geometry.attributes.position;
       const normalAttribute = geometry.attributes.normal;
-      normalMatrix.getNormalMatrix(mesh.matrixWorld);
+      const me = mesh.matrixWorld.elements;
+      const m0 = me[0],
+        m1 = me[1],
+        m2 = me[2],
+        m4 = me[4],
+        m5 = me[5],
+        m6 = me[6],
+        m8 = me[8],
+        m9 = me[9],
+        m10 = me[10],
+        m12 = me[12],
+        m13 = me[13],
+        m14 = me[14];
+      tmpNormalMat.getNormalMatrix(mesh.matrixWorld);
+      const ne = tmpNormalMat.elements;
+      const n0 = ne[0],
+        n1 = ne[1],
+        n2 = ne[2],
+        n3 = ne[3],
+        n4 = ne[4],
+        n5 = ne[5],
+        n6 = ne[6],
+        n7 = ne[7],
+        n8 = ne[8];
       const data = colour.array as Float32Array;
-      for (let i = 0; i < position.count; i++) {
-        world.fromBufferAttribute(position, i).applyMatrix4(mesh.matrixWorld);
-        normal.fromBufferAttribute(normalAttribute, i).applyMatrix3(normalMatrix).normalize();
-        const shade = occlusionAt(grid, world, normal, ++seed);
-        data[i * 3] = bounded(data[i * 3] * shade);
-        data[i * 3 + 1] = bounded(data[i * 3 + 1] * shade);
-        data[i * 3 + 2] = bounded(data[i * 3 + 2] * shade);
+      const vCount = position.count;
+      for (let i = 0; i < vCount; i++) {
+        const px = position.getX(i),
+          py = position.getY(i),
+          pz = position.getZ(i);
+        const wx = m0 * px + m4 * py + m8 * pz + m12;
+        const wy = m1 * px + m5 * py + m9 * pz + m13;
+        const wz = m2 * px + m6 * py + m10 * pz + m14;
+
+        const lnx = normalAttribute.getX(i),
+          lny = normalAttribute.getY(i),
+          lnz = normalAttribute.getZ(i);
+        let wnx = n0 * lnx + n3 * lny + n6 * lnz;
+        let wny = n1 * lnx + n4 * lny + n7 * lnz;
+        let wnz = n2 * lnx + n5 * lny + n8 * lnz;
+        const nLen = Math.hypot(wnx, wny, wnz) || 1;
+        wnx /= nLen;
+        wny /= nLen;
+        wnz /= nLen;
+
+        const shade = occlusionAtScalar(grid, wx, wy, wz, wnx, wny, wnz, ++seed);
+        const i3 = i * 3;
+        data[i3] = bounded(data[i3] * shade);
+        data[i3 + 1] = bounded(data[i3 + 1] * shade);
+        data[i3 + 2] = bounded(data[i3 + 2] * shade);
       }
       colour.needsUpdate = true;
     }
   }
-  report.occlusionMs =
-    (typeof performance !== 'undefined' ? performance.now() : 0) - occlusionStart;
+  report.occlusionMs = nowFn() - occlusionStart;
 
-  for (const mesh of targets) mesh.geometry.userData.surfaceBaked = true;
-  report.ms = (typeof performance !== 'undefined' ? performance.now() : 0) - started;
+  for (let m = 0; m < targets.length; m++) targets[m].geometry.userData.surfaceBaked = true;
+  report.ms = nowFn() - started;
   return report;
 }

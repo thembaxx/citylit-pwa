@@ -98,7 +98,7 @@ interface FacadeRecord extends WindowFacade {
   height: number;
   /** Per-facade schedule phase in hours (0..0.9) so buildings do not sync. */
   offset: number;
-  lastKey: string;
+  lastKey: number;
   /** Share of panes currently lit, feeding the sky's light-pollution term. */
   litRatio: number;
 }
@@ -253,14 +253,26 @@ export function createWindowFacade(opts: WindowFacadeOptions): WindowFacade {
     width,
     height,
     offset: ((((seed * 0.37) % 1) + 1) % 1) * 0.9,
-    lastKey: '',
+    lastKey: -1,
     litRatio: 0,
   };
   bake(record, currentHour, currentCover);
   record.ramp.value = 1;
-  record.lastKey = `${Math.floor((((currentHour + record.offset) % 24) + 24) % 24)}:${Math.round(currentCover * 4)}`;
+  record.lastKey =
+    Math.floor((((currentHour + record.offset) % 24) + 24) % 24) * 8 + Math.round(currentCover * 4);
   facades.set(key, record);
   return record;
+}
+
+/** Dispose cached facade textures and clear scheduled state on engine teardown. */
+export function disposeWindowFacades(): void {
+  facades.forEach((record) => {
+    record.map.dispose();
+    record.emissiveMap.dispose();
+  });
+  facades.clear();
+  litFraction = 0;
+  lastBakeAt = -Infinity;
 }
 
 /**
@@ -283,7 +295,7 @@ export function updateWindowLights(hour: number, dt = 0, cover = 0): void {
     }
     if (baked >= REBAKES_PER_UPDATE) return;
     const localHour = (((hour + record.offset) % 24) + 24) % 24;
-    const key = `${Math.floor(localHour)}:${coverKey}`;
+    const key = Math.floor(localHour) * 8 + coverKey;
     if (key === record.lastKey) return;
     if (now - lastBakeAt < REBAKE_INTERVAL_MS) return;
     record.lastKey = key;

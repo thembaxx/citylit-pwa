@@ -406,17 +406,21 @@ export function createGlobeScene(
     return pin;
   });
 
+  const visitTintColor = new THREE.Color('#7dffb0');
+  const zAxis = new THREE.Vector3(0, 0, 1);
+
   const refreshPinColors = (visited: Set<number>) => {
-    pins.forEach((pin, idx) => {
-      const mat = pin.material as THREE.MeshBasicMaterial;
+    for (let idx = 0; idx < pins.length; idx++) {
+      const mat = pins[idx].material as THREE.MeshBasicMaterial;
       mat.color.set(visited.has(idx) ? '#7dffb0' : '#ffcf6a');
-    });
+    }
     // Tint each province towards green in proportion to how many of its
     // landmarks have been visited — a subtle completion heat-map on the globe.
-    provinceDotMats.forEach(({ mat, baseColor }, i) => {
+    for (let i = 0; i < provinceDotMats.length; i++) {
+      const { mat, baseColor } = provinceDotMats[i];
       const ratio = provinceVisitRatio(GLOBE_PROVINCES[i].name, LANDMARKS, visited);
-      mat.color.copy(baseColor).lerp(new THREE.Color('#7dffb0'), ratio * 0.5);
-    });
+      mat.color.copy(baseColor).lerp(visitTintColor, ratio * 0.5);
+    }
   };
 
   const routeGroup = new THREE.Group();
@@ -458,7 +462,7 @@ export function createGlobeScene(
       const ring = new THREE.Mesh(ringGeo, ringMat);
       ring.position.copy(surface);
       arcUp.copy(surface).normalize();
-      ring.quaternion.setFromUnitVectors(new THREE.Vector3(0, 0, 1), arcUp);
+      ring.quaternion.setFromUnitVectors(zAxis, arcUp);
       ring.userData.phase = i * 0.55;
       routeGroup.add(ring);
       routeRings.push(ring);
@@ -505,7 +509,9 @@ export function createGlobeScene(
     });
   };
 
-  let flyFrom = new THREE.Vector3();
+  const flyFrom = new THREE.Vector3();
+  const tmpFromDir = new THREE.Vector3();
+  const tmpToDir = new THREE.Vector3();
   let flyGoal: THREE.Vector3 | null = null;
   let flyT = 0;
   let flyDuration = 0.8;
@@ -525,7 +531,9 @@ export function createGlobeScene(
     flyFrom.copy(camera.position);
     flyGoal = goal;
     flyT = 0;
-    const angle = flyFrom.clone().normalize().angleTo(goal.clone().normalize());
+    tmpFromDir.copy(flyFrom).normalize();
+    tmpToDir.copy(goal).normalize();
+    const angle = tmpFromDir.angleTo(tmpToDir);
     const radiusDelta = Math.abs(flyFrom.length() - goal.length());
     flyDuration = THREE.MathUtils.clamp(0.35 + angle * 0.55 + radiusDelta * 0.06, 0.35, 1.25);
     idleTime = 0;
@@ -586,9 +594,9 @@ export function createGlobeScene(
     if (flyGoal) {
       flyT += motionScale === 0 ? 1 : dt / flyDuration;
       const t = easeInOutCubic(Math.min(1, flyT));
-      const fromDir = flyFrom.clone().normalize();
-      const toDir = flyGoal.clone().normalize();
-      const dir = slerpDirection(fromDir, toDir, t);
+      tmpFromDir.copy(flyFrom).normalize();
+      tmpToDir.copy(flyGoal).normalize();
+      const dir = slerpDirection(tmpFromDir, tmpToDir, t);
       const radius = THREE.MathUtils.lerp(flyFrom.length(), flyGoal.length(), t);
       camera.position.copy(dir.multiplyScalar(clampZoom(radius)));
       if (flyT >= 1) flyGoal = null;
@@ -622,22 +630,19 @@ export function createGlobeScene(
     }
 
     declutterPins();
-    pins.forEach((pin, idx) => {
+    for (let idx = 0; idx < pins.length; idx++) {
+      const pin = pins[idx];
       const suppressed = pinSuppressed[idx] && hoveredPinIdx !== idx;
       pin.scale.setScalar(hoveredPinIdx === idx ? 1.35 : suppressed ? 0.6 : 1);
       (pin.material as THREE.MeshBasicMaterial).opacity = suppressed ? 0.5 : 1;
-    });
+    }
 
     // Animate active route arcs & stop rings
-    if (routeLines.length > 0 || routeRings.length > 0) {
-      for (let i = 0; i < routeLines.length; i++) {
-        const entry = routeLines[i];
-        entry.mat.opacity = 0.78;
-      }
-      for (let i = 0; i < routeRings.length; i++) {
-        const ring = routeRings[i];
-        ring.scale.setScalar(1);
-      }
+    for (let i = 0; i < routeLines.length; i++) {
+      routeLines[i].mat.opacity = 0.78;
+    }
+    for (let i = 0; i < routeRings.length; i++) {
+      routeRings[i].scale.setScalar(1);
     }
 
     // Warm the globe's rim with the sun direction: cool at day, amber as the
@@ -664,24 +669,32 @@ export function createGlobeScene(
   const ndc = new THREE.Vector3();
   const pxPerNdcX = () => window.innerWidth / 2;
   const pxPerNdcY = () => window.innerHeight / 2;
+  const screenX = new Float32Array(pins.length);
+  const screenY = new Float32Array(pins.length);
+  const screenBehind = new Uint8Array(pins.length);
 
   /** De-emphasise pins that collapse onto each other at the current zoom. */
   const declutterPins = () => {
-    const screen = pins.map((pin) => {
-      pin.getWorldPosition(worldPos);
+    const halfW = pxPerNdcX();
+    const halfH = pxPerNdcY();
+    const minDistSq = 20 * 20;
+    for (let i = 0; i < pins.length; i++) {
+      pins[i].getWorldPosition(worldPos);
       ndc.copy(worldPos).project(camera);
-      return {
-        x: (ndc.x + 1) * pxPerNdcX(),
-        y: (1 - ndc.y) * pxPerNdcY(),
-        behind: ndc.z > 1,
-      };
-    });
+      screenX[i] = (ndc.x + 1) * halfW;
+      screenY[i] = (1 - ndc.y) * halfH;
+      screenBehind[i] = ndc.z > 1 ? 1 : 0;
+    }
     pinSuppressed.fill(false);
-    for (let i = 0; i < screen.length; i++) {
-      if (screen[i].behind) continue;
+    for (let i = 0; i < pins.length; i++) {
+      if (screenBehind[i]) continue;
+      const sx = screenX[i];
+      const sy = screenY[i];
       for (let j = 0; j < i; j++) {
-        if (screen[j].behind) continue;
-        if (Math.hypot(screen[i].x - screen[j].x, screen[i].y - screen[j].y) < 20) {
+        if (screenBehind[j]) continue;
+        const dx = sx - screenX[j];
+        const dy = sy - screenY[j];
+        if (dx * dx + dy * dy < minDistSq) {
           pinSuppressed[i] = true;
           break;
         }

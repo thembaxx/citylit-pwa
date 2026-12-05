@@ -16,6 +16,7 @@ import {
   type PlaceSliceSpec,
 } from './placesSliceBuilders';
 import { getSoftTexture, WU } from './shaders';
+import { createDissolveDustRig } from './engine/dissolveDust';
 import { HIGHLIGHT_COLORS, HIGHLIGHT_FOCUS } from '../lib/placeEditorial';
 import type { OsmPlaceData } from '../services/osmService';
 import { createOsmSlice } from './osmSlice';
@@ -227,67 +228,9 @@ export function createPlacesScene(
   const fogNightTintTmp = new THREE.Color('#0c1322');
   const dustSkyTmp = new THREE.Color('#dce9f2');
 
-  // Shared model-switch dissolve for the Places stage. It drives the same
-  // WU.dy cut plane as the landmark stage, so swapping slices reads as the
-  // same dust wipe instead of a hard visibility pop.
-  const DUST_N = 140;
-  const dustData = new Float32Array(DUST_N * 3);
-  for (let i = 0; i < DUST_N; i++) {
-    dustData[i * 3] = i;
-    dustData[i * 3 + 1] = 1 + (i % 7) * 0.7;
-    dustData[i * 3 + 2] = ((i % 9) - 4) * 0.16;
-  }
-  const dustGeo = new THREE.BufferGeometry()
-    .setAttribute('position', new THREE.BufferAttribute(new Float32Array(DUST_N * 3), 3))
-    .setAttribute('aDust', new THREE.BufferAttribute(dustData, 3));
-  const dustMat = new THREE.ShaderMaterial({
-    transparent: true,
-    depthWrite: false,
-    blending: THREE.NormalBlending,
-    uniforms: {
-      uMap: { value: getSoftTexture() },
-      uColor: { value: new THREE.Color('#243044') },
-      uOpacity: { value: 0 },
-      uElapsed: { value: 0 },
-      uCutY: { value: 100 },
-      uPointScale: { value: 180 },
-    },
-    vertexShader: /* glsl */ `
-      attribute vec3 aDust;
-      uniform float uElapsed;
-      uniform float uCutY;
-      uniform float uPointScale;
-      void main() {
-        float i = aDust.x;
-        float r = aDust.y;
-        vec3 wp = vec3(
-          cos(i * 2.1 + uElapsed * 3.0) * r,
-          uCutY + aDust.z,
-          sin(i * 1.7 + uElapsed * 2.0) * r
-        );
-        vec4 mvPosition = modelViewMatrix * vec4(wp, 1.0);
-        gl_PointSize = clamp((0.28 * uPointScale) / max(1.0, -mvPosition.z), 3.0, 20.0);
-        gl_Position = projectionMatrix * mvPosition;
-      }
-    `,
-    fragmentShader: /* glsl */ `
-      uniform sampler2D uMap;
-      uniform vec3 uColor;
-      uniform float uOpacity;
-      void main() {
-        vec4 tex = texture2D(uMap, gl_PointCoord);
-        if (tex.a < 0.02) discard;
-        gl_FragColor = vec4(uColor, tex.a * uOpacity);
-      }
-    `,
-  });
-  dustMat.userData.noDissolve = true;
-  const dustPoints = new THREE.Points(dustGeo, dustMat);
-  dustPoints.frustumCulled = false;
-  dustPoints.visible = false;
-  dustPoints.userData.noShadow = true;
-  dustPoints.userData.cannotReceiveAO = true;
-  group.add(dustPoints);
+  const dustColorTmp = new THREE.Color('#243044');
+  const dust = createDissolveDustRig(140, 0.7, dustColorTmp);
+  group.add(dust.points);
 
   // Place slices are much shorter than the hero diorama, so the cut plane has
   // to sweep a smaller height band to stay visible for the whole transition.
@@ -307,7 +250,7 @@ export function createPlacesScene(
     switchT = 0;
     pendingSliceIndex = null;
     WU.dy.value = 100;
-    dustPoints.visible = false;
+    dust.hide();
   };
 
   const onControlsStart = () => {
@@ -361,15 +304,10 @@ export function createPlacesScene(
       return;
     }
     const showDust = (cutY: number, opacity: number) => {
-      dustPoints.visible = true;
-      // Match the pale sky the dust is drawn against, darkening it at night.
-      dustMat.uniforms.uColor.value
+      dustColorTmp
         .copy(dustSkyTmp)
         .lerp(cloudNightTmp, Math.max(0, WU.lit.value - 0.15) * 0.7);
-      dustMat.uniforms.uOpacity.value = opacity;
-      dustMat.uniforms.uElapsed.value = elapsed;
-      dustMat.uniforms.uCutY.value = cutY;
-      dustMat.uniforms.uPointScale.value = Math.min(260, Math.max(100, window.innerHeight * 0.22));
+      dust.show(dustColorTmp, opacity, elapsed, cutY);
     };
     if (switchPhase === 1) {
       switchT += dt * 2.2;
@@ -391,7 +329,7 @@ export function createPlacesScene(
       if (switchT >= 1) {
         switchPhase = 0;
         WU.dy.value = 100;
-        dustPoints.visible = false;
+        dust.hide();
       }
     }
   };
@@ -817,8 +755,7 @@ export function createPlacesScene(
     cloudMat.dispose();
     shadowDiscGeo.dispose();
     shadowDiscMat.dispose();
-    dustGeo.dispose();
-    dustMat.dispose();
+    dust.dispose();
     markerGeo.dispose();
     markerMats.forEach((mat) => mat.dispose());
   };

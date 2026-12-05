@@ -218,7 +218,7 @@ export function table(): THREE.Group {
   });
   add(g, B(12.4, 0.5, 12.4), MStone('#827b68', 0.95), 0, 0.25, 0);
   // One continuous cliff shell with a single deep notch; the cap is one flat plane.
-  add(g, warpTable(C(3.6, 5.6, 2.4, 84, 14, true), false), vm, 0, 1.45, 0);
+  add(g, warpTable(new THREE.CylinderGeometry(3.6, 5.6, 2.4, 84, 14, true), false), vm, 0, 1.45, 0);
   add(
     g,
     warpTable(new THREE.CircleGeometry(3.6, 84).rotateX(-Math.PI / 2).translate(0, 1.2, 0), true),
@@ -570,6 +570,8 @@ export function union(): THREE.Group {
   const flags: THREE.Mesh[] = [];
   const roofTileT: InstanceTransform[] = [];
   const wingWinT: InstanceTransform[] = [];
+  const wingBackingWinT: InstanceTransform[] = [];
+  const porticoColT: InstanceTransform[] = [];
   const domeWinT: InstanceTransform[] = [];
 
   [-1, 1].forEach((s) => {
@@ -589,26 +591,23 @@ export function union(): THREE.Group {
       -0.9
     );
     // Crisp clock face with stone bezel + hour/minute hands
-    add(g, C(0.28, 0.28, 0.04, 20).rotateX(Math.PI / 2), dk, s * 5.8, 3.85, -0.24);
-    add(g, C(0.23, 0.23, 0.05, 20).rotateX(Math.PI / 2), clockFaceMat, s * 5.8, 3.85, -0.22);
+    add(g, C(0.28, 0.28, 0.04, 20), dk, s * 5.8, 3.85, -0.24).rotation.x = Math.PI / 2;
+    add(g, C(0.23, 0.23, 0.05, 20), clockFaceMat, s * 5.8, 3.85, -0.22).rotation.x = Math.PI / 2;
     add(g, CB(0.024, 0.14, 0.02, 0.004), clockHandMat, s * 5.8, 3.9, -0.19);
     add(g, CB(0.11, 0.022, 0.02, 0.004), clockHandMat, s * 5.8 + 0.05, 3.85, -0.19);
 
     for (let j = 0; j < 3; j++) {
       for (let r = 0; r < 2; r++) {
-        add(
-          g,
-          CB(0.35, 0.55, 0.06, 0.015),
-          wn,
-          s * 5.1 + (j - 1) * 0.75 - s * 0.2,
-          1.4 + r * 0.9,
-          0
-        );
+        wingBackingWinT.push({
+          x: s * 5.1 + (j - 1) * 0.75 - s * 0.2,
+          y: 1.4 + r * 0.9,
+          z: 0,
+        });
       }
     }
     // Portico pillars & authentic ExtrudeGeometry Classical pediment
     for (let j = 0; j < 4; j++) {
-      add(g, C(0.07, 0.08, 2.0, 12), st, s * 5.1 + (j - 1.5) * 0.75, 1.8, 0.2);
+      porticoColT.push({ x: s * 5.1 + (j - 1.5) * 0.75, y: 1.8, z: 0.2 });
     }
     add(g, pedGeo, st, s * 5.1, 2.86, 0.18);
 
@@ -648,6 +647,8 @@ export function union(): THREE.Group {
     );
     flags.push(fMesh);
   });
+  instancedMeshes(g, CB(0.35, 0.55, 0.06, 0.015), wn, wingBackingWinT);
+  instancedMeshes(g, C(0.07, 0.08, 2.0, 12), st, porticoColT);
   instancedMeshes(g, CB(0.05, 0.03, 2.5, 0.01), rf, roofTileT);
   instancedMeshes(g, CB(0.18, 0.3, 0.05, 0.012), wn, wingWinT);
   instancedMeshes(g, CB(0.09, 0.18, 0.04, 0.01), wn, domeWinT);
@@ -1468,17 +1469,21 @@ export function hole(): THREE.Group {
   ).forEach(([x, z, c]) =>
     add(g, new THREE.ConeGeometry(0.8, 0.55, 16), MStone(c, 0.94), x, 0.27, z)
   );
+  const tentGeo = new THREE.ConeGeometry(0.28, 0.5, 4);
+  const tentLightT: InstanceTransform[] = [];
+  const tentTanT: InstanceTransform[] = [];
   for (let i = 0; i < 7; i++) {
     const q = 0.1 + i * 0.14;
-    add(
-      g,
-      new THREE.ConeGeometry(0.28, 0.5, 4),
-      MPlaster(i % 2 ? '#e8dcc0' : '#c9b48a', 0.88),
-      6.4 * Math.cos(q),
-      0.25,
-      6.4 * Math.sin(q)
-    ).rotation.y = 0.785;
+    const item: InstanceTransform = {
+      x: 6.4 * Math.cos(q),
+      y: 0.25,
+      z: 6.4 * Math.sin(q),
+      ry: 0.785,
+    };
+    (i % 2 ? tentLightT : tentTanT).push(item);
   }
+  instancedMeshes(g, tentGeo, MPlaster('#e8dcc0', 0.88), tentLightT);
+  instancedMeshes(g, tentGeo, MPlaster('#c9b48a', 0.88), tentTanT);
   // Historic pitched-roof Kimberley mine museum hall
   colonialHouse(g, {
     x: -2.5,
@@ -1794,7 +1799,12 @@ export function voortrekker(): THREE.Group {
   }
   instancedMeshes(g, CB(0.66, 0.32, 0.26, 0.03), dk, wagonT);
   instancedMeshes(g, new THREE.ConeGeometry(0.19, 0.4, 4).rotateZ(-Math.PI / 2), dk, noseT);
-  instancedMeshes(g, C(0.11, 0.11, 0.56, 8, 1, false, 0, Math.PI).rotateZ(Math.PI / 2), gr, tiltT);
+  instancedMeshes(
+    g,
+    new THREE.CylinderGeometry(0.11, 0.11, 0.56, 8, 1, false, 0, Math.PI).rotateZ(Math.PI / 2),
+    gr,
+    tiltT
+  );
   instancedMeshes(g, new THREE.TorusGeometry(0.1, 0.018, 5, 12), bz, wheelT);
 
   addStreetLampSet(g, [
@@ -2192,11 +2202,15 @@ export function bokaap(): THREE.Group {
 
   const benchT: InstanceTransform[] = [];
   const houseRows = new THREE.Group();
+  const stoepT: InstanceTransform[] = [];
+  const corniceT: InstanceTransform[] = [];
+  const curbMat = MStone('#8d8374', 0.92);
+  const corniceMat = MPlaster('#ddd5c4', 0.8);
   for (let r = 0; r < 4; r++) {
     const z = 2.6 - r * 1.55;
     const b0 = 0.3 + r * 0.75;
     add(g, CB(10.3, b0, 1.65, 0.04), cobble, 0, b0 / 2, z);
-    add(g, CB(10.3, 0.12, 0.14, 0.02), MStone('#8d8374', 0.92), 0, b0 + 0.04, z + 0.76);
+    add(g, CB(10.3, 0.12, 0.14, 0.02), curbMat, 0, b0 + 0.04, z + 0.76);
     add(g, CB(10.3, 0.04, 0.28, 0.01), cobble, 0, b0 + 0.02, z - 0.85);
     benchT.push({ x: -4.7, y: b0 + 0.1, z: z + 0.55 });
     benchT.push({ x: 4.7, y: b0 + 0.1, z: z + 0.55 });
@@ -2215,8 +2229,8 @@ export function bokaap(): THREE.Group {
         capeDutch: r === 0 && j === 2,
         thumbnailDetail: true,
       });
-      add(g, CB(1.68, 0.06, 0.34, 0.02), MStone('#8d8374', 0.92), x, b0 + 0.05, z + 0.86);
-      add(g, CB(1.68, 0.09, 0.14, 0.02), MPlaster('#ddd5c4', 0.8), x, b0 + h + 0.04, z + 0.66);
+      stoepT.push({ x, y: b0 + 0.05, z: z + 0.86 });
+      corniceT.push({ x, y: b0 + h + 0.04, z: z + 0.66 });
     }
     if (r === 0) {
       addStreetLampSet(g, [
@@ -2235,6 +2249,8 @@ export function bokaap(): THREE.Group {
   }
   mergeDescendantMeshesByMaterial(houseRows);
   g.add(houseRows);
+  instancedMeshes(g, CB(1.68, 0.06, 0.34, 0.02), curbMat, stoepT);
+  instancedMeshes(g, CB(1.68, 0.09, 0.14, 0.02), corniceMat, corniceT);
   instancedMeshes(g, CB(0.4, 0.07, 0.16, 0.02), MWood('#6a4a32', 0.86), benchT);
 
   // Lane life (#10): stoep silhouettes, washing lines in side courtyards, wheelie bins.
@@ -2334,11 +2350,14 @@ export function soccer(): THREE.Group {
   const petalGeo = new THREE.LatheGeometry(pts, 12, gapSpan * 0.5, petalSpan - gapSpan);
   const slotMat = MGlass('#182028', 0.85, 0.08);
   const slotGeo = new THREE.LatheGeometry(pts, 4, -gapSpan * 0.55, gapSpan * 1.1);
-  for (let i = 0; i < 10; i++) {
-    const yaw = i * petalSpan;
-    add(g, petalGeo, pm, 0, 0, 0).rotation.y = yaw;
-    add(g, slotGeo, slotMat, 0, 0, 0).rotation.y = yaw;
-  }
+  const petalT: InstanceTransform[] = Array.from({ length: 10 }, (_, i) => ({
+    x: 0,
+    y: 0,
+    z: 0,
+    ry: i * petalSpan,
+  }));
+  instancedMeshes(g, petalGeo, pm, petalT);
+  instancedMeshes(g, slotGeo, slotMat, petalT);
 
   // Steel spine fins along the 10 African city alignment slits + inner PTFE roof canopy
   const ribT: InstanceTransform[] = [];
@@ -3090,7 +3109,7 @@ export function amphi(): THREE.Group {
   // Continuous concave crescent Drakensberg basalt wall with vertical columnar flutes
   // rising above a pale Clarens Sandstone lower bench
   const span = Math.PI * 0.82;
-  const wallGeo = C(4.45, 5.25, 6.1, 72, 18, false, Math.PI - span / 2, span);
+  const wallGeo = new THREE.CylinderGeometry(4.45, 5.25, 6.1, 72, 18, false, Math.PI - span / 2, span);
   const wp = wallGeo.attributes.position;
   for (let i = 0; i < wp.count; i++) {
     const X = wp.getX(i);
@@ -3373,7 +3392,7 @@ export function golden(): THREE.Group {
 
   // Iconic Brandwag Buttress: red Elliot Formation mudstone lower slope + overhanging cream/gold Clarens Sandstone cap
   const brandwag = new THREE.Group();
-  const buttressGeo = C(1.45, 2.35, 3.85, 48, 14);
+  const buttressGeo = new THREE.CylinderGeometry(1.45, 2.35, 3.85, 48, 14);
   const bp = buttressGeo.attributes.position;
   for (let i = 0; i < bp.count; i++) {
     const X = bp.getX(i);

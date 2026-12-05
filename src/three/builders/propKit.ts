@@ -46,12 +46,31 @@ export function bench(): THREE.Group {
   return merged;
 }
 
+const signMatCache = new Map<string, THREE.Material>();
+const propGeoCache = new Map<string, THREE.BufferGeometry>();
+
+function cachedPropGeo(
+  key: string,
+  create: () => THREE.BufferGeometry
+): THREE.BufferGeometry {
+  let g = propGeoCache.get(key);
+  if (!g) {
+    g = create();
+    g.userData.sharedResource = true;
+    propGeoCache.set(key, g);
+  }
+  return g;
+}
+
 /**
  * Draws the bilingual wording onto a small canvas so SA sites read as real
  * places (English above, Afrikaans below) instead of blank coloured panels.
  */
 function signPanelMaterial(accent: string, lines: readonly string[]): THREE.Material {
   if (typeof document === 'undefined' || lines.length === 0) return M(accent, 0.72, 0.08);
+  const key = `${accent}|${lines[0] ?? ''}|${lines[1] ?? ''}`;
+  const cached = signMatCache.get(key);
+  if (cached) return cached;
   const signCanvas = document.createElement('canvas');
   signCanvas.width = 512;
   signCanvas.height = 300;
@@ -72,7 +91,10 @@ function signPanelMaterial(accent: string, lines: readonly string[]): THREE.Mate
     ctx.fillText(lines[1], signCanvas.width / 2, 190);
   }
   const tex = prepareCanvasTexture(new THREE.CanvasTexture(signCanvas));
-  return new THREE.MeshStandardMaterial({ map: tex, roughness: 0.8, metalness: 0.04 });
+  const mat = new THREE.MeshStandardMaterial({ map: tex, roughness: 0.8, metalness: 0.04 });
+  mat.userData.sharedResource = true;
+  signMatCache.set(key, mat);
+  return mat;
 }
 
 export function interpretiveSign(accent = '#d8a64a', lines: readonly string[] = []): THREE.Group {
@@ -185,9 +207,12 @@ export function cairn(height = 0.75): THREE.Group {
   const radii = [0.34, 0.27, 0.21, 0.15];
   const count = Math.max(2, Math.min(4, Math.round(height / 0.2)));
   for (let i = 0; i < count; i++) {
+    const r = radii[i];
     add(
       g,
-      new THREE.SphereGeometry(radii[i], 12, 8, 0, Math.PI * 2, 0, Math.PI * 0.62),
+      cachedPropGeo(`cairn_${r}`, () =>
+        new THREE.SphereGeometry(r, 12, 8, 0, Math.PI * 2, 0, Math.PI * 0.62)
+      ),
       stone,
       (i % 2 ? 0.04 : -0.03) * i,
       i * (height / count),
@@ -205,7 +230,14 @@ export function pathMarker(): THREE.Group {
   const pole = metal();
   const lens = G('#ffd9a0', 1.1);
   add(g, C(0.035, 0.045, 0.9, 8), pole, 0, 0.45, 0);
-  add(g, new THREE.SphereGeometry(0.09, 12, 8), lens, 0, 0.93, 0);
+  add(
+    g,
+    cachedPropGeo('path_lens', () => new THREE.SphereGeometry(0.09, 12, 8)),
+    lens,
+    0,
+    0.93,
+    0
+  );
   add(g, C(0.11, 0.11, 0.03, 12), pole, 0, 0.02, 0);
   const built = mergeByMaterial(g);
   markNoGroundHit(built);
@@ -217,7 +249,16 @@ export function awning(width = 1.6): THREE.Group {
   const g = new THREE.Group();
   const cloth = canvas();
   const frame = metal();
-  add(g, B(width, 0.035, 0.9).rotateX(-0.16), cloth, 0, 1.05, 0);
+  add(
+    g,
+    cachedPropGeo(`awning_${width.toFixed(2)}`, () =>
+      new THREE.BoxGeometry(width, 0.035, 0.9).rotateX(-0.16)
+    ),
+    cloth,
+    0,
+    1.05,
+    0
+  );
   for (const x of [-width * 0.48, width * 0.48]) {
     add(g, C(0.025, 0.03, 1.05, 8), frame, x, 0.52, 0.38);
     add(g, C(0.025, 0.03, 1.05, 8), frame, x, 0.52, -0.38);
@@ -304,7 +345,14 @@ export function flagpole(
   const white = M('#f2f0e6', 0.82);
   add(h, C(0.18, 0.21, 0.1, 12), base, 0, 0.05, 0);
   add(h, C(0.022, 0.03, 2.1, 8), pole, 0, 1.1, 0);
-  add(h, new THREE.SphereGeometry(0.045, 8, 6), pole, 0, 2.17, 0);
+  add(
+    h,
+    cachedPropGeo('flagpole_finial', () => new THREE.SphereGeometry(0.045, 8, 6)),
+    pole,
+    0,
+    2.17,
+    0
+  );
   cableBatch(
     h,
     [

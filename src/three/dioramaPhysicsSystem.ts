@@ -60,12 +60,18 @@ export class DioramaPhysicsController {
   private readonly rayHits: THREE.Intersection[] = [];
   private readonly boxTmp = new THREE.Box3();
   private readonly sizeTmp = new THREE.Vector3();
+  private readonly unrotSizeTmp = new THREE.Vector3();
+  private readonly quatTmp = new THREE.Quaternion();
   private readonly worldPosTmp = new THREE.Vector3();
   private readonly localPosTmp = new THREE.Vector3();
   private readonly parentInvTmp = new THREE.Matrix4();
-  private activeProbeCategory: PhysicsBodyCategory = 'vehicle';
 
-  private readonly probeGround = (x: number, z: number, fromY: number): number | null => {
+  private readonly probeGround = (
+    x: number,
+    z: number,
+    fromY: number,
+    category: PhysicsBodyCategory = 'vehicle'
+  ): number | null => {
     const group = this.group;
     if (!group) return null;
 
@@ -82,7 +88,7 @@ export class DioramaPhysicsController {
       const cand = this.groundCandidates[i];
       if (!cand.mesh.visible) continue;
       // Ground vehicles and land animals should not snap onto ocean/river surfaces below decks.
-      if (cand.isWater && this.activeProbeCategory !== 'watercraft') continue;
+      if (cand.isWater && category !== 'watercraft') continue;
       if (
         x < cand.box.minX - 0.08 ||
         x > cand.box.maxX + 0.08 ||
@@ -118,7 +124,7 @@ export class DioramaPhysicsController {
     group.updateWorldMatrix(true, true);
     this.parentInvTmp.copy(group.matrixWorld).invert();
 
-    // 1. Collect dynamic rigid bodies: vehicles and animated land animals.
+    // 1. Collect dynamic rigid bodies: vehicles, watercraft, and animated land animals.
     const dynamicSubtreeSet = new Set<THREE.Object3D>();
     const dynamicObjects: Array<{
       object: THREE.Object3D;
@@ -128,6 +134,7 @@ export class DioramaPhysicsController {
 
     group.traverse((obj) => {
       if (obj === group) return;
+      const isWatercraft = obj.userData?.isWatercraft === true;
       const isVehicle = obj.userData?.isVehicle === true;
       const isQuadruped =
         typeof obj.userData?.animate === 'function' &&
@@ -139,8 +146,7 @@ export class DioramaPhysicsController {
           obj.name.includes('dassie') ||
           obj.name.includes('gemsbok'));
 
-      if (!isVehicle && !isQuadruped) return;
-      // Avoid double-registering nested child rigs inside already-registered parent bodies.
+      if (!isVehicle && !isWatercraft && !isQuadruped) return;
       let ancestor: THREE.Object3D | null = obj.parent;
       while (ancestor && ancestor !== group) {
         if (dynamicSubtreeSet.has(ancestor)) return;
@@ -150,8 +156,8 @@ export class DioramaPhysicsController {
       obj.traverse((child) => dynamicSubtreeSet.add(child));
       dynamicObjects.push({
         object: obj,
-        category: isVehicle ? 'vehicle' : 'animal',
-        isVehicle,
+        category: isWatercraft ? 'watercraft' : isVehicle ? 'vehicle' : 'animal',
+        isVehicle: isVehicle || isWatercraft,
       });
     });
 
@@ -163,21 +169,21 @@ export class DioramaPhysicsController {
 
       // Measure unrotated local half-extents by temporarily zeroing object Y rotation
       const savedRotY = item.object.rotation.y;
-      const savedQuat = item.object.quaternion.clone();
+      this.quatTmp.copy(item.object.quaternion);
       item.object.rotation.y = 0;
       const localBox = this.measureMeshBoundsInGroupSpace(item.object, group);
-      item.object.quaternion.copy(savedQuat);
+      item.object.quaternion.copy(this.quatTmp);
       item.object.rotation.y = savedRotY;
       item.object.updateMatrixWorld(true);
 
-      const unrotSize = localBox.isEmpty() ? this.sizeTmp : localBox.getSize(new THREE.Vector3());
+      const unrotSize = localBox.isEmpty()
+        ? this.sizeTmp
+        : localBox.getSize(this.unrotSizeTmp);
       const localHalfX = Math.max(0.06, unrotSize.x * 0.43);
       const localHalfZ = Math.max(0.06, unrotSize.z * 0.43);
 
-      // Extract position in `group` space
       this.getObjectPositionInGroup(item.object, group, this.localPosTmp);
 
-      // Initial XZ extents projected from current yaw
       const yaw = item.object.rotation.y;
       const cosA = Math.abs(Math.cos(yaw));
       const sinA = Math.abs(Math.sin(yaw));
@@ -242,7 +248,6 @@ export class DioramaPhysicsController {
       this.boxTmp.setFromObject(obj);
       if (this.boxTmp.isEmpty()) return;
 
-      // Convert world AABB min/max into `group` local space.
       this.localPosTmp.copy(this.boxTmp.min).applyMatrix4(this.parentInvTmp);
       const bMinX = this.localPosTmp.x;
       const bMinY = this.localPosTmp.y;
@@ -289,7 +294,6 @@ export class DioramaPhysicsController {
         });
       }
 
-      // Skip base slabs, sea plates, roads, tunnel portals, and concave bridge/arch superstructures when adding blocking walls.
       if (
         obj.userData.standGeometry ||
         obj.userData.isWaterSurface ||
@@ -307,8 +311,6 @@ export class DioramaPhysicsController {
       rawObstacles.push(box);
     });
 
-    // Exclude any concave/arch obstacle that encloses a registered vehicle/animal at mount
-    // so overhanging bridge arches or gates never eject cars off their deck.
     for (let i = 0; i < rawObstacles.length; i++) {
       const obs = rawObstacles[i];
       let enclosesDynamic = false;
@@ -366,7 +368,6 @@ export class DioramaPhysicsController {
     group.updateWorldMatrix(true, true);
     this.parentInvTmp.copy(group.matrixWorld).invert();
 
-    // 1. Pull latest kinematic positions & oriented AABB extents written by `userData.tick`.
     for (let i = 0; i < this.entries.length; i++) {
       const entry = this.entries[i];
       this.getObjectPositionInGroup(entry.object, group, this.localPosTmp);
@@ -381,20 +382,15 @@ export class DioramaPhysicsController {
       entry.body.halfZ = sinA * entry.localHalfX + cosA * entry.localHalfZ;
     }
 
-    // 2. Step collisions, grounding, and plinth containment constraints.
     this.lastCorrections = stepPhysicsConstraints(
       this.bodyList,
       this.staticObstacles,
-      (x, z, fromY) => {
-        this.activeProbeCategory = 'vehicle';
-        return this.probeGround(x, z, fromY);
-      },
+      this.probeGround,
       this.plinthBounds,
       dt,
       this.scratch
     );
 
-    // 3. Write constrained positions back to Three.js objects cleanly.
     for (let i = 0; i < this.entries.length; i++) {
       const entry = this.entries[i];
       if (!entry.object.visible) continue;

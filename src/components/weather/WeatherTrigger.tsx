@@ -1,0 +1,158 @@
+import {
+  CloudLightning,
+  CloudRain,
+  ThermometerCold,
+  ThermometerHot,
+  Wind,
+  type Icon,
+} from '@phosphor-icons/react';
+import { AnimatePresence, m } from 'motion/react';
+import type { ExtremeWeatherWarningKind, getExtremeWeatherWarnings } from '../../data/weatherData';
+import { PRESS_SCALE, SPRING, swapTransition } from '../../lib/motion';
+import type { WeatherDisplayState } from '../../types/citylit';
+import { WeatherIcon } from '../WeatherIcon';
+import { AnimatedNumber } from '../ui/AnimatedNumber';
+
+export const WARNING_STYLE: Record<
+  ExtremeWeatherWarningKind,
+  { icon: Icon; iconClass: string; badgeClass: string }
+> = {
+  storm: {
+    icon: CloudLightning,
+    iconClass: 'text-amber-300',
+    badgeClass: 'bg-amber-500/18 border-amber-400/40 text-amber-200',
+  },
+  heatwave: {
+    icon: ThermometerHot,
+    iconClass: 'text-orange-300',
+    badgeClass: 'bg-orange-500/18 border-orange-400/40 text-orange-200',
+  },
+  freeze: {
+    icon: ThermometerCold,
+    iconClass: 'text-sky-200',
+    badgeClass: 'bg-sky-400/16 border-sky-300/40 text-sky-100',
+  },
+  gale: {
+    icon: Wind,
+    iconClass: 'text-cyan-200',
+    badgeClass: 'bg-cyan-400/16 border-cyan-300/40 text-cyan-100',
+  },
+  downpour: {
+    icon: CloudRain,
+    iconClass: 'text-blue-300',
+    badgeClass: 'bg-blue-500/18 border-blue-400/40 text-blue-200',
+  },
+};
+
+function WeatherWarningBadges({
+  warnings,
+  reducedMotion,
+}: {
+  warnings: ReturnType<typeof getExtremeWeatherWarnings>;
+  reducedMotion?: boolean;
+}) {
+  return (
+    <span className="inline-flex items-center gap-1 shrink-0">
+      <AnimatePresence initial={false}>
+        {warnings.slice(0, 2).map((w) => {
+          const style = WARNING_STYLE[w.kind];
+          const WarnIcon = style.icon;
+          return (
+            <m.span
+              key={w.kind}
+              initial={reducedMotion ? false : { opacity: 0, scale: 0.94 }}
+              animate={{ opacity: 1, scale: 1 }}
+              exit={
+                reducedMotion
+                  ? { opacity: 0, transition: { duration: 0 } }
+                  : { opacity: 0, scale: 0.94 }
+              }
+              transition={reducedMotion ? { duration: 0 } : SPRING.snappy}
+              title={`${w.label}: ${w.detail}`}
+              aria-label={`${w.label}: ${w.detail}`}
+              className={`w-[18px] h-[18px] rounded-full border grid place-items-center ${style.badgeClass}`}
+            >
+              <WarnIcon size={11} weight="fill" className={style.iconClass} />
+            </m.span>
+          );
+        })}
+      </AnimatePresence>
+    </span>
+  );
+}
+
+export function WeatherTrigger({
+  weather,
+  warnings,
+  expanded,
+  timeLapseActive,
+  reducedMotion,
+  onToggle,
+}: {
+  weather: WeatherDisplayState;
+  warnings: ReturnType<typeof getExtremeWeatherWarnings>;
+  expanded: boolean;
+  timeLapseActive: boolean;
+  reducedMotion?: boolean;
+  onToggle: () => void;
+}) {
+  return (
+    <m.button
+      type="button"
+      whileTap={reducedMotion ? undefined : { scale: PRESS_SCALE }}
+      onClick={onToggle}
+      aria-expanded={expanded}
+      className="flex items-center gap-3 w-full text-left cursor-pointer"
+    >
+      <m.span layout={!reducedMotion} className="shrink-0">
+        <WeatherIcon condition={weather.condition} night={weather.night} size={28} />
+      </m.span>
+      <div className="min-w-0 flex-1">
+        <div className="flex items-center gap-1.5">
+          <AnimatedNumber
+            value={weather.temp}
+            suffix="°C"
+            className="text-[15px] font-semibold text-[#f3efe6]"
+            reducedMotion={reducedMotion}
+          />
+          <WeatherWarningBadges warnings={warnings} reducedMotion={reducedMotion} />
+          <AnimatePresence mode="wait" initial={false}>
+            <m.span
+              key={weather.label}
+              initial={reducedMotion ? { opacity: 0 } : { opacity: 0, y: 4, filter: 'blur(2px)' }}
+              animate={reducedMotion ? { opacity: 1 } : { opacity: 1, y: 0, filter: 'blur(0px)' }}
+              exit={reducedMotion ? { opacity: 0 } : { opacity: 0, y: -4, filter: 'blur(2px)' }}
+              transition={reducedMotion ? { duration: 0 } : swapTransition}
+              className="text-[12px] text-[#e8b04a] truncate"
+            >
+              {weather.label}
+            </m.span>
+          </AnimatePresence>
+          {timeLapseActive ? (
+            <span className="shrink-0 px-1.5 py-px rounded text-[8px] font-semibold tracking-wider bg-[#e8b04a]/22 text-[#e8b04a]">
+              24H
+            </span>
+          ) : (
+            weather.live && (
+              <span className="shrink-0 px-1 py-px rounded text-[8px] font-semibold tracking-wider bg-[#e8b04a]/15 text-[#e8b04a]">
+                LIVE
+              </span>
+            )
+          )}
+        </div>
+        <AnimatePresence mode="wait" initial={false}>
+          <m.div
+            key={weather.timeText}
+            initial={reducedMotion ? { opacity: 0 } : { opacity: 0, y: 4, filter: 'blur(2px)' }}
+            animate={reducedMotion ? { opacity: 1 } : { opacity: 1, y: 0, filter: 'blur(0px)' }}
+            exit={reducedMotion ? { opacity: 0 } : { opacity: 0, y: -4, filter: 'blur(2px)' }}
+            transition={reducedMotion ? { duration: 0 } : swapTransition}
+            className="text-[11px] font-mono tabular-nums text-[#a9a69e] truncate"
+          >
+            {weather.timeText} · {weather.city}
+          </m.div>
+        </AnimatePresence>
+      </div>
+    </m.button>
+  );
+}

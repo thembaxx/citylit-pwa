@@ -999,7 +999,7 @@ export function chapman(): THREE.Group {
   sea(g, '#2d6376', '#588d92');
 
   // Authentic two-tier geological unconformity: dark Cape Granite base + horizontally stratified TMG Sandstone upper cliff!
-  const cliffGeo = C(3.15, 4.75, 6.0, 56, 16);
+  const cliffGeo = new THREE.CylinderGeometry(3.15, 4.75, 6.0, 56, 16);
   const cp = cliffGeo.attributes.position;
   for (let i = 0; i < cp.count; i++) {
     const X = cp.getX(i);
@@ -1254,7 +1254,7 @@ export function isandlwana(): THREE.Group {
   add(g, B(15.2, 0.2, 15.2), MStone('#b49f68', 0.96), 0, 0.1, 0);
 
   // Iconic crouched-sphinx silhouette: steep grassy lower talus topped by sheer dark grey-black dolerite caprock sloping toward the southern nek
-  const sphinxGeo = C(1.2, 3.2, 4.35, 56, 16);
+  const sphinxGeo = new THREE.CylinderGeometry(1.2, 3.2, 4.35, 56, 16);
   const sp = sphinxGeo.attributes.position;
   for (let i = 0; i < sp.count; i++) {
     const X = sp.getX(i);
@@ -1533,7 +1533,7 @@ export function mapungubwe(): THREE.Group {
   add(g, B(15.2, 0.2, 15.2), MStone('#b29654', 0.96), 0, 0.1, 0);
 
   // Authentic ~30m boat-shaped cliff-rimmed sandstone plateau (h ≈ 1.15) with Western Ascent cleft!
-  const mesaGeo = C(3.15, 3.4, 1.12, 64, 10);
+  const mesaGeo = new THREE.CylinderGeometry(3.15, 3.4, 1.12, 64, 10);
   const mp = mesaGeo.attributes.position;
   for (let i = 0; i < mp.count; i++) {
     const X = mp.getX(i);
@@ -2632,7 +2632,7 @@ export function richtersveld(): THREE.Group {
     leanZ: number,
     phase: number
   ) => {
-    const ge = C(rb * top, rb, h, 5, 2);
+    const ge = new THREE.CylinderGeometry(rb * top, rb, h, 5, 2);
     const p = ge.attributes.position;
     for (let i = 0; i < p.count; i++) {
       const X = p.getX(i);
@@ -3458,14 +3458,19 @@ export function donkin(): THREE.Group {
   return g;
 }
 
+const muralTexCache = new Map<number, THREE.CanvasTexture>();
+
 /** High-resolution Soweto graffiti & FNB corporate cooling-tower wrap. */
 function coolingTowerMural(seed: number): THREE.CanvasTexture {
+  const variant = Math.abs(seed) % 2;
+  const cached = muralTexCache.get(variant);
+  if (cached) return cached;
   const canvas = document.createElement('canvas');
   canvas.width = 512;
   canvas.height = 256;
   const ctx = canvas.getContext('2d');
   if (ctx) {
-    if (seed % 2 === 1) {
+    if (variant === 1) {
       // East Tower: iconic FNB turquoise-cyan & charcoal corporate branding wrap
       ctx.fillStyle = '#158f9e';
       ctx.fillRect(0, 0, 512, 256);
@@ -3526,10 +3531,12 @@ function coolingTowerMural(seed: number): THREE.CanvasTexture {
       ctx.stroke();
     }
   }
-  const tex = new THREE.CanvasTexture(canvas);
+  const tex = prepareCanvasTexture(new THREE.CanvasTexture(canvas));
   tex.wrapS = THREE.RepeatWrapping;
   tex.wrapT = THREE.RepeatWrapping;
-  return prepareCanvasTexture(tex);
+  tex.userData.sharedResource = true;
+  muralTexCache.set(variant, tex);
+  return tex;
 }
 
 /**
@@ -3571,14 +3578,15 @@ export function captureSite(): THREE.Group {
   add(g, C(4.8, 5.2, 0.24, 64), grass, 0, 0.12, 0);
   add(g, CB(3.5, 0.22, 1.0, 0.04), MStone('#837763', 0.84), 0, 0.25, -0.7);
   // Fifty slender uprights evoke the aligned steel columns of the memorial.
+  const colT: InstanceTransform[] = [];
   for (let i = 0; i < 50; i++) {
     const x = -2.6 + (i % 10) * 0.58;
     const row = Math.floor(i / 10);
     const z = -2.2 + row * 0.72;
     const height = 1.2 + ((i * 17) % 13) * 0.12;
-    const column = add(g, C(0.035, 0.035, height, 6), steel, x, 0.35 + height / 2, z);
-    column.rotation.z = ((i % 3) - 1) * 0.025;
+    colT.push({ x, y: 0.35 + height / 2, z, sy: height, rz: ((i % 3) - 1) * 0.025 });
   }
+  instancedMeshes(g, C(0.035, 0.035, 1, 6), steel, colT);
   // The portrait reads as a dark, abstract profile against the column field.
   add(g, new THREE.SphereGeometry(0.72, 20, 16), bronze, 0, 1.85, 0.15).scale.set(0.62, 1.0, 0.34);
   add(g, C(0.12, 0.12, 0.8, 12), bronze, 0.2, 1.2, 0.2).rotation.z = -0.35;
@@ -3994,6 +4002,8 @@ export function namaqualand(): THREE.Group {
   );
   add(g, new THREE.SphereGeometry(0.8, 18, 12), rockMat, 3.0, 0.4, 2.0).scale.set(1.3, 0.38, 0.86);
   const flowerColors = ['#f3c84b', '#f5e8c4', '#e88848', '#c984a2', '#de735b'];
+  const stemT: InstanceTransform[] = [];
+  const bloomBuckets: InstanceTransform[][] = flowerColors.map(() => []);
   for (let i = 0; i < 64; i++) {
     const a = i * 2.399;
     const r = 0.7 + (((i * 37) % 100) / 100) * 3.7;
@@ -4001,17 +4011,22 @@ export function namaqualand(): THREE.Group {
     const z = Math.sin(a) * r;
     if (Math.hypot(x + 3.3, z + 2.0) < 1.4 || Math.hypot(x - 3.0, z - 2.0) < 1.2) continue;
     const stemHeight = 0.22 + (i % 4) * 0.07;
-    add(g, C(0.018, 0.024, stemHeight, 5), M('#64723c', 0.98), x, 0.18 + stemHeight / 2, z);
-    const bloom = add(
-      g,
-      new THREE.SphereGeometry(0.11 + (i % 3) * 0.018, 8, 6),
-      M(flowerColors[i % flowerColors.length], 0.76),
+    const bloomScale = 0.11 + (i % 3) * 0.018;
+    stemT.push({ x, y: 0.18 + stemHeight / 2, z, sy: stemHeight });
+    bloomBuckets[i % flowerColors.length].push({
       x,
-      0.19 + stemHeight,
-      z
-    );
-    bloom.scale.y = 0.48;
+      y: 0.19 + stemHeight,
+      z,
+      sx: bloomScale,
+      sy: bloomScale * 0.48,
+      sz: bloomScale,
+    });
   }
+  instancedMeshes(g, C(0.018, 0.024, 1, 5), M('#64723c', 0.98), stemT);
+  const bloomUnitGeo = new THREE.SphereGeometry(1, 8, 6);
+  flowerColors.forEach((col, idx) => {
+    instancedMeshes(g, bloomUnitGeo, M(col, 0.76), bloomBuckets[idx]);
+  });
   return g;
 }
 
@@ -4022,6 +4037,13 @@ export function orlando(): THREE.Group {
   const towerRims = new THREE.Group();
   const concrete = MStone('#a4a798', 0.86);
   const basinMat = MWater('#263438', 0.14, 0.25);
+  const profile: THREE.Vector2[] = [];
+  for (let i = 0; i <= 32; i++) {
+    const u = i / 32;
+    const flare = u < 0.5 ? 1.85 * Math.pow(1 - 2 * u, 1.8) : 1.3 * Math.pow(2 * u - 1, 1.8);
+    profile.push(new THREE.Vector2(0.95 + flare, u * 6.4));
+  }
+  const sharedTowerGeo = new THREE.LatheGeometry(profile, 72);
   let tower = 0;
   g.traverse((o) => {
     if (
@@ -4029,13 +4051,9 @@ export function orlando(): THREE.Group {
       o.geometry instanceof THREE.LatheGeometry &&
       o.material instanceof THREE.MeshStandardMaterial
     ) {
-      const profile: THREE.Vector2[] = [];
-      for (let i = 0; i <= 32; i++) {
-        const u = i / 32;
-        const flare = u < 0.5 ? 1.85 * Math.pow(1 - 2 * u, 1.8) : 1.3 * Math.pow(2 * u - 1, 1.8);
-        profile.push(new THREE.Vector2(0.95 + flare, u * 6.4));
-      }
-      o.geometry = new THREE.LatheGeometry(profile, 72);
+      if (!o.geometry.userData?.sharedResource) o.geometry.dispose();
+      if (!o.material.userData?.sharedResource) o.material.dispose();
+      o.geometry = sharedTowerGeo;
       o.position.y = 0.72;
       o.scale.setScalar(0.85);
       o.material = new THREE.MeshStandardMaterial({

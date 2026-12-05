@@ -33,6 +33,7 @@ class WebGLSceneRenderer implements SceneRenderer {
   private activeQuery: WebGLQuery | null = null;
   private pendingQueries: WebGLQuery[] = [];
   private lastGpuMs: number | null = null;
+  private pollTimerId: number | null = null;
 
   constructor(selection: RendererSelection) {
     this.raw = selection.renderer as THREE.WebGLRenderer;
@@ -156,6 +157,10 @@ class WebGLSceneRenderer implements SceneRenderer {
     return this.raw.getContext() as WebGL2RenderingContext | null;
   }
   dispose() {
+    if (this.pollTimerId !== null) {
+      window.clearTimeout(this.pollTimerId);
+      this.pollTimerId = null;
+    }
     const gl = this.gl2;
     for (const query of this.pendingQueries) gl.deleteQuery(query);
     if (this.activeQuery) gl.deleteQuery(this.activeQuery);
@@ -207,7 +212,12 @@ class WebGLSceneRenderer implements SceneRenderer {
       gl.deleteQuery(query);
       this.pendingQueries.shift();
     }
-    if (this.pendingQueries.length > 0) window.setTimeout(() => this.pollTimers(), 8);
+    if (this.pendingQueries.length > 0 && this.pollTimerId === null) {
+      this.pollTimerId = window.setTimeout(() => {
+        this.pollTimerId = null;
+        this.pollTimers();
+      }, 8);
+    }
   }
 }
 

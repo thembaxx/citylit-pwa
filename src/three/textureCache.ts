@@ -20,9 +20,13 @@ interface StoredCanvas {
 
 const canvasCache = new Map<string, HTMLCanvasElement>();
 
+let dbPromise: Promise<IDBDatabase | null> | null = null;
+let writeQueue: Promise<void> = Promise.resolve();
+
 function openTextureDb(): Promise<IDBDatabase | null> {
   if (typeof indexedDB === 'undefined') return Promise.resolve(null);
-  return new Promise((resolve) => {
+  if (dbPromise) return dbPromise;
+  dbPromise = new Promise((resolve) => {
     try {
       const req = indexedDB.open(DB_NAME, 1);
       req.onupgradeneeded = () => {
@@ -31,12 +35,27 @@ function openTextureDb(): Promise<IDBDatabase | null> {
           db.createObjectStore(STORE_NAME);
         }
       };
-      req.onsuccess = () => resolve(req.result);
-      req.onerror = () => resolve(null);
+      req.onsuccess = () => {
+        const db = req.result;
+        db.onversionchange = () => {
+          db.close();
+          dbPromise = null;
+        };
+        db.onclose = () => {
+          dbPromise = null;
+        };
+        resolve(db);
+      };
+      req.onerror = () => {
+        dbPromise = null;
+        resolve(null);
+      };
     } catch {
+      dbPromise = null;
       resolve(null);
     }
   });
+  return dbPromise;
 }
 
 /** Fill the in-memory canvas map from any cached entries before builders run. */
@@ -74,7 +93,6 @@ export async function preloadProceduralCanvases(keys: readonly string[]): Promis
         })
     )
   );
-  db.close();
 }
 
 export function getCachedCanvas(key: string): HTMLCanvasElement | undefined {
@@ -84,7 +102,7 @@ export function getCachedCanvas(key: string): HTMLCanvasElement | undefined {
 /** Remember a generated canvas for this session and persist it in the background. */
 export function storeGeneratedCanvas(key: string, canvas: HTMLCanvasElement): void {
   canvasCache.set(key, canvas);
-  void persistCanvas(key, canvas);
+  writeQueue = writeQueue.then(() => persistCanvas(key, canvas));
 }
 
 async function persistCanvas(key: string, canvas: HTMLCanvasElement): Promise<void> {
@@ -104,7 +122,5 @@ async function persistCanvas(key: string, canvas: HTMLCanvasElement): Promise<vo
     });
   } catch {
     // Storage is an optimisation; generation still works without it.
-  } finally {
-    db.close();
   }
 }

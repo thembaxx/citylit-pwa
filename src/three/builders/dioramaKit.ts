@@ -124,642 +124,236 @@ function au(pan: number, events: AmbientEvent[] = [], density = 1): AmbientSiteP
   return { pan, events, density };
 }
 
-/**
- * Curated site profiles: every South African landmark gets a graded rim,
- * ground cover, secondary anchor prop, micro-weather and a spatial audio bed.
- */
-const SITE_PROFILES: Record<string, SiteProfile> = {
-  'Table Mountain': {
-    biome: 'mountain',
-    rim: ['#5f7042', '#87905a', '#93805a', '#3c4030'],
-    rock: ['#7b7765', '#b0a890'],
-    plants: ['#3d5a2e', '#5f7c3b', '#8d8a4d'],
-    count: [14, 18],
-    ring: [5, 1, 0.7],
-    species: ['fynbos', 'silverTree', 'protea'],
-    fx: ['ridgeFog'],
-    anchor: 'deck',
-    audio: au(0.1),
-  },
-  'Union Buildings': {
-    biome: 'urban',
-    rim: ['#c9b98f', '#ded0a6', '#a98e63', '#6d5f47'],
-    rock: ['#8c7c64', '#c3b393'],
-    plants: ['#3f6136', '#587a3f'],
-    count: [8, 12],
-    ring: [6, 2, 0.8],
-    species: ['jacaranda'],
-    fx: ['cityGlow'],
-    anchor: 'bollards',
-    audio: au(-0.15),
-  },
-  'Moses Mabhida Stadium': {
-    biome: 'urban',
-    rim: ['#b9bec2', '#d7dbdf', '#8f979e', '#4a535c'],
-    rock: ['#8f9297', '#c3c6ca'],
-    plants: ['#426b3e', '#5d8348'],
-    count: [6, 10],
-    ring: [4, 1, 0.7],
-    fx: ['cityGlow'],
-    anchor: 'bollards',
-    audio: au(0.25),
-  },
-  'Nelson Mandela Bridge': {
-    biome: 'urban',
-    rim: ['#4d5560', '#6d7683', '#38414c', '#242a32'],
-    rock: ['#6b6f74', '#9aa0a6'],
-    count: [6, 0],
-    ring: [0, 0, 0],
-    fx: ['cityGlow'],
-    anchor: 'bollards',
-    audio: au(0, [], 1.1),
-  },
-  'The Big Hole': {
-    biome: 'desert',
-    rim: ['#8a6a4a', '#a98a63', '#6f5237', '#463426'],
-    rock: ['#7d6448', '#b1926c'],
-    plants: ['#7c7440', '#948a4c'],
-    count: [16, 8],
-    ring: [0, 0, 0],
-    fx: ['dust', 'haze'],
-    anchor: 'windpump',
-    audio: au(0.3, [], 1.2),
-  },
-  'Voortrekker Monument': {
-    biome: 'urban',
-    rim: ['#b0a184', '#cbbb9c', '#8d7d61', '#5c5140'],
-    rock: ['#8b806b', '#bdb198'],
-    plants: ['#6d7742', '#8a8f4e'],
-    count: [10, 12],
-    ring: [6, 2, 0.8],
-    fx: ['cityGlow'],
-    anchor: 'bollards',
-    audio: au(-0.2),
-  },
-  'Cape Point Lighthouse': {
-    biome: 'coastal',
-    rim: ['#8c8f77', '#b3b596', '#6d7460', '#3f4739'],
-    rock: ['#6f6a58', '#a9a189'],
-    plants: ['#5b6e3a', '#7d8b4c', '#a49a55'],
-    count: [0, 0],
-    ring: [3, 1, 0.6],
-    species: ['fynbos', 'protea'],
-    fx: ['surf', 'spray'],
-    anchor: 'jetty',
-    audio: au(0.4, ['shorebird']),
-  },
-  'Bo-Kaap': {
-    biome: 'urban',
-    rim: ['#9a8d86', '#bbb0a6', '#7a6f68', '#4b4440'],
-    rock: ['#7d7368', '#aaa096'],
-    plants: ['#4f7040'],
-    count: [8, 8],
-    ring: [4, 1, 0.65],
-    fx: ['cityGlow'],
-    anchor: 'bollards',
-    audio: au(-0.3),
-  },
-  'FNB Stadium (Soccer City)': {
-    biome: 'urban',
-    rim: ['#8f5a3c', '#b47a52', '#6c402a', '#40261a'],
-    rock: ['#7c6552', '#ad9276'],
-    plants: ['#5a7245'],
-    count: [8, 8],
-    ring: [3, 1, 0.6],
-    fx: ['cityGlow'],
-    anchor: 'bollards',
-    audio: au(0.1),
-  },
-  'Three Rondavels': {
-    biome: 'mountain',
-    rim: ['#8a6a45', '#b08e60', '#6b5033', '#3f2f1f'],
-    rock: ['#7d6144', '#b3956c'],
-    plants: ['#5c6b3a', '#7c8547'],
-    count: [16, 14],
-    ring: [4, 2, 0.7],
-    fx: ['ridgeFog'],
-    anchor: 'deck',
-    audio: au(0.15),
-  },
-  Baobab: {
-    biome: 'savannah',
-    rim: ['#a0683f', '#bd8555', '#7a4c2d', '#4a2d1b'],
-    rock: ['#8a6046', '#bb9270'],
-    plants: ['#6e7440', '#8b8a4c'],
-    count: [12, 12],
-    ring: [3, 2, 0.75],
-    fx: ['dust', 'haze'],
-    anchor: 'windpump',
-    audio: au(0.2, [], 1.3),
-  },
-  'Hole in the Wall': {
-    biome: 'coastal',
-    rim: ['#7f6b53', '#a8916f', '#5f4f3c', '#382e23'],
-    rock: ['#716050', '#ab967c'],
-    plants: ['#4a6b3c', '#6b8348'],
-    count: [0, 0],
-    ring: [0, 0, 0],
-    fx: ['surf', 'spray'],
-    anchor: 'jetty',
-    audio: au(-0.35, ['shorebird'], 1.1),
-  },
-  'Castle of Good Hope': {
-    biome: 'urban',
-    rim: ['#b6a374', '#d1bd8c', '#8e7a54', '#57503b'],
-    rock: ['#8a7b60', '#b9ab8a'],
-    plants: ['#546b3b'],
-    count: [10, 10],
-    ring: [5, 1, 0.7],
-    fx: ['cityGlow'],
-    anchor: 'bollards',
-    audio: au(0.15),
-  },
-  'Drakensberg Amphitheatre': {
-    biome: 'waterfall',
-    rim: ['#5e6a58', '#828d6e', '#4d5747', '#2e352b'],
-    rock: ['#6e7263', '#a3a892'],
-    plants: ['#4d6b3d', '#6a8549'],
-    count: [16, 14],
-    ring: [4, 1, 0.7],
-    fx: ['mist', 'foam', 'ridgeFog'],
-    anchor: 'deck',
-    audio: au(0.1, [], 1.1),
-  },
-  'Palace of the Lost City': {
-    biome: 'savannah',
-    rim: ['#a9825a', '#c6a276', '#7f5f3f', '#4b3826'],
-    rock: ['#8d7458', '#bfa17e'],
-    plants: ['#4f7040', '#6d8a4b'],
-    count: [10, 14],
-    ring: [4, 1, 0.8],
-    fx: ['dust'],
-    anchor: 'deck',
-    audio: au(-0.1, [], 0.9),
-  },
-  'Golden Gate Highlands': {
-    biome: 'mountain',
-    rim: ['#8d6334', '#c08a45', '#6d4a24', '#42301a'],
-    rock: ['#8a6a44', '#c39a63'],
-    plants: ['#6c7442', '#8e8c4e'],
-    count: [16, 12],
-    ring: [5, 2, 0.75],
-    fx: ['ridgeFog'],
-    anchor: 'deck',
-    audio: au(0.2),
-  },
-  'Kruger National Park': {
-    biome: 'savannah',
-    rim: ['#8e5030', '#b06a3e', '#6b3a22', '#412314'],
-    rock: ['#7f5741', '#b08666'],
-    plants: ['#6f7440', '#8d8a4b'],
-    count: [14, 18],
-    ring: [5, 2, 0.8],
-    species: ['marula'],
-    fx: ['dust', 'haze'],
-    anchor: 'windpump',
-    audio: au(-0.25, ['cicada'], 1.3),
-  },
-  'Ponte City': {
-    biome: 'urban',
-    rim: ['#5d6268', '#7f858c', '#454a50', '#262a2e'],
-    rock: ['#75787c', '#a8abaf'],
-    count: [6, 0],
-    ring: [0, 0, 0],
-    fx: ['cityGlow'],
-    anchor: 'bollards',
-    audio: au(0.3, [], 1.1),
-  },
-  'Boulders Beach': {
-    biome: 'coastal',
-    rim: ['#a49d8b', '#cdc6b1', '#847d6c', '#4d4a40'],
-    rock: ['#7f7d72', '#c1bfb3'],
-    plants: ['#6a7f45', '#8a9a55'],
-    count: [0, 0],
-    ring: [0, 0, 0],
-    fx: ['surf', 'spray'],
-    anchor: 'jetty',
-    audio: au(-0.4, ['shorebird'], 1.1),
-  },
-  'Cape Agulhas Lighthouse': {
-    biome: 'coastal',
-    rim: ['#9a948a', '#c0bab0', '#79736a', '#474440'],
-    rock: ['#77736c', '#b0aca4'],
-    plants: ['#6b7a44', '#8b9450'],
-    count: [0, 0],
-    ring: [0, 0, 0],
-    fx: ['surf', 'spray'],
-    anchor: 'jetty',
-    audio: au(0.45, ['shorebird']),
-  },
-  'Orlando Towers': {
-    biome: 'urban',
-    rim: ['#6a6259', '#8d8477', '#4d4841', '#2b2824'],
-    rock: ['#7b7469', '#a9a196'],
-    plants: ['#5c7246'],
-    count: [8, 10],
-    ring: [4, 1, 0.7],
-    fx: ['cityGlow'],
-    anchor: 'bollards',
-    audio: au(-0.25, [], 1.15),
-  },
-  "Bourke's Luck Potholes": {
-    biome: 'waterfall',
-    rim: ['#8a5a35', '#b07c4c', '#653f24', '#3b2414'],
-    rock: ['#87654a', '#bd9a72'],
-    plants: ['#586b3c', '#75834a'],
-    count: [18, 10],
-    ring: [3, 1, 0.7],
-    fx: ['mist', 'foam'],
-    anchor: 'deck',
-    audio: au(0.1, [], 1.2),
-  },
-  'Augrabies Falls': {
-    biome: 'waterfall',
-    rim: ['#7b6552', '#a58d72', '#5a4838', '#33281f'],
-    rock: ['#7a6853', '#b29a7c'],
-    plants: ['#6d7442', '#8a8a4e'],
-    count: [16, 10],
-    ring: [3, 1, 0.7],
-    fx: ['mist', 'foam', 'haze'],
-    anchor: 'deck',
-    audio: au(-0.15, [], 1.2),
-  },
-  'SALT Telescope': {
-    biome: 'desert',
-    rim: ['#8c7a62', '#b3a086', '#675845', '#3a3226'],
-    rock: ['#847761', '#bcae95'],
-    plants: ['#7c7444', '#948a52'],
-    count: [14, 8],
-    ring: [0, 0, 0],
-    fx: ['dust', 'haze'],
-    anchor: 'windpump',
-    audio: au(0.3, [], 1.1),
-  },
-  'Bloukrans Bridge': {
-    biome: 'waterfall',
-    rim: ['#55664a', '#79885f', '#3f4c37', '#252e20'],
-    rock: ['#6b705d', '#a3a68c'],
-    plants: ['#3f6437', '#5c7f45'],
-    count: [14, 18],
-    ring: [6, 1, 0.85],
-    fx: ['mist', 'ridgeFog'],
-    anchor: 'deck',
-    audio: au(0.2, ['cicada'], 1.1),
-  },
-  'Pilanesberg Crater': {
-    biome: 'mountain',
-    rim: ['#7a6248', '#a2865f', '#594630', '#33291c'],
-    rock: ['#7f6a50', '#b49873'],
-    plants: ['#6a7040', '#8a854a'],
-    count: [16, 12],
-    ring: [4, 2, 0.75],
-    species: ['marula'],
-    fx: ['ridgeFog', 'dust'],
-    anchor: 'deck',
-    audio: au(-0.2),
-  },
-  'Robben Island': {
-    biome: 'coastal',
-    rim: ['#9d9a8c', '#c4c1b1', '#7d7a6d', '#4a4841'],
-    rock: ['#7c7a70', '#b2b0a4'],
-    plants: ['#6a7a4a'],
-    count: [0, 0],
-    ring: [0, 0, 0],
-    fx: ['surf', 'spray'],
-    anchor: 'jetty',
-    audio: au(0.35, ['shorebird'], 0.9),
-  },
-  "Chapman's Peak Drive": {
-    biome: 'coastal',
-    rim: ['#7f6f58', '#a89270', '#5f5340', '#362f24'],
-    rock: ['#6f604e', '#a89478'],
-    plants: ['#546b3a', '#75884a'],
-    count: [0, 0],
-    ring: [0, 0, 0],
-    fx: ['surf', 'spray', 'ridgeFog'],
-    anchor: 'jetty',
-    audio: au(-0.4, ['shorebird']),
-  },
-  Isandlwana: {
-    biome: 'mountain',
-    rim: ['#8a7a4e', '#b09c68', '#67593a', '#3a3222'],
-    rock: ['#83765a', '#b9a885'],
-    plants: ['#7a7a40', '#948f4c'],
-    count: [14, 16],
-    ring: [5, 2, 0.8],
-    fx: ['dust', 'ridgeFog'],
-    anchor: 'deck',
-    audio: au(0.2, ['cicada']),
-  },
-  'Gariep Dam': {
-    biome: 'waterfall',
-    rim: ['#6f6a58', '#958e76', '#524e40', '#2e2c24'],
-    rock: ['#77725e', '#afa88c'],
-    plants: ['#657344', '#828a4e'],
-    count: [14, 8],
-    ring: [3, 1, 0.7],
-    fx: ['mist', 'spray'],
-    anchor: 'deck',
-    audio: au(-0.2),
-  },
-  'Cradle of Humankind': {
-    biome: 'mountain',
-    rim: ['#8a7d64', '#b3a586', '#665c48', '#3a342a'],
-    rock: ['#817660', '#b8ac90'],
-    plants: ['#6b7442', '#898a4e'],
-    count: [16, 14],
-    ring: [5, 1, 0.75],
-    fx: ['dust', 'ridgeFog'],
-    anchor: 'deck',
-    audio: au(0.15, ['cicada']),
-  },
-  'Mapungubwe Hill': {
-    biome: 'savannah',
-    rim: ['#8e5e3a', '#b47f52', '#6a4429', '#3e2917'],
-    rock: ['#866249', '#bb9873'],
-    plants: ['#6d7440', '#8a894b'],
-    count: [14, 14],
-    ring: [4, 2, 0.8],
-    fx: ['dust', 'haze'],
-    anchor: 'windpump',
-    audio: au(0.25, [], 1.2),
-  },
-  'Kgalagadi Red Dunes': {
-    biome: 'desert',
-    rim: ['#a5542e', '#c9794a', '#7c3b20', '#482210'],
-    rock: ['#8f5a3d', '#c58a63'],
-    plants: ['#7d7540', '#95894a'],
-    count: [14, 10],
-    ring: [4, 1, 0.7],
-    species: ['camelthorn'],
-    fx: ['dust', 'haze'],
-    anchor: 'windpump',
-    audio: au(-0.3, [], 1.2),
-  },
-  'Storms River Mouth': {
-    biome: 'coastal',
-    rim: ['#5f6a5c', '#83907a', '#465047', '#28302a'],
-    rock: ['#676b5f', '#9ba087'],
-    plants: ['#3f6437', '#5c7f45'],
-    count: [0, 0],
-    ring: [4, 1, 0.6],
-    species: ['yellowwood', 'milkwood'],
-    fx: ['surf', 'spray', 'mist'],
-    anchor: 'jetty',
-    audio: au(0.4, ['shorebird']),
-  },
-  'Groot Constantia': {
-    biome: 'savannah',
-    rim: ['#8d7a5a', '#b29b74', '#6a5c43', '#3d3527'],
-    rock: ['#837459', '#b8a788'],
-    plants: ['#4f6b38', '#6f8547'],
-    count: [12, 16],
-    ring: [6, 2, 0.8],
-    fx: ['dust'],
-    anchor: 'windpump',
-    audio: au(-0.2, ['cicada'], 0.8),
-    square: true,
-  },
-  'Hermanus Whale Watching': {
-    biome: 'coastal',
-    rim: ['#8c8674', '#b5ae98', '#6d6859', '#403d34'],
-    rock: ['#75705f', '#ada68e'],
-    plants: ['#5e7440', '#7d8c4c'],
-    count: [0, 0],
-    ring: [0, 0, 0],
-    fx: ['surf', 'spray'],
-    anchor: 'jetty',
-    audio: au(0.45, ['shorebird'], 1.1),
-  },
-  'iSimangaliso Wetland Park': {
-    biome: 'wetland',
-    rim: ['#6d7048', '#8f925f', '#4f5336', '#2c2f1e'],
-    rock: ['#6f6e54', '#a5a083'],
-    plants: ['#5c7f45', '#7d9a55'],
-    count: [10, 18],
-    ring: [5, 3, 0.8],
-    fx: ['sparkle', 'mist'],
-    anchor: 'deck',
-    audio: au(-0.3, ['frog'], 1.2),
-  },
-  'Sani Pass': {
-    biome: 'mountain',
-    rim: ['#6b7058', '#8f9474', '#4d523f', '#2c3024'],
-    rock: ['#6d7160', '#a3a78e'],
-    plants: ['#5b6e3c', '#7d8a4a'],
-    count: [16, 12],
-    ring: [3, 4, 0.7],
-    fx: ['ridgeFog', 'dust'],
-    anchor: 'deck',
-    audio: au(0.2, [], 1.1),
-  },
-  Richtersveld: {
-    biome: 'desert',
-    rim: ['#8f6a48', '#b58c61', '#6a4e34', '#3d2c1e'],
-    rock: ['#87684c', '#bd9c74'],
-    plants: ['#7c7444', '#978d54'],
-    count: [18, 8],
-    ring: [0, 0, 0],
-    fx: ['dust', 'haze'],
-    anchor: 'windpump',
-    audio: au(0.25, [], 1.15),
-  },
-  'Vredefort Dome': {
-    biome: 'mountain',
-    rim: ['#8a7a55', '#b09c70', '#665a40', '#3a3224'],
-    rock: ['#83785e', '#b9ae8c'],
-    plants: ['#727a42', '#8d8a4c'],
-    count: [14, 12],
-    ring: [4, 1, 0.75],
-    fx: ['dust', 'ridgeFog'],
-    anchor: 'deck',
-    audio: au(-0.15),
-  },
-  'Hartbeespoort Dam': {
-    biome: 'waterfall',
-    rim: ['#6d7558', '#909776', '#4f5642', '#2d3226'],
-    rock: ['#707460', '#a6a88c'],
-    plants: ['#4d6b3a', '#6a8549'],
-    count: [14, 14],
-    ring: [4, 1, 0.7],
-    fx: ['mist', 'spray'],
-    anchor: 'deck',
-    audio: au(0.1),
-  },
-  'Knysna Heads': {
-    biome: 'coastal',
-    rim: ['#5f6a58', '#84907a', '#475043', '#282f27'],
-    rock: ['#6a6d5f', '#9ea28a'],
-    plants: ['#3f6437', '#5f8246'],
-    count: [0, 0],
-    ring: [4, 1, 0.6],
-    species: ['yellowwood', 'milkwood'],
-    fx: ['surf', 'spray', 'ridgeFog'],
-    anchor: 'jetty',
-    audio: au(-0.45, ['shorebird']),
-  },
-  'Donkin Reserve': {
-    biome: 'coastal',
-    rim: ['#8d8570', '#b3aa92', '#6c6655', '#403d33'],
-    rock: ['#7a7462', '#b0a990'],
-    plants: ['#5c7240', '#7a8a4a'],
-    count: [0, 0],
-    ring: [0, 0, 0],
-    fx: ['surf', 'spray', 'cityGlow'],
-    anchor: 'bollards',
-    audio: au(0.3, ['shorebird']),
-  },
-  'Constitution Hill': {
-    biome: 'urban',
-    rim: ['#887965', '#b09a7b', '#625849', '#36312a'],
-    rock: ['#746a5e', '#a99b88'],
-    plants: ['#526d42', '#71834d'],
-    count: [5, 6],
-    ring: [0, 0, 0],
-    fx: ['cityGlow'],
-    anchor: 'bollards',
-    audio: au(0.05, [], 0.95),
-  },
-  'Nelson Mandela Capture Site': {
-    biome: 'mountain',
-    rim: ['#81795d', '#a69a72', '#5e5945', '#353329'],
-    rock: ['#77715e', '#aaa083'],
-    plants: ['#586b3b', '#7b8748'],
-    count: [10, 12],
-    ring: [4, 1, 0.7],
-    species: ['fynbos'],
-    fx: ['ridgeFog'],
-    anchor: 'bollards',
-    audio: au(-0.08),
-  },
-  'Addo Elephant National Park': {
-    biome: 'savannah',
-    rim: ['#81754c', '#a99a62', '#60583a', '#363326'],
-    rock: ['#766c4e', '#a99b6b'],
-    plants: ['#687642', '#8b9148'],
-    count: [15, 16],
-    ring: [4, 1, 0.72],
-    species: ['marula'],
-    fx: ['dust', 'haze'],
-    anchor: 'windpump',
-    audio: au(0.18, ['cicada'], 1.1),
-  },
-  'Namaqualand Wildflowers': {
-    biome: 'desert',
-    rim: ['#8c7359', '#b19878', '#695342', '#3d322a'],
-    rock: ['#86705a', '#b7a083'],
-    plants: ['#697345', '#9b8b54'],
-    count: [18, 18],
-    ring: [0, 0, 0],
-    fx: ['dust', 'sparkle'],
-    anchor: 'windpump',
-    audio: au(-0.18, ['cicada'], 0.9),
-  },
-  'Apartheid Museum': {
-    biome: 'urban',
-    rim: ['#554c43', '#81766a', '#3f3933', '#292725'],
-    rock: ['#645b50', '#938678'],
-    plants: ['#526544', '#72804c'],
-    count: [4, 5],
-    ring: [0, 0, 0],
-    fx: ['cityGlow'],
-    anchor: 'bollards',
-    audio: au(-0.08, [], 0.9),
-  },
-  'Mandela House': {
-    biome: 'urban',
-    rim: ['#8b6b50', '#b1906b', '#624a39', '#392d25'],
-    rock: ['#79624e', '#a98b6b'],
-    plants: ['#596b3f', '#778349'],
-    count: [6, 8],
-    ring: [0, 0, 0],
-    fx: ['cityGlow'],
-    anchor: 'bollards',
-    audio: au(0.12, [], 1),
-  },
-  'Durban Botanic Gardens': {
-    biome: 'wetland',
-    rim: ['#536b4a', '#789064', '#40543a', '#29372c'],
-    rock: ['#64735a', '#94a17a'],
-    plants: ['#3e7040', '#6d914b'],
-    count: [12, 18],
-    ring: [5, 1, 0.78],
-    species: ['yellowwood', 'milkwood'],
-    fx: ['mist', 'sparkle'],
-    anchor: 'reedbed',
-    audio: au(-0.12, ['shorebird', 'cicada'], 1.05),
-  },
-  'Hector Pieterson Memorial': {
-    biome: 'urban',
-    rim: ['#8c6554', '#b18b70', '#66483d', '#392d29'],
-    rock: ['#75645a', '#a9917e'],
-    plants: ['#596b42', '#78844a'],
-    count: [5, 7],
-    ring: [0, 0, 0],
-    fx: ['cityGlow'],
-    anchor: 'bollards',
-    audio: au(0.12),
-  },
-  "Pilgrim's Rest": {
-    biome: 'mountain',
-    rim: ['#6b735a', '#929476', '#4f5945', '#2d3329'],
-    rock: ['#706b58', '#a49a7b'],
-    plants: ['#506e3e', '#71864b'],
-    count: [14, 12],
-    ring: [4, 1, 0.7],
-    species: ['yellowwood'],
-    fx: ['ridgeFog'],
-    anchor: 'deck',
-    audio: au(-0.08, ['cicada'], 0.9),
-  },
-  'Map of Africa Viewpoint': {
-    biome: 'coastal',
-    rim: ['#5b715c', '#819278', '#425748', '#29352d'],
-    rock: ['#687260', '#9da58b'],
-    plants: ['#3f6844', '#659052'],
-    count: [12, 16],
-    ring: [4, 1, 0.72],
-    species: ['yellowwood', 'milkwood'],
-    fx: ['mist', 'ridgeFog'],
-    anchor: 'deck',
-    audio: au(0.18, ['shorebird'], 0.95),
-  },
-  Hogsback: {
-    biome: 'waterfall',
-    rim: ['#52694d', '#778867', '#3e533f', '#26352d'],
-    rock: ['#657260', '#96a087'],
-    plants: ['#3e6940', '#68864a'],
-    count: [16, 18],
-    ring: [5, 1, 0.78],
-    species: ['yellowwood'],
-    fx: ['mist', 'ridgeFog'],
-    anchor: 'deck',
-    audio: au(-0.16, ['shorebird', 'cicada'], 1.05),
-  },
-  'Valley of Desolation': {
-    biome: 'mountain',
-    rim: ['#75634e', '#a18464', '#554638', '#302a25'],
-    rock: ['#79614c', '#aa8a67'],
-    plants: ['#697344', '#8d844d'],
-    count: [12, 10],
-    ring: [0, 0, 0],
-    fx: ['dust', 'haze'],
-    anchor: 'deck',
-    audio: au(0.2, [], 0.85),
-  },
+type SiteSpecOpts = {
+  plants?: readonly string[];
+  count?: readonly [number, number];
+  ring?: readonly [number, number, number];
+  species?: readonly SiteSpecies[];
+  fx?: readonly DioramaFx[];
+  anchor?: AnchorKind;
+  pan?: number;
+  events?: AmbientEvent[];
+  density?: number;
+  square?: boolean;
 };
 
-const FALLBACK_PROFILE: SiteProfile = {
-  biome: 'mountain',
-  rim: ['#8a8272', '#aca492', '#6d6658', '#403c33'],
-  rock: ['#7f7a6b', '#b3ac99'],
-  plants: ['#5b6e3c', '#7a8548'],
-  count: [10, 10],
-  ring: [0, 0, 0],
-  fx: [],
-  anchor: 'deck',
-  audio: au(0),
+const BIOME_DEFAULTS: Record<
+  LandmarkBiome,
+  {
+    count: readonly [number, number];
+    ring: readonly [number, number, number];
+    fx: readonly DioramaFx[];
+    anchor: AnchorKind;
+  }
+> = {
+  mountain: { count: [14, 12], ring: [4, 1, 0.75], fx: ['ridgeFog'], anchor: 'deck' },
+  urban: { count: [8, 8], ring: [4, 1, 0.7], fx: ['cityGlow'], anchor: 'bollards' },
+  desert: { count: [16, 8], ring: [0, 0, 0], fx: ['dust', 'haze'], anchor: 'windpump' },
+  coastal: { count: [0, 0], ring: [0, 0, 0], fx: ['surf', 'spray'], anchor: 'jetty' },
+  savannah: { count: [14, 14], ring: [4, 2, 0.8], fx: ['dust', 'haze'], anchor: 'windpump' },
+  waterfall: { count: [16, 12], ring: [4, 1, 0.7], fx: ['mist', 'foam'], anchor: 'deck' },
+  wetland: { count: [12, 18], ring: [5, 1, 0.78], fx: ['sparkle', 'mist'], anchor: 'deck' },
 };
+
+function sp(
+  biome: LandmarkBiome,
+  rim: readonly [string, string, string, string],
+  rock: readonly [string, string],
+  opts: SiteSpecOpts = {}
+): SiteProfile {
+  const def = BIOME_DEFAULTS[biome];
+  const profile: SiteProfile = {
+    biome,
+    rim,
+    rock,
+    count: opts.count ?? def.count,
+    ring: opts.ring ?? def.ring,
+    fx: opts.fx ?? def.fx,
+    anchor: opts.anchor ?? def.anchor,
+    audio: au(opts.pan ?? 0, opts.events ?? [], opts.density ?? 1),
+  };
+  if (opts.plants) profile.plants = opts.plants;
+  if (opts.species) profile.species = opts.species;
+  if (opts.square !== undefined) profile.square = opts.square;
+  return profile;
+}
+
+/** Curated site profiles: graded rim, ground cover, anchor prop, weather, spatial audio. */
+const SITE_PROFILES: Record<string, SiteProfile> = {
+  'Table Mountain': sp('mountain', ['#5f7042', '#87905a', '#93805a', '#3c4030'], ['#7b7765', '#b0a890'], {
+    plants: ['#3d5a2e', '#5f7c3b', '#8d8a4d'], count: [14, 18], ring: [5, 1, 0.7],
+    species: ['fynbos', 'silverTree', 'protea'], pan: 0.1,
+  }),
+  'Union Buildings': sp('urban', ['#c9b98f', '#ded0a6', '#a98e63', '#6d5f47'], ['#8c7c64', '#c3b393'], {
+    plants: ['#3f6136', '#587a3f'], count: [8, 12], ring: [6, 2, 0.8], species: ['jacaranda'], pan: -0.15,
+  }),
+  'Moses Mabhida Stadium': sp('urban', ['#b9bec2', '#d7dbdf', '#8f979e', '#4a535c'], ['#8f9297', '#c3c6ca'], {
+    plants: ['#426b3e', '#5d8348'], count: [6, 10], pan: 0.25,
+  }),
+  'Nelson Mandela Bridge': sp('urban', ['#4d5560', '#6d7683', '#38414c', '#242a32'], ['#6b6f74', '#9aa0a6'], {
+    count: [6, 0], ring: [0, 0, 0], density: 1.1,
+  }),
+  'The Big Hole': sp('desert', ['#8a6a4a', '#a98a63', '#6f5237', '#463426'], ['#7d6448', '#b1926c'], {
+    plants: ['#7c7440', '#948a4c'], pan: 0.3, density: 1.2,
+  }),
+  'Voortrekker Monument': sp('urban', ['#b0a184', '#cbbb9c', '#8d7d61', '#5c5140'], ['#8b806b', '#bdb198'], {
+    plants: ['#6d7742', '#8a8f4e'], count: [10, 12], ring: [6, 2, 0.8], pan: -0.2,
+  }),
+  'Cape Point Lighthouse': sp('coastal', ['#8c8f77', '#b3b596', '#6d7460', '#3f4739'], ['#6f6a58', '#a9a189'], {
+    plants: ['#5b6e3a', '#7d8b4c', '#a49a55'], ring: [3, 1, 0.6], species: ['fynbos', 'protea'], pan: 0.4, events: ['shorebird'],
+  }),
+  'Bo-Kaap': sp('urban', ['#9a8d86', '#bbb0a6', '#7a6f68', '#4b4440'], ['#7d7368', '#aaa096'], {
+    plants: ['#4f7040'], ring: [4, 1, 0.65], pan: -0.3,
+  }),
+  'FNB Stadium (Soccer City)': sp('urban', ['#8f5a3c', '#b47a52', '#6c402a', '#40261a'], ['#7c6552', '#ad9276'], {
+    plants: ['#5a7245'], ring: [3, 1, 0.6], pan: 0.1,
+  }),
+  'Three Rondavels': sp('mountain', ['#8a6a45', '#b08e60', '#6b5033', '#3f2f1f'], ['#7d6144', '#b3956c'], {
+    plants: ['#5c6b3a', '#7c8547'], count: [16, 14], ring: [4, 2, 0.7], pan: 0.15,
+  }),
+  Baobab: sp('savannah', ['#a0683f', '#bd8555', '#7a4c2d', '#4a2d1b'], ['#8a6046', '#bb9270'], {
+    plants: ['#6e7440', '#8b8a4c'], count: [12, 12], ring: [3, 2, 0.75], pan: 0.2, density: 1.3,
+  }),
+  'Hole in the Wall': sp('coastal', ['#7f6b53', '#a8916f', '#5f4f3c', '#382e23'], ['#716050', '#ab967c'], {
+    plants: ['#4a6b3c', '#6b8348'], pan: -0.35, events: ['shorebird'], density: 1.1,
+  }),
+  'Castle of Good Hope': sp('urban', ['#b6a374', '#d1bd8c', '#8e7a54', '#57503b'], ['#8a7b60', '#b9ab8a'], {
+    plants: ['#546b3b'], count: [10, 10], ring: [5, 1, 0.7], pan: 0.15,
+  }),
+  'Drakensberg Amphitheatre': sp('waterfall', ['#5e6a58', '#828d6e', '#4d5747', '#2e352b'], ['#6e7263', '#a3a892'], {
+    plants: ['#4d6b3d', '#6a8549'], count: [16, 14], fx: ['mist', 'foam', 'ridgeFog'], pan: 0.1, density: 1.1,
+  }),
+  'Palace of the Lost City': sp('savannah', ['#a9825a', '#c6a276', '#7f5f3f', '#4b3826'], ['#8d7458', '#bfa17e'], {
+    plants: ['#4f7040', '#6d8a4b'], count: [10, 14], ring: [4, 1, 0.8], fx: ['dust'], anchor: 'deck', pan: -0.1, density: 0.9,
+  }),
+  'Golden Gate Highlands': sp('mountain', ['#8d6334', '#c08a45', '#6d4a24', '#42301a'], ['#8a6a44', '#c39a63'], {
+    plants: ['#6c7442', '#8e8c4e'], count: [16, 12], ring: [5, 2, 0.75], pan: 0.2,
+  }),
+  'Kruger National Park': sp('savannah', ['#8e5030', '#b06a3e', '#6b3a22', '#412314'], ['#7f5741', '#b08666'], {
+    plants: ['#6f7440', '#8d8a4b'], count: [14, 18], ring: [5, 2, 0.8], species: ['marula'], pan: -0.25, events: ['cicada'], density: 1.3,
+  }),
+  'Ponte City': sp('urban', ['#5d6268', '#7f858c', '#454a50', '#262a2e'], ['#75787c', '#a8abaf'], {
+    count: [6, 0], ring: [0, 0, 0], pan: 0.3, density: 1.1,
+  }),
+  'Boulders Beach': sp('coastal', ['#a49d8b', '#cdc6b1', '#847d6c', '#4d4a40'], ['#7f7d72', '#c1bfb3'], {
+    plants: ['#6a7f45', '#8a9a55'], pan: -0.4, events: ['shorebird'], density: 1.1,
+  }),
+  'Cape Agulhas Lighthouse': sp('coastal', ['#9a948a', '#c0bab0', '#79736a', '#474440'], ['#77736c', '#b0aca4'], {
+    plants: ['#6b7a44', '#8b9450'], pan: 0.45, events: ['shorebird'],
+  }),
+  'Orlando Towers': sp('urban', ['#6a6259', '#8d8477', '#4d4841', '#2b2824'], ['#7b7469', '#a9a196'], {
+    plants: ['#5c7246'], count: [8, 10], pan: -0.25, density: 1.15,
+  }),
+  "Bourke's Luck Potholes": sp('waterfall', ['#8a5a35', '#b07c4c', '#653f24', '#3b2414'], ['#87654a', '#bd9a72'], {
+    plants: ['#586b3c', '#75834a'], count: [18, 10], ring: [3, 1, 0.7], pan: 0.1, density: 1.2,
+  }),
+  'Augrabies Falls': sp('waterfall', ['#7b6552', '#a58d72', '#5a4838', '#33281f'], ['#7a6853', '#b29a7c'], {
+    plants: ['#6d7442', '#8a8a4e'], count: [16, 10], ring: [3, 1, 0.7], fx: ['mist', 'foam', 'haze'], pan: -0.15, density: 1.2,
+  }),
+  'SALT Telescope': sp('desert', ['#8c7a62', '#b3a086', '#675845', '#3a3226'], ['#847761', '#bcae95'], {
+    plants: ['#7c7444', '#948a52'], count: [14, 8], pan: 0.3, density: 1.1,
+  }),
+  'Bloukrans Bridge': sp('waterfall', ['#55664a', '#79885f', '#3f4c37', '#252e20'], ['#6b705d', '#a3a68c'], {
+    plants: ['#3f6437', '#5c7f45'], count: [14, 18], ring: [6, 1, 0.85], fx: ['mist', 'ridgeFog'], pan: 0.2, events: ['cicada'], density: 1.1,
+  }),
+  'Pilanesberg Crater': sp('mountain', ['#7a6248', '#a2865f', '#594630', '#33291c'], ['#7f6a50', '#b49873'], {
+    plants: ['#6a7040', '#8a854a'], count: [16, 12], ring: [4, 2, 0.75], species: ['marula'], fx: ['ridgeFog', 'dust'], pan: -0.2,
+  }),
+  'Robben Island': sp('coastal', ['#9d9a8c', '#c4c1b1', '#7d7a6d', '#4a4841'], ['#7c7a70', '#b2b0a4'], {
+    plants: ['#6a7a4a'], pan: 0.35, events: ['shorebird'], density: 0.9,
+  }),
+  "Chapman's Peak Drive": sp('coastal', ['#7f6f58', '#a89270', '#5f5340', '#362f24'], ['#6f604e', '#a89478'], {
+    plants: ['#546b3a', '#75884a'], fx: ['surf', 'spray', 'ridgeFog'], pan: -0.4, events: ['shorebird'],
+  }),
+  Isandlwana: sp('mountain', ['#8a7a4e', '#b09c68', '#67593a', '#3a3222'], ['#83765a', '#b9a885'], {
+    plants: ['#7a7a40', '#948f4c'], count: [14, 16], ring: [5, 2, 0.8], fx: ['dust', 'ridgeFog'], pan: 0.2, events: ['cicada'],
+  }),
+  'Gariep Dam': sp('waterfall', ['#6f6a58', '#958e76', '#524e40', '#2e2c24'], ['#77725e', '#afa88c'], {
+    plants: ['#657344', '#828a4e'], count: [14, 8], ring: [3, 1, 0.7], fx: ['mist', 'spray'], pan: -0.2,
+  }),
+  'Cradle of Humankind': sp('mountain', ['#8a7d64', '#b3a586', '#665c48', '#3a342a'], ['#817660', '#b8ac90'], {
+    plants: ['#6b7442', '#898a4e'], count: [16, 14], ring: [5, 1, 0.75], fx: ['dust', 'ridgeFog'], pan: 0.15, events: ['cicada'],
+  }),
+  'Mapungubwe Hill': sp('savannah', ['#8e5e3a', '#b47f52', '#6a4429', '#3e2917'], ['#866249', '#bb9873'], {
+    plants: ['#6d7440', '#8a894b'], pan: 0.25, density: 1.2,
+  }),
+  'Kgalagadi Red Dunes': sp('desert', ['#a5542e', '#c9794a', '#7c3b20', '#482210'], ['#8f5a3d', '#c58a63'], {
+    plants: ['#7d7540', '#95894a'], count: [14, 10], ring: [4, 1, 0.7], species: ['camelthorn'], pan: -0.3, density: 1.2,
+  }),
+  'Storms River Mouth': sp('coastal', ['#5f6a5c', '#83907a', '#465047', '#28302a'], ['#676b5f', '#9ba087'], {
+    plants: ['#3f6437', '#5c7f45'], ring: [4, 1, 0.6], species: ['yellowwood', 'milkwood'], fx: ['surf', 'spray', 'mist'], pan: 0.4, events: ['shorebird'],
+  }),
+  'Groot Constantia': sp('savannah', ['#8d7a5a', '#b29b74', '#6a5c43', '#3d3527'], ['#837459', '#b8a788'], {
+    plants: ['#4f6b38', '#6f8547'], count: [12, 16], ring: [6, 2, 0.8], fx: ['dust'], pan: -0.2, events: ['cicada'], density: 0.8, square: true,
+  }),
+  'Hermanus Whale Watching': sp('coastal', ['#8c8674', '#b5ae98', '#6d6859', '#403d34'], ['#75705f', '#ada68e'], {
+    plants: ['#5e7440', '#7d8c4c'], pan: 0.45, events: ['shorebird'], density: 1.1,
+  }),
+  'iSimangaliso Wetland Park': sp('wetland', ['#6d7048', '#8f925f', '#4f5336', '#2c2f1e'], ['#6f6e54', '#a5a083'], {
+    plants: ['#5c7f45', '#7d9a55'], count: [10, 18], ring: [5, 3, 0.8], pan: -0.3, events: ['frog'], density: 1.2,
+  }),
+  'Sani Pass': sp('mountain', ['#6b7058', '#8f9474', '#4d523f', '#2c3024'], ['#6d7160', '#a3a78e'], {
+    plants: ['#5b6e3c', '#7d8a4a'], count: [16, 12], ring: [3, 4, 0.7], fx: ['ridgeFog', 'dust'], pan: 0.2, density: 1.1,
+  }),
+  Richtersveld: sp('desert', ['#8f6a48', '#b58c61', '#6a4e34', '#3d2c1e'], ['#87684c', '#bd9c74'], {
+    plants: ['#7c7444', '#978d54'], count: [18, 8], pan: 0.25, density: 1.15,
+  }),
+  'Vredefort Dome': sp('mountain', ['#8a7a55', '#b09c70', '#665a40', '#3a3224'], ['#83785e', '#b9ae8c'], {
+    plants: ['#727a42', '#8d8a4c'], fx: ['dust', 'ridgeFog'], pan: -0.15,
+  }),
+  'Hartbeespoort Dam': sp('waterfall', ['#6d7558', '#909776', '#4f5642', '#2d3226'], ['#707460', '#a6a88c'], {
+    plants: ['#4d6b3a', '#6a8549'], count: [14, 14], fx: ['mist', 'spray'], pan: 0.1,
+  }),
+  'Knysna Heads': sp('coastal', ['#5f6a58', '#84907a', '#475043', '#282f27'], ['#6a6d5f', '#9ea28a'], {
+    plants: ['#3f6437', '#5f8246'], ring: [4, 1, 0.6], species: ['yellowwood', 'milkwood'], fx: ['surf', 'spray', 'ridgeFog'], pan: -0.45, events: ['shorebird'],
+  }),
+  'Donkin Reserve': sp('coastal', ['#8d8570', '#b3aa92', '#6c6655', '#403d33'], ['#7a7462', '#b0a990'], {
+    plants: ['#5c7240', '#7a8a4a'], fx: ['surf', 'spray', 'cityGlow'], anchor: 'bollards', pan: 0.3, events: ['shorebird'],
+  }),
+  'Constitution Hill': sp('urban', ['#887965', '#b09a7b', '#625849', '#36312a'], ['#746a5e', '#a99b88'], {
+    plants: ['#526d42', '#71834d'], count: [5, 6], ring: [0, 0, 0], pan: 0.05, density: 0.95,
+  }),
+  'Nelson Mandela Capture Site': sp('mountain', ['#81795d', '#a69a72', '#5e5945', '#353329'], ['#77715e', '#aaa083'], {
+    plants: ['#586b3b', '#7b8748'], count: [10, 12], ring: [4, 1, 0.7], species: ['fynbos'], anchor: 'bollards', pan: -0.08,
+  }),
+  'Addo Elephant National Park': sp('savannah', ['#81754c', '#a99a62', '#60583a', '#363326'], ['#766c4e', '#a99b6b'], {
+    plants: ['#687642', '#8b9148'], count: [15, 16], ring: [4, 1, 0.72], species: ['marula'], pan: 0.18, events: ['cicada'], density: 1.1,
+  }),
+  'Namaqualand Wildflowers': sp('desert', ['#8c7359', '#b19878', '#695342', '#3d322a'], ['#86705a', '#b7a083'], {
+    plants: ['#697345', '#9b8b54'], count: [18, 18], fx: ['dust', 'sparkle'], pan: -0.18, events: ['cicada'], density: 0.9,
+  }),
+  'Apartheid Museum': sp('urban', ['#554c43', '#81766a', '#3f3933', '#292725'], ['#645b50', '#938678'], {
+    plants: ['#526544', '#72804c'], count: [4, 5], ring: [0, 0, 0], pan: -0.08, density: 0.9,
+  }),
+  'Mandela House': sp('urban', ['#8b6b50', '#b1906b', '#624a39', '#392d25'], ['#79624e', '#a98b6b'], {
+    plants: ['#596b3f', '#778349'], count: [6, 8], ring: [0, 0, 0], pan: 0.12,
+  }),
+  'Durban Botanic Gardens': sp('wetland', ['#536b4a', '#789064', '#40543a', '#29372c'], ['#64735a', '#94a17a'], {
+    plants: ['#3e7040', '#6d914b'], species: ['yellowwood', 'milkwood'], fx: ['mist', 'sparkle'], anchor: 'reedbed', pan: -0.12, events: ['shorebird', 'cicada'], density: 1.05,
+  }),
+  'Hector Pieterson Memorial': sp('urban', ['#8c6554', '#b18b70', '#66483d', '#392d29'], ['#75645a', '#a9917e'], {
+    plants: ['#596b42', '#78844a'], count: [5, 7], ring: [0, 0, 0], pan: 0.12,
+  }),
+  "Pilgrim's Rest": sp('mountain', ['#6b735a', '#929476', '#4f5945', '#2d3329'], ['#706b58', '#a49a7b'], {
+    plants: ['#506e3e', '#71864b'], ring: [4, 1, 0.7], species: ['yellowwood'], pan: -0.08, events: ['cicada'], density: 0.9,
+  }),
+  'Map of Africa Viewpoint': sp('coastal', ['#5b715c', '#819278', '#425748', '#29352d'], ['#687260', '#9da58b'], {
+    plants: ['#3f6844', '#659052'], count: [12, 16], ring: [4, 1, 0.72], species: ['yellowwood', 'milkwood'], fx: ['mist', 'ridgeFog'], anchor: 'deck', pan: 0.18, events: ['shorebird'], density: 0.95,
+  }),
+  Hogsback: sp('waterfall', ['#52694d', '#778867', '#3e533f', '#26352d'], ['#657260', '#96a087'], {
+    plants: ['#3e6940', '#68864a'], count: [16, 18], ring: [5, 1, 0.78], species: ['yellowwood'], fx: ['mist', 'ridgeFog'], pan: -0.16, events: ['shorebird', 'cicada'], density: 1.05,
+  }),
+  'Valley of Desolation': sp('mountain', ['#75634e', '#a18464', '#554638', '#302a25'], ['#79614c', '#aa8a67'], {
+    plants: ['#697344', '#8d844d'], count: [12, 10], ring: [0, 0, 0], fx: ['dust', 'haze'], pan: 0.2, density: 0.85,
+  }),
+};
+
+const FALLBACK_PROFILE: SiteProfile = sp(
+  'mountain',
+  ['#8a8272', '#aca492', '#6d6658', '#403c33'],
+  ['#7f7a6b', '#b3ac99'],
+  { plants: ['#5b6e3c', '#7a8548'], count: [10, 10], ring: [0, 0, 0], fx: [] }
+);
 
 export function getSiteProfile(key: string): SiteProfile {
   return SITE_PROFILES[normalizeProfileKey(key)] ?? FALLBACK_PROFILE;
@@ -900,26 +494,24 @@ function addSquareStandUnderside(group: THREE.Group): void {
   }
 }
 
-/** Square cutaway block with layered earth walls, used for the estate dioramas. */
-export function addSquareRim(g: THREE.Group, profile: SiteProfile): void {
-  const [top, , , wall] = profile.rim;
-  // Keep the stand finish clean and solid; geometry still provides the lip
-  // and shallow ledges without busy painted strata or weathering.
-  const geo = new THREE.BoxGeometry(
-    STAND_BLOCK_HALF * 2,
-    0.62,
-    STAND_BLOCK_HALF * 2,
-    10,
-    12,
-    10
-  ).translate(0, -0.31, 0);
+const squareRimGeoCache = new Map<string, THREE.BufferGeometry>();
+let squareRimBaseGeo: THREE.BufferGeometry | null = null;
+const rimContinuityGeoCache = new Map<string, THREE.BufferGeometry>();
+let rimContinuityBaseGeo: THREE.BufferGeometry | null = null;
+const waterPlateGeoCache = new Map<string, THREE.BufferGeometry>();
+let waterPlateMatShared: THREE.MeshStandardMaterial | null = null;
+const edgeWaterfallGeoCache = new Map<string, THREE.BufferGeometry>();
+let edgeWaterfallMatShared: THREE.MeshStandardMaterial | null = null;
+
+function getSquareRimBaseGeo(): THREE.BufferGeometry {
+  if (squareRimBaseGeo) return squareRimBaseGeo;
+  const geo = new THREE.BoxGeometry(STAND_BLOCK_HALF * 2, 0.62, STAND_BLOCK_HALF * 2, 10, 12, 10).translate(0, -0.31, 0);
   const pos = geo.attributes.position;
   for (let i = 0; i < pos.count; i++) {
     const x = pos.getX(i);
     const y = pos.getY(i);
     const z = pos.getZ(i);
     if (y > 0.03) {
-      // Erode the perimeter of the top face so it reads as a cut slab.
       const perimeter = Math.max(Math.abs(x), Math.abs(z)) / STAND_BLOCK_HALF;
       const lip = Math.max(0, (perimeter - 0.8) / 0.2);
       const chip = Math.sin(x * 4.7 + z * 3.1) * lip;
@@ -927,15 +519,12 @@ export function addSquareRim(g: THREE.Group, profile: SiteProfile): void {
       pos.setZ(i, z * (1 - 0.012 * lip) + 0.021 * chip);
       pos.setY(i, y - lip * (0.018 + 0.014 * Math.sin(x * 7.3 - z * 5.9)));
     } else if (y > -0.36) {
-      // Shallow stepped ledges on the four walls give the strata relief.
       const step = y > -0.14 ? 0.055 : 0.026;
       if (Math.abs(x) > STAND_BLOCK_HALF - 0.2) pos.setX(i, x + Math.sign(x) * step);
       if (Math.abs(z) > STAND_BLOCK_HALF - 0.2) pos.setZ(i, z + Math.sign(z) * step);
     }
   }
   pos.needsUpdate = true;
-  // The carved lip and the stone ledges must never push past the stand's
-  // shared outer boundary.
   for (let i = 0; i < pos.count; i++) {
     const x = pos.getX(i);
     const z = pos.getZ(i);
@@ -945,42 +534,42 @@ export function addSquareRim(g: THREE.Group, profile: SiteProfile): void {
     else if (z < -STAND_BLOCK_HALF) pos.setZ(i, -STAND_BLOCK_HALF);
   }
   geo.computeVertexNormals();
-  paintStandColors(geo, top, wall);
   geo.computeBoundingSphere();
+  geo.userData.sharedResource = true;
+  squareRimBaseGeo = geo;
+  return geo;
+}
+
+/** Square cutaway block with layered earth walls, used for the estate dioramas. */
+export function addSquareRim(g: THREE.Group, profile: SiteProfile): void {
+  const [top, , , wall] = profile.rim;
+  const cacheKey = `${top}|${wall}`;
+  let geo = squareRimGeoCache.get(cacheKey);
+  if (!geo) {
+    geo = getSquareRimBaseGeo().clone();
+    paintStandColors(geo, top, wall);
+    geo.userData.sharedResource = true;
+    squareRimGeoCache.set(cacheKey, geo);
+  }
   const mesh = new THREE.Mesh(geo, getRimMaterial());
   mesh.receiveShadow = true;
-  // The rim block *is* the stand: it is never scaled by the fit-to-stand pass
-  // and never counted as content that has to fit inside itself.
   mesh.userData.standGeometry = true;
   g.add(mesh);
   addSquareStandUnderside(g);
 }
 
 function addCraftedRim(g: THREE.Group, profile: SiteProfile): void {
-  // The square two-tone block is the house style; the circular rim is
-  // retained only for profiles that explicitly opt back in.
   if (profile.square !== false) {
     addSquareRim(g, profile);
     return;
   }
   const [top, , , wall] = profile.rim;
-  // Keep the optional circular stand in the same solid two-tone palette.
   const rTop = STAND_HALF - 0.78;
   const rOuter = STAND_HALF - 0.18;
   const rBevel = STAND_HALF - 0.02;
-  const topGeo = new THREE.RingGeometry(rTop, rOuter, 120, 2)
-    .rotateX(-Math.PI / 2)
-    .translate(0, 0.185, 0);
-  const bevelGeo = new THREE.CylinderGeometry(rOuter, rBevel, 0.075, 120, 1, true).translate(
-    0,
-    0.147,
-    0
-  );
-  const skirtGeo = new THREE.CylinderGeometry(rBevel, STAND_HALF, 0.135, 120, 3, true).translate(
-    0,
-    0.045,
-    0
-  );
+  const topGeo = new THREE.RingGeometry(rTop, rOuter, 120, 2).rotateX(-Math.PI / 2).translate(0, 0.185, 0);
+  const bevelGeo = new THREE.CylinderGeometry(rOuter, rBevel, 0.075, 120, 1, true).translate(0, 0.147, 0);
+  const skirtGeo = new THREE.CylinderGeometry(rBevel, STAND_HALF, 0.135, 120, 3, true).translate(0, 0.045, 0);
   const merged = mergeGeometries([topGeo, bevelGeo, skirtGeo], false);
   topGeo.dispose();
   bevelGeo.dispose();
@@ -1089,61 +678,52 @@ function addVibrantAccents(g: THREE.Group, key: string, profile: SiteProfile): v
  * depth (~0.4 units) where they dissolve into the standard strata below.
  * One merged mesh, one draw call, shares the existing rim material.
  */
-function addRimEdgeContinuity(g: THREE.Group, profile: SiteProfile): void {
+function getRimContinuityBaseGeo(): THREE.BufferGeometry {
+  if (rimContinuityBaseGeo) return rimContinuityBaseGeo;
   const positions: number[] = [];
   const indices: number[] = [];
-  // Pilot plinths already carry their own skirt and strata at their real edge;
-  // this band floats past that edge (a lip), so skip it for them.
-  if (g.userData.plinthOutlineGeo) return;
-  const HALF = STAND_BLOCK_HALF; // rim half-width
-  const BAND_H = 0.38; // height of the continuation band on the wall
-  const TOP_Y = 0.0; // just flush with the slab top
-  const BOT_Y = TOP_Y - BAND_H;
-  const SEG = 20; // segments along each edge
-
-  // Emit one edge of quads. `edgeFn(t)` returns the [x, z] world position on
-  // the slab perimeter at parametric position t ∈ [0,1].
+  const HALF = STAND_BLOCK_HALF;
+  const BOT_Y = -0.38;
+  const SEG = 20;
   const emitEdge = (edgeFn: (t: number) => [number, number], outX: number, outZ: number) => {
     const base = positions.length / 3;
     for (let i = 0; i <= SEG; i++) {
-      const t = i / SEG;
-      const [x, z] = edgeFn(t);
-      // Push the wall vertex inward by a hair so it sits behind the rim face.
-      const wx = x + outX * 0.015;
-      const wz = z + outZ * 0.015;
-
-      positions.push(wx, TOP_Y, wz, wx, BOT_Y, wz);
+      const [x, z] = edgeFn(i / SEG);
+      positions.push(x + outX * 0.015, 0, z + outZ * 0.015, x + outX * 0.015, BOT_Y, z + outZ * 0.015);
     }
     for (let i = 0; i < SEG; i++) {
       const t0 = base + i * 2;
       const t1 = t0 + 2;
       const b0 = t0 + 1;
       const b1 = t1 + 1;
-      // Winding: outward normals (facing away from centre).
-      if (outZ > 0 || outX < 0) {
-        indices.push(t0, b0, t1, t1, b0, b1);
-      } else {
-        indices.push(t0, t1, b0, t1, b1, b0);
-      }
+      if (outZ > 0 || outX < 0) indices.push(t0, b0, t1, t1, b0, b1);
+      else indices.push(t0, t1, b0, t1, b1, b0);
     }
   };
-
-  // Front face (z = +HALF, outward = +Z)
   emitEdge((t) => [-HALF + t * HALF * 2, HALF], 0, 1);
-  // Back face (z = -HALF, outward = -Z)
   emitEdge((t) => [HALF - t * HALF * 2, -HALF], 0, -1);
-  // Right face (x = +HALF, outward = +X)
   emitEdge((t) => [HALF, HALF - t * HALF * 2], 1, 0);
-  // Left face (x = -HALF, outward = -X)
   emitEdge((t) => [-HALF, -HALF + t * HALF * 2], -1, 0);
-
   const geo = new THREE.BufferGeometry();
   geo.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
   geo.setIndex(indices);
   geo.computeVertexNormals();
-  paintSolidColor(geo, profile.rim[3]);
   geo.computeBoundingSphere();
+  geo.userData.sharedResource = true;
+  rimContinuityBaseGeo = geo;
+  return geo;
+}
 
+function addRimEdgeContinuity(g: THREE.Group, profile: SiteProfile): void {
+  if (g.userData.plinthOutlineGeo) return;
+  const colorKey = profile.rim[3];
+  let geo = rimContinuityGeoCache.get(colorKey);
+  if (!geo) {
+    geo = getRimContinuityBaseGeo().clone();
+    paintSolidColor(geo, colorKey);
+    geo.userData.sharedResource = true;
+    rimContinuityGeoCache.set(colorKey, geo);
+  }
   const mesh = new THREE.Mesh(geo, getRimMaterial());
   mesh.receiveShadow = false;
   mesh.userData.noShadow = true;
@@ -1153,97 +733,114 @@ function addRimEdgeContinuity(g: THREE.Group, profile: SiteProfile): void {
 
 /** A thin low-poly stream spilling over one edge, biome-calibrated. */
 function addEdgeWaterfall(g: THREE.Group, angle: number, profile: SiteProfile): void {
-  const rows = 10;
-  const cols = 2;
-  const width = 1.7;
-  const topY = 0.05;
-  const bottomY = -4.6;
-  const positions: number[] = [];
-  const colors: number[] = [];
-  const indices: number[] = [];
-  const isWetland = profile.biome === 'wetland';
-  const isWaterfall = profile.biome === 'waterfall';
-  const cTop = new THREE.Color(isWetland ? '#98aa9e' : isWaterfall ? '#a8d4c0' : '#bad8e0');
-  const cBottom = new THREE.Color(isWetland ? '#485f54' : isWaterfall ? '#2e6b52' : '#21627b');
-  const tmp = new THREE.Color();
-
-  for (let r = 0; r <= rows; r++) {
-    const t = r / rows;
-    const y = topY + (bottomY - topY) * t;
-    for (let k = 0; k <= cols; k++) {
-      const u = k / cols;
-      const x = 8.1 + Math.sin(t * 7 + u * 2) * 0.14 * t;
-      const z = (u - 0.5) * width + Math.sin(t * 5 + u * 3) * 0.12 * t;
-      positions.push(x, y, z);
-      tmp.copy(cTop).lerp(cBottom, t * 0.9 + R(r * 3 + k) * 0.08);
-      colors.push(tmp.r, tmp.g, tmp.b);
+  const geoKey =
+    profile.biome === 'wetland' ? 'wetland' : profile.biome === 'waterfall' ? 'waterfall' : 'coastal';
+  let geo = edgeWaterfallGeoCache.get(geoKey);
+  if (!geo) {
+    const rows = 10;
+    const cols = 2;
+    const width = 1.7;
+    const positions: number[] = [];
+    const colors: number[] = [];
+    const indices: number[] = [];
+    const cTop = new THREE.Color(
+      geoKey === 'wetland' ? '#98aa9e' : geoKey === 'waterfall' ? '#a8d4c0' : '#bad8e0'
+    );
+    const cBottom = new THREE.Color(
+      geoKey === 'wetland' ? '#485f54' : geoKey === 'waterfall' ? '#2e6b52' : '#21627b'
+    );
+    const tmp = new THREE.Color();
+    for (let r = 0; r <= rows; r++) {
+      const t = r / rows;
+      const y = 0.05 + (-4.6 - 0.05) * t;
+      for (let k = 0; k <= cols; k++) {
+        const u = k / cols;
+        positions.push(
+          8.1 + Math.sin(t * 7 + u * 2) * 0.14 * t,
+          y,
+          (u - 0.5) * width + Math.sin(t * 5 + u * 3) * 0.12 * t
+        );
+        tmp.copy(cTop).lerp(cBottom, t * 0.9 + R(r * 3 + k) * 0.08);
+        colors.push(tmp.r, tmp.g, tmp.b);
+      }
     }
-  }
-  for (let r = 0; r < rows; r++) {
-    for (let k = 0; k < cols; k++) {
-      const a = r * (cols + 1) + k;
-      const b = a + 1;
-      const c = a + cols + 1;
-      const d = c + 1;
-      indices.push(a, c, b, b, c, d);
+    for (let r = 0; r < rows; r++) {
+      for (let k = 0; k < cols; k++) {
+        const a = r * (cols + 1) + k;
+        const b = a + 1;
+        const c = a + cols + 1;
+        indices.push(a, c, b, b, c, c + 1);
+      }
     }
+    geo = new THREE.BufferGeometry();
+    geo.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
+    geo.setAttribute('color', new THREE.Float32BufferAttribute(colors, 3));
+    geo.setIndex(indices);
+    geo.computeVertexNormals();
+    geo.computeBoundingSphere();
+    geo.userData.sharedResource = true;
+    edgeWaterfallGeoCache.set(geoKey, geo);
   }
-  const geo = new THREE.BufferGeometry();
-  geo.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
-  geo.setAttribute('color', new THREE.Float32BufferAttribute(colors, 3));
-  geo.setIndex(indices);
-  geo.computeVertexNormals();
-  geo.rotateY(angle);
-  geo.computeBoundingSphere();
-  const mat = new THREE.MeshStandardMaterial({
-    vertexColors: true,
-    transparent: true,
-    opacity: 0.76,
-    roughness: 0.18,
-    metalness: 0.1,
-    side: THREE.DoubleSide,
-    depthWrite: false,
-  });
-  const mesh = new THREE.Mesh(geo, mat);
+  if (!edgeWaterfallMatShared) {
+    edgeWaterfallMatShared = new THREE.MeshStandardMaterial({
+      vertexColors: true,
+      transparent: true,
+      opacity: 0.76,
+      roughness: 0.18,
+      metalness: 0.1,
+      side: THREE.DoubleSide,
+      depthWrite: false,
+    });
+    edgeWaterfallMatShared.userData.sharedResource = true;
+  }
+  const mesh = new THREE.Mesh(geo, edgeWaterfallMatShared);
+  mesh.rotation.y = angle;
   mesh.userData.noShadow = true;
-  // The spill is real content too: it has to stay inside the stand.
   mesh.userData.fitToStand = true;
   g.add(mesh);
 }
 
 /** Fill the corners of the square block with sea so coastal/wetland/waterfall scenes read as water-filled cuts. */
 function addSquareWaterPlate(g: THREE.Group, profile: SiteProfile): void {
-  const geo = new THREE.PlaneGeometry(16.2, 16.2, 32, 32).rotateX(-Math.PI / 2);
-  const pos = geo.attributes.position;
-  const cols = new Float32Array(pos.count * 3);
-  const isWetland = profile.biome === 'wetland';
-  const isWaterfall = profile.biome === 'waterfall';
-  const deep = new THREE.Color(isWetland ? '#3e5449' : isWaterfall ? '#2a5540' : '#16526d');
-  const shallow = new THREE.Color(isWetland ? '#607767' : isWaterfall ? '#4a8060' : '#2d7a89');
-  const tmp = new THREE.Color();
-  for (let i = 0; i < pos.count; i++) {
-    const x = pos.getX(i);
-    const z = pos.getZ(i);
-    const r = Math.hypot(x, z);
-    tmp.copy(shallow).lerp(deep, Math.min(1, Math.max(0, (r - 1.5) / 6.5)));
-    // Slow shader-independent variation reads as shallows and depth bands;
-    // the edge darkens where the water laps against the cut wall.
-    const swell = 1 + 0.06 * Math.sin(x * 0.52 + z * 0.31) + 0.035 * Math.cos(x * 0.91 - z * 0.74);
-    const edge = 1 - 0.22 * Math.max(0, (r - 6.6) / 1.5);
-    cols[i * 3] = tmp.r * swell * edge;
-    cols[i * 3 + 1] = tmp.g * swell * edge;
-    cols[i * 3 + 2] = tmp.b * swell * edge;
+  const geoKey =
+    profile.biome === 'wetland' ? 'wetland' : profile.biome === 'waterfall' ? 'waterfall' : 'coastal';
+  let geo = waterPlateGeoCache.get(geoKey);
+  if (!geo) {
+    geo = new THREE.PlaneGeometry(16.2, 16.2, 32, 32).rotateX(-Math.PI / 2);
+    const pos = geo.attributes.position;
+    const cols = new Float32Array(pos.count * 3);
+    const deep = new THREE.Color(
+      geoKey === 'wetland' ? '#3e5449' : geoKey === 'waterfall' ? '#2a5540' : '#16526d'
+    );
+    const shallow = new THREE.Color(
+      geoKey === 'wetland' ? '#607767' : geoKey === 'waterfall' ? '#4a8060' : '#2d7a89'
+    );
+    const tmp = new THREE.Color();
+    for (let i = 0; i < pos.count; i++) {
+      const x = pos.getX(i);
+      const z = pos.getZ(i);
+      const r = Math.hypot(x, z);
+      tmp.copy(shallow).lerp(deep, Math.min(1, Math.max(0, (r - 1.5) / 6.5)));
+      const swell = 1 + 0.06 * Math.sin(x * 0.52 + z * 0.31) + 0.035 * Math.cos(x * 0.91 - z * 0.74);
+      const edge = 1 - 0.22 * Math.max(0, (r - 6.6) / 1.5);
+      cols[i * 3] = tmp.r * swell * edge;
+      cols[i * 3 + 1] = tmp.g * swell * edge;
+      cols[i * 3 + 2] = tmp.b * swell * edge;
+    }
+    geo.setAttribute('color', new THREE.BufferAttribute(cols, 3));
+    geo.userData.sharedResource = true;
+    waterPlateGeoCache.set(geoKey, geo);
   }
-  geo.setAttribute('color', new THREE.BufferAttribute(cols, 3));
-  const mat = waterize(
-    new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.14, metalness: 0.22 })
-  );
-  const mesh = new THREE.Mesh(geo, mat);
+  if (!waterPlateMatShared) {
+    waterPlateMatShared = waterize(
+      new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.14, metalness: 0.22 })
+    );
+    waterPlateMatShared.userData.sharedResource = true;
+  }
+  const mesh = new THREE.Mesh(geo, waterPlateMatShared);
   mesh.position.y = 0.06;
   mesh.userData.noShadow = true;
   mesh.userData.isWaterSurface = true;
-  // The sea plate is real content: it has to stay inside the stand, so the
-  // fit-to-stand pass must measure it even though it casts no shadow.
   mesh.userData.fitToStand = true;
   g.add(mesh);
 }
@@ -1673,6 +1270,9 @@ function addDeck(g: THREE.Group, angle: number): Update[] {
   ];
 }
 
+let reedStemGeoShared: THREE.BufferGeometry | null = null;
+let reedRippleGeoShared: THREE.BufferGeometry | null = null;
+
 function addReedbed(g: THREE.Group, angle: number): Update[] {
   const tufts: InstanceTransform[] = [];
   const reeds: InstanceTransform[] = [];
@@ -1703,9 +1303,11 @@ function addReedbed(g: THREE.Group, angle: number): Update[] {
     });
   }
   grassTufts(g, tufts, ['#5f7c3f', '#7c8c49', '#8f8c52']);
-  instancedMeshes(g, C(0.008, 0.016, 0.8, 5, 1, false).translate(0, 0.4, 0), Mc('#6e8144'), reeds);
+  reedStemGeoShared ??= markSharedGeo(
+    new THREE.CylinderGeometry(0.008, 0.016, 0.8, 5, 1, false).translate(0, 0.4, 0)
+  );
+  instancedMeshes(g, reedStemGeoShared, Mc('#6e8144'), reeds);
 
-  // Subtle concentric water ripple ring around the reedbed
   const rippleMat = new THREE.MeshBasicMaterial({
     color: '#d8f4ff',
     transparent: true,
@@ -1714,10 +1316,8 @@ function addReedbed(g: THREE.Group, angle: number): Update[] {
     side: THREE.DoubleSide,
   });
   rippleMat.userData.noDissolve = true;
-  const ripple = new THREE.Mesh(
-    new THREE.RingGeometry(0.18, 0.24, 24).rotateX(-Math.PI / 2),
-    rippleMat
-  );
+  reedRippleGeoShared ??= markSharedGeo(new THREE.RingGeometry(0.18, 0.24, 24).rotateX(-Math.PI / 2));
+  const ripple = new THREE.Mesh(reedRippleGeoShared, rippleMat);
   ripple.position.set(Math.cos(angle) * 6.3, 0.075, Math.sin(angle) * 6.3);
   ripple.userData.noShadow = true;
   ripple.userData.cannotReceiveAO = true;
@@ -1751,153 +1351,106 @@ function addAnchor(g: THREE.Group, profile: SiteProfile, angle: number): Update[
 /* Micro-weather                                                       */
 /* ------------------------------------------------------------------ */
 
+type WeatherFxSpec = {
+  count: number;
+  col: string;
+  size: number;
+  opacity: number;
+  additive?: boolean;
+  nightPulse?: boolean;
+  fill: (i: number, t: number, o: THREE.Vector3) => void;
+};
+
+const WEATHER_FX_SPECS: Record<DioramaFx, WeatherFxSpec> = {
+  surf: {
+    count: 26, col: '#e6fbff', size: 0.075, opacity: 0.55,
+    fill: (i, t, o) => {
+      const a = R(i * 3.13 + 1) * 6.2832 + t * 0.05;
+      const swell = Math.sin(t * 1.1 + i * 1.7);
+      const rr = 6.15 + R(i * 7.7 + 2) * 1.45 + swell * 0.08;
+      o.set(Math.cos(a) * rr, 0.135 + swell * 0.035, Math.sin(a) * rr);
+    },
+  },
+  spray: {
+    count: 20, col: '#f2feff', size: 0.06, opacity: 0.42,
+    fill: (i, t, o) => {
+      const a = R(i * 9.7 + 1) * 6.2832 + t * 0.04;
+      const u = (t * 0.32 + R(i * 5.3)) % 1;
+      const r = 6.35 + R(i * 2.1) * 0.8;
+      o.set(Math.cos(a) * r, 0.12 + u * (0.35 + R(i) * 0.55), Math.sin(a) * r);
+    },
+  },
+  mist: {
+    count: 26, col: '#eef6ff', size: 0.42, opacity: 0.16, additive: false,
+    fill: (i, t, o) => {
+      const a = R(i * 3.7 + 2) * 6.2832 + Math.sin(t * 0.1 + i) * 0.2;
+      const r = 1.4 + R(i * 5.9 + 1) * 3.2;
+      const u = (t * 0.08 + R(i * 7.3)) % 1;
+      o.set(Math.cos(a) * r, 0.25 + u * 2.6, Math.sin(a) * r);
+    },
+  },
+  foam: {
+    count: 18, col: '#f6ffff', size: 0.1, opacity: 0.6,
+    fill: (i, t, o) => {
+      const a = R(i * 4.9 + 1) * 6.2832 + t * 0.12;
+      const u = (t * 0.42 + R(i * 8.1)) % 1;
+      const r = 0.25 + R(i * 3.3) * 1.3 * (0.4 + u);
+      o.set(Math.cos(a) * r, 0.2 + u * 1.9, Math.sin(a) * r);
+    },
+  },
+  dust: {
+    count: 24, col: '#e8c590', size: 0.055, opacity: 0.38,
+    fill: (i, t, o) => {
+      const a = R(i * 6.1 + 2) * 6.2832 + t * 0.035;
+      const r = 3.2 + R(i * 4.7 + 3) * 4.2;
+      o.set(Math.cos(a) * r, 0.22 + ((R(i * 2.3) * 2.4 + t * 0.12) % 2.4), Math.sin(a) * r);
+    },
+  },
+  haze: {
+    count: 12, col: '#f0dcba', size: 0.5, opacity: 0.1, additive: false,
+    fill: (i, t, o) => {
+      const a = R(i * 2.7 + 5) * 6.2832 + Math.sin(t * 0.06 + i) * 0.12;
+      const r = 2.4 + R(i * 6.3 + 1) * 4.6;
+      o.set(Math.cos(a) * r, 0.35 + Math.sin(t * 0.2 + i) * 0.14 + R(i) * 0.3, Math.sin(a) * r);
+    },
+  },
+  sparkle: {
+    count: 26, col: '#d9fbff', size: 0.05, opacity: 0.5,
+    fill: (i, t, o) => {
+      const a = R(i * 5.1 + 4) * 6.2832 + t * 0.02;
+      const r = 2.2 + R(i * 3.9 + 2) * 4.9;
+      o.set(Math.cos(a) * r, 0.14 + Math.sin(t * 2.6 + i * 1.9) * 0.02, Math.sin(a) * r);
+    },
+  },
+  cityGlow: {
+    count: 24, col: '#ffcf8a', size: 0.075, opacity: 0.24, nightPulse: true,
+    fill: (i, t, o) => {
+      const a = R(i * 4.3 + 1) * 6.2832 + Math.sin(t * 0.05 + i) * 0.1;
+      const r = 2.6 + R(i * 6.7 + 2) * 3.9;
+      o.set(Math.cos(a) * r, 0.3 + R(i * 3.1) * 2.8, Math.sin(a) * r);
+    },
+  },
+  ridgeFog: {
+    count: 18, col: '#dfeaf4', size: 0.55, opacity: 0.11, additive: false,
+    fill: (i, t, o) => {
+      const a = R(i * 3.1 + 6) * 6.2832 + Math.sin(t * 0.05 + i) * 0.1;
+      const r = 4.6 + R(i * 5.7 + 1) * 2.6;
+      o.set(Math.cos(a) * r, 1.0 + R(i * 2.9) * 2.4 + Math.sin(t * 0.18 + i) * 0.16, Math.sin(a) * r);
+    },
+  },
+};
+
 function addWeatherFx(g: THREE.Group, profile: SiteProfile): Update[] {
   const updates: Update[] = [];
   for (let f = 0; f < profile.fx.length; f++) {
-    const kind = profile.fx[f];
-    if (kind === 'surf') {
-      const s = stream(
-        g,
-        26,
-        '#e6fbff',
-        0.075,
-        (i, t, o) => {
-          const a = R(i * 3.13 + 1) * 6.2832 + t * 0.05;
-          const r = 6.15 + R(i * 7.7 + 2) * 1.45;
-          const swell = Math.sin(t * 1.1 + i * 1.7);
-          const rr = r + swell * 0.08;
-          o.set(Math.cos(a) * rr, 0.135 + swell * 0.035, Math.sin(a) * rr);
-        },
-        0.55
-      );
-      updates.push(s.update);
-    } else if (kind === 'spray') {
-      const s = stream(
-        g,
-        20,
-        '#f2feff',
-        0.06,
-        (i, t, o) => {
-          const a = R(i * 9.7 + 1) * 6.2832 + t * 0.04;
-          const u = (t * 0.32 + R(i * 5.3)) % 1;
-          const r = 6.35 + R(i * 2.1) * 0.8;
-          o.set(Math.cos(a) * r, 0.12 + u * (0.35 + R(i) * 0.55), Math.sin(a) * r);
-        },
-        0.42
-      );
-      updates.push(s.update);
-    } else if (kind === 'mist') {
-      const s = stream(
-        g,
-        26,
-        '#eef6ff',
-        0.42,
-        (i, t, o) => {
-          const a = R(i * 3.7 + 2) * 6.2832 + Math.sin(t * 0.1 + i) * 0.2;
-          const r = 1.4 + R(i * 5.9 + 1) * 3.2;
-          const u = (t * 0.08 + R(i * 7.3)) % 1;
-          o.set(Math.cos(a) * r, 0.25 + u * 2.6, Math.sin(a) * r);
-        },
-        0.16,
-        false
-      );
-      updates.push(s.update);
-    } else if (kind === 'foam') {
-      const s = stream(
-        g,
-        18,
-        '#f6ffff',
-        0.1,
-        (i, t, o) => {
-          const a = R(i * 4.9 + 1) * 6.2832 + t * 0.12;
-          const u = (t * 0.42 + R(i * 8.1)) % 1;
-          const r = 0.25 + R(i * 3.3) * 1.3 * (0.4 + u);
-          o.set(Math.cos(a) * r, 0.2 + u * 1.9, Math.sin(a) * r);
-        },
-        0.6
-      );
-      updates.push(s.update);
-    } else if (kind === 'dust') {
-      const s = stream(
-        g,
-        24,
-        '#e8c590',
-        0.055,
-        (i, t, o) => {
-          const a = R(i * 6.1 + 2) * 6.2832 + t * 0.035;
-          const r = 3.2 + R(i * 4.7 + 3) * 4.2;
-          o.set(Math.cos(a) * r, 0.22 + ((R(i * 2.3) * 2.4 + t * 0.12) % 2.4), Math.sin(a) * r);
-        },
-        0.38
-      );
-      updates.push(s.update);
-    } else if (kind === 'haze') {
-      const s = stream(
-        g,
-        12,
-        '#f0dcba',
-        0.5,
-        (i, t, o) => {
-          const a = R(i * 2.7 + 5) * 6.2832 + Math.sin(t * 0.06 + i) * 0.12;
-          const r = 2.4 + R(i * 6.3 + 1) * 4.6;
-          o.set(Math.cos(a) * r, 0.35 + Math.sin(t * 0.2 + i) * 0.14 + R(i) * 0.3, Math.sin(a) * r);
-        },
-        0.1,
-        false
-      );
-      updates.push(s.update);
-    } else if (kind === 'sparkle') {
-      const s = stream(
-        g,
-        26,
-        '#d9fbff',
-        0.05,
-        (i, t, o) => {
-          const a = R(i * 5.1 + 4) * 6.2832 + t * 0.02;
-          const r = 2.2 + R(i * 3.9 + 2) * 4.9;
-          const tw = Math.sin(t * 2.6 + i * 1.9);
-          o.set(Math.cos(a) * r, 0.14 + tw * 0.02, Math.sin(a) * r);
-        },
-        0.5
-      );
-      updates.push(s.update);
-    } else if (kind === 'cityGlow') {
-      const s = stream(
-        g,
-        24,
-        '#ffcf8a',
-        0.075,
-        (i, t, o) => {
-          const a = R(i * 4.3 + 1) * 6.2832 + Math.sin(t * 0.05 + i) * 0.1;
-          const r = 2.6 + R(i * 6.7 + 2) * 3.9;
-          o.set(Math.cos(a) * r, 0.3 + R(i * 3.1) * 2.8, Math.sin(a) * r);
-        },
-        0.24
-      );
-      updates.push(s.update);
+    const spec = WEATHER_FX_SPECS[profile.fx[f]];
+    const s = stream(g, spec.count, spec.col, spec.size, spec.fill, spec.opacity, spec.additive ?? true);
+    updates.push(s.update);
+    if (spec.nightPulse) {
       const mat = s.material;
       updates.push((t) => {
         mat.opacity = 0.14 + WU.lit.value * 0.52 + Math.sin(t * 1.3) * 0.03;
       });
-    } else {
-      const s = stream(
-        g,
-        18,
-        '#dfeaf4',
-        0.55,
-        (i, t, o) => {
-          const a = R(i * 3.1 + 6) * 6.2832 + Math.sin(t * 0.05 + i) * 0.1;
-          const r = 4.6 + R(i * 5.7 + 1) * 2.6;
-          o.set(
-            Math.cos(a) * r,
-            1.0 + R(i * 2.9) * 2.4 + Math.sin(t * 0.18 + i) * 0.16,
-            Math.sin(a) * r
-          );
-        },
-        0.11,
-        false
-      );
-      updates.push(s.update);
     }
   }
   return updates;
@@ -2215,7 +1768,7 @@ export function shopfrontBand(g: THREE.Object3D, spec: ShopfrontBandSpec): THREE
   const spillW = spec.width * 1.3;
   const spillD = Math.max(0.55, spec.width * 0.34);
   const spill = new THREE.Mesh(
-    new THREE.PlaneGeometry(1, 1).rotateX(-Math.PI / 2),
+    getLampReflectionGeo(),
     getWindowSpillMat(spec.lit ?? '#ffd08a')
   );
   spill.scale.set(spillW, 1, spillD);
@@ -2234,7 +1787,7 @@ export function shopfrontBand(g: THREE.Object3D, spec: ShopfrontBandSpec): THREE
 const spillMats = new Map<string, THREE.ShaderMaterial>();
 
 function getWindowSpillMat(lit: THREE.ColorRepresentation): THREE.ShaderMaterial {
-  const key = new THREE.Color(lit).getHexString();
+  const key = lampPoolColorTmp.set(lit).getHexString();
   const cached = spillMats.get(key);
   if (cached) return cached;
   const mat = new THREE.ShaderMaterial({
@@ -3462,6 +3015,9 @@ function buildSpatialSources(
   return sources;
 }
 
+let soaringWingGeoShared: THREE.BufferGeometry | null = null;
+const soaringBirdMatCache = new Map<string, THREE.MeshBasicMaterial>();
+
 function addSoaringBirds(g: THREE.Group, profile: SiteProfile, seedAngle: number): Update[] {
   const { biome } = profile;
   if (
@@ -3476,11 +3032,20 @@ function addSoaringBirds(g: THREE.Group, profile: SiteProfile, seedAngle: number
 
   const count = biome === 'coastal' || biome === 'wetland' ? 4 : 3;
   const birdCol = biome === 'coastal' ? '#eef3f8' : '#2f2924';
-  const mat = new THREE.MeshBasicMaterial({ color: birdCol, side: THREE.DoubleSide });
-  const wingGeo = new THREE.BufferGeometry();
-  const verts = new Float32Array([0, 0, 0.04, 0.16, 0.03, -0.04, 0.04, 0, -0.05]);
-  wingGeo.setAttribute('position', new THREE.BufferAttribute(verts, 3));
-  wingGeo.computeVertexNormals();
+  let mat = soaringBirdMatCache.get(birdCol);
+  if (!mat) {
+    mat = new THREE.MeshBasicMaterial({ color: birdCol, side: THREE.DoubleSide });
+    mat.userData.sharedResource = true;
+    soaringBirdMatCache.set(birdCol, mat);
+  }
+  if (!soaringWingGeoShared) {
+    const geo = new THREE.BufferGeometry();
+    const verts = new Float32Array([0, 0, 0.04, 0.16, 0.03, -0.04, 0.04, 0, -0.05]);
+    geo.setAttribute('position', new THREE.BufferAttribute(verts, 3));
+    geo.computeVertexNormals();
+    soaringWingGeoShared = markSharedGeo(geo);
+  }
+  const wingGeo = soaringWingGeoShared;
 
   const birdsGroup = new THREE.Group();
   const lod = new THREE.LOD();
@@ -3676,6 +3241,9 @@ function silhouetteFor(kind: ScaleReferenceKind, height: number): THREE.Group {
   return holder;
 }
 
+let wildlifeProxyGeoShared: THREE.BufferGeometry | null = null;
+let wildlifeProxyMatShared: THREE.MeshBasicMaterial | null = null;
+
 /** One legible silhouette per reference kind, hidden until scale mode is on. */
 function addScaleReference(group: THREE.Group, key: string): void {
   const fact = SCALE_FACTS[key];
@@ -3683,14 +3251,14 @@ function addScaleReference(group: THREE.Group, key: string): void {
   group.userData.scaleReferences = refs;
   if (!fact?.magnitudeM || fact.magnitudeM <= 0) return;
 
-  // Measure before the (hidden) silhouettes are attached so they cannot
-  // inflate their own bounds.
-  const box = new THREE.Box3().setFromObject(group);
-  const modelUnits = fact.modelUnits ?? (box.isEmpty() ? 3 : Math.max(0.5, box.max.y));
+  // Skip full-scene bounds traversal when calibrated modelUnits is already known.
+  let modelUnits = fact.modelUnits;
+  if (modelUnits == null) {
+    const box = new THREE.Box3().setFromObject(group);
+    modelUnits = box.isEmpty() ? 3 : Math.max(0.5, box.max.y);
+  }
   const unitsPerMetre = modelUnits / fact.magnitudeM;
 
-  // The wrapper stays in the graph; only the three holder groups toggle. This
-  // keeps the silhouettes out of the hero fit bounds while hidden.
   const wrapper = new THREE.Group();
   wrapper.visible = true;
   wrapper.position.set(SCALE_REF_POSITION[0], SCALE_REF_POSITION[1], SCALE_REF_POSITION[2]);
@@ -3709,6 +3277,17 @@ function addScaleReference(group: THREE.Group, key: string): void {
 function addWildlifeLayer(group: THREE.Group, key: string): Update[] {
   const spots = WILDLIFE.filter((spot) => spot.siteKey === key);
   if (spots.length === 0) return [];
+
+  wildlifeProxyGeoShared ??= markSharedGeo(new THREE.SphereGeometry(0.28, 8, 6));
+  if (!wildlifeProxyMatShared) {
+    wildlifeProxyMatShared = new THREE.MeshBasicMaterial({
+      transparent: true,
+      opacity: 0,
+      depthWrite: false,
+      colorWrite: false,
+    });
+    wildlifeProxyMatShared.userData.sharedResource = true;
+  }
 
   const updates: Update[] = [];
   const wrappers: Array<{ object: THREE.Group; inner: THREE.Object3D }> = [];
@@ -3730,17 +3309,7 @@ function addWildlifeLayer(group: THREE.Group, key: string): Update[] {
     wrapper.visible = true;
     wrapper.add(scaffold.group);
 
-    // Transparent proxy keeps the existing raycast/hover pipeline; the real
-    // animals keep their own seasonal visibility on the inner group.
-    const proxy = new THREE.Mesh(
-      new THREE.SphereGeometry(0.28, 8, 6),
-      new THREE.MeshBasicMaterial({
-        transparent: true,
-        opacity: 0,
-        depthWrite: false,
-        colorWrite: false,
-      })
-    );
+    const proxy = new THREE.Mesh(wildlifeProxyGeoShared, wildlifeProxyMatShared);
     proxy.position.set(spot.position[0], spot.position[1] + 0.4, spot.position[2]);
     proxy.userData.cannotReceiveAO = true;
     wrapper.add(proxy);
@@ -3765,15 +3334,8 @@ function addWildlifeLayer(group: THREE.Group, key: string): Update[] {
   return updates;
 }
 
-/**
- * Phase-1 procedural creature layer (Brief 2) on the three pilot sites.
- * One instanced field per species, GPU-animated, capped by the tier budget.
- * Blob shadows are part of each field, so nothing here may stamp contact AO.
- */
 function addCreatureLife(group: THREE.Group, key: string, biome: LandmarkBiome): Update[] {
   if (!isCreaturePilotSite(key)) return [];
-  // Dev-only capture override: `?creatures=on` also works on a software-GL
-  // machine so contact sheets can be captured anywhere.
   const force =
     import.meta.env.DEV &&
     typeof window !== 'undefined' &&
@@ -3808,18 +3370,10 @@ function addHiddenDetail(group: THREE.Group, key: string): void {
     add(holder, new THREE.SphereGeometry(small * 0.55, 8, 6), warm, 0, small * 2.2, 0);
     add(holder, C(small * 0.08, small * 0.08, small * 0.9, 6), metal, small * 0.5, small * 1.4, 0);
   } else if (egg.kind === 'baboon' || egg.kind === 'tortoise' || egg.kind === 'bird') {
-    const body = add(holder, new THREE.SphereGeometry(small, 10, 8), dark, 0, small, 0);
-    body.scale.set(1.3, 0.8, 0.9);
+    add(holder, new THREE.SphereGeometry(small, 10, 8), dark, 0, small, 0).scale.set(1.3, 0.8, 0.9);
     add(holder, new THREE.SphereGeometry(small * 0.5, 8, 6), dark, small, small * 1.5, 0);
     for (const s of [-1, 1]) {
-      add(
-        holder,
-        C(small * 0.09, small * 0.09, small * 0.8, 6),
-        dark,
-        s * small * 0.5,
-        small * 0.4,
-        0
-      );
+      add(holder, C(small * 0.09, small * 0.09, small * 0.8, 6), dark, s * small * 0.5, small * 0.4, 0);
     }
   } else {
     add(holder, C(small, small * 0.8, small * 1.6, 8), warm, 0, small * 0.8, 0);
@@ -3857,116 +3411,15 @@ function appendLayerTargets(group: THREE.Group, targets: LayerTarget[]): void {
   group.userData.interactiveTargets = [...existing, ...targets];
 }
 
-/**
- * Applies the shared crafted-diorama layer to a landmark group: stratified
- * base rim, biome ground cover, a secondary anchor prop, micro-weather and
- * spatial audio metadata. Tree instances are batched at the end.
- */
-export function applyDioramaUpgrade(key: string, group: THREE.Group): THREE.Group {
-  // LANDMARKS keys use curly apostrophes (Bourke’s, Chapman’s) while the
-  // curated site profiles use straight ones. Normalize once so both lookups
-  // resolve to the intended biome, rim palette, FX and spatial audio.
-  const sourceKey = key;
-  key = normalizeProfileKey(key);
-  const profile = getSiteProfile(key);
-  const angle = keyAngle(key) + 0.6;
-
-  addCraftedRim(group, profile);
-  addRimEdgeContinuity(group, profile);
-  if (
-    !group.userData.plinthOutlineGeo &&
-    (profile.biome === 'coastal' || profile.biome === 'wetland' || profile.biome === 'waterfall')
-  ) {
-    addSquareWaterPlate(group, profile);
-    addEdgeWaterfall(group, angle, profile);
-  }
-  addBaseScatter(group, profile);
-  const treeUpdates = addTreeRing(group, profile, angle);
-  const updates = addAnchor(group, profile, angle);
-  for (let i = 0; i < treeUpdates.length; i++) updates.push(treeUpdates[i]);
-  const wildlife = addWildlifeLayer(group, sourceKey);
-  for (let i = 0; i < wildlife.length; i++) updates.push(wildlife[i]);
-  const creatures = addCreatureLife(group, sourceKey, profile.biome);
-  for (let i = 0; i < creatures.length; i++) updates.push(creatures[i]);
-  finalizeTreeBatch(group);
-  stampContactShadowsFromMeshes(group);
-  finalizeContactShadows(group);
-
-  // Groot Constantia already has its own bespoke cloud bank.
-  if (!profile.square) {
-    const clouds = addDioramaClouds(group);
-    for (let i = 0; i < clouds.length; i++) updates.push(clouds[i]);
-  }
-
-  const fx = addWeatherFx(group, profile);
-  for (let i = 0; i < fx.length; i++) updates.push(fx[i]);
-  const motion = addSiteMotion(group, key, profile, angle);
-  for (let i = 0; i < motion.length; i++) updates.push(motion[i]);
-  const birds = addSoaringBirds(group, profile, angle);
-  for (let i = 0; i < birds.length; i++) updates.push(birds[i]);
-
-  // Lift built-material saturation last: shared materials are boosted once,
-  // and the accent trim added afterwards keeps its curated palette verbatim.
-  boostBuiltVibrancy(group);
-  addVibrantAccents(group, key, profile);
-
-  // These stay out of the shadow/AO/vibrancy passes: the egg is deliberately
-  // tiny and the silhouettes must not inflate the hero fit bounds.
-  addHiddenDetail(group, sourceKey);
-  addScaleReference(group, sourceKey);
-
-  const prev = group.userData.tick as Tick | undefined;
-  group.userData.hasAnimatedShadowMeshes =
-    Boolean(prev) || profile.anchor === 'windpump' || swayItems.length > 0;
-  group.userData.tick = (t: number, dt: number) => {
-    if (prev) prev(t, dt);
-    for (let i = 0; i < updates.length; i++) updates[i](t, dt);
-  };
-  group.userData.audioProfile = {
-    ...profile.audio,
-    sources: buildSpatialSources(key, profile, angle),
-  } satisfies AmbientSiteProfile;
-  group.userData.biome = profile.biome;
-  return group;
-}
-
-/**
- * Finalize a raw landmark build with the surrounding context kit disabled.
- *
- * Only the render/audio infrastructure the builders rely on is kept: tree LOD
- * batching, contact-shadow stamping, the animated-shadow flag and the site
- * metadata the engine reads when swapping landmarks. No rim, scatter, ring,
- * anchor prop, weather, wildlife, birds or hidden detail is added.
- *
- * Stand continuity (rim block, edge feature strips, water plate) is applied
- * here so every landmark — including the three pilot-plinth sites — gets
- * seamless terrain-to-stand integration.
- */
-export function finalizeLandmarkGroup(key: string, group: THREE.Group): THREE.Group {
-  finalizeTreeBatch(group);
-  stampContactShadowsFromMeshes(group);
-  finalizeContactShadows(group);
-
-  const profileKey = normalizeProfileKey(key);
-  const profile = getSiteProfile(profileKey);
-
-  // --- Stand continuity kit -------------------------------------------
-  // Pilot-plinth landmarks (Kruger, Boulders, Orlando) already have their own
-  // geological terrain slab built by buildPilotPlinth / attachPilotPlinthToGroup,
-  // so we skip adding a second rim block on top. All other landmarks get the
-  // full diorama rim. Every landmark — pilot or not — gets the
-  // feature-continuation strips and water features, since those are always
-  // additive and complementary to whatever slab is present.
+function applyStandContinuity(
+  group: THREE.Group,
+  profile: SiteProfile,
+  angle: number,
+  skipPilotRimCheck: boolean
+): void {
   const hasPilotPlinth = Boolean(group.userData.plinthOutlineGeo);
-  const angle = keyAngle(profileKey) + 0.6;
-
-  if (!hasPilotPlinth) {
-    addCraftedRim(group, profile);
-  }
+  if (!skipPilotRimCheck || !hasPilotPlinth) addCraftedRim(group, profile);
   addRimEdgeContinuity(group, profile);
-  // A pilot plinth carries its own glass water cutaway, and its silhouette is
-  // not square: a square water plate would spill past the chamfered corners
-  // and double-draw the sea, so the shared water kit is skipped there.
   if (
     !hasPilotPlinth &&
     (profile.biome === 'coastal' || profile.biome === 'wetland' || profile.biome === 'waterfall')
@@ -3974,23 +3427,77 @@ export function finalizeLandmarkGroup(key: string, group: THREE.Group): THREE.Gr
     addSquareWaterPlate(group, profile);
     addEdgeWaterfall(group, angle, profile);
   }
-  // --------------------------------------------------------------------
+}
 
-  // Creature life is part of the live build path (the context kit is not).
-  const creatures = addCreatureLife(group, key, profile.biome);
-  if (creatures.length > 0) {
+function attachGroupMeta(
+  group: THREE.Group,
+  profileKey: string,
+  profile: SiteProfile,
+  angle: number,
+  updates: Update[],
+  forceAnimatedShadow = false
+): void {
+  if (updates.length > 0) {
     const prevTick = group.userData.tick as Tick | undefined;
     group.userData.tick = (t: number, dt: number) => {
       if (prevTick) prevTick(t, dt);
-      for (let i = 0; i < creatures.length; i++) creatures[i](t, dt);
+      for (let i = 0; i < updates.length; i++) updates[i](t, dt);
     };
   }
-
-  group.userData.hasAnimatedShadowMeshes = Boolean(group.userData.tick) || swayItems.length > 0;
+  group.userData.hasAnimatedShadowMeshes =
+    forceAnimatedShadow || Boolean(group.userData.tick) || swayItems.length > 0;
   group.userData.audioProfile = {
     ...profile.audio,
-    sources: buildSpatialSources(profileKey, profile, keyAngle(profileKey) + 0.6),
+    sources: buildSpatialSources(profileKey, profile, angle),
   } satisfies AmbientSiteProfile;
   group.userData.biome = profile.biome;
+}
+
+export function applyDioramaUpgrade(key: string, group: THREE.Group): THREE.Group {
+  const sourceKey = key;
+  key = normalizeProfileKey(key);
+  const profile = getSiteProfile(key);
+  const angle = keyAngle(key) + 0.6;
+
+  applyStandContinuity(group, profile, angle, false);
+  addBaseScatter(group, profile);
+  const updates = addAnchor(group, profile, angle);
+  updates.push(
+    ...addTreeRing(group, profile, angle),
+    ...addWildlifeLayer(group, sourceKey),
+    ...addCreatureLife(group, sourceKey, profile.biome)
+  );
+  finalizeTreeBatch(group);
+  stampContactShadowsFromMeshes(group);
+  finalizeContactShadows(group);
+
+  if (!profile.square) updates.push(...addDioramaClouds(group));
+  updates.push(
+    ...addWeatherFx(group, profile),
+    ...addSiteMotion(group, key, profile, angle),
+    ...addSoaringBirds(group, profile, angle)
+  );
+
+  boostBuiltVibrancy(group);
+  addVibrantAccents(group, key, profile);
+  addHiddenDetail(group, sourceKey);
+  addScaleReference(group, sourceKey);
+
+  attachGroupMeta(group, key, profile, angle, updates, profile.anchor === 'windpump');
+  return group;
+}
+
+export function finalizeLandmarkGroup(key: string, group: THREE.Group): THREE.Group {
+  finalizeTreeBatch(group);
+  stampContactShadowsFromMeshes(group);
+  finalizeContactShadows(group);
+
+  const profileKey = normalizeProfileKey(key);
+  const profile = getSiteProfile(profileKey);
+  const angle = keyAngle(profileKey) + 0.6;
+
+  applyStandContinuity(group, profile, angle, true);
+  const creatures = addCreatureLife(group, key, profile.biome);
+  attachGroupMeta(group, profileKey, profile, angle, creatures, false);
   return group;
 }

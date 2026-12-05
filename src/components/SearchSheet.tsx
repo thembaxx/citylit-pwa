@@ -1,33 +1,16 @@
-import {
-  CheckCircle,
-  Clock,
-  DotsThree,
-  DownloadSimple,
-  GearSix,
-  Heart,
-  MapPin,
-  Ruler,
-  ShareNetwork,
-  Stamp,
-  Tag,
-  X,
-} from '@phosphor-icons/react';
+import { Clock, DotsThree, GearSix, MapPin, Ruler, Stamp, X } from '@phosphor-icons/react';
 import { useEffect, useRef, useState } from 'react';
-import { geocodePlace, parseCoordinateInput, type LatLon } from '../services/osmService';
 import { AnimatePresence, m } from 'motion/react';
-import { LANDMARK_TAGS, LANDMARKS, PROVINCES } from '../data/landmarks';
-import {
-  countLandmarksByTag,
-  filterLandmarks,
-  parseSearch,
-  type IndexedLandmark,
-} from '../lib/landmarkSearch';
-import { PRESS_SCALE, SPRING, revealItem, revealVariants, swapTransition } from '../lib/motion';
-import { useSideDrawerLayout } from '../lib/useMediaQuery';
+import { LANDMARK_TAGS, LANDMARKS } from '../data/landmarks';
 import { usePWAInstall } from '../hooks/usePWAInstall';
+import { countLandmarksByTag, filterLandmarks, parseSearch } from '../lib/landmarkSearch';
+import { PRESS_SCALE, SPRING, swapTransition } from '../lib/motion';
+import { useSideDrawerLayout } from '../lib/useMediaQuery';
+import { geocodePlace, parseCoordinateInput, type LatLon } from '../services/osmService';
 import type { LandmarkTag } from '../types/citylit';
-import { BrowseViewToggle } from './BrowseViewToggle';
 import { EraResults } from './EraResults';
+import { SearchFiltersBar, SearchInstallBanner } from './search/SearchFiltersBar';
+import { SearchResults } from './search/SearchResults';
 import { Menu, type MenuItem } from './ui/Menu';
 import { Sheet } from './ui/Sheet';
 
@@ -49,165 +32,6 @@ interface SearchSheetProps {
   onExploreCoordinates: (center: LatLon) => void;
   exploring?: boolean;
   onInstalledToast: (msg: string) => void;
-}
-
-interface SearchResultsProps {
-  results: IndexedLandmark[];
-  activeIndex: number;
-  favorites: ReadonlySet<number>;
-  visited: ReadonlySet<number>;
-  thumbnails: Record<string, string>;
-  reducedMotion: boolean;
-  query: string;
-  selectedTag: string;
-  province: string;
-  hasActiveFilters: boolean;
-  onResetFilters: () => void;
-  onExploreQuery: () => void;
-  onPick: (index: number) => void;
-  onToggleFavorite: (index: number) => void;
-}
-
-function SearchResults({
-  results,
-  activeIndex,
-  favorites,
-  visited,
-  thumbnails,
-  reducedMotion,
-  query,
-  selectedTag,
-  province,
-  hasActiveFilters,
-  onResetFilters,
-  onExploreQuery,
-  onPick,
-  onToggleFavorite,
-}: SearchResultsProps) {
-  return (
-    <m.div
-      variants={reducedMotion ? undefined : revealVariants}
-      initial={reducedMotion ? false : 'initial'}
-      animate="animate"
-      className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 gap-3 pb-3"
-    >
-      <AnimatePresence mode="popLayout">
-        {results.map(({ lm, i }) => {
-          const isSelected = i === activeIndex;
-          const isFav = favorites.has(i);
-          const isVisited = visited.has(i);
-          return (
-            <m.div
-              layout={!reducedMotion}
-              key={lm.k}
-              variants={
-                reducedMotion ? undefined : { ...revealItem, exit: { opacity: 0, scale: 0.94 } }
-              }
-              initial={reducedMotion ? false : 'initial'}
-              animate={reducedMotion ? { opacity: 1 } : 'animate'}
-              exit={reducedMotion ? { opacity: 0 } : 'exit'}
-              transition={SPRING.snappy}
-              className={`group relative flex flex-col rounded-xl overflow-hidden bg-white/[0.04] border text-left ${
-                isSelected ? 'border-[#e8b04a]' : 'border-white/10 hover:border-[#e8b04a]/70'
-              }`}
-            >
-              <button
-                type="button"
-                onClick={() => onPick(i)}
-                aria-label={`Visit ${lm.k}`}
-                className="absolute inset-0 z-10 cursor-pointer rounded-xl focus-visible:outline-2 focus-visible:outline-[#e8b04a]"
-              />
-              <div className="pointer-events-none relative">
-                <div className="relative w-full shrink-0 aspect-[3/2] bg-[#141721] overflow-hidden">
-                  {thumbnails[i] ? (
-                    <img
-                      src={thumbnails[i]}
-                      alt={lm.k}
-                      loading="lazy"
-                      className="w-full h-full object-cover block"
-                    />
-                  ) : (
-                    <div className="w-full h-full shimmer-bg" />
-                  )}
-                  {isVisited && (
-                    <m.span
-                      initial={{ scale: 0.4, opacity: 0 }}
-                      animate={{ scale: 1, opacity: 1 }}
-                      transition={SPRING.pop}
-                      title="Stamped in Passport"
-                      className="absolute top-1.5 left-1.5 w-6 h-6 rounded-full bg-[#121319]/85 grid place-items-center text-emerald-400"
-                    >
-                      <CheckCircle size={15} weight="fill" />
-                    </m.span>
-                  )}
-                  <m.button
-                    type="button"
-                    whileTap={reducedMotion ? undefined : { scale: PRESS_SCALE }}
-                    onClick={(e) => {
-                      e.stopPropagation();
-                      onToggleFavorite(i);
-                    }}
-                    aria-label={isFav ? 'Unsave landmark' : 'Save landmark'}
-                    className={`pointer-events-auto absolute top-1.5 right-1.5 z-20 w-7 h-7 rounded-full bg-[#121319]/85 grid place-items-center cursor-pointer ${
-                      isFav ? 'text-[#ff6b81]' : 'text-[#a9a69e] hover:text-[#f3efe6]'
-                    }`}
-                  >
-                    <Heart size={14} weight={isFav ? 'fill' : 'regular'} />
-                  </m.button>
-                </div>
-                <div className="p-3">
-                  <div className="text-[13px] font-medium text-[#f3efe6] leading-snug line-clamp-1">
-                    {lm.k}
-                  </div>
-                  <div className="text-[11px] text-[#a9a69e] mt-1 line-clamp-1">{lm.c}</div>
-                  <div className="text-[10.5px] text-[#a9a69e]/75 mt-1 line-clamp-1">
-                    {lm.tags.map((tag, idx) => (
-                      <span key={tag}>
-                        {idx > 0 && <span aria-hidden="true"> · </span>}
-                        <span className={selectedTag === tag ? 'text-[#e8b04a]' : undefined}>
-                          {tag}
-                        </span>
-                      </span>
-                    ))}
-                  </div>
-                </div>
-              </div>
-            </m.div>
-          );
-        })}
-      </AnimatePresence>
-      {results.length === 0 && (
-        <div className="col-span-full py-10 px-4 text-center space-y-3">
-          <p className="text-[13px] text-[#a9a69e] m-0">
-            No landmarks match
-            {selectedTag !== 'All' ? ` “${selectedTag}”` : ''}
-            {province !== 'All' ? ` in ${province}` : ''}
-            {query.trim() ? ` for “${query.trim()}”` : ''}.
-          </p>
-          <div className="flex items-center justify-center gap-2.5 flex-wrap">
-            {hasActiveFilters && (
-              <button
-                type="button"
-                onClick={onResetFilters}
-                className="px-3.5 py-1.5 rounded-lg border border-white/15 bg-white/[0.05] text-[12px] text-[#f3efe6] hover:border-[#e8b04a] hover:text-[#e8b04a] transition-colors cursor-pointer"
-              >
-                Reset filters
-              </button>
-            )}
-            {query.trim() && (
-              <button
-                type="button"
-                onClick={onExploreQuery}
-                className="px-3.5 py-1.5 rounded-lg border border-[#e8b04a]/40 bg-[#e8b04a]/10 text-[12px] text-[#e8b04a] hover:bg-[#e8b04a]/20 transition-colors cursor-pointer"
-              >
-                Explore place on map
-              </button>
-            )}
-          </div>
-        </div>
-      )}
-    </m.div>
-  );
 }
 
 export function SearchSheet({
@@ -244,10 +68,7 @@ export function SearchSheet({
   });
   const inputRef = useRef<HTMLInputElement>(null);
   const resultsRef = useRef<HTMLDivElement>(null);
-  // Phones browse in a bottom sheet; larger screens get a right-hand drawer
-  // so the diorama stays visible beside the list.
   const sideDrawer = useSideDrawerLayout(1024);
-
   const { isInstallable, isInstalled, isIOS, install } = usePWAInstall();
 
   useEffect(() => {
@@ -312,8 +133,7 @@ export function SearchSheet({
   };
 
   const handleInstallClick = async () => {
-    const ok = await install();
-    if (ok) onInstalledToast('Citylit installed for offline use');
+    if (await install()) onInstalledToast('Citylit installed for offline use');
   };
 
   const dismissInstall = () => {
@@ -370,8 +190,6 @@ export function SearchSheet({
               setLocationHint('');
             }}
             onFocus={() => {
-              // The Sheet wrapper lifts by --cl-kbd-inset; nudge the caret into
-              // view too for browsers that scroll the visual viewport instead.
               window.requestAnimationFrame(() =>
                 inputRef.current?.scrollIntoView({ block: 'nearest' })
               );
@@ -456,171 +274,28 @@ export function SearchSheet({
         </p>
       )}
 
-      <AnimatePresence initial={false}>
-        {!isInstalled && !installDismissed && (isInstallable || isIOS) && (
-          <m.div
-            initial={
-              reducedMotion ? { opacity: 0 } : { opacity: 0, clipPath: 'inset(0 0 100% 0)', y: -6 }
-            }
-            animate={
-              reducedMotion ? { opacity: 1 } : { opacity: 1, clipPath: 'inset(0 0 0% 0)', y: 0 }
-            }
-            exit={
-              reducedMotion ? { opacity: 0 } : { opacity: 0, clipPath: 'inset(0 0 100% 0)', y: -6 }
-            }
-            className="overflow-hidden"
-          >
-            <div className="mb-3 px-3.5 py-3 rounded-2xl bg-[#e8b04a]/10 border border-[#e8b04a]/30 flex items-center justify-between gap-2.5">
-              <div className="min-w-0 space-y-1">
-                <div className="text-[13px] font-medium text-[#f3efe6]">Install Citylit</div>
-                <div className="text-[11.5px] leading-relaxed text-[#a9a69e] flex items-center gap-1 flex-wrap">
-                  {isInstallable ? (
-                    'Add to your home screen for offline 3D landmarks.'
-                  ) : (
-                    <>
-                      Tap <ShareNetwork size={13} className="inline text-[#e8b04a]" /> Share then
-                      “Add to Home Screen”.
-                    </>
-                  )}
-                </div>
-              </div>
-              <div className="flex items-center gap-1.5 shrink-0">
-                {isInstallable && (
-                  <m.button
-                    type="button"
-                    whileTap={reducedMotion ? undefined : { scale: PRESS_SCALE }}
-                    onClick={handleInstallClick}
-                    className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-[#e8b04a] text-[#1a1405] text-[12px] font-semibold cursor-pointer"
-                  >
-                    <DownloadSimple size={14} weight="bold" />
-                    Install
-                  </m.button>
-                )}
-                <button
-                  type="button"
-                  onClick={dismissInstall}
-                  aria-label="Dismiss install banner"
-                  className="w-7 h-7 rounded-full grid place-items-center text-[#a9a69e] hover:text-[#f3efe6] cursor-pointer"
-                >
-                  <X size={14} />
-                </button>
-              </div>
-            </div>
-          </m.div>
-        )}
-      </AnimatePresence>
+      <SearchInstallBanner
+        show={!isInstalled && !installDismissed && (isInstallable || isIOS)}
+        isInstallable={isInstallable}
+        reducedMotion={reducedMotion}
+        onInstall={() => void handleInstallClick()}
+        onDismiss={dismissInstall}
+      />
 
-      <div
-        role="group"
-        aria-label="Filter by region"
-        className="flex items-center gap-2 overflow-x-auto no-scrollbar pb-2 shrink-0"
-      >
-        {['All', 'Saved', ...PROVINCES.filter((p) => p !== 'All')].map((pv) => {
-          const active = province === pv;
-          return (
-            <m.button
-              key={pv}
-              type="button"
-              whileTap={reducedMotion ? undefined : { scale: PRESS_SCALE }}
-              onClick={() => setProvince(pv)}
-              aria-pressed={active}
-              transition={SPRING.snappy}
-              className={`province-pill relative shrink-0 rounded-full px-3.5 py-1 text-[12.5px] border whitespace-nowrap cursor-pointer ${
-                active
-                  ? 'border-[#e8b04a] text-[#e8b04a]'
-                  : 'border-white/15 text-[#f3efe6] hover:border-[#e8b04a]'
-              }`}
-            >
-              {active &&
-                (reducedMotion ? (
-                  <span className="absolute inset-0 rounded-full bg-[#e8b04a]/15" />
-                ) : (
-                  <m.span
-                    layoutId="province-pill"
-                    className="absolute inset-0 rounded-full border border-[#e8b04a] bg-[#e8b04a]/15"
-                    transition={SPRING.snappy}
-                  />
-                ))}
-              <span className="relative z-10">{pv}</span>
-            </m.button>
-          );
-        })}
-      </div>
-
-      <div
-        role="group"
-        aria-label="Filter by interest"
-        className="flex items-center gap-1.5 overflow-x-auto no-scrollbar pb-2.5 shrink-0"
-      >
-        <span
-          aria-hidden="true"
-          className="inline-flex items-center gap-1 text-[11px] uppercase tracking-[0.12em] text-[#a9a69e] pr-1 shrink-0"
-        >
-          <Tag size={12} className="text-[#e8b04a]" />
-          Interest
-        </span>
-        {(['All', ...LANDMARK_TAGS] as const).map((tag) => {
-          const active = selectedTag === tag;
-          const count = tag === 'All' ? null : tagCounts[tag];
-          return (
-            <m.button
-              key={tag}
-              type="button"
-              whileTap={reducedMotion ? undefined : { scale: PRESS_SCALE }}
-              onClick={() => setSelectedTag(active && tag !== 'All' ? 'All' : tag)}
-              aria-pressed={active}
-              transition={SPRING.snappy}
-              className={`relative shrink-0 inline-flex items-center gap-1.5 rounded-lg px-2.5 py-1 text-[12px] border whitespace-nowrap cursor-pointer transition-colors ${
-                active
-                  ? 'border-[#e8b04a] text-[#e8b04a]'
-                  : count === 0
-                    ? 'border-white/10 text-[#a9a69e]/55 hover:border-white/25 hover:text-[#a9a69e]'
-                    : 'border-white/12 bg-white/[0.03] text-[#f3efe6]/85 hover:border-[#e8b04a]/70 hover:text-[#f3efe6]'
-              }`}
-            >
-              {active &&
-                (reducedMotion ? (
-                  <span className="absolute inset-0 rounded-lg bg-[#e8b04a]/15" />
-                ) : (
-                  <m.span
-                    layoutId="interest-tag-pill"
-                    className="absolute inset-0 rounded-lg border border-[#e8b04a] bg-[#e8b04a]/15"
-                    transition={SPRING.snappy}
-                  />
-                ))}
-              <span className="relative z-10">{tag}</span>
-              {count !== null && (
-                <span
-                  className={`relative z-10 text-[10.5px] tabular-nums ${
-                    active ? 'text-[#e8b04a]/90' : 'text-[#a9a69e]/75'
-                  }`}
-                >
-                  {count}
-                </span>
-              )}
-            </m.button>
-          );
-        })}
-      </div>
-
-      <div className="flex flex-wrap items-center justify-between gap-x-2 gap-y-1.5 pb-2.5 shrink-0">
-        <span className="min-w-0 truncate text-[12px] text-[#a9a69e] tabular-nums">
-          {filteredIndices.length} of {LANDMARKS.length} landmarks · {visited.size} stamped
-        </span>
-        <div className="ml-auto flex items-center gap-2">
-          {hasActiveFilters && (
-            <button
-              type="button"
-              onClick={resetFilters}
-              aria-label="Reset filters"
-              className="text-[11.5px] text-[#e8b04a] hover:underline cursor-pointer shrink-0"
-            >
-              Reset
-            </button>
-          )}
-          <BrowseViewToggle view={view} reducedMotion={reducedMotion} onChange={switchView} />
-        </div>
-      </div>
+      <SearchFiltersBar
+        province={province}
+        selectedTag={selectedTag}
+        tagCounts={tagCounts}
+        filteredCount={filteredIndices.length}
+        visitedCount={visited.size}
+        hasActiveFilters={hasActiveFilters}
+        view={view}
+        reducedMotion={reducedMotion}
+        onSelectProvince={setProvince}
+        onSelectTag={setSelectedTag}
+        onResetFilters={resetFilters}
+        onSwitchView={switchView}
+      />
 
       <div ref={resultsRef} className="flex-1 min-h-0 overflow-y-auto overscroll-contain pr-0.5">
         {view === 'eras' && filteredIndices.length > 0 ? (
