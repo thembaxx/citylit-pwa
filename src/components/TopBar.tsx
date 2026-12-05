@@ -50,6 +50,12 @@ function IconButton({
   onClick,
   reducedMotion,
 }: IconButtonProps) {
+  const buttonTone = accent
+    ? 'bg-[#e8b04a] border-[#e8b04a] text-[#1a1405]'
+    : `bg-[#121319]/90 text-[#f3efe6] hover:border-[#e8b04a] hover:text-[#e8b04a] ${
+        active ? 'border-[#e8b04a] text-[#e8b04a]' : 'border-white/15'
+      }`;
+
   return (
     <m.button
       type="button"
@@ -58,13 +64,7 @@ function IconButton({
       onClick={onClick}
       aria-label={label}
       title={title ?? label}
-      className={`w-9 h-9 sm:w-10 sm:h-10 rounded-full grid place-items-center border cursor-pointer focus-visible:outline-2 focus-visible:outline-[#e8b04a] ${
-        accent
-          ? 'bg-[#e8b04a] border-[#e8b04a] text-[#1a1405]'
-          : `bg-[#121319]/90 text-[#f3efe6] hover:border-[#e8b04a] hover:text-[#e8b04a] ${
-              active ? 'border-[#e8b04a] text-[#e8b04a]' : 'border-white/15'
-            }`
-      }`}
+      className={`w-9 h-9 sm:w-10 sm:h-10 rounded-full grid place-items-center border cursor-pointer focus-visible:outline-2 focus-visible:outline-[#e8b04a] ${buttonTone}`}
     >
       <AnimatePresence mode="wait" initial={false}>
         <m.span
@@ -81,6 +81,92 @@ function IconButton({
         </m.span>
       </AnimatePresence>
     </m.button>
+  );
+}
+
+function TopBarHeader({
+  soundOn,
+  todOpen,
+  theme,
+  scaleMode,
+  reducedMotion,
+  onToggleScale,
+  onToggleSound,
+  onToggleTod,
+  onToggleFullscreen,
+  onOpenSearch,
+  onOpenMyCitylit,
+}: Omit<TopBarProps, 'fullscreen' | 'idleInFullscreen' | 'globeOpen'> & {
+  theme: ThemeSetting;
+  scaleMode: boolean;
+  reducedMotion: boolean;
+}) {
+  const actions: Array<Omit<IconButtonProps, 'reducedMotion'>> = [
+    {
+      label: soundOn ? 'Mute ambient sound' : 'Unmute ambient sound',
+      title: 'Ambient sound',
+      icon: soundOn ? SpeakerHigh : SpeakerSlash,
+      active: soundOn,
+      onClick: onToggleSound,
+    },
+    { label: 'Time of day', icon: SunHorizon, active: todOpen, onClick: onToggleTod },
+    ...(onToggleScale
+      ? [
+          {
+            label: scaleMode ? 'Turn off scale mode' : 'Turn on scale mode',
+            title: 'Scale mode (S)',
+            icon: Ruler,
+            active: scaleMode,
+            onClick: onToggleScale,
+          },
+        ]
+      : []),
+    { label: 'Toggle fullscreen view', icon: CornersOut, onClick: onToggleFullscreen },
+    ...(onOpenMyCitylit
+      ? [
+          {
+            label: 'Open My Citylit: itinerary and journal',
+            title: 'My Citylit',
+            icon: BookOpenText,
+            onClick: onOpenMyCitylit,
+          },
+        ]
+      : []),
+    {
+      label: 'Browse all landmarks',
+      title: 'Browse landmarks (/)',
+      icon: MagnifyingGlass,
+      accent: true,
+      onClick: onOpenSearch,
+    },
+  ];
+
+  return (
+    <m.header
+      initial={reducedMotion ? false : { opacity: 0, y: -8 }}
+      animate={{ opacity: 1, y: 0 }}
+      transition={
+        reducedMotion ? { duration: 0 } : { duration: DURATION.slow, ease: EASE_SMOOTH_OUT }
+      }
+      className="topbar fixed inset-x-0 top-0 z-10 flex items-center justify-between pl-[calc(1rem+env(safe-area-inset-left,0px))] pr-[calc(1rem+env(safe-area-inset-right,0px))] pt-[calc(14px+env(safe-area-inset-top,0px))] pointer-events-none"
+    >
+      <div
+        className={`font-serif-display italic text-[22px] tracking-[0.01em] select-none transition-colors duration-300 ${
+          resolveTheme(theme) === 'dark' ? 'text-[#f3efe6]' : 'text-[#16202e]'
+        }`}
+      >
+        cıtylit
+      </div>
+      <div className="flex items-center gap-1.5 sm:gap-2 pointer-events-auto">
+        {actions.map((action) => (
+          <IconButton
+            key={action.title ?? action.label}
+            {...action}
+            reducedMotion={reducedMotion}
+          />
+        ))}
+      </div>
+    </m.header>
   );
 }
 
@@ -101,95 +187,39 @@ export function TopBar({
   onOpenMyCitylit,
 }: TopBarProps) {
   if (globeOpen) return null;
+  if (fullscreen) {
+    return (
+      <m.button
+        type="button"
+        whileTap={reducedMotion ? undefined : { scale: PRESS_SCALE }}
+        onClick={onToggleFullscreen}
+        aria-label="Exit fullscreen"
+        title="Exit fullscreen"
+        // Keep the control reachable when idle: fading it out with
+        // pointer-events disabled left no way to leave fullscreen without
+        // first waking the UI with a pointer move (impossible on touch).
+        animate={{ opacity: idleInFullscreen ? 0.45 : 0.8 }}
+        transition={{ duration: reducedMotion ? 0 : 0.3 }}
+        className="fixed right-[calc(1rem+env(safe-area-inset-right,0px))] top-[calc(14px+env(safe-area-inset-top,0px))] z-20 w-10 h-10 rounded-full grid place-items-center bg-[#121319]/90 border border-white/15 text-[#f3efe6] hover:border-[#e8b04a] hover:text-[#e8b04a] cursor-pointer"
+      >
+        <CornersIn size={18} />
+      </m.button>
+    );
+  }
 
   return (
-    <>
-      {!fullscreen && (
-        <m.header
-          initial={reducedMotion ? false : { opacity: 0, y: -8 }}
-          animate={{ opacity: 1, y: 0 }}
-          transition={
-            reducedMotion ? { duration: 0 } : { duration: DURATION.slow, ease: EASE_SMOOTH_OUT }
-          }
-          className="topbar fixed inset-x-0 top-0 z-10 flex items-center justify-between pl-[calc(1rem+env(safe-area-inset-left,0px))] pr-[calc(1rem+env(safe-area-inset-right,0px))] pt-[calc(14px+env(safe-area-inset-top,0px))] pointer-events-none"
-        >
-          <div
-            className={`font-serif-display italic text-[22px] tracking-[0.01em] select-none transition-colors duration-300 ${
-              resolveTheme(theme) === 'dark' ? 'text-[#f3efe6]' : 'text-[#16202e]'
-            }`}
-          >
-            cıtylit
-          </div>
-          <div className="flex items-center gap-1.5 sm:gap-2 pointer-events-auto">
-            <IconButton
-              label={soundOn ? 'Mute ambient sound' : 'Unmute ambient sound'}
-              title="Ambient sound"
-              icon={soundOn ? SpeakerHigh : SpeakerSlash}
-              active={soundOn}
-              onClick={onToggleSound}
-              reducedMotion={reducedMotion}
-            />
-            <IconButton
-              label="Time of day"
-              icon={SunHorizon}
-              active={todOpen}
-              onClick={onToggleTod}
-              reducedMotion={reducedMotion}
-            />
-            {onToggleScale && (
-              <IconButton
-                label={scaleMode ? 'Turn off scale mode' : 'Turn on scale mode'}
-                title="Scale mode (S)"
-                icon={Ruler}
-                active={scaleMode}
-                onClick={onToggleScale}
-                reducedMotion={reducedMotion}
-              />
-            )}
-            <IconButton
-              label="Toggle fullscreen view"
-              icon={CornersOut}
-              onClick={onToggleFullscreen}
-              reducedMotion={reducedMotion}
-            />
-            {onOpenMyCitylit && (
-              <IconButton
-                label="Open My Citylit: itinerary and journal"
-                title="My Citylit"
-                icon={BookOpenText}
-                onClick={onOpenMyCitylit}
-                reducedMotion={reducedMotion}
-              />
-            )}
-            <IconButton
-              label="Browse all landmarks"
-              title="Browse landmarks (/)"
-              icon={MagnifyingGlass}
-              accent
-              onClick={onOpenSearch}
-              reducedMotion={reducedMotion}
-            />
-          </div>
-        </m.header>
-      )}
-
-      {fullscreen && (
-        <m.button
-          type="button"
-          whileTap={reducedMotion ? undefined : { scale: PRESS_SCALE }}
-          onClick={onToggleFullscreen}
-          aria-label="Exit fullscreen"
-          title="Exit fullscreen"
-          // Keep the control reachable when idle: fading it out with
-          // pointer-events disabled left no way to leave fullscreen without
-          // first waking the UI with a pointer move (impossible on touch).
-          animate={{ opacity: idleInFullscreen ? 0.45 : 0.8 }}
-          transition={{ duration: reducedMotion ? 0 : 0.3 }}
-          className="fixed right-[calc(1rem+env(safe-area-inset-right,0px))] top-[calc(14px+env(safe-area-inset-top,0px))] z-20 w-10 h-10 rounded-full grid place-items-center bg-[#121319]/90 border border-white/15 text-[#f3efe6] hover:border-[#e8b04a] hover:text-[#e8b04a] cursor-pointer"
-        >
-          <CornersIn size={18} />
-        </m.button>
-      )}
-    </>
+    <TopBarHeader
+      soundOn={soundOn}
+      todOpen={todOpen}
+      theme={theme}
+      scaleMode={scaleMode}
+      reducedMotion={reducedMotion}
+      onToggleScale={onToggleScale}
+      onToggleSound={onToggleSound}
+      onToggleTod={onToggleTod}
+      onToggleFullscreen={onToggleFullscreen}
+      onOpenSearch={onOpenSearch}
+      onOpenMyCitylit={onOpenMyCitylit}
+    />
   );
 }

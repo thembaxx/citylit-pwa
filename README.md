@@ -2,7 +2,7 @@
 
 [![CI](https://github.com/thembaxx/citylit-pwa/actions/workflows/ci.yml/badge.svg)](https://github.com/thembaxx/citylit-pwa/actions/workflows/ci.yml)
 
-Files: index.html, manifest.webmanifest, sw.js, icons/.
+Files: index.html, public/icons/, generated manifest and service worker in dist/.
 
 ## Develop and build
 

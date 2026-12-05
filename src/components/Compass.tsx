@@ -76,7 +76,7 @@ export function Compass({
   reducedMotion = false,
 }: CompassProps) {
   const rootRef = useRef<HTMLDivElement>(null);
-  const dialRef = useRef<HTMLDivElement>(null);
+  const dialRef = useRef<HTMLButtonElement>(null);
   const needleRef = useRef<SVGGElement>(null);
   const nextBearingRef = useRef<SVGGElement>(null);
   const hoverMarkerRef = useRef<SVGGElement>(null);
@@ -261,7 +261,7 @@ export function Compass({
 
   /** Screen angle around the dial -> compass bearing (0° = north/up). */
   const bearingFromPointer = (
-    e: React.PointerEvent<HTMLDivElement>
+    e: React.PointerEvent<HTMLButtonElement>
   ): { bearing: number; radial: number } | null => {
     const el = dialRef.current;
     if (!el) return null;
@@ -317,7 +317,7 @@ export function Compass({
     return () => el.removeEventListener('wheel', onWheel);
   }, [getEngine, visible]);
 
-  const handlePointerDown = (e: React.PointerEvent<HTMLDivElement>) => {
+  const handlePointerDown = (e: React.PointerEvent<HTMLButtonElement>) => {
     const el = dialRef.current;
     if (!el) return;
     el.setPointerCapture(e.pointerId);
@@ -336,7 +336,7 @@ export function Compass({
     setDragging(true);
   };
 
-  const handlePointerMove = (e: React.PointerEvent<HTMLDivElement>) => {
+  const handlePointerMove = (e: React.PointerEvent<HTMLButtonElement>) => {
     const sess = dragSession.current;
     const el = dialRef.current;
     if (!el) return;
@@ -381,7 +381,7 @@ export function Compass({
     }
   };
 
-  const finishDrag = (e: React.PointerEvent<HTMLDivElement>, cancelled = false) => {
+  const finishDrag = (e: React.PointerEvent<HTMLButtonElement>, cancelled = false) => {
     const sess = dragSession.current;
     const el = dialRef.current;
     if (!sess || sess.pointerId !== e.pointerId) return;
@@ -410,7 +410,7 @@ export function Compass({
     resetCameraOrientation();
   };
 
-  const handleKeyDown = (e: React.KeyboardEvent<HTMLDivElement>) => {
+  const handleKeyDown = (e: React.KeyboardEvent<HTMLButtonElement>) => {
     const engine = getEngine();
     if (!engine) return;
     if (e.key === 'ArrowLeft') {
@@ -463,12 +463,11 @@ export function Compass({
             className="pointer-events-none absolute inset-0 rounded-full border border-white/70"
           />
         )}
-        <m.div
+        <m.button
           ref={dialRef}
+          type="button"
           {...tapFeedback}
           className="compass__dial focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#e8b04a]"
-          role="button"
-          tabIndex={0}
           aria-label={
             coarsePointer
               ? 'Compass dial. Tap the centre for bearing controls, tap the bezel to face a heading, drag to orbit.'
@@ -621,7 +620,7 @@ export function Compass({
               <circle cx={C} cy={C} r="1" fill="#f6efe6" />
             </g>
           </svg>
-        </m.div>
+        </m.button>
       </div>
 
       {/* Expandable numeric bearing & quick cardinal / reset readout on hover/drag/focus */}

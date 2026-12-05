@@ -9,6 +9,7 @@ import {
   MoonStars,
   Sun,
   Wind,
+  type Icon,
 } from '@phosphor-icons/react';
 import type { WeatherConditionKey } from '../types/citylit';
 
@@ -43,6 +44,29 @@ const ANIMATED_BY_CONDITION: Record<WeatherIconCondition, string> = {
   snow: 'wfx-snow',
 };
 
+interface IconSpec {
+  day: Icon;
+  dayTone: string;
+  night?: Icon;
+  nightTone?: string;
+}
+
+const ICON_BY_CONDITION: Record<WeatherIconCondition, IconSpec> = {
+  sun: { day: Sun, dayTone: 'text-amber-300', night: MoonStars, nightTone: 'text-sky-200' },
+  partly: {
+    day: CloudSun,
+    dayTone: 'text-amber-200',
+    night: CloudMoon,
+    nightTone: 'text-slate-200',
+  },
+  cloud: { day: Cloud, dayTone: 'text-slate-300' },
+  rain: { day: CloudRain, dayTone: 'text-sky-300' },
+  storm: { day: CloudLightning, dayTone: 'text-indigo-300' },
+  fog: { day: CloudFog, dayTone: 'text-zinc-300' },
+  wind: { day: Wind, dayTone: 'text-cyan-200' },
+  snow: { day: CloudSnow, dayTone: 'text-sky-200' },
+};
+
 export function WeatherIcon({
   condition,
   night = false,
@@ -51,35 +75,14 @@ export function WeatherIcon({
   animated = false,
 }: WeatherIconProps) {
   const animClass = animated ? ` wfx-idle ${ANIMATED_BY_CONDITION[condition]}` : '';
-  const props = {
-    size,
-    weight: (animated ? 'light' : 'duotone') as 'light' | 'duotone',
-    className,
-  };
-  switch (condition) {
-    case 'sun':
-      return night ? (
-        <MoonStars {...props} className={`text-sky-200 ${className}${animClass}`} />
-      ) : (
-        <Sun {...props} className={`text-amber-300 ${className}${animClass}`} />
-      );
-    case 'partly':
-      return night ? (
-        <CloudMoon {...props} className={`text-slate-200 ${className}${animClass}`} />
-      ) : (
-        <CloudSun {...props} className={`text-amber-200 ${className}${animClass}`} />
-      );
-    case 'cloud':
-      return <Cloud {...props} className={`text-slate-300 ${className}${animClass}`} />;
-    case 'rain':
-      return <CloudRain {...props} className={`text-sky-300 ${className}${animClass}`} />;
-    case 'storm':
-      return <CloudLightning {...props} className={`text-indigo-300 ${className}${animClass}`} />;
-    case 'fog':
-      return <CloudFog {...props} className={`text-zinc-300 ${className}${animClass}`} />;
-    case 'wind':
-      return <Wind {...props} className={`text-cyan-200 ${className}${animClass}`} />;
-    case 'snow':
-      return <CloudSnow {...props} className={`text-sky-200 ${className}${animClass}`} />;
-  }
+  const spec = ICON_BY_CONDITION[condition];
+  const IconComp = night && spec.night ? spec.night : spec.day;
+  const tone = night && spec.nightTone ? spec.nightTone : spec.dayTone;
+  return (
+    <IconComp
+      size={size}
+      weight={animated ? 'light' : 'duotone'}
+      className={`${tone} ${className}${animClass}`}
+    />
+  );
 }

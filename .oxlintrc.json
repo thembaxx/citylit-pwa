@@ -1,12 +1,95 @@
 {
   "$schema": "./node_modules/oxlint/configuration_schema.json",
-  "plugins": ["typescript", "react"],
+  "plugins": ["typescript", "react", "jsx-a11y"],
+  "jsPlugins": ["./tools/lint/citylit-rules.mjs"],
   "categories": {
     "correctness": "error",
     "suspicious": "warn"
   },
   "rules": {
-    "react/react-in-jsx-scope": "off"
+    "react/react-in-jsx-scope": "off",
+    "react/set-state-in-effect": "error",
+    "react/no-deriving-state-in-effects": "error",
+    "react/exhaustive-effect-dependencies": "error",
+    "jsx-a11y/aria-props": "error",
+    "jsx-a11y/aria-proptypes": "error",
+    "jsx-a11y/aria-role": "error",
+    "jsx-a11y/interactive-supports-focus": "error",
+    "jsx-a11y/no-aria-hidden-on-focusable": "error",
+    "jsx-a11y/no-interactive-element-to-noninteractive-role": "error",
+    "jsx-a11y/no-noninteractive-element-to-interactive-role": "error",
+    "jsx-a11y/no-noninteractive-tabindex": "error",
+    "jsx-a11y/prefer-tag-over-role": "off",
+    "jsx-a11y/role-has-required-aria-props": "error",
+    "jsx-a11y/role-supports-aria-props": "error",
+    "eslint/no-restricted-imports": [
+      "error",
+      {
+        "paths": [
+          {
+            "name": "motion/react",
+            "importNames": ["motion"],
+            "message": "Import `m` from 'motion/react' instead of `motion` — LazyMotion runs in strict mode."
+          }
+        ]
+      }
+    ],
+    "citylit/no-conditional-animate-presence": "error",
+    "citylit/no-role-button": "error",
+    "citylit/no-arbitrary-z-index": "error"
   },
+  "overrides": [
+    {
+      "files": ["src/components/**/*.tsx", "src/App.tsx"],
+      "rules": {
+        "eslint/max-lines": ["error", { "max": 300 }],
+        "eslint/complexity": ["error", 16]
+      }
+    },
+    {
+      "files": ["src/App.tsx"],
+      "rules": { "eslint/max-lines": ["error", { "max": 2614 }], "eslint/complexity": ["error", 79] }
+    },
+    {
+      "files": ["src/components/LandmarkCard.tsx"],
+      "rules": { "eslint/max-lines": ["error", { "max": 1614 }], "eslint/complexity": ["error", 109] }
+    },
+    {
+      "files": ["src/components/MyCitylitSheet.tsx"],
+      "rules": { "eslint/max-lines": ["error", { "max": 991 }], "eslint/complexity": ["error", 23] }
+    },
+    {
+      "files": ["src/components/SettingsModal.tsx"],
+      "rules": { "eslint/max-lines": ["error", { "max": 765 }] }
+    },
+    {
+      "files": ["src/components/Compass.tsx"],
+      "rules": { "eslint/max-lines": ["error", { "max": 712 }], "eslint/complexity": ["error", 27] }
+    },
+    {
+      "files": ["src/components/WeatherWidget.tsx"],
+      "rules": { "eslint/max-lines": ["error", { "max": 697 }], "eslint/complexity": ["error", 18] }
+    },
+    {
+      "files": ["src/components/PlacesOverlay.tsx"],
+      "rules": { "eslint/max-lines": ["error", { "max": 693 }], "eslint/complexity": ["error", 61] }
+    },
+    {
+      "files": ["src/components/SearchSheet.tsx"],
+      "rules": { "eslint/max-lines": ["error", { "max": 657 }], "eslint/complexity": ["error", 36] }
+    },
+    {
+      "files": ["src/components/PassportModal.tsx"],
+      "rules": { "eslint/max-lines": ["error", { "max": 652 }], "eslint/complexity": ["error", 27] }
+    },
+    {
+      "files": ["src/components/InfoDrawer.tsx"],
+      "rules": { "eslint/max-lines": ["error", { "max": 626 }] }
+    },
+    {
+      "files": ["src/components/GalleryModal.tsx"],
+      "rules": { "eslint/max-lines": ["error", { "max": 589 }] }
+    }
+  ],
   "ignorePatterns": ["dist", "dev-dist", "node_modules", "server.js"]
 }
