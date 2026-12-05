@@ -63,6 +63,15 @@ test('src/lib/motion.ts tokens match src/transitions.css and src/index.css', () 
   assert.ok(Z.sheet < Z.dialog && Z.dialog < Z.menu);
 });
 
+test('format and format:check cover the same tree', () => {
+  // `format` without a path reformats the whole repo, so an agent fixing one
+  // file used to rewrite thirty unrelated files into its diff.
+  const pkg = JSON.parse(read('package.json')) as { scripts: Record<string, string> };
+  const targets = (script: string) =>
+    script.split(/\s+/).filter((token) => token !== 'oxfmt' && !token.startsWith('--'));
+  assert.deepEqual(targets(pkg.scripts.format), targets(pkg.scripts['format:check']));
+});
+
 test('three.js version is pinned identically in package.json and pnpm-workspace.yaml', () => {
   const pkg = JSON.parse(read('package.json')) as { dependencies: Record<string, string> };
   const workspace = read('pnpm-workspace.yaml');

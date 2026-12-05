@@ -24,17 +24,9 @@ jobs:
       - name: Install dependencies
         run: pnpm install --frozen-lockfile
 
-      - name: Lint and type-check
-        run: pnpm lint
-
-      - name: Format check
-        run: pnpm format:check
-
-      - name: Test
-        run: pnpm test
-
-      - name: Build
-        run: pnpm build
+      # One entry point, so "run the thing CI runs" cannot drift from CI.
+      - name: Verify
+        run: node scripts/verify.mjs
 
       - name: Verify offline PWA reload
         run: pnpm qa:offline

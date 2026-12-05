@@ -93,6 +93,33 @@ export const BENCHMARK_TASKS: readonly BenchmarkTask[] = [
   },
 ];
 
+/**
+ * Drop hunks that only reflow code. A formatter run during a task otherwise
+ * floods the judge with unrelated files and makes a bigger diff look better.
+ */
+export function filterFormattingNoise(diff: string): string {
+  const squash = (value: string) =>
+    value
+      .replace(/\s+/g, '')
+      // Reflow adds trailing commas and semicolons; neither changes behaviour.
+      .replace(/,(?=[)\]}]|$)/g, '')
+      .replace(/;/g, '');
+
+  const blocks = diff.split(/^(?=diff --git )/m);
+  return blocks
+    .filter((block) => {
+      if (!block.startsWith('diff --git ')) return block.trim().length > 0;
+      const changed = block
+        .split('\n')
+        .filter((line) => /^[+-]/.test(line) && !/^(?:\+\+\+|---)/.test(line));
+      const added = changed.filter((line) => line.startsWith('+')).map((line) => line.slice(1));
+      const removed = changed.filter((line) => line.startsWith('-')).map((line) => line.slice(1));
+      if (added.length === 0 && removed.length === 0) return false;
+      return squash(added.join('')) !== squash(removed.join(''));
+    })
+    .join('');
+}
+
 export interface RawSubmission {
   readonly replicateId: string;
   readonly taskId: string;
@@ -122,19 +149,21 @@ export interface BlindKeyEntry {
 
 /** Strip branch names, commit SHAs, condition markers, and notes before judge grading. */
 export function stripMetadataForBlinding(text: string): string {
-  return text
-    // Only hash-looking tokens in git header positions: bare hex would also eat
-    // eight-digit CSS colours and make two diffs incomparable.
-    .replace(/^index [0-9a-f]{7,40}\.\.[0-9a-f]{7,40}/gm, 'index <SHA>..<SHA>')
-    .replace(/\b(commit|sha|base|based on)[: ]+[0-9a-f]{7,40}\b/gi, '$1 <SHA>')
-    .replace(/\b(A_FULL|B_DOMAIN_ONLY|C_MINIMAL_ROOT)\b/g, '<CONDITION>')
-    // An agent may cite the doc it read; the judge must not learn a doc existed.
-    .replace(/docs\/[\w./-]+\.md/g, '<DOC>')
-    .replace(/\b(?:research|spec|art direction)\s*§?\s*\d+(?:\.\d+)*/gi, '<DOC>')
-    .replace(/§\s*\d+(?:\.\d+)*/g, '<DOC>')
-    .replace(/^(?:branch|commit|author|date|notes?):\s*.*$/gim, '')
-    .replace(/\n{3,}/g, '\n\n')
-    .trim();
+  return (
+    text
+      // Only hash-looking tokens in git header positions: bare hex would also eat
+      // eight-digit CSS colours and make two diffs incomparable.
+      .replace(/^index [0-9a-f]{7,40}\.\.[0-9a-f]{7,40}/gm, 'index <SHA>..<SHA>')
+      .replace(/\b(commit|sha|base|based on)[: ]+[0-9a-f]{7,40}\b/gi, '$1 <SHA>')
+      .replace(/\b(A_FULL|B_DOMAIN_ONLY|C_MINIMAL_ROOT)\b/g, '<CONDITION>')
+      // An agent may cite the doc it read; the judge must not learn a doc existed.
+      .replace(/docs\/[\w./-]+\.md/g, '<DOC>')
+      .replace(/\b(?:research|spec|art direction)\s*§?\s*\d+(?:\.\d+)*/gi, '<DOC>')
+      .replace(/§\s*\d+(?:\.\d+)*/g, '<DOC>')
+      .replace(/^(?:branch|commit|author|date|notes?):\s*.*$/gim, '')
+      .replace(/\n{3,}/g, '\n\n')
+      .trim()
+  );
 }
 
 const SHINGLE_WORDS = 8;
@@ -245,14 +274,29 @@ export function auditTranscriptFiles(
   const normalizedAllowed = new Set(allowedForCondition.map(normalizeRepoPath));
   const normalizedAll = allCandidateFiles.map(normalizeRepoPath);
 
-  const normalizedTranscript = transcript
-    .replace(/\\/g, '/')
-    .replace(/(^|[\s"'(=,:])(?:[A-Za-z]:)?(?:\/app\/applet|\.)?\//g, '$1');
+  // A path in a system prompt or a sentence is not evidence the agent read the
+  // file. Prefer explicit tool inputs (`filePath` / `path` JSON fields); fall
+  // back to prose only for transcripts that record no tool events at all.
+  const toolPaths = [...transcript.matchAll(/"(?:filePath|file_path|path)"\s*:\s*"([^"]+)"/g)].map(
+    (match) => normalizeRepoPath(match[1])
+  );
+  const hasToolEvents =
+    /"(?:tool|toolName)"\s*:/.test(transcript) || /"type"\s*:\s*"tool_use"/.test(transcript);
+  const hasStructuredEvents = /"type"\s*:\s*"(?:text|step_start|step_finish)"/.test(transcript);
 
   for (const candidate of normalizedAll) {
+    // A structured transcript with no tool events means nothing was opened;
+    // a path in its text is the system prompt or prose, not evidence.
+    if (hasStructuredEvents && !hasToolEvents) continue;
+    if (toolPaths.length > 0) {
+      if (toolPaths.some((touched) => touched === candidate || touched.endsWith(`/${candidate}`))) {
+        openedSet.add(candidate);
+      }
+      continue;
+    }
     const escaped = candidate.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
     const pathPattern = new RegExp(`(^|[^a-zA-Z0-9_./-])${escaped}($|[^a-zA-Z0-9_./-])`);
-    if (pathPattern.test(normalizedTranscript)) {
+    if (pathPattern.test(transcript.replace(/\\/g, '/'))) {
       openedSet.add(candidate);
     }
   }

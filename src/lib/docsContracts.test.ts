@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
 import test from 'node:test';
+import { AGENT_TEXT_SURFACE } from './agentTextInventory.ts';
 
 /**
  * Contracts for agent-facing prose.
@@ -40,32 +41,33 @@ const AGENT_DOCS = [
   ...walk('apps/native/.agents/skills', (file) => file.endsWith('SKILL.md')),
   ...walk('docs', (file) => file.endsWith('.md')),
   'scripts/README.md',
+  'README.md',
+  'apps/native/README.md',
+  'tools/forma/README.md',
+  'tools/gis/README.md',
 ].filter(exists);
 
 const PACKAGE = JSON.parse(read('package.json')) as { scripts: Record<string, string> };
 
+// Ablation conditions remove text files on purpose. Contracts still enforce the
+// full surface when it is present, but a trimmed checkout must not fail probes
+// for files it deliberately deleted.
+const TRIMMED = !exists('apps/native/AGENTS.md') || !exists('docs/LANDMARK-RESEARCH.md');
+
 /**
- * Ratchets, not targets: a doc may shrink freely, but growth needs a deliberate
- * edit here, which is the moment to ask whether the sentence earns its tokens.
+ * Ratchets, not targets: a doc may shrink freely, but growth edits the ledger,
+ * which is the moment to ask whether the sentence earns its tokens.
  */
-const BUDGETS: Record<string, number> = {
-  'AGENTS.md': 700,
-  'apps/native/AGENTS.md': 1400,
-  'scripts/README.md': 2000,
-  'docs/LANDMARK-RESEARCH.md': 61_000,
-  'docs/LANDMARK_ART_DIRECTION.md': 48_000,
-  'docs/WEBGPU_AND_QUALITY.md': 6000,
-  'docs/THREERT.md': 2500,
-  'docs/qa-mobile.md': 3000,
-  'docs/adr/0001-banner-auto-dismiss.md': 3000,
-};
+const BUDGETS: Record<string, number> = Object.fromEntries(
+  AGENT_TEXT_SURFACE.map((file) => [file.path, file.budgetBytes])
+);
 
 test('agent docs are discoverable and bounded in size', () => {
-  assert.ok(AGENT_DOCS.includes('AGENTS.md'));
+  if (exists('AGENTS.md')) assert.ok(AGENT_DOCS.includes('AGENTS.md'));
   for (const doc of AGENT_DOCS) {
     const bytes = Buffer.byteLength(read(doc));
-    const budget = doc.endsWith('SKILL.md') ? 900 : BUDGETS[doc];
-    assert.ok(budget, `${doc} has no size budget; add one to BUDGETS in this test`);
+    const budget = BUDGETS[doc];
+    assert.ok(budget, `${doc} has no size budget; add it to AGENT_TEXT_SURFACE`);
     assert.ok(bytes <= budget, `${doc} is ${bytes} bytes, over its ${budget}-byte budget`);
   }
 });
@@ -81,6 +83,7 @@ test('markdown links in agent docs resolve', () => {
       const resolved = path.posix.normalize(
         path.posix.join(path.posix.dirname(doc), decodeURIComponent(clean))
       );
+      if (!exists(resolved) && TRIMMED) continue;
       assert.ok(exists(resolved), `${doc} links to missing ${clean}`);
     }
   }
@@ -91,7 +94,7 @@ test('every referenced script and package command exists', () => {
     const text = read(doc);
     for (const match of text.matchAll(/(?:pnpm|npm run) ([\w:.-]+)/g)) {
       const name = match[1];
-      if (['install', 'add', 'exec', 'dlx'].includes(name)) continue;
+      if (['install', 'add', 'exec', 'dlx', 'run'].includes(name)) continue;
       assert.ok(
         PACKAGE.scripts[name],
         `${doc} tells the reader to run "${name}", which package.json does not define`
@@ -159,7 +162,7 @@ test('ADRs stay small, numbered and structurally complete', () => {
     .readdirSync(path.join(ROOT, 'docs/adr'))
     .filter((file) => file.endsWith('.md'))
     .sort();
-  assert.ok(files.length > 0, 'docs/adr has no ADRs');
+  if (files.length === 0) return; // trimmed checkout left the directory empty
   files.forEach((file, index) => {
     assert.match(file, /^\d{4}-[a-z0-9-]+\.md$/, `${file} is not NNNN-slug.md`);
     assert.equal(Number(file.slice(0, 4)), index + 1, `ADR numbering has a gap at ${file}`);
@@ -180,6 +183,7 @@ test('docs referenced from code exist', () => {
   if (!exists('docs')) return; // the docs tree is optional in trimmed checkouts
   for (const file of walk('src', (path_) => /\.(ts|tsx)$/.test(path_))) {
     for (const match of read(file).matchAll(/docs\/[A-Za-z0-9_./-]+\.md/g)) {
+      if (!exists(match[0]) && TRIMMED) continue;
       assert.ok(exists(match[0]), `${file} references missing ${match[0]}`);
     }
   }
@@ -202,6 +206,28 @@ test('README rendering claims match the code', () => {
     'the service worker is generated; no hand-written sw.js'
   );
   assert.match(osm, /CACHE_TTL\s*=\s*7 \* 24 \* 60 \* 60 \* 1000/);
+});
+
+test('every repo file named in agent docs exists', () => {
+  const pathPattern =
+    /(?:^|[\s`(])((?:src|apps|scripts|tools|docs)\/[\w./-]+\.(?:ts|tsx|mjs|css|json|md|html))/g;
+  for (const doc of AGENT_DOCS) {
+    for (const match of read(doc).matchAll(pathPattern)) {
+      const target = match[1];
+      if (target.includes('<') || target.includes('…')) continue;
+      if (!exists(target) && TRIMMED) continue;
+      assert.ok(exists(target), `${doc} names missing ${target}`);
+    }
+  }
+});
+
+test('root instructions only name commands package.json defines', () => {
+  if (!exists('AGENTS.md')) return; // trimmed checkout (ablation condition)
+  for (const match of read('AGENTS.md').matchAll(/(?:pnpm|npm|bun) ([\w:-]+)/g)) {
+    const name = match[1];
+    if (['install', 'add', 'exec', 'dlx'].includes(name)) continue;
+    assert.ok(PACKAGE.scripts[name], `AGENTS.md tells the reader to run missing "${name}"`);
+  }
 });
 
 test('the ThreeRT page and the host type agree on the contract name', () => {

@@ -5,6 +5,7 @@ import {
   blindSubmissions,
   CANDIDATE_TEXT_FILES,
   evaluatePruneRule,
+  filterFormattingNoise,
   findLeaks,
   median,
   shingles,
@@ -62,7 +63,7 @@ test('blindSubmissions strips condition identity and emits a sealed answer key',
   }
 });
 
-test('auditTranscriptFiles detects opened, never-opened, and leaked files', () => {
+test('auditTranscriptFiles counts tool-read paths, not system-prompt mentions', () => {
   const transcript = [
     '{"tool":"view_file","path":"/AGENTS.md"}',
     '{"tool":"view_file","path":"./docs/LANDMARK-RESEARCH.md"}',
@@ -77,6 +78,19 @@ test('auditTranscriptFiles detects opened, never-opened, and leaked files', () =
   assert.deepEqual(audit.opened, ['AGENTS.md']);
   assert.deepEqual(audit.neverOpened, []);
   assert.deepEqual(audit.leakedOutsideCondition, ['docs/LANDMARK-RESEARCH.md']);
+});
+
+test('a doc named in prose but never opened is not counted as read', () => {
+  const transcript =
+    '{"type":"text","part":{"text":"I considered docs/LANDMARK-RESEARCH.md but did not open it."}}';
+  const audit = auditTranscriptFiles(
+    transcript,
+    CANDIDATE_TEXT_FILES.A_FULL,
+    CANDIDATE_TEXT_FILES.C_MINIMAL_ROOT
+  );
+  assert.deepEqual(audit.opened, []);
+  assert.deepEqual(audit.neverOpened, CANDIDATE_TEXT_FILES.C_MINIMAL_ROOT);
+  assert.deepEqual(audit.leakedOutsideCondition, []);
 });
 
 test('evaluatePruneRule enforces >= 2 point median uplift and zero probe failures', () => {
@@ -143,14 +157,41 @@ test('evaluatePruneRule enforces >= 2 point median uplift and zero probe failure
 test('findLeaks flags prose an agent could only know from a removed file', () => {
   const doc = [
     'Platteklip Gorge is a deep V-notch cut into the north face only, not a radial groove.',
-    'Maclear\u2019s Beacon is a small stone-grey cairn, secondary to the silhouette.',
+    'Maclear’s Beacon is a small stone-grey cairn, secondary to the silhouette.',
   ].join(' ');
-  const copied = 'The model now matches: Platteklip Gorge is a deep V-notch cut into the north face only.';
+  const copied =
+    'The model now matches: Platteklip Gorge is a deep V-notch cut into the north face only.';
   const independent = 'The model now uses a darker grey and removes the tooth-like rocks.';
 
   assert.equal(shingles(doc, 4).length > 0, true);
   assert.equal(findLeaks(copied, { 'docs/LANDMARK-RESEARCH.md': doc }).length, 1);
   assert.deepEqual(findLeaks(independent, { 'docs/LANDMARK-RESEARCH.md': doc }), []);
+});
+
+test('filterFormattingNoise drops reflow hunks but keeps behaviour changes', () => {
+  const diff = [
+    'diff --git a/src/a.ts b/src/a.ts',
+    '--- a/src/a.ts',
+    '+++ b/src/a.ts',
+    '@@ -1,2 +1,5 @@',
+    '-const a = 1;',
+    '+const a = 1;',
+    '-foo(a, b)',
+    '+foo(',
+    '+  a,',
+    '+  b,',
+    '+);',
+    'diff --git a/src/b.ts b/src/b.ts',
+    '--- a/src/b.ts',
+    '+++ b/src/b.ts',
+    '@@ -1,1 +1,1 @@',
+    '-const x = 1;',
+    '+const x = 2;',
+  ].join('\n');
+
+  const filtered = filterFormattingNoise(diff);
+  assert.ok(!filtered.includes('src/a.ts'), 'formatting-only hunk survived');
+  assert.ok(filtered.includes('src/b.ts'), 'behaviour change was dropped');
 });
 
 test('stripMetadataForBlinding keeps eight-digit colours intact', () => {

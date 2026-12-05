@@ -29,13 +29,6 @@ Keep the three.js scene graph identical in both renderers. Do not introduce mate
 or shaders that exist in only one path; use `MeshStandardMaterial` where fidelity
 matters, because that is what a path tracer understands.
 
-## If you want real in-browser ray tracing
-
-`three-gpu-pathtracer` (MIT, built on `three-mesh-bvh`) could back a future
-"Cinematic" mode on capable desktops, keeping the current raster renderer as the
-fallback for mobile and offline use. It is not bundled today: it would substantially
-increase the PWA payload.
-
 ## Attribution
 
 ThreeRT is a Meshy research project with an MIT licensed engine. OpenStreetMap-derived

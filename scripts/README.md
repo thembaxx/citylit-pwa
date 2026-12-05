@@ -1,18 +1,8 @@
 # QA tooling
 
-These scripts drive a real browser against a running server. Flags, defaults and
-output formats live in `--help` on each script; this page only says which one to
-reach for.
-
-| Command               | Use                                                    |
-| --------------------- | ------------------------------------------------------ |
-| `pnpm qa:capture`     | contact sheet + `stats.json` at noon / dusk / night    |
-| `pnpm qa:shots`       | contact sheet screenshots only                         |
-| `pnpm qa:stats`       | renderer stats only                                    |
-| `pnpm qa:renderers`   | WebGL vs WebGPU captures and console report            |
-| `pnpm qa:performance` | idle main-thread cost and selection-to-mount latency   |
-| `pnpm qa:offline`     | service-worker controlled reload while offline         |
-| `pnpm qa:smoke`       | landmark search, deep links, dialog keyboard behaviour |
+The commands are the `qa:*` scripts in `package.json`: `pnpm run` lists them, and
+`--help` on each script prints its flags, defaults and output format. This page only
+records what the scripts cannot say about themselves.
 
 Requirements: a dev or preview server already running, and for the CDP-driven
 captures a Chrome started with `--remote-debugging-port=9222`. Numbers come from

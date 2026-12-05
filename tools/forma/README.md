@@ -10,7 +10,7 @@ Pure-Rust/WASM headless modeller (https://github.com/wrong-nebula/forma). Replac
   non-manifold-free, boundary-free. That is exactly the failure mode behind "roads that end in the air".
 - Real booleans, bevels and shells. The procedural builders fake window reveals and
   chamfers with stacked boxes; `cut()` and `bevel()` do the real thing in one pass.
-- Exports glTF 2.0 with PBR materials and UVs, which is what `src/three/heroAssets.ts` loads.
+- Exports glTF 2.0 with PBR materials and UVs.
 
 ## Commands
 
@@ -32,9 +32,8 @@ where hand-written BufferGeometry looks amateur because it cannot cleanly subtra
 
 Organic creatures. `gemsbok.forma` builds a clean, welded, watertight antelope in 88 ms, but
 the silhouette is still a lofted barrel on four tapered tubes. It is not better than the
-hand-tuned procedural quadruped that already ships, so it is deliberately **not** wired into
-`HERO_ASSETS` (`src/three/heroAssets.ts`). The rule there stands: an asset ships only when it
-beats the procedural build.
+hand-tuned procedural quadruped that already ships, so it is deliberately **not** wired into the scene. The rule stands: an asset ships only when
+it beats the procedural build.
 
 ## Gotchas
 

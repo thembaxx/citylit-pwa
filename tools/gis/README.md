@@ -30,8 +30,8 @@ Restart Blender, then enable *BlenderGIS* in Preferences > Add-ons.
 1. BlenderGIS imports footprint + DEM at the real coordinates.
 2. Decimate to the landmark's triangle budget (`forma | decimate(...)` also works on a GLB).
 3. Export GLB to `public/assets/models/`.
-4. Register it in `HERO_ASSETS` (`src/three/heroAssets.ts`); it is fitted to the plinth height,
-   shadowed, and falls back to the procedural build if the file is missing.
+4. Wire it into the landmark only if it beats the procedural build; there is no automatic
+   asset registry to add it to.
 
 ## Licence
 

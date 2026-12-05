@@ -20,7 +20,12 @@ const SKILLS_DIR = 'apps/native/.agents/skills';
 const skillNames = fs.existsSync(path.join(ROOT, SKILLS_DIR))
   ? fs
       .readdirSync(path.join(ROOT, SKILLS_DIR), { withFileTypes: true })
-      .filter((entry) => entry.isDirectory())
+      // A trimmed checkout (ablation condition) leaves the directory behind
+      // without its SKILL.md; only directories that still have one are skills.
+      .filter(
+        (entry) =>
+          entry.isDirectory() && fs.existsSync(path.join(ROOT, SKILLS_DIR, entry.name, 'SKILL.md'))
+      )
       .map((entry) => entry.name)
       .sort()
   : [];
