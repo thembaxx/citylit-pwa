@@ -1,6 +1,6 @@
 # Landmark art direction — visual-form references
 
-Text-only reference for the 43 procedural landmark dioramas. Every entry below is drawn from the full Wikipedia plain-text extract for the article named in `src/data/landmarks.ts` (plus one supplementary article on Cape Dutch architecture), fetched on 20 November 2026. Builder names are taken from `RAW_BUILDERS` in `src/three/builders/landmarksB.ts`; all builders are wrapped by `applyDioramaUpgrade()` in `src/three/builders/dioramaKit.ts`.
+Text-only form reference for the procedural landmark dioramas. Every entry below is drawn from the full Wikipedia plain-text extract for the article named in `src/data/landmarks.ts` (plus one supplementary article on Cape Dutch architecture), fetched on 20 November 2026. Builder names are the `RAW_BUILDERS` keys in `src/three/builders/landmarksB.ts`; every builder is wrapped by `applyDioramaUpgrade()` in `src/three/builders/dioramaKit.ts`.
 
 ## Top 10 highest-impact changes
 
@@ -26,6 +26,7 @@ Source: <https://en.wikipedia.org/wiki/Table_Mountain> · builder `table()` (`la
 **Defining silhouette** A single level plateau, roughly 3 km side to side, on steep cliffs, with lower flanking peaks on either side. At miniature scale it must read as a flat table top, not a normal pointed mountain.
 
 **Signature features to model**
+
 - Level plateau with steep, near-vertical cliff edges all round.
 - Devil's Peak to the east, Lion's Head to the west, Signal Hill further out.
 - Platteklip Gorge cutting a notch through the main cliff face.
@@ -45,6 +46,7 @@ Source: <https://en.wikipedia.org/wiki/Union_Buildings> · builder `union()` (`l
 **Defining silhouette** Two long equal wings joined by a wide semi-circular colonnade, with a dome on each wing. Symmetry and the curved central colonnade are the identifiers.
 
 **Signature features to model**
+
 - Semi-circular colonnade in the middle, backed by a curved central block.
 - Two identical side wings, each ending in a twin-domed tower.
 - Statues on the domes (Atlas holding up the world) and on the central rostrum (Mercury).
@@ -64,6 +66,7 @@ Source: <https://en.wikipedia.org/wiki/Moses_Mabhida_Stadium> · builder `stadiu
 **Defining silhouette** A huge free-spanning steel arch over a low circular bowl, with a translucent roof hung from the arch. The app's split Y-end is a deliberate convention already present in code.
 
 **Signature features to model**
+
 - Free arch 350 m long, rising 105 m; top 106 m above the pitch; 5 × 5 m steel hollow box section.
 - Split into two legs at one end (app convention; Wikipedia describes a single free span and a funicular from the north side).
 - Roof of Teflon-coated glass-fibre membrane, hung from the arch by 95 mm steel cables.
@@ -83,6 +86,7 @@ Source: <https://en.wikipedia.org/wiki/Nelson_Mandela_Bridge> · builder `bridge
 **Defining silhouette** A long, light steel deck carried on two very unequal pylons, high above a rail yard.
 
 **Signature features to model**
+
 - Two pylons, north 42 m and south 27 m high — deliberately different heights.
 - Fan of stays from pylons to a slim deck with two lanes and side walkways.
 - Structural steel with a concrete composite deck; heavier back spans at the banks.
@@ -102,6 +106,7 @@ Source: <https://en.wikipedia.org/wiki/Big_Hole> · builder `hole()` (`landmarks
 **Defining silhouette** A very wide, steep-sided circular void in flat ground, with a dark pool at the bottom. It is a pit, never a mound.
 
 **Signature features to model**
+
 - Circular rim ~463 m wide, perimeter ~1.6 km, on flat ground.
 - Benched/terraced walls descending steeply to a water-filled floor.
 - About 40 m of water has accumulated; roughly 175 m of hole remains visible.
@@ -120,6 +125,7 @@ Source: <https://en.wikipedia.org/wiki/Voortrekker_Monument> · builder `voortre
 **Defining silhouette** A massive square granite block with a domed roof, standing on a hill inside a ring of wagon-shaped stones.
 
 **Signature features to model**
+
 - Solid square mass, 40 × 40 m base, rising to a dome and an oculus at the top.
 - Laager of 64 ox-wagons carved from decorative granite around the base.
 - Four large arched windows in the domed Hall of Heroes; yellow Belgian glass.
@@ -139,6 +145,7 @@ Source: <https://en.wikipedia.org/wiki/Cape_Point> · builder `capePoint()` (`la
 **Defining silhouette** A rugged two-peaked sandstone ridge, with a small lighthouse on the higher peak. The lower, newer light sits on a second shoulder.
 
 **Signature features to model**
+
 - Two peaks on a sandstone ridge rising straight from sea level, the smaller one ~100 m further south.
 - Old lighthouse on the 262 m peak; the working light is much lower, at 87 m.
 - Funicular line climbing from a car park to just below the old lighthouse.
@@ -158,6 +165,7 @@ Source: <https://en.wikipedia.org/wiki/Bo-Kaap> · builder `bokaap()` (`landmark
 **Defining silhouette** A dense hillside of small, bright, flat-fronted houses stepping up a slope above the city.
 
 **Signature features to model**
+
 - Brightly painted facades in pink, red, blue, green and purple.
 - Cape Dutch and Cape Georgian house forms built 1790–1825; some with central gables.
 - Cobblestoned streets climbing the slope of Signal Hill.
@@ -177,6 +185,7 @@ Source: <https://en.wikipedia.org/wiki/FNB_Stadium> · builder `soccer()` (`land
 **Defining silhouette** A vast rounded bowl shaped like an African pot or calabash, with an encircling roof and a ring of fire-like lights at its foot.
 
 **Signature features to model**
+
 - Pot/gourd profile: swollen body, shouldered rim, encircling roof.
 - Mosaic cladding in fire and earthen colours.
 - Continuous ring of lights around the base, simulating fire beneath the pot.
@@ -196,6 +205,7 @@ Source: <https://en.wikipedia.org/wiki/Blyde_River_Canyon> and <https://en.wikip
 **Defining silhouette** Three rounded, grass-covered rock tops with somewhat pointed peaks, standing side by side above a deep green canyon.
 
 **Signature features to model**
+
 - Three near-identical cylindrical/rounded summits with pointed grassy caps.
 - Flat-topped Mapjaneng ("the chief") immediately beside them.
 - Sheer cliffs falling over 700 m to the Lowveld.
@@ -215,6 +225,7 @@ Source: <https://en.wikipedia.org/wiki/Adansonia_digitata> · builder `baobab()`
 **Defining silhouette** An enormous fluted, bottle-shaped trunk topped by a sparse, root-like crown — the "upside-down tree".
 
 **Signature features to model**
+
 - Very broad, fluted or cylindrical trunk with a buttressed, spreading base.
 - Trunk often formed from three to eight fused stems around a hollow core.
 - Deciduous: leafless for about eight months of the year.
@@ -234,6 +245,7 @@ Source: <https://en.wikipedia.org/wiki/Hole-in-the-Wall_(Eastern_Cape)> · build
 **Defining silhouette** A single clean arch punched through a low rock island at the sea's edge — a hole in a wall, not a free-standing arch.
 
 **Signature features to model**
+
 - Tidal island with a natural arch, at the mouth of the Mpako River.
 - Opening cut through layered sandstone and shale by wave action.
 - Large enough for a sailboat to pass beneath.
@@ -253,6 +265,7 @@ Source: <https://en.wikipedia.org/wiki/Castle_of_Good_Hope> · builder `castle()
 **Defining silhouette** A low, star-shaped fort with five pointed bastions and a small bell tower over the main gate.
 
 **Signature features to model**
+
 - Pentagon plan with five bastions: Leerdam, Buuren, Katzenellenbogen, Nassau, Oranje.
 - Built by the Dutch East India Company, 1666–1679, as a stone fortress.
 - Bell tower over the main entrance, built 1684; bell cast in Amsterdam in 1697.
@@ -272,6 +285,7 @@ Source: <https://en.wikipedia.org/wiki/Amphitheatre_(Drakensberg)> · builder `a
 **Defining silhouette** An enormous curved, flat-topped cliff wall with a single very tall, thin waterfall dropping from its rim.
 
 **Signature features to model**
+
 - Cliff face over 5 km long, rising ~1,220 m along its whole length.
 - Broad crescent/amphitheatre curve rather than a straight wall.
 - Tugela Falls plunging ~948 m from the cliff tops in five leaps.
@@ -291,6 +305,7 @@ Source: <https://en.wikipedia.org/wiki/Sun_City_(South_Africa)> · builder `pala
 **Defining silhouette** Only partially documented: the source calls it "The Palace of the Lost City", one of four themed hotels in the Sun City resort. No architectural description is given in the fetched text.
 
 **Signature features to model**
+
 - A themed "lost African kingdom" palace — the resort branding is the only sourced visual cue.
 - Set within a multi-hotel resort beside the Elands River and Pilanesberg.
 - Keep the existing fantasy-palace geometry; do not claim specific towers or gilding as sourced.
@@ -309,6 +324,7 @@ Source: <https://en.wikipedia.org/wiki/Golden_Gate_Highlands_National_Park> · b
 **Defining silhouette** Golden, ochre and orange layered sandstone cliffs and outcrops flanking a valley, with one distinctive free-standing rock.
 
 **Signature features to model**
+
 - Deeply eroded, layered sandstone cliffs and outcrops.
 - Brandwag rock — the park's most notable single formation.
 - Cliffs on both sides of the valley at the Golden Gate dam.
@@ -328,6 +344,7 @@ Source: <https://en.wikipedia.org/wiki/Kruger_National_Park> · builder `kruger(
 **Defining silhouette** Wide, flat savanna with scattered thorn trees and a few low granite kopjes — landscape rather than a single structure.
 
 **Signature features to model**
+
 - Broad mopane and red bush-willow veld, thorn/acacia trees, marula.
 - Granite inselberg (Khandzalive) as the highest point.
 - Dry riverbeds and seasonal waterholes drawing game.
@@ -347,6 +364,7 @@ Source: <https://en.wikipedia.org/wiki/Ponte_City> · builder `ponte()` (`landma
 **Defining silhouette** A very tall cylindrical concrete tower with a large open void down its centre and a neon sign on the roof.
 
 **Signature features to model**
+
 - Circular/cylindrical plan — Africa's first cylindrical skyscraper.
 - Open central "core" running the full height, open to the sky.
 - Wedge-shaped apartments facing both street and atrium.
@@ -366,6 +384,7 @@ Source: <https://en.wikipedia.org/wiki/Boulders_Beach> · builder `boulders()` (
 **Defining silhouette** Sheltered small coves formed among huge rounded granite boulders, with penguins on the sand.
 
 **Signature features to model**
+
 - Inlets between large granite boulders, ~540 million years old.
 - Several small sheltered bays, bordered by indigenous bush above the high-water mark.
 - African penguins nesting there since 1982.
@@ -385,6 +404,7 @@ Source: <https://en.wikipedia.org/wiki/Cape_Agulhas_Lighthouse> · builder `agul
 **Defining silhouette** A round tower painted red with one broad white band, attached to a low keeper's house, on a flat rocky tip.
 
 **Signature features to model**
+
 - Round tower 27 m high, red with a white band.
 - Attached keeper's house, now a museum and restaurant.
 - Lantern gallery at the top; inspired by the Pharos of Alexandria.
@@ -404,6 +424,7 @@ Source: <https://en.wikipedia.org/wiki/Orlando_Power_Station> (redirected from "
 **Defining silhouette** Two tall hyperbolic cooling towers side by side, painted with bold murals, with a platform or bridge between their tops.
 
 **Signature features to model**
+
 - Two concrete cooling towers of a decommissioned coal-fired station.
 - Both painted: one as an advertising billboard, one with the largest mural painting in South Africa.
 - Bungee/BASE platform spanning between the tops; suspension bridge used in film.
@@ -423,6 +444,7 @@ Source: <https://en.wikipedia.org/wiki/Blyde_River_Canyon_Nature_Reserve> (redir
 **Defining silhouette** A rock shelf drilled with round cylindrical holes, crossed by small footbridges where the Treur River meets the Blyde.
 
 **Signature features to model**
+
 - Cylindrical potholes / giant's kettles eroded by sustained kolks in plunge pools.
 - Swirling water in the holes; viewed safely from crags above.
 - Pedestrian bridges connecting the various overlooks.
@@ -442,6 +464,7 @@ Source: <https://en.wikipedia.org/wiki/Augrabies_Falls> · builder `augrabies()`
 **Defining silhouette** A single broad fall dropping into a very deep, narrow red granite gorge in a desolate landscape.
 
 **Signature features to model**
+
 - Main drop around 56 m from the Orange River.
 - Granite gorge 240 m deep and 18 km long — far bigger than the fall itself.
 - Jagged red-orange granite walls; rugged, barren surroundings.
@@ -461,6 +484,7 @@ Source: <https://en.wikipedia.org/wiki/Southern_African_Large_Telescope> · buil
 **Defining silhouette** A large white dome with a wide open shutter showing a hexagonal mirror, plus a tall narrow tower alongside it.
 
 **Signature features to model**
+
 - 91 hexagonal mirror segments, each 1 m inscribed diameter, forming an 11.1 × 9.8 m hexagon.
 - Effective aperture 9.2 m; fixed-altitude (alt-azimuth-free) design.
 - Four-mirror spherical aberration corrector at the top.
@@ -480,6 +504,7 @@ Source: <https://en.wikipedia.org/wiki/Bloukrans_Bridge> · builder `bloukrans()
 **Defining silhouette** A single concrete arch carrying a road deck high over a steep green gorge.
 
 **Signature features to model**
+
 - Concrete arch bridge, 216 m above the Bloukrans River.
 - Central span 272 m; total length 451 m.
 - Carries the N2 on the Garden Route.
@@ -499,6 +524,7 @@ Source: <https://en.wikipedia.org/wiki/Pilanesberg> · builder `pilanesberg()` (
 **Defining silhouette** Three concentric rings of hills rising from flat plains — a broad circular basin, not a sharp cone.
 
 **Signature features to model**
+
 - Ancient volcanic structure, circular in plan, rising from flat surrounding plains.
 - Three concentric ridges or rings of hills; outer ring ~24 km across.
 - Eroded to a cross-section through ancient magma pipes; syenite rocks.
@@ -518,6 +544,7 @@ Source: <https://en.wikipedia.org/wiki/Robben_Island> · builder `robben()` (`la
 **Defining silhouette** A low, flat oval island with a single small cylindrical lighthouse and a pale quarry scar.
 
 **Signature features to model**
+
 - Roughly oval: 3.3 km north–south, 1.9 km wide.
 - Flat, only a few metres above sea level.
 - 1865 lighthouse: cylindrical masonry tower, 18 m high, with lantern gallery and attached keeper's house.
@@ -537,6 +564,7 @@ Source: <https://en.wikipedia.org/wiki/Chapman%27s_Peak> · builder `chapman()` 
 **Defining silhouette** A thin ribbon road carved into a near-vertical cliff above the Atlantic, with the sea immediately below.
 
 **Signature features to model**
+
 - Road hugging the near-vertical western flank of the mountain.
 - Western flank falls sharply for hundreds of metres into the Atlantic.
 - Flat sedimentary rock cap related to Table Mountain; Cape Granite at the base.
@@ -556,6 +584,7 @@ Source: <https://en.wikipedia.org/wiki/Isandlwana> · builder `isandlwana()` (`l
 **Defining silhouette** A single isolating stumpy hill on open grassland — the name refers to its cow-stomach shape.
 
 **Signature features to model**
+
 - Isolated hill, name said to mean "abomasum" (second stomach of the cow) because of its shape.
 - Battle site of 22 January 1879; Zulu victory over a British column.
 - White cairns on the plain marking where soldiers fell (per app copy).
@@ -575,6 +604,7 @@ Source: <https://en.wikipedia.org/wiki/Gariep_Dam> · builder `gariep()` (`landm
 **Defining silhouette** A long curved concrete wall across a gorge, holding a very broad calm reservoir.
 
 **Signature features to model**
+
 - Concrete gravity-arch hybrid: central arch with gravity abutments because the gorge is too wide for a full arch.
 - Wall 88 m high, crest 914 m long, ~1.73 million m³ of concrete.
 - On the Orange River in a gorge at the entrance to the Ruigte Valley.
@@ -594,6 +624,7 @@ Source: <https://en.wikipedia.org/wiki/Cradle_of_Humankind> · builder `maropeng
 **Defining silhouette** A limestone cave landscape with a low visitor centre; the source gives no architectural description of Maropeng itself.
 
 **Signature features to model**
+
 - Complex system of limestone/dolomitic caves; fossils encased in breccia.
 - Maropeng Visitors Centre opened 7 December 2005.
 - Sterkfontein caves and exhibition nearby.
@@ -613,6 +644,7 @@ Source: <https://en.wikipedia.org/wiki/Kingdom_of_Mapungubwe> (redirected from "
 **Defining silhouette** A flat-topped sandstone mesa rising abruptly above scrubland — the elite lived on the summit while people lived below.
 
 **Signature features to model**
+
 - Flat-topped summit where the royal court settled around 1220.
 - Sandstone hills, Kalahari sands and scrubland.
 - Rock shelter with San art on the east side of the hill.
@@ -632,6 +664,7 @@ Source: <https://en.wikipedia.org/wiki/Kgalagadi_Transfrontier_Park> · builder 
 **Defining silhouette** Rolling red dunes with sharp crests and long shadow faces, almost devoid of vegetation.
 
 **Signature features to model**
+
 - Red dunes with sparse vegetation and occasional trees.
 - Dry riverbeds of the Nossob and Auob Rivers.
 - Migratory herds: blue wildebeest, gemsbok, springbok, kudu, hartebeest.
@@ -651,6 +684,7 @@ Source: <https://en.wikipedia.org/wiki/Tsitsikamma_National_Park> · builder `st
 **Defining silhouette** A slender suspension footbridge across a narrow river mouth, with forested gorge behind and rocky shore in front.
 
 **Signature features to model**
+
 - Suspension bridge across the mouth, reached by the Suspension Bridge and Lookout Trail.
 - Indigenous forest and dramatic coastline of the Garden Route.
 - Short steep climb to a lookout above the mouth and camp.
@@ -670,6 +704,7 @@ Source: <https://en.wikipedia.org/wiki/Groot_Constantia> and <https://en.wikiped
 **Defining silhouette** A long, low, symmetrical white manor house with a central gable and thatched roof, fronted by vineyards.
 
 **Signature features to model**
+
 - Cape Dutch-style manor house, estate founded 1685.
 - Central ornate rounded gable (typical of the style, though not universal).
 - Whitewashed walls, thatched roofing, wooden sash windows with external wooden shutters.
@@ -689,6 +724,7 @@ Source: <https://en.wikipedia.org/wiki/Hermanus> · builder `hermanus()` (`landm
 **Defining silhouette** A low cliff-top town above a bay, with whales surfacing just offshore.
 
 **Signature features to model**
+
 - Southern right whales seen from the cliffs June to early December.
 - Cliff path running along the shore (about 12 km, per app copy).
 - Grotto Beach, the largest beach in town.
@@ -708,6 +744,7 @@ Source: <https://en.wikipedia.org/wiki/ISimangaliso_Wetland_Park> · builder `is
 **Defining silhouette** A broad calm estuary and lake framed by forested dunes, with hippos and crocodiles at the water's edge.
 
 **Signature features to model**
+
 - Lake St Lucia estuary, part of Africa's largest estuarine system (per app copy).
 - 280 km of coastline from Mozambique to Mapelane; ~3,280 km².
 - Hippos, crocodiles, elephant, rhino and buffalo.
@@ -727,6 +764,7 @@ Source: <https://en.wikipedia.org/wiki/Sani_Pass> · builder `sani()` (`landmark
 **Defining silhouette** Tight gravel hairpins cut into a very steep escarpment face, ending at a small summit lodge.
 
 **Signature features to model**
+
 - Route climbs from 1,544 m to 2,876 m — a 1,332 m rise.
 - Gradients up to 1:3; steep gravel road with hairpin bends.
 - Only 4x4 vehicles generally allowed.
@@ -746,11 +784,12 @@ Source: <https://en.wikipedia.org/wiki/Richtersveld> · builder `richtersveld()`
 **Defining silhouette** Barren jagged volcanic mountains rising from flat sandy plains, with sparse upright quiver trees.
 
 **Signature features to model**
+
 - Rugged kloofs and high craggy mountains of volcanic rock.
 - From flat sandy coastal plains to mountains up to 1,377 m (Cornellberg).
 - Orange River forms the border with Namibia.
-- Quiver trees / kokerbooms (*Aloidendron ramosissimum*) with umbrella-like crowns.
-- Halfmensboom (*Pachypodium namaquanum*) — "half-person tree".
+- Quiver trees / kokerbooms (_Aloidendron ramosissimum_) with umbrella-like crowns.
+- Halfmensboom (_Pachypodium namaquanum_) — "half-person tree".
 - Succulent and aloe species; arid biodiversity hotspot.
 
 **Materials & palette** Ochre-grey volcanic rock, pale sandy plains, dull green succulents, dark green river strip.
@@ -766,6 +805,7 @@ Source: <https://en.wikipedia.org/wiki/Vredefort_impact_structure> (redirected f
 **Defining silhouette** A broad, low partial ring of rounded hills around a gentle central uplift — the crater itself has been eroded away.
 
 **Signature features to model**
+
 - Central uplift (the "Dome") ~100–120 km across.
 - Remaining partial ring of hills ~70 km in diameter.
 - Original crater estimated 170–300 km across; landscape eroded 7–11 km down.
@@ -785,6 +825,7 @@ Source: <https://en.wikipedia.org/wiki/Hartbeespoort_Dam> · builder `harties()`
 **Defining silhouette** A curved arch dam wall across a narrow valley, with a broad reservoir behind and a cableway to a ridge viewpoint.
 
 **Signature features to model**
+
 - Arch-type dam across the Crocodile River in a valley south of the Magaliesberg.
 - Wall curves in plan; road crosses over the wall through a tunnel.
 - Construction 1916–1923; first overflowed March 1925.
@@ -804,6 +845,7 @@ Source: <https://en.wikipedia.org/wiki/Knysna> · builder `knysna()` (`landmarks
 **Defining silhouette** Two tall, warm-coloured headlands flaring apart to form a narrow, dangerous entrance between a calm lagoon and the open sea.
 
 **Signature features to model**
+
 - Two large headlands made of Peninsula Formation quartzites, known as "The Heads".
 - Large warm-water estuary (Knysna Lagoon) fed by the Knysna River.
 - Narrow, treacherous passage with reef and strong currents (per app copy).
@@ -823,6 +865,7 @@ Source: <https://en.wikipedia.org/wiki/Donkin_Memorial> · builder `donkin()` (`
 **Defining silhouette** A four-sided stone pyramid and a small galleryed lighthouse standing side by side on a low hill — the old Port Elizabeth symbol.
 
 **Signature features to model**
+
 - Four-sided stone pyramid, 10 m high, built in 1820 by Sir Rufane Donkin for his wife Elizabeth.
 - Pyramid stands on a chamfered/stepped plinth and bears an inscription.
 - Lighthouse built 1861 beside it, serving the harbour below.
@@ -839,9 +882,9 @@ Source: <https://en.wikipedia.org/wiki/Donkin_Memorial> · builder `donkin()` (`
 
 ## Sources & limits
 
-- All 43 landmark articles were fetched as full plain-text extracts through the MediaWiki action API (`action=query&prop=extracts&explaintext=1&redirects=1`) on 20 November 2026, plus the supplementary article *Cape Dutch architecture*. Source URLs are linked in each section.
-- Several `wikiTitle` values resolve to different articles: "Orlando Towers" → *Orlando Power Station*; "Bourke's Luck Potholes" → *Blyde River Canyon Nature Reserve*; "Chapman's Peak Drive" → *Chapman's Peak*; "Mapungubwe" → *Kingdom of Mapungubwe*; "Vredefort Dome" → *Vredefort impact structure*; "Maropeng" → *Cradle of Humankind*. Those resolved articles were the ones read.
+- All landmark articles were fetched as full plain-text extracts through the MediaWiki action API (`action=query&prop=extracts&explaintext=1&redirects=1`) on 20 November 2026, plus the supplementary article _Cape Dutch architecture_. Source URLs are linked in each section.
+- Several `wikiTitle` values resolve to different articles: "Orlando Towers" → _Orlando Power Station_; "Bourke's Luck Potholes" → _Blyde River Canyon Nature Reserve_; "Chapman's Peak Drive" → _Chapman's Peak_; "Mapungubwe" → _Kingdom of Mapungubwe_; "Vredefort Dome" → _Vredefort impact structure_; "Maropeng" → _Cradle of Humankind_. Those resolved articles were the ones read.
 - Two landmarks are thinly documented: **Palace of the Lost City** (only described as one of four themed hotel complexes at Sun City) and **Cradle of Humankind / Maropeng** (no architectural description of the visitor centre). Their notes are flagged as low-confidence.
-- Some details in `src/data/landmarks.ts` are **not** in the fetched Wikipedia text — notably the Auwal Mosque founding date, cairns at Isandlwana, Mankwe Lake, the golden rhino, whale length, and quiver-tree specifics at Richtersveld (quiver trees *are* confirmed in the Richtersveld article). These are marked "per app copy" above and should not be presented as Wikipedia-sourced.
+- Some details in `src/data/landmarks.ts` are **not** in the fetched Wikipedia text — notably the Auwal Mosque founding date, cairns at Isandlwana, Mankwe Lake, the golden rhino, whale length, and quiver-tree specifics at Richtersveld (quiver trees _are_ confirmed in the Richtersveld article). These are marked "per app copy" above and should not be presented as Wikipedia-sourced.
 - Wikipedia occasionally disagrees with the app copy on numbers (for example Cape Point lighthouse heights); the Wikipedia figures are used here. Where the source gives no colour (castle, baobab bark, Lost City), no palette claim is made.
 - **These are text references, not photographs.** They describe observable form, style, materials and dimensions, but precise proportions, silhouettes and colour balance still need direct photo comparison before the procedural models can be called faithful. No images were fetched or compared for this document.

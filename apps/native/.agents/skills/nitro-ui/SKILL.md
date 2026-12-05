@@ -3,14 +3,10 @@ name: nitro-ui
 description: Find and use the NitroUI SDK package docs when building features or configuring builds in a NitroUI app.
 ---
 
-From the app root, locate the installed CLI package:
+Run `node scripts/native-docs.mjs --index` from this directory and read the
+`package-docs.md` it prints; it indexes the SDK packages, including optional ones.
 
-```sh
-bun -e 'const manifest = require.resolve("nitro-ui-cli/package.json"); console.log(manifest)'
-```
-
-Read `package-docs.md` next to that manifest to find the SDK packages relevant to the task, including optional packages. Use the package names and descriptions in that index to match the requested feature to its documentation.
-
-Before using a package API, read the relevant sections of its `README.md` next to the resolved package manifest. For packages declared by the app, use `require.resolve("<package>/package.json")` from the app root. For packages provided through the SDK, use `createRequire(cliManifestPath)` from `node:module` to resolve them from the installed CLI, or anchor it at the manifest of the SDK package that declares the dependency.
-
-For a package the app and SDK have not installed, use the versioned npm link in the index to read its README and check the installation and native setup it needs.
+Before using a package API, read its `README.md` next to the resolved package manifest.
+For packages the app declares, `require.resolve("<package>/package.json")` from apps/native
+is enough; for SDK-provided packages, use `createRequire` on the CLI manifest. For a
+package neither has installed, use the versioned npm link in the index.

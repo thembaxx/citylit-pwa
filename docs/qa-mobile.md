@@ -1,8 +1,7 @@
 # Manual QA — touch device
 
-The automated checks (`pnpm lint`, `pnpm test`, `pnpm build`) pass in CI. These
-steps cover the parts that need real hardware, especially touch input and
-renderer quality tiers.
+These steps cover the parts that need real hardware: touch input, PWA lifecycle
+and renderer quality tiers.
 
 ## Setup
 

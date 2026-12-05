@@ -1,11 +1,11 @@
 /**
  * Pure colour / albedo guardrails for the Living Diorama upgrade.
  *
- * Contract source: docs/LANDMARK-RESEARCH.md §1–2, carried forward by
- * docs/SCENERY-UPGRADE.md ("Phase 2 carry-forward"). Numbers here encode the
- * render pipeline described there: ACES filmic, a HalfFloat composer target,
+ * Contract source: docs/LANDMARK-RESEARCH.md §1–2. The numbers here are the
+ * executable form of that contract: ACES filmic, a HalfFloat composer target,
  * renderer tone mapping skipped in render targets, and a miniature pass that
- * applies its own ACES at an effective ~1.8× exposure.
+ * applies its own ACES at an effective ~1.8× exposure. The research page points
+ * here rather than restating these values.
  *
  * IMPORTANT — there is no literal L*25 material floor. The research note that
  * "anything under ~L*25 crushes to black under the vignette" is a warning about

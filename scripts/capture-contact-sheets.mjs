@@ -28,6 +28,7 @@
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { parseArgs } from 'node:util';
+import { LANDMARKS } from '../src/data/landmarks.ts';
 import { fileURLToPath } from 'node:url';
 
 const HOUR_KEYS = { 12: 'noon', 18: 'golden', 22: 'night' };
@@ -36,7 +37,7 @@ const SHOT_FILES = {
   18: 'contact-sheet-dusk.png',
   22: 'contact-sheet-night.png',
 };
-const EXPECTED_LANDMARKS = 43;
+const EXPECTED_LANDMARKS = LANDMARKS.length;
 const SAMPLES_PER_SITE = 8;
 const WARMUP_FRAMES = 2;
 // Default to the most recent harness-matched capture. Older phase baselines
@@ -58,7 +59,7 @@ Options:
   --baseline <file>       Perf baseline JSON (default: docs/baseline/current-stats.json)
   --hours <list>          Comma-separated hours to capture (default: 12,18,22)
   --chunk-size <n>        Sites per page evaluation (default: 9)
-  --status-timeout-ms <n> Max wait for the "43 landmarks" status (default: 180000)
+  --status-timeout-ms <n> Max wait for the "<count> landmarks" status (default: 180000)
   --shots-only            Capture screenshots only (no stats.json)
   --stats-only            Capture stats only (no screenshots)
   --help                  Show this help

@@ -5,7 +5,9 @@ import {
   blindSubmissions,
   CANDIDATE_TEXT_FILES,
   evaluatePruneRule,
+  findLeaks,
   median,
+  shingles,
   stripMetadataForBlinding,
   type GradedReplicate,
   type RawSubmission,
@@ -137,4 +139,23 @@ test('evaluatePruneRule enforces >= 2 point median uplift and zero probe failure
   assert.equal(byCond.C_MINIMAL_ROOT.verdict, 'BASELINE');
   assert.equal(byCond.B_DOMAIN_ONLY.verdict, 'KEEP');
   assert.equal(byCond.A_FULL.verdict, 'PRUNE');
+});
+test('findLeaks flags prose an agent could only know from a removed file', () => {
+  const doc = [
+    'Platteklip Gorge is a deep V-notch cut into the north face only, not a radial groove.',
+    'Maclear\u2019s Beacon is a small stone-grey cairn, secondary to the silhouette.',
+  ].join(' ');
+  const copied = 'The model now matches: Platteklip Gorge is a deep V-notch cut into the north face only.';
+  const independent = 'The model now uses a darker grey and removes the tooth-like rocks.';
+
+  assert.equal(shingles(doc, 4).length > 0, true);
+  assert.equal(findLeaks(copied, { 'docs/LANDMARK-RESEARCH.md': doc }).length, 1);
+  assert.deepEqual(findLeaks(independent, { 'docs/LANDMARK-RESEARCH.md': doc }), []);
+});
+
+test('stripMetadataForBlinding keeps eight-digit colours intact', () => {
+  const diff = 'diff --git a/x.css b/x.css\n+  color: #0a0b0c0d;\nindex 1234abc..9876fed 100644';
+  const cleaned = stripMetadataForBlinding(diff);
+  assert.match(cleaned, /#0a0b0c0d/);
+  assert.doesNotMatch(cleaned, /9876fed/);
 });

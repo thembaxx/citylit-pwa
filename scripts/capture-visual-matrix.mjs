@@ -381,7 +381,7 @@ async function main() {
           mobile: false,
         });
         await cdp.eval(setupEval);
-        const count = await cdp.eval('window.citylitEngine.constructor.LANDMARKS?.length || 43');
+        const count = await cdp.eval('window.citylitEngine.constructor.LANDMARKS?.length');
         for (const hour of [12, 18, 22]) {
           for (let index = 0; index < count; index++) {
             const name = `all-${String(index).padStart(2, '0')}-${hour}-sun-high-desktop`;

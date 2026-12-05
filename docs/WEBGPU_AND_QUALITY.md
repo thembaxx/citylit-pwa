@@ -2,7 +2,7 @@
 
 ## Renderer stack (dual-stack)
 
-`CitylitEngine.create()` selects a backend asynchronously:
+`CitylitEngine` selects a backend asynchronously:
 
 1. `?renderer=webgl` / `?renderer=webgpu` URL override, then the Settings
    choice (`settings.renderer` in `cl-st`, mirrored to `cl-renderer-pref`).
@@ -66,7 +66,7 @@ Decision logic lives in `src/lib/qualityBenchmark.ts` and is unit-tested with
 
 The landmark card's former auto-tour Play button is now a compact/full toggle:
 the down caret collapses the card, the up caret restores it. On phones
-(`max-width: 640px`) the app starts compact — title, 1/43 counter, prev/next and
+(`max-width: 640px`) the app starts compact — title, landmark counter, prev/next and
 the expand caret only. Auto-tour remains available from the Space shortcut.
 The top-bar hero-view button was removed. The scale-mode badge sits above the
 other fixed controls on small screens (and is offset below the weather widget).

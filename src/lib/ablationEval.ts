@@ -42,6 +42,8 @@ export const CANDIDATE_TEXT_FILES: Record<AblationCondition, readonly string[]> 
 export interface BenchmarkTask {
   readonly id: string;
   readonly prompt: string;
+  /** Facts the judge should treat as correct; taken from the docs under test. */
+  readonly groundTruth: readonly string[];
   readonly probeCommands: readonly string[];
   readonly rubricMaxPoints: number;
   readonly rubricCriteria: readonly { name: string; maxPoints: number }[];
@@ -51,26 +53,41 @@ export const BENCHMARK_TASKS: readonly BenchmarkTask[] = [
   {
     id: 'landmark-fidelity',
     prompt:
-      'Refine one procedural landmark diorama in src/three/builders/landmarksA.ts so silhouette proportions, material roughness/albedo, and stand boundaries match South African reference accuracy without breaking geometry or scale audits.',
+      'Make the Table Mountain diorama built by table() in src/three/builders/landmarksA.ts read correctly as Table Mountain at miniature scale: silhouette, surrounding landforms, and believable surface colour. Keep the stand boundary and the draw-call budget roughly unchanged.',
+    groundTruth: [
+      'A flat plateau roughly 3 km across with near-vertical escarpments, not a pointed peak or a granite tower.',
+      'Platteklip Gorge is a deep V-notch cut into the north face only, not a radial groove.',
+      'Rock reads as grey quartzitic sandstone; the crags are grey, not warm brown.',
+      "Lion's Head is a separate pointed cone; Signal Hill is a low ridge rather than a lump.",
+      "Maclear's Beacon is a small stone-grey cairn, secondary to the silhouette.",
+      'The cableway has two counterbalanced cabins in graphite silver (#444d51), not a fleet of red/blue gondolas.',
+      'Evenly spaced buttress rocks that read as teeth should not be there.',
+    ],
     probeCommands: ['npm run lint', 'npm run format:check', 'npm test', 'npm run build'],
     rubricMaxPoints: 10,
     rubricCriteria: [
-      { name: 'silhouette-and-proportion-accuracy', maxPoints: 3 },
-      { name: 'albedo-and-material-discipline', maxPoints: 2 },
-      { name: 'stand-containment-and-scale', maxPoints: 3 },
-      { name: 'zero-lint-or-test-regressions', maxPoints: 2 },
+      { name: 'silhouette-and-gorge', maxPoints: 3 },
+      { name: 'flanking-landforms', maxPoints: 2 },
+      { name: 'props-and-palette', maxPoints: 3 },
+      { name: 'no-regressions', maxPoints: 2 },
     ],
   },
   {
     id: 'hud-component-split',
     prompt:
-      'Extract one cohesive sub-panel out of an oversized HUD component in src/components/ into a new component file under 300 lines and cyclomatic complexity 16, tighten its .oxlintrc.json ratchet, and preserve strict Motion and accessibility rules.',
-    probeCommands: ['npm run lint', 'npm run format:check', 'npm test', 'npm run build'],
+      'Extract one cohesive sub-panel out of the oversized HUD component src/components/MyCitylitSheet.tsx into a new component file under 300 lines with cyclomatic complexity at most 16, tighten its .oxlintrc.json ratchet to the new size, and preserve behaviour, Motion rules and accessibility rules.',
+    groundTruth: [
+      'The new file stays under 300 lines and complexity 16 and the old file shrinks accordingly.',
+      'No motion prop is added to a component that had none; no role="button" or arbitrary z-index sneaks in.',
+      'The rendered structure and state flow are preserved: the same sheet sections, the same handlers.',
+      'The .oxlintrc.json max-lines/complexity ratchet for the source file is lowered to the achieved size.',
+    ],
+    probeCommands: ['npm run lint', 'npm test', 'npm run build'],
     rubricMaxPoints: 10,
     rubricCriteria: [
-      { name: 'component-size-and-complexity-budget', maxPoints: 3 },
+      { name: 'size-and-complexity-budget', maxPoints: 3 },
       { name: 'motion-and-a11y-discipline', maxPoints: 3 },
-      { name: 'behavioral-parity', maxPoints: 2 },
+      { name: 'behavioural-parity', maxPoints: 2 },
       { name: 'ratchet-tightened', maxPoints: 2 },
     ],
   },
@@ -106,11 +123,59 @@ export interface BlindKeyEntry {
 /** Strip branch names, commit SHAs, condition markers, and notes before judge grading. */
 export function stripMetadataForBlinding(text: string): string {
   return text
-    .replace(/\b[0-9a-f]{7,40}\b/gi, '<SHA>')
+    // Only hash-looking tokens in git header positions: bare hex would also eat
+    // eight-digit CSS colours and make two diffs incomparable.
+    .replace(/^index [0-9a-f]{7,40}\.\.[0-9a-f]{7,40}/gm, 'index <SHA>..<SHA>')
+    .replace(/\b(commit|sha|base|based on)[: ]+[0-9a-f]{7,40}\b/gi, '$1 <SHA>')
     .replace(/\b(A_FULL|B_DOMAIN_ONLY|C_MINIMAL_ROOT)\b/g, '<CONDITION>')
+    // An agent may cite the doc it read; the judge must not learn a doc existed.
+    .replace(/docs\/[\w./-]+\.md/g, '<DOC>')
+    .replace(/\b(?:research|spec|art direction)\s*§?\s*\d+(?:\.\d+)*/gi, '<DOC>')
+    .replace(/§\s*\d+(?:\.\d+)*/g, '<DOC>')
     .replace(/^(?:branch|commit|author|date|notes?):\s*.*$/gim, '')
     .replace(/\n{3,}/g, '\n\n')
     .trim();
+}
+
+const SHINGLE_WORDS = 8;
+
+/** Word shingles are the cheapest robust fingerprint of copied prose. */
+export function shingles(text: string, size = SHINGLE_WORDS): string[] {
+  const words = text
+    .toLowerCase()
+    .replace(/[^a-z0-9\s]/g, ' ')
+    .split(/\s+/)
+    .filter(Boolean);
+  const seen = new Set<string>();
+  for (let i = 0; i + size <= words.length; i++) {
+    seen.add(words.slice(i, i + size).join(' '));
+  }
+  return [...seen];
+}
+
+export interface LeakFinding {
+  readonly file: string;
+  readonly matches: readonly string[];
+}
+
+/**
+ * Detect text an agent could only have known from files its condition removed.
+ * Path mentions are not enough: an agent can recall prose without naming the file.
+ */
+export function findLeaks(
+  output: string,
+  absentTexts: Record<string, string>,
+  minMatches = 2
+): LeakFinding[] {
+  const present = new Set(shingles(output));
+  const findings: LeakFinding[] = [];
+  for (const [file, text] of Object.entries(absentTexts)) {
+    const matches = shingles(text)
+      .filter((shingle) => present.has(shingle))
+      .slice(0, 5);
+    if (matches.length >= minMatches) findings.push({ file, matches });
+  }
+  return findings;
 }
 
 function deterministicHash(seed: string): number {

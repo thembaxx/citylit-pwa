@@ -4,6 +4,7 @@ import { mkdir, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import puppeteer from 'puppeteer';
 import { startQaServer } from './qaServer.mjs';
+import { LANDMARKS } from '../src/data/landmarks.ts';
 
 const outDir = path.resolve(process.env.QA_RENDERERS_OUT ?? 'qa-renderers');
 const wait = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
@@ -43,7 +44,7 @@ try {
         // Keep one-time passport onboarding out of deterministic renderer captures.
         localStorage.setItem(
           'cl-vs',
-          JSON.stringify(Array.from({ length: 43 }, (_, index) => index))
+          JSON.stringify(Array.from({ length: LANDMARKS.length }, (_, index) => index))
         );
       });
       page.on('pageerror', (error) => errors.push(`pageerror: ${error.message}`));

@@ -1,54 +1,25 @@
 # Landmark Accuracy & Render Spec — citylit-pwa
 
-Research-backed corrections and colour specs for the 43 procedural three.js landmark
-dioramas in `src/three/builders/landmarksA.ts` and `landmarksB.ts`.
+Research-backed corrections for the procedural three.js landmark dioramas in `src/three/builders/landmarksA.ts` and `landmarksB.ts`.
 
 Every claim below is sourced. Where a model is already right, it says so — the goal is
 recognisability at miniature scale on a screen, not photoreal reconstruction.
 
 ---
 
-## 1. How the renderer actually turns your hex into pixels
+## 1. The authoring contract
 
-This matters more than the reference photo, because the pipeline is **not** a neutral
-sRGB display. Any palette copied straight from a photo will land bright and flat.
+The pipeline and the albedo limits it imposes are executable, not prose:
+`src/lib/albedoAudit.ts` exports `ALBEDO_CONTRACT` (surface ceiling, physical-white
+window, hero luminance band, saturation reduction) with the guards that enforce them,
+and `src/lib/albedoAudit.test.ts` pins their behaviour. Read those constants instead
+of restating numbers here — the hand-copied renderer values that used to live in this
+section had already drifted from the code.
 
-| Stage | Value | Source |
-| --- | --- | --- |
-| Renderer tone mapping | `ACESFilmicToneMapping` | `CitylitEngine.ts:304` |
-| Renderer exposure | `1.08` | `CitylitEngine.ts:305` |
-| Composer target | `HalfFloatType` render target | `CitylitEngine.ts:423-427` |
-| N8AO | `intensity 2.4`, `aoRadius 0.58`, half-res (High on GPU) | `CitylitEngine.ts:433-443` |
-| Bloom | `0.18 / 0.62 / 0.9` | `CitylitEngine.ts:445-453` |
-| Miniature pass | tilt-shift DoF + custom ACES + grade | `postfx.ts:15-120` |
-| Grade | `mix(grey, colour, 1.05)` → **+5 % saturation** | `postfx.ts:62-68` |
-| Split tone | shadows ×`(0.97,0.99,1.05)`, highlights ×`(1.04,1.01,0.96)` | `postfx.ts:66` |
-| Vignette | up to `0.2` by default | `postfx.ts:102` |
-| Final ACES | `c * (toneMappingExposure / 0.6)` → **×1.80** | `postfx.ts:114` |
-
-### The critical consequence
-
-Three.js **skips** renderer tone mapping when drawing into a render target
-(`WebGLRenderer`: tone mapping is only applied to the default framebuffer). The
-composer renders into a HalfFloat target, so materials stay **linear HDR** and the
-miniature pass applies its own ACES at an effective **1.8× exposure**.
-
-Practical rules that follow:
-
-1. **Do not author albedo above ~0.75 sRGB.** At 1.8× a linear 0.75 clip-compresses
-   to a flat near-white and loses all form. Physical whites (lighthouse, penguin
-   breast, foam, PTFE roof) are the deliberate exception — keep those at 0.80–0.88
-   and let bloom carry them.
-2. **Target linear luminance 0.15–0.35** for hero surfaces. In sRGB that is roughly
-   `#6B6B6B` → `#9A9A9A` equivalent *value*, with hue applied on top.
-3. **Author 5–12 % less saturated than the reference photo.** The grade already adds
-   5 % saturation, and the cool-shadow/warm-highlight split will push warm ochres and
-   reds further than you expect.
-4. **Hue is preserved, value is not.** Use the photo for hue and relative
-   relationships; derive value from the rules above.
-5. **Deep shadows read.** Hemisphere ground colour is `#3a2d20` at `0.7`, fill is
-   `#7298c8` at `0.95`, key is warm `#fff5dd` at `3.1` (`CitylitEngine.ts:394-407`).
-   Anything under ~L\*25 crushes to black under the vignette.
+What no constant captures: **hue comes from the reference photo, value comes from the
+contract.** Author 5–12% less saturated than the photo, keep physical whites for the
+few surfaces that should bloom, and never let a "white" structure be the brightest
+thing in the frame by accident.
 
 ### Standing material table
 
@@ -56,17 +27,17 @@ Use the existing helpers in `src/three/builders/primitives.ts` rather than raw
 `MeshStandardMaterial`; they already carry the correct bump/normal plumbing and the
 cache keys that keep draw calls down.
 
-| Surface | Helper | Roughness | Metalness | Notes |
-| --- | --- | --- | --- | --- |
-| Sandstone / granite / basalt | `MStone(c, r, bump)` | 0.90–0.96 | 0.02 | Bump 0.018–0.03 reads at diorama scale |
-| Painted plaster / face brick | `MPlaster(c)` | 0.72–0.82 | 0.02 | Never below 0.55 — gloss looks like plastic |
-| Thatch / raw timber | `MWood(c)` | 0.84–0.94 | 0 | |
-| Concrete (dams, bridges, towers) | `MStone` or `MPlaster` | 0.80–0.88 | 0.02–0.06 | Vertical stain streaks matter more than hue |
-| Asphalt | `MWet('#…', 0.84, 0.15, 0.05, 'plaster')` | 0.84 dry | 0.05 | Keeps the rain reaction |
-| Standing water | `MWater(c, 0.09, 0.25)` | 0.09 | 0.25 | Never use a bright turquoise default |
-| Falls / white water | `MCascade(c, opacity)` | 0.22 | 0.05 | Opacity 0.84–0.90 |
-| Emissive glass / lamps | `G(c, intensity)` | — | — | Already AE-registered |
-| Foliage | `Mc(c)` | 0.88 | 0.02 | Wind-animated + instanced |
+| Surface                          | Helper                                    | Roughness | Metalness | Notes                                       |
+| -------------------------------- | ----------------------------------------- | --------- | --------- | ------------------------------------------- |
+| Sandstone / granite / basalt     | `MStone(c, r, bump)`                      | 0.90–0.96 | 0.02      | Bump 0.018–0.03 reads at diorama scale      |
+| Painted plaster / face brick     | `MPlaster(c)`                             | 0.72–0.82 | 0.02      | Never below 0.55 — gloss looks like plastic |
+| Thatch / raw timber              | `MWood(c)`                                | 0.84–0.94 | 0         |                                             |
+| Concrete (dams, bridges, towers) | `MStone` or `MPlaster`                    | 0.80–0.88 | 0.02–0.06 | Vertical stain streaks matter more than hue |
+| Asphalt                          | `MWet('#…', 0.84, 0.15, 0.05, 'plaster')` | 0.84 dry  | 0.05      | Keeps the rain reaction                     |
+| Standing water                   | `MWater(c, 0.09, 0.25)`                   | 0.09      | 0.25      | Never use a bright turquoise default        |
+| Falls / white water              | `MCascade(c, opacity)`                    | 0.22      | 0.05      | Opacity 0.84–0.90                           |
+| Emissive glass / lamps           | `G(c, intensity)`                         | —         | —         | Already AE-registered                       |
+| Foliage                          | `Mc(c)`                                   | 0.88      | 0.02      | Wind-animated + instanced                   |
 
 Anti-patterns to avoid: `metalness > 0.2` on anything that is not steel or the SALT
 mirror; `roughness < 0.3` on rock or masonry; pure `#ffffff` on large areas; and
@@ -85,8 +56,7 @@ mirror; `roughness < 0.3` on rock or masonry; pure `#ffffff` on large areas; and
    olive (`#5f6b4a`), highveld is straw (`#b0a066`), Karoo is silver-grey
    (`#7a7d6a`), KZN coast is deep saturated green (`#3f6b35`). Differentiate by
    biome, not by taste.
-3. **Sky/atmosphere per biome.** `FogExp2(SKY_COLOR, 0.01)` is global
-   (`CitylitEngine.ts:323`). Tan/red sites (Kgalagadi, Richtersveld, Augrabies) need
+3. **Sky/atmosphere per biome.** `FogExp2(SKY_COLOR, 0.01)` is global. Tan/red sites (Kgalagadi, Richtersveld, Augrabies) need
    a warmer fog tint than coastal sites, or they read as cold and overcast.
 4. **Don't model what a viewer can't resolve at 14 units.** A 0.05-unit window frame
    on a 4-unit building is ~1 px at default framing. Prefer fewer, larger cues.
@@ -98,28 +68,27 @@ mirror; `roughness < 0.3` on rock or masonry; pure `#ffffff` on large areas; and
 
 ## 3. Per-landmark specs
 
-Legend: **Palette** = recommended base albedo (sRGB hex) per role.
-**Model** = what to change in the builder. **Source** = verification.
+Recommended palettes are typed data in `src/data/landmarkPalette.ts` (role → sRGB hex),
+checked against the albedo contract and ratcheted by adoption in
+`src/data/landmarkPalette.test.ts`. **Model** = what to change in the builder.
+**Source** = verification.
 
 ---
 
 ### 3.1 Table Mountain — `table()`
 
 **Verified.** A level, irregular plateau roughly **3 km across** of hard quartzitic
-**Table Mountain Sandstone** — grey upper crags, *not* a granite tower — with
+**Table Mountain Sandstone** — grey upper crags, _not_ a granite tower — with
 near-vertical escarpments and the deep **Platteklip Gorge** notch. Maclear's Beacon is
 an **1865 stone trigonometrical cairn**, commonly cited at 1,086 m. The cableway runs
 **two counterbalanced 65-person Rotair cabins**, not a fleet of coloured gondolas.
 
-**Palette.** sandstone sunlit `#aaa394` · cliff face `#797a73` · fissure `#565d5b` ·
-fynbos `#697051` · cabin graphite `#444d51` · summit gravel `#a89377` ·
-tablecloth cloud `#eef3f8`
-
 **Model.**
+
 - Keep the single flat cap plane — it is the defining silhouette. Do not add summit noise.
 - Deepen Platteklip as a **V-notch cut into the north face only**, not a radial groove.
 - Shift the rock from warm brown toward **grey sandstone**. The grey crags are the
-  site's true colour *and* they separate it from Golden Gate and the Drakensberg.
+  site's true colour _and_ they separate it from Golden Gate and the Drakensberg.
 - Lion's Head should be a **separate pointed cone**; Signal Hill a low ridge, not a lump.
 - Cairn is right; keep it small and stone-grey.
 - Cableway: **two cabins only, graphite-silver** (`#444d51`). Delete the red/blue
@@ -135,15 +104,12 @@ tablecloth cloud `#eef3f8`
 **Verified.** Herbert Baker's symmetrical complex, **285 m long**, with two long wings
 joined by a **semicircular colonnade** and twin **domed clock towers**. The visible
 façades are **light creamy sandstone** above granite — the 14 million bricks were used
-*inside* office walls, which is why "honey-gold face brick" reads wrong outdoors. Roofs
+_inside_ office walls, which is why "honey-gold face brick" reads wrong outdoors. Roofs
 are **red clay tile** from Vereeniging; three broad terraced gardens descend from the
 amphitheatre.
 
-**Palette.** sandstone light `#c5af8a` · sandstone shade `#91816b` · pale trim `#d6c5a4` ·
-terracotta roof `#a96345` · stone dome `#b9a888` · garden green `#66704a` ·
-flag `#007749`
-
 **Model.**
+
 - **Domes are stone-coloured, not verdigris copper.** Replace `cu = M('#4f9e8c')` with a
   warm pale stone `#b9a888` plus vertical ribbing. This is the clearest single error.
 - The exterior is sandstone, not orange brick — pull the wall colour toward `#c5af8a`.
@@ -163,11 +129,8 @@ high** — roughly twice the bowl height — and the roof is **46,000 m² of PTF
 glass-fibre membrane**, translucent when lit. Seating deliberately fades from
 **blue-green at the bottom to ivory at the top**, evoking sea meeting beach.
 
-**Palette.** PTFE roof `#dce1df` · arch aluminium `#c6cecf` · concrete columns `#909ba0` ·
-maritime seat teal `#437783` · seat ivory `#e2dfd2` · red SkyCar `#b94838` ·
-pitch `#3b8a47`
-
 **Model.**
+
 - The arch must stay **~2× bowl height** and read exceptionally slender. Currently good.
 - Bifurcate only the **southern** end into two gateway legs; the northern leg is one
   continuous SkyCar line.
@@ -189,10 +152,8 @@ exactly two unequal pylons — **42 m north, 27 m south** — over 42 railway li
 unequal heights exist because those were the only structurally suitable support
 positions. Slender composite deck with illuminated handrails and glass pedestrian infill.
 
-**Palette.** pylon white `#d4d9d8` · cable stay `#bcc6c8` · asphalt `#41474b` ·
-rail-yard steel/gravel `#6e6960` · city towers `#657580` · lamp warm `#ffd79a`
-
 **Model.**
+
 - Unequal pylons are correct — **north ≈ 1.55× south**. Keep, and exaggerate slightly.
 - Fan the stays **narrowly** toward both deck directions. It is cable-stayed: do not add
   a suspension main cable or hangers.
@@ -212,11 +173,8 @@ was originally a flat-topped hill. Debris has since filled it to ~215 m, and abo
 prominent grey rock faces** — not uniform red-brown kimberlite. Water reads bright teal
 in sun and near-black green in shadow.
 
-**Palette.** ochre upper ground `#a68b61` · grey cliff `#787973` · shadowed lower wall
-`#4a4a46` · sunlit water `#177c77` · shadowed water `#173d3d` · rust steel `#8d4e38` ·
-museum wall `#e3d9c2`
-
 **Model.**
+
 - Add **grey rock faces below the ochre benches**. The current warm gradient is too
   uniform, and the grey lower walls are a genuine identifying feature.
 - Water: teal `#177c77` on the sunlit side, near-black `#173d3d` in shadow. A single
@@ -238,10 +196,8 @@ band. Encircled by a laager of **64 wagons** (313 m of wall) in cement/marble/bl
 terrazzo. The four exterior corners carry **statues** of Retief, Pretorius, Potgieter and
 an unnamed leader — not towers. Van Wouw's bronze is a woman with **two children**.
 
-**Palette.** warm granite `#9d8f78` · recessed stone `#685f52` · upper trim `#b6a58a` ·
-yellow glass `#b69c55` · dark bronze `#4d5548` · plaza `#b5a486`
-
 **Model.**
+
 - Keep the wagon laager — it is the identity. It is instanced, so go to the full **64**.
 - **The four corners carry statues, not towers.** Currently modelled as corner columns
   with caps; convert them to low statue/buttress markers so they stop reading as turrets.
@@ -262,11 +218,8 @@ square masonry lighthouse with a white lantern**, commissioned 1919 at ~87 m on 
 Point — it was moved lower because cloud obscured the original. The Flying Dutchman
 funicular runs 585 m and climbs 87 m to just below the old light.
 
-**Palette.** aged whitewash `#d9d5c5` · iron cap `#343c3d` · lamp `#fff3b0` ·
-cliff/fynbos olive-grey `#73755d` · sea storm `#28627c` · sea shallow `#3fa3b5` ·
-Dias sand `#c8b793`
-
 **Model.**
+
 - Two lighthouses at different heights: **correct**, and it is the best detail here.
 - The old light should read **cast iron**: a slimmer, darker drum with a white lantern.
   It is currently too whitewashed and cone-heavy.
@@ -289,11 +242,8 @@ moulded parapets, sash windows and doors; the bright paint is largely a **late-2
 tradition**. Auwal Mosque (Dorp Street, 1794) has **one square-tiered minaret** in muted
 olive-green plaster with white bands and reddish shutters — **there is no large green dome**.
 
-**Palette.** coral `#d94b64` · golden `#c7a43a` · turquoise `#30a5ac` ·
-warm-white trim `#f1e6d2` · mosque sage `#9a9c7a` · cornice shadow `#b8a992` ·
-roof slate `#4a5058`
-
 **Model.**
+
 - Build **one connected, staggered terrace** with alternating saturated houses — not
   scattered detached cottages. The continuous frontage is what makes it read as Bo-Kaap.
 - Make **straight parapets dominant**; use curved Cape Dutch gables only occasionally.
@@ -319,10 +269,8 @@ substantial **cream and grey-brown** areas — it is not uniformly terracotta. *
 charcoal vertical lines** articulate the bowl, with a warm ring of light below evoking fire
 under the pot. Roof is pale sand/off-white with a dark rim.
 
-**Palette.** hero terracotta `#b77a54` · pale ochre-sand `#c99a6b` · rust `#944d3e` ·
-ribs/rim `#343536` · roof membrane `#d5c5a6` · cream panel `#cdbfa4`
-
 **Model.**
+
 - Keep the calabash lathe form — it is correct and is the identity.
 - Replace the uniformly terracotta mosaic with an **irregular rectangular patchwork**
   including cream and grey-brown panels. Uniform terracotta is the colour error.
@@ -346,10 +294,8 @@ is **Mapjaneng**, "the chief". Stepped rust, buff and grey-brown rock beds sit u
 rounded green crowns; slopes are heavily forested. The characteristic view includes the
 Blyde Dam far below in deep green-teal.
 
-**Palette.** cliff ochre `#aa6b48` · bedding buff `#c0a078` · crown grass `#627640` ·
-forest `#3b613b` · water `#4f7c77` · rock shadow `#6d4a33`
-
 **Model.**
+
 - Three **unequal** rounded/conical buttresses emerging from **one forested ridge** — not
   three isolated cylinders. The shared ridge is what makes the formation legible.
 - **Make the three crowns rounded and gently pointed.** The current flat mushroom caps are
@@ -366,16 +312,14 @@ forest `#3b613b` · water `#4f7c77` · rock shadow `#6d4a33`
 
 ### 3.11 Baobab — `baobab()`
 
-**Verified.** *Adansonia digitata* has a massive cylindrical/fluted trunk with a flared
+**Verified.** _Adansonia digitata_ has a massive cylindrical/fluted trunk with a flared
 buttressed base and normally **smooth grey bark** — silver-taupe to pinkish-grey, with dark
 furrows. Copper is only a warm undertone. It stays **leafless roughly eight months a year**.
 Sagole is South Africa's largest intact baobab (20.5 m high, 10.8 m trunk diameter,
 38.2 m crown); the famous Sunland specimen collapsed and died in 2016–17, so model Sagole.
 
-**Palette.** bark `#9a8b82` · sunlit bark `#b7a29a` · furrow `#71635b` ·
-leaf `#6d8d45` · dry veld `#b09a58` · burl `#857468`
-
 **Model.**
+
 - Trunk girth is the whole point — currently good. Add **multi-lobed irregularity** and a
   short flared root base.
 - **5–8 massive, unequal branches** spreading broadly, ending in blunt upward twig
@@ -397,10 +341,8 @@ mouth, ~8 km south of Coffee Bay, reachable on foot at low tide. The silhouette 
 opening sits at water level and is wide enough for a sailboat. Dry faces are umber/ochre
 with darker shale beds; wet lower rock approaches black.
 
-**Palette.** rock ochre `#95724f` · wet umber `#5d5047` · grassy cap `#536d3f` ·
-sea `#497b81` · foam `#d6e3dd` · shale band `#6b5a4a`
-
 **Model.**
+
 - Keep a genuine **see-through opening at water level** — it is the primary recognition cue.
 - Rebuild the mass as an **extended cliff wall with an irregular grassy plateau** and
   visible horizontal ledges. The current arch is too symmetric and too "stack-like".
@@ -410,7 +352,7 @@ sea `#497b81` · foam `#d6e3dd` · shale band `#6b5a4a`
   the nearby settlement as entirely thatched huts.
 - Remove tropical palms.
 
-**Source.** [Hole-in-the-Wall (Eastern Cape)](https://en.wikipedia.org/wiki/Hole-in-the_Wall_(Eastern_Cape)); Commons: [Hole In The Wall](https://commons.wikimedia.org/wiki/File:Hole_In_The_Wall.jpg).
+**Source.** [Hole-in-the-Wall (Eastern Cape)](<https://en.wikipedia.org/wiki/Hole-in-the_Wall_(Eastern_Cape)>); Commons: [Hole In The Wall](https://commons.wikimedia.org/wiki/File:Hole_In_The_Wall.jpg).
 
 ---
 
@@ -423,11 +365,8 @@ stone and brick** — the ochre-yellow with pale trim belongs especially to the 
 De Kat façade, columns and balcony. The moat combines **grass-covered banks with a
 water-filled canal**.
 
-**Palette.** De Kat ochre `#c9a353` · weathered outer stone `#887c69` · pale trim `#e1d8bd` ·
-brick parapet `#635049` · moat water `#4f6b6e` · grass bank `#71805c` ·
-roof terracotta `#8a4932`
-
 **Model.**
+
 - **Do not paint the entire outer wall yellow.** Exterior curtains are stone/brick
   (`#887c69`); reserve ochre `#c9a353` for the De Kat façade inside the courtyard and for
   trim. This inverts the current treatment.
@@ -449,10 +388,8 @@ roof terracotta `#8a4932`
 sandstone, with the multi-stage **Tugela Falls** (948 m, five drops) below. Alpine
 grassland, bright green in summer.
 
-**Palette.** basalt `#687169` · basalt light `#8d938b` · basalt shadow `#4e554f` ·
-summer grass `#78a84e` · tussock `#8d8746` · falls `#82b6ba` · foam `#e8f6ff`
-
 **Model.**
+
 - **This is currently modelled as brown sandstone and should be grey-green basalt.**
   That is the single biggest colour error in the file. Replace
   `bandCols = ['#5d4a3a','#6b563f','#7a6047','#67503a']` with a grey family.
@@ -461,7 +398,7 @@ summer grass `#78a84e` · tussock `#8d8746` · falls `#82b6ba` · foam `#e8f6ff`
   sheet.
 - Remove the alpine trees scattered at the base; that's not Drakensberg foothill.
 
-**Source.** [Amphitheatre (Wikipedia)](https://en.wikipedia.org/wiki/Amphitheatre_(Drakensberg)); [Tugela Falls](https://en.wikipedia.org/wiki/Tugela_Falls).
+**Source.** [Amphitheatre (Wikipedia)](<https://en.wikipedia.org/wiki/Amphitheatre_(Drakensberg)>); [Tugela Falls](https://en.wikipedia.org/wiki/Tugela_Falls).
 
 ---
 
@@ -471,17 +408,15 @@ summer grass `#78a84e` · tussock `#8d8746` · falls `#82b6ba` · foam `#e8f6ff`
 conical spire roofs** with **gold finials**, symmetric wings around a taller central
 cluster, pools and palms.
 
-**Palette.** stone `#b8a581` · stone shadow `#8f7d5e` · teal roof `#2f8b8c` ·
-teal deep `#246f70` · gold finial `#c9a54b` · pool `#52a8b0` · planting `#6d964c`
-
 **Model.**
+
 - Teal cones + gold tips: correct, and they are the identity. Keep, but desaturate
   the teal ~10 % — it currently reads tropical-toy.
 - Remove the crenellations if present; this is a fantasy hotel, not a castle.
 - Increase symmetry — the real building is strongly axial.
 - Keep the water feature; make it turquoise and not sky-blue.
 
-**Source.** [Sun City (Wikipedia)](https://en.wikipedia.org/wiki/Sun_City_(South_Africa)); [official Palace page](https://www.suninternational.com/palace/).
+**Source.** [Sun City (Wikipedia)](<https://en.wikipedia.org/wiki/Sun_City_(South_Africa)>); [official Palace page](https://www.suninternational.com/palace/).
 
 ---
 
@@ -490,10 +425,8 @@ teal deep `#246f70` · gold finial `#c9a54b` · pool `#52a8b0` · planting `#6d9
 **Verified.** Maluti/Clarens **sandstone** cliffs in ochre-gold-orange with red
 mudstone bands; **Brandwag Buttress** is the mushroom-shaped icon. Highveld grassland.
 
-**Palette.** sandstone gold `#c99559` · orange shadow `#b77b43` · red band `#a7674f` ·
-grass `#a4a35e` · stream `#6e9e9b`
-
 **Model.**
+
 - Add the **mushroom cap over a narrower stem** for the main buttress — currently the
   rocks are generic cones.
 - Add large, sparse horizontal red bands; currently too uniformly golden.
@@ -509,10 +442,8 @@ grass `#a4a35e` · stream `#6e9e9b`
 reddish-brown**, large triangular ears, concave back. Umbrella thorn acacias with
 flat wide crowns. Golden grass, muddy waterholes.
 
-**Palette.** elephant grey `#817466` · dust coat `#a77857` · acacia leaf `#647d52` ·
-grass `#bea861` · water `#6f9491` · ivory `#c0ac83`
-
 **Model.**
+
 - **Vary elephant colour per animal** — one dusty red, one grey, one darker. Flat
   grey for every elephant is the main inaccuracy.
 - Ears are too small relative to the head; enlarge ~20 %.
@@ -529,10 +460,8 @@ grass `#bea861` · water `#6f9491` · ivory `#c0ac83`
 tightly repeated balcony bands, weathered grey-brown concrete. Rooftop signage is
 currently **VodaPay red**.
 
-**Palette.** concrete `#8a8172` · balcony band `#a29785` · glazing recess `#607477` ·
-sign red `#d74444` · ground `#8e8b62`
-
 **Model.**
+
 - The open core must stay visible. Currently the inner cylinder is present — good.
   Do not cap the top with a solid disc.
 - Sign: keep red but drop the rainbow HSL cycling. Pin to `#d74444`.
@@ -549,11 +478,8 @@ sign red `#d74444` · ground `#8e8b62`
 False Bay inlets. African penguins: black back and mask, white breast with an
 inverted horseshoe band, **pink bare skin above the eye**, black feet.
 
-**Palette.** granite `#8d8c82` · granite light `#b0a698` · sea `#599eab` ·
-penguin black `#343a3a` · penguin white `#d5d2c4` · eye patch `#d0919b` ·
-scrub `#73865e`
-
 **Model.**
+
 - Penguins are the whole point. Currently `#f4f4f2` breast, `#1b1d22` back,
   `#e8903a` (orange) beak/feet. **Feet should be black/dark**, and add the pink
   eye patch — that's the species tell.
@@ -571,10 +497,8 @@ scrub `#73865e`
 different large mural (portrait/community imagery), linked by a Skyviews platform
 used for bungee. Surrounding colourful township houses and lattice pylons.
 
-**Palette.** concrete `#a4a798` · mural teal `#458f96` · mural ochre `#be8655` ·
-mural coral `#b85e50` · grass `#80965b` · steel `#6a7478`
-
 **Model.**
+
 - Two towers must have **different murals**. Currently `coolingTowerMural(seed)` is
   called per tower, so this may already differ — verify the seed actually varies.
 - Murals are too abstract (four flat rectangles). Add at least one recognisable
@@ -593,11 +517,8 @@ gorge; massed vertical-jointed granite, not a thin curtain. Water is silt-grey t
 olive-brown, foam brilliant white. Quiver trees: golden-brown scaly bark, blue-green
 rosettes.
 
-**Palette.** granite shadow `#796b60` · granite mid `#9a7660` · granite sun `#b88a65` ·
-silt water `#7e8a7d` · foam `#dcddd1` · bark `#bda474` · rosette `#65745d` ·
-flower `#c5a447`
-
 **Model.**
+
 - **Water colour is the main error** — currently bright turquoise `#3aa6bd`. Change
   to silt olive-grey `#7e8a7d`.
 - One dominant irregular fall + 2–4 subordinate chutes. Currently three near-equal
@@ -615,10 +536,8 @@ flower `#c5a447`
 dome** of aluminium panels with a broad shutter. Tall rectangular building below.
 Separate narrow **CCAS alignment tower**. Karoo scrub surroundings.
 
-**Palette.** cladding `#d4d5ce` · dome panel `#aebfc4` · seam `#78868b` ·
-structure `#647479` · mirror `#819eaa` · soil `#a88462` · scrub `#73795f`
-
 **Model.**
+
 - **The exterior is not mirror-tiled or geodesic.** Currently six torus rings imply a
   ribbed dome — acceptable as panel seams, but remove any suggestion of exposed mirror.
 - Emphasise **box base + half dome + thin CCAS mast** as one silhouette.
@@ -634,10 +553,8 @@ structure `#647479` · mirror `#819eaa` · soil `#a88462` · scrub `#73795f`
 **Verified.** 451 m long, **272 m concrete arch span**, **216 m above the Bloukrans
 River**, with vertical spandrel piers and a bungee catwalk at midspan. Forested gorge.
 
-**Palette.** sunlit concrete `#aaada6` · stained concrete `#858d86` · asphalt `#646b66` ·
-forest `#596f53` · foliage light `#7d8b5f` · river `#72968c` · mist `#cfd7ce`
-
 **Model.**
+
 - Preserve the **272:216 span-to-height ratio** — the arch must look high, not flat.
 - Extend the deck on approach piers beyond the central arch.
 - No suspension towers or cables: stays seen in construction photos were temporary.
@@ -653,10 +570,8 @@ forest `#596f53` · foliage light `#7d8b5f` · river `#72968c` · mist `#cfd7ce`
 hill rings, with **Mankwe Dam** in the central lowland. Red syenite and pale foyaite
 outcrops. Not a volcanic crater.
 
-**Palette.** syenite `#a27c61` · pale outcrop `#b89d7b` · hillside olive `#7a8059` ·
-canopy `#647354` · dry grass `#b6a06d` · water `#748f8b` · reflection `#9aada2`
-
 **Model.**
+
 - Build **several broken nested arcs**, not one steep crater wall. Currently the lathe
   produces a single ring — this is the key structural fix.
 - Central lake should be irregular with visible shoreline shelves.
@@ -675,10 +590,8 @@ Prison: four H-block sections plus a U-shaped isolation block, five watchtowers,
 double fencing. Limestone quarry inland **south-west of Murray's Bay Harbour**. Low,
 flat, wind-clipped island.
 
-**Palette.** tower white `#d5d4c7` · lantern red `#a35c4c` · daymark black `#606862` ·
-prison buff `#aa987a` · limestone `#c3bba3` · scrub `#79836a` · sea `#6c929c`
-
 **Model.**
+
 - **The lantern is red, not dark grey.** Change `dk` on the lantern gallery.
 - **Add the black vertical daymark stripe** on the tower; it's the identifying feature.
 - **Remove the star-shaped fort.** Robben Island's prison is H/U blocks; the pentagon
@@ -696,10 +609,8 @@ prison buff `#aa987a` · limestone `#c3bba3` · scrub `#79836a` · sea `#6c929c`
 road's altitude). Narrow asphalt ribbon under enormous warm fractured orange-brown
 cliffs, dropping to the Atlantic. Stone parapets and net catch-fences.
 
-**Palette.** sandstone `#b18460` · granite `#918c7c` · rock shadow `#706c61` ·
-asphalt `#636a64` · parapet steel `#a1a79e` · fynbos `#798365` · Atlantic `#638d9d`
-
 **Model.**
+
 - Compose **two sweeping parallel ribbons**: cliff road and shoreline.
 - Use large angular slabs and overhangs, not a smooth wall.
 - Include one half-tunnel/canopy and one dark mesh catch-fence panel.
@@ -715,10 +626,8 @@ asphalt `#636a64` · parapet steel `#a1a79e` · fynbos `#798365` · Atlantic `#6
 flat-topped hill** (the "Sphinx"). White-painted cairns mark **communal burial
 trenches**, not individual graves.
 
-**Palette.** cliff base `#8b7d69` · warm rock `#a18868` · deep band `#716c5d` ·
-summer grass `#858f64` · dry grass `#b7a36f` · soil `#988366` · cairns `#d7d6c8`
-
 **Model.**
+
 - Hill must be **stepped with a long lower shoulder**, not conical.
 - Cairns in **irregular groups of varied size**, not rows.
 - Scale up a few cairns so they read at miniature scale.
@@ -734,10 +643,8 @@ summer grass `#858f64` · dry grass `#b7a36f` · soil `#988366` · cairns `#d7d6
 914 m crest**, double-curvature arch-gravity hybrid. **Six radial spillway gates,
 three on each flank**. Weathered grey/tan concrete.
 
-**Palette.** concrete light `#aaa99e` · concrete mid `#8c8d83` · stains `#777c72` ·
-gate steel `#7b8584` · reservoir `#668e9d` · hills `#a0805f`
-
 **Model.**
+
 - Long curved crest is correct — preserve it.
 - **Gates should be on both flanks**, not a single central row. Currently six gates
   spread over an arc — verify they read as two groups of three.
@@ -755,10 +662,8 @@ gate steel `#7b8584` · reservoir `#668e9d` · hills `#a0805f`
 with the museum below ground, rust-ochre and pale-grey concrete, dark glazing and
 upright concrete "bone" fins.
 
-**Palette.** turf `#858a5b` · dry grass `#aca57c` · ochre concrete `#9b624c` ·
-pale concrete `#aaa394` · shaded concrete `#79786e` · glass `#60777d`
-
 **Model.**
+
 - Make the mound **asymmetric**, not a hemisphere.
 - Cut one dark entrance.
 - Add **upright concrete fins** — they are the recognisable motif.
@@ -774,10 +679,8 @@ pale concrete `#aaa394` · shaded concrete `#79786e` · glass `#60777d`
 sandstone cliffs, terraces and a flat summit roughly 300 m long. Buff-gold sandstone
 dominates; mopane veld and baobabs surround it.
 
-**Palette.** sandstone `#ba9369` · buff band `#c6ab82` · ochre face `#a87855` ·
-crevice `#675b4d` · soil `#9f8866` · mopane `#737d50` · baobab bark `#8c8171`
-
 **Model.**
+
 - **Scale is the biggest error**: the model's 3.5-unit mesa on a 15-unit base implies
   a much taller hill than 30 m. Flatten it and widen the summit.
 - Use 2–3 broken terrace levels, not uniform striped sides.
@@ -795,10 +698,8 @@ crevice `#675b4d` · soil `#9f8866` · mopane `#737d50` · baobab bark `#8c8171`
 from iron-oxide coatings on quartz. Camel thorn trees, straw grass, gemsbok and
 springbok. Slip faces look deeper red because of illumination.
 
-**Palette.** lit sand `#d78655` · dune red `#c96e45` · shaded sand `#9e5039` ·
-pale interdune `#c8af89` · straw `#b4a170` · scrub `#858764`
-
 **Model.**
+
 - Form **long parallel dune ribbons**, not repeated sinuous mounds.
 - Grass the upper and lower slopes; keep slip faces bare.
 - Remove lush green carpet; use straw and grey-green.
@@ -812,10 +713,8 @@ pale interdune `#c8af89` · straw `#b4a170` · scrub `#858764`
 **Verified.** 77 m suspension bridge (1969, plus two more in 2006) across a narrow
 forested gorge. Decking is weathered grey-brown, cables fine, water **dark tannin**.
 
-**Palette.** boards `#99846a` · board light `#b6a58c` · cable `#abb2af` ·
-dark steel `#626b6b` · forest `#526f4c` · rock `#a18d72` · tannin water `#4c5147`
-
 **Model.**
+
 - **Water is tannin brown-green, not turquoise.** Currently `MWater('#3394b4')` —
   change to `#4c5147`.
 - Near-horizontal deck with subtly sagging main cables and mesh sides.
@@ -832,10 +731,8 @@ dark steel `#626b6b` · forest `#526f4c` · rock `#a18d72` · tannin water `#4c5
 central gable**, additional end gables, charcoal/grey-brown thatch, dark-green
 shutters and multi-pane sash windows, framed by oaks and contour vineyards.
 
-**Palette.** whitewash `#ddd9cb` · shaded plaster `#c1c1b3` · thatch `#716b60` ·
-fresh thatch `#94836a` · shutters `#526452` · vines `#74804e` · soil `#b69b77`
-
 **Model.**
+
 - The **central sculpted gable is the recognition anchor** — make it larger and
   more curvilinear than the wings'.
 - **Thatch should be grey-charcoal, not warm brown.** Current `#6f5a33` is too warm.
@@ -851,10 +748,8 @@ fresh thatch `#94836a` · shutters `#526452` · vines `#74804e` · soil `#b69b77
 **Verified.** Southern right whales: **stocky black/charcoal bodies, callosities on
 the head, no dorsal fin**, broad flippers. Walker Bay, winter/spring.
 
-**Palette.** whale `#3d4547` · wet highlight `#5a6362` · callosity `#c9c6b4` ·
-belly `#b8bbb2` · ocean `#507d91` · shallows `#62969d` · foam `#d5e1da`
-
 **Model.**
+
 - Whale currently `#424c58` with a `#38424e` fluke. Darken toward `#3d4547` and add
   **irregular pale callosity patches on the head**.
 - Remove any dorsal fin — this is the species tell.
@@ -869,10 +764,8 @@ belly `#b8bbb2` · ocean `#507d91` · shallows `#62969d` · foam `#d5e1da`
 **Verified.** Papyrus wetlands, forested dunes and a shallow, variable estuary.
 Hippos usually show only backs, ears and eyes; water is grey-brown, not deep teal.
 
-**Palette.** estuary `#748783` · silty `#8b9178` · hippo `#79756d` · wet hide `#5d625d` ·
-pink-brown skin `#aa8c82` · papyrus `#879669` · forest `#536f4e`
-
 **Model.**
+
 - Hippos: only backs/ears/eyes above water, not whole bodies on land.
 - Papyrus: narrow stems with **starburst/umbrella seed heads**.
 - Water should be grey-brown `#748783`, not `#28859b`.
@@ -888,11 +781,8 @@ pink-brown skin `#aa8c82` · papyrus `#879669` · forest `#536f4e`
 mixed tar/gravel. Lodge at 2,874 m has **grey corrugated roofing, pale masonry and
 one red-timber gable**.
 
-**Palette.** road `#c4ad85` · dry tussock `#a79a69` · olive grass `#85855e` ·
-basalt `#6b6b60` · weathered rock `#8f8370` · lodge masonry `#b0a58d` ·
-red gable `#99513f` · snow `#d8dad2`
-
 **Model.**
+
 - Lodge roof should be **grey corrugated, with a red gable** — currently `#a8452a`
   red roof. Change roof to `#8c8f88`, add one red gable panel.
 - Road must be visibly **pale and narrow**; currently `#8a7456` is too dark.
@@ -908,10 +798,8 @@ red gable `#99513f` · snow `#d8dad2`
 quiver trees with **dichotomous candelabra branching** and **terminal succulent
 rosettes** — not flat acacia crowns.
 
-**Palette.** ochre rock `#ac7958` · tan `#bc9672` · rust `#925f49` · grey stone `#827c72` ·
-ground `#b29c7e` · golden bark `#c0a064` · leaves `#7b8060`
-
 **Model.**
+
 - Quiver crowns: **repeat the fork** and terminate in compact rosettes. Currently a
   flat disc cap — this is the main silhouette error.
 - Mix sharp ridges with chaotic boulder piles.
@@ -927,10 +815,8 @@ ground `#b29c7e` · golden bark `#c0a064` · leaves `#7b8060`
 180–300 km impact structure. Surviving **concentric ridges** from differential
 erosion. Rolling grassland, farms, the Vaal River — not a fresh bowl crater.
 
-**Palette.** grass `#848a57` · dry pasture `#aca277` · granite `#857f72` ·
-quartzite ridge `#aaa18d` · wooded ridge `#586b4d` · Vaal `#657f82`
-
 **Model.**
+
 - Central uplift **plus 2–3 broken concentric ridges**; a soft dome alone is
   insufficient.
 - Arc the Vaal through a ridge gap.
@@ -947,10 +833,8 @@ quartzite ridge `#aaa18d` · wooded ridge `#586b4d` · Vaal `#657f82`
 and a distinctive **Victory Arch**. Reservoir water olive, often covered in
 **water-hyacinth mats**. Modern cableway cars are smoked glass with green edging.
 
-**Palette.** concrete `#aaa291` · stains `#817d6e` · recess `#666b66` ·
-water `#778878` · hyacinth `#82934f` · pylon `#c3c5bb` · cabin green `#4f8c7d`
-
 **Model.**
+
 - Add the **Victory Arch** — it is a stronger identifier than the wall curvature.
 - Model hyacinth as **separate irregular floating patches**, not water colour.
 - Cable car: current red/blue gondolas are outdated; use smoked glass + green edge.
@@ -966,10 +850,8 @@ water `#778878` · hyacinth `#82934f` · pylon `#c3c5bb` · cabin green `#4f8c7d
 with sea caves at the **eastern** base, dense indigenous forest on top, a white
 beacon, and mostly **neutral white/grey** houses — not brightly coloured cottages.
 
-**Palette.** cliff ochre `#b58d66` · pale rock `#ccac82` · rock shadow `#877561` ·
-scrub `#637850` · forest `#4f6748` · lagoon `#568592` · turquoise `#70a1a3`
-
 **Model.**
+
 - Make the two headlands clearly **different heights and shapes**.
 - Carve caves at the eastern base only.
 - Houses should be `#e8e4da` / `#c9c6bd`, not the current multicolour set.
@@ -985,10 +867,8 @@ scrub `#637850` · forest `#4f6748` · lagoon `#568592` · turquoise `#70a1a3`
 adjacent **1861 lighthouse** (white, tapered, gallery + red lantern); South Africa's
 largest flag; Victorian terrace cottages below.
 
-**Palette.** pyramid stone `#8d806e` · lighter masonry `#a99b86` · lighthouse `#dbd7cb` ·
-lantern red `#88483f` · lawn `#818455` · cottage rust `#a06f62` · flag green `#3d7257`
-
 **Model.**
+
 - Pyramid proportions are close — keep the stepped plinth.
 - Lighthouse lantern should be **red**, currently `dk` dark grey.
 - Enlarge the flag; it's advertised as the country's largest.
@@ -1005,10 +885,8 @@ lantern red `#88483f` · lawn `#818455` · cottage rust `#a06f62` · flag green 
 Design inspired by the Pharos of Alexandria. First lit 1 March 1849; decommissioned
 1968–1988; recommissioned 1988. Provincial heritage site.
 
-**Palette.** tower red `#b23a2c` · white band `#e9e5d9` · lantern white `#f2efe6` ·
-stone base `#b5a98e` · sea `#1f6285` · strandveld `#7c8460` · roof slate `#b8352d`
-
 **Model.**
+
 - **This one is already correct** — red tower, single white band, white lantern.
   Preserve it.
 - The keeper's house should be **attached to the tower base**, not offset at
@@ -1028,10 +906,8 @@ Viewed from crags above via **pedestrian bridges** connecting overlooks. Marks t
 beginning of the Blyde River Canyon. Rock is pale buff/cream dolomite and quartzite
 with darker bands.
 
-**Palette.** rock pale `#cfc0a2` · rock buff `#b7a482` · rock dark band `#7d6f57` ·
-pothole shadow `#4a4438` · water tea `#5c5a45` · foam `#dcdcd0` · timber `#7a583a`
-
 **Model.**
+
 - The disc-with-holes concept is right; make the holes **deep smooth cylinders** with
   visible inner walls and a swirling rim bevel.
 - **Water should be tea-brown `#5c5a45`**, not turquoise `#288ca8`. This is the
@@ -1049,37 +925,37 @@ pothole shadow `#4a4438` · water tea `#5c5a45` · foam `#dcdcd0` · timber `#7a
 
 Ordered by visual impact per unit of effort.
 
-| # | Landmark | Fix | Severity |
-| --- | --- | --- | --- |
-| 1 | Robben Island | Remove star fort; red lantern; black daymark stripe | **Factual error** |
-| 2 | Mapungubwe | Remove summit rhino; flatten to ~30 m | **Factual error** |
-| 3 | Vredefort | Remove meteor/fireball; add concentric ridges | **Factual error** |
-| 4 | Drakensberg | Brown → grey-green basalt | **Colour error** |
-| 5 | Storms River | Turquoise → tannin water | **Colour error** |
-| 6 | Bourke's Luck | Turquoise → tea water; brown → pale buff rock | **Colour error** |
-| 7 | Augrabies | Turquoise → silt-grey water | **Colour error** |
-| 8 | Richtersveld | Flat crown → candelabra branching | **Silhouette** |
-| 9 | Kruger | Uniform grey → varied dust-coated elephants | **Colour** |
-| 10 | Pilanesberg | Single ring → nested broken arcs | **Structure** |
-| 11 | Gariep | Gates on both flanks | **Structure** |
-| 12 | Cape Agulhas | Attach keeper's house to tower | **Structure** |
-| 13 | Sani Pass | Red roof → grey corrugated + red gable | **Colour** |
-| 14 | Boulders | Orange feet → black; add pink eye patch | **Detail** |
-| 15 | Groot Constantia | Warm brown thatch → grey-charcoal | **Colour** |
-| 16 | Ponte City | Freeze sign colour; remove spire | **Detail** |
-| 17 | Bo-Kaap | Desaturate two hottest hues ~8 % | **Tuning** |
-| 18 | Castle | Stone/brick outer walls; ochre only on De Kat interior | **Factual error** |
-| 19 | Union Buildings | Teal copper domes → pale stone; brick → sandstone | **Colour error** |
-| 20 | Table Mountain | Two graphite cabins, not 5 coloured gondolas | **Factual** |
-| 21 | Moses Mabhida | Red/blue tiers → blue-green→ivory fade | **Colour** |
-| 22 | Voortrekker | Corner towers → corner statues; step the mass | **Structure** |
-| 23 | Cape Point | Old = cast iron; new = square masonry | **Structure** |
-| 24 | Big Hole | Add grey lower rock faces; teal/shadow water split | **Colour** |
-| 25 | Soccer City | Terracotta clay → pigmented GFRC with cream/grey panels | **Colour error** |
-| 26 | Bo-Kaap | Auwal dome → square green minaret; straight parapets | **Factual error** |
-| 27 | Three Rondavels | Flat caps → rounded/pointed; shared forested ridge | **Silhouette** |
-| 28 | Baobab | Copper gloss → matte grey bark; 5–8 huge branches | **Colour** |
-| 29 | Hole in the Wall | Cylindrical stack → long cliff wall, hole low | **Silhouette** |
+| #   | Landmark         | Fix                                                     | Severity          |
+| --- | ---------------- | ------------------------------------------------------- | ----------------- |
+| 1   | Robben Island    | Remove star fort; red lantern; black daymark stripe     | **Factual error** |
+| 2   | Mapungubwe       | Remove summit rhino; flatten to ~30 m                   | **Factual error** |
+| 3   | Vredefort        | Remove meteor/fireball; add concentric ridges           | **Factual error** |
+| 4   | Drakensberg      | Brown → grey-green basalt                               | **Colour error**  |
+| 5   | Storms River     | Turquoise → tannin water                                | **Colour error**  |
+| 6   | Bourke's Luck    | Turquoise → tea water; brown → pale buff rock           | **Colour error**  |
+| 7   | Augrabies        | Turquoise → silt-grey water                             | **Colour error**  |
+| 8   | Richtersveld     | Flat crown → candelabra branching                       | **Silhouette**    |
+| 9   | Kruger           | Uniform grey → varied dust-coated elephants             | **Colour**        |
+| 10  | Pilanesberg      | Single ring → nested broken arcs                        | **Structure**     |
+| 11  | Gariep           | Gates on both flanks                                    | **Structure**     |
+| 12  | Cape Agulhas     | Attach keeper's house to tower                          | **Structure**     |
+| 13  | Sani Pass        | Red roof → grey corrugated + red gable                  | **Colour**        |
+| 14  | Boulders         | Orange feet → black; add pink eye patch                 | **Detail**        |
+| 15  | Groot Constantia | Warm brown thatch → grey-charcoal                       | **Colour**        |
+| 16  | Ponte City       | Freeze sign colour; remove spire                        | **Detail**        |
+| 17  | Bo-Kaap          | Desaturate two hottest hues ~8 %                        | **Tuning**        |
+| 18  | Castle           | Stone/brick outer walls; ochre only on De Kat interior  | **Factual error** |
+| 19  | Union Buildings  | Teal copper domes → pale stone; brick → sandstone       | **Colour error**  |
+| 20  | Table Mountain   | Two graphite cabins, not 5 coloured gondolas            | **Factual**       |
+| 21  | Moses Mabhida    | Red/blue tiers → blue-green→ivory fade                  | **Colour**        |
+| 22  | Voortrekker      | Corner towers → corner statues; step the mass           | **Structure**     |
+| 23  | Cape Point       | Old = cast iron; new = square masonry                   | **Structure**     |
+| 24  | Big Hole         | Add grey lower rock faces; teal/shadow water split      | **Colour**        |
+| 25  | Soccer City      | Terracotta clay → pigmented GFRC with cream/grey panels | **Colour error**  |
+| 26  | Bo-Kaap          | Auwal dome → square green minaret; straight parapets    | **Factual error** |
+| 27  | Three Rondavels  | Flat caps → rounded/pointed; shared forested ridge      | **Silhouette**    |
+| 28  | Baobab           | Copper gloss → matte grey bark; 5–8 huge branches       | **Colour**        |
+| 29  | Hole in the Wall | Cylindrical stack → long cliff wall, hole low           | **Silhouette**    |
 
 ---
 
@@ -1087,61 +963,61 @@ Ordered by visual impact per unit of effort.
 
 All reference imagery used is freely licensed. Verify before publication.
 
-| Landmark | Reference | Licence | Creator |
-| --- | --- | --- | --- |
-| Augrabies | [Falls, March 2008](https://commons.wikimedia.org/wiki/File:Augrabies_Falls,_March_2008.jpg) | PD | Zaian |
-| Augrabies | [Falls from left bank](https://commons.wikimedia.org/wiki/File:Augrabies_Falls_National_Park_Augrabies_Falls_seen_from_the_left_bank_02.jpg) | CC BY-SA 4.0 | Ymblanter |
-| SALT | [SALT Observatory](https://commons.wikimedia.org/wiki/File:SALT_Observatory.jpg) | CC BY-SA 4.0 | Frank Fouché |
-| Bloukrans | [Bridge over Bloukrans](https://commons.wikimedia.org/wiki/File:Bloukrans_Bridge_over_the_Bloukrans_River.jpg) | CC BY-SA 2.0 | Maurits Vermeulen |
-| Pilanesberg | [Ring complex, ESA](https://commons.wikimedia.org/wiki/File:Pilanesberg,_South_Africa_ESA380982.jpg) | CC BY-SA 3.0 IGO | ESA |
-| Robben Island | [Lighthouse](https://commons.wikimedia.org/wiki/File:Robben_Island-003.jpg) | CC BY-SA 2.0 | Harvey Barrison |
-| Chapman's Peak | [Road and half-tunnel](https://commons.wikimedia.org/wiki/File:Chapman%27s_Peak_Drive,_Sud%C3%A1frica,_2018-07-23,_DD_134.jpg) | CC BY-SA 4.0 | Diego Delso |
-| Isandlwana | [Hill and battlefield](https://commons.wikimedia.org/wiki/File:View_of_Isandlwana_Hill_and_Battlefield.jpg) | CC BY-SA 4.0 | Michael Gundelfinger |
-| Gariep | [Wall and crest road](https://commons.wikimedia.org/wiki/File:Gariep_Dam_Wall,_Free_State,_South_Africa_(20544151311).jpg) | CC BY 2.0 | South African Tourism |
-| Maropeng | [Rear elevation](https://commons.wikimedia.org/wiki/File:South_Africa-Gauteng-Maropeng01.jpg) | CC BY-SA 3.0 | NJR ZA |
-| Mapungubwe | [Hill from north](https://commons.wikimedia.org/wiki/File:Mapungubwe_hill_limpopo.jpg) | CC BY-SA 3.0 | Marius Loots |
-| Kgalagadi | [Red dunes](https://commons.wikimedia.org/wiki/File:Dunes_rouges_du_Kgalagadi_kalahari.JPG) | CC BY-SA 3.0 | Bougnat87 |
-| Storms River | [Gorge estuary](https://commons.wikimedia.org/wiki/File:Storms_River_Gorge_estuary_suspension_bridge.jpg) | CC BY 2.0 | Brian Snelson |
-| Groot Constantia | [Gable elevation](https://commons.wikimedia.org/wiki/File:Groot_Constantia_gevel.JPG) | CC BY-SA 2.5 | Vincent Steenberg |
-| Hermanus | [Breaching whale](https://commons.wikimedia.org/wiki/File:HER_-_Breaching_southern_right_whale_near_Hermanus,_South_Africa,_2017.jpg) | CC BY-SA 4.0 | Josep M. Gracia |
-| iSimangaliso | [Hippos and estuary](https://commons.wikimedia.org/wiki/File:Hippopotamus_and_Hippo_tour_boat,_iSimangaliso_Wetland_Park.jpg) | CC BY-SA 4.0 | Ossewa |
-| Sani Pass | [Summit switchbacks](https://commons.wikimedia.org/wiki/File:Sani_Pass_Lesotho.jpg) | CC BY-SA 3.0 | Martin Schärli |
-| Richtersveld | [Quiver tree forest](https://commons.wikimedia.org/wiki/File:Quiver_tree_forest.jpg) | CC BY-SA 3.0 | Hein waschefort |
-| Vredefort | [Landsat overview](https://commons.wikimedia.org/wiki/File:Vredefort_Crater,_South_Africa,_OLI_satellite_image,_27_June_2018_cropped.png) | PD | NASA/USGS |
-| Hartbeespoort | [Wall and hyacinth](https://commons.wikimedia.org/wiki/File:Dam_Wall_of_Hartbeespoort_Dam,_South_Africa_(2019).jpg) | CC BY-SA 4.0 | Olga Ernst |
-| Knysna | [East and West Head](https://commons.wikimedia.org/wiki/File:Knysna_%28ZA%29,_Knysna_River,_East_and_West_Head_--_2024_--_2456.jpg) | CC BY-SA 4.0 | Dietmar Rabich |
-| Donkin | [Pyramid and lighthouse](https://commons.wikimedia.org/wiki/File:Donkin_Reserve_Pyramid_and_Lighthouse.jpg) | CC BY-SA 3.0 | Portiatn |
-| Amphitheatre | [Amphitheatre wall](https://commons.wikimedia.org/wiki/File:Amphitheatre_Drakensberg.jpg) | PD | Rudolph Botha |
-| Tugela | [Falls in flow](https://commons.wikimedia.org/wiki/File:Tugela_falls.jpg) | CC BY-SA 4.0 | Juniper339 |
-| Palace | [Palace exterior](https://commons.wikimedia.org/wiki/File:The_Palace_of_the_Lost_City,_Sun_City,_North_West,_South_Africa_(20503766606).jpg) | CC BY 2.0 | South African Tourism |
-| Golden Gate | [Brandwag](https://commons.wikimedia.org/wiki/File:Brandwag_-_panoramio.jpg) | CC BY-SA 3.0 | Graham Maclachlan |
-| Kruger | [Elephants at waterhole](https://commons.wikimedia.org/wiki/File:Elephants_(Loxodonta_africana)_at_waterhole_(12011746915).jpg) | CC BY-SA 2.0 | Bernard DUPONT |
-| Ponte | [Exterior](https://commons.wikimedia.org/wiki/File:Ponte_City_(3464450399).jpg) | CC BY-SA 2.0 | Geoffrey Hancock |
-| Boulders | [Penguins and granite](https://commons.wikimedia.org/wiki/File:Boulders_Beach_Suedafrika.jpg) | CC BY-SA 4.0 | Olga Ernst |
-| Orlando | [Vivid towers](https://commons.wikimedia.org/wiki/File:Orlando_Power_Station_HDR.jpg) | CC BY-SA 4.0 | Prosthetic Head |
-| Table Mountain | [2024 panorama](https://commons.wikimedia.org/wiki/File:Cape_Town_(ZA),_Table_Mountain_--_2024_--_2794%2B96%2B98%2B2800%2B01.jpg) | CC BY-SA 4.0 | Dietmar Rabich |
-| Table Mountain | [2024 cable car](https://commons.wikimedia.org/wiki/File:Cape_Town_(ZA),_Table_Mountain,_Seilbahn_--_2024_--_2846.jpg) | CC BY-SA 4.0 | Dietmar Rabich |
-| Union Buildings | [Façade and gardens](https://commons.wikimedia.org/wiki/File:Uniegebou.jpg) | CC BY-SA 3.0 | Davinci77 |
-| Union Buildings | [East tower detail](https://commons.wikimedia.org/wiki/File:Union_Buildings_-_East_tower.jpg) | CC BY-SA 4.0 | Bernard Gagnon |
-| Moses Mabhida | [Exterior](https://commons.wikimedia.org/wiki/File:Moses_Mabhida_Stadium,_Durban,_KwaZulu_Natal,_South_Africa_(20513002075).jpg) | CC BY 2.0 | South African Tourism |
-| Moses Mabhida | [Bowl and seating](https://commons.wikimedia.org/wiki/File:Moses_Mabhida_Stadium,_Durban,_KwaZulu_Natal,_South_Africa_(20519302751).jpg) | CC BY 2.0 | South African Tourism |
-| Mandela Bridge | [Daylight bridge](https://commons.wikimedia.org/wiki/File:South_Africa-Johannesburg-Nelson_Mandela_Bridge001.jpg) | Public domain | NJR ZA |
-| Mandela Bridge | [Bridge and city](https://commons.wikimedia.org/wiki/File:Mandela_Bridge,_Johannesburg,_Gauteng,_South_Africa.jpg) | CC BY 2.0 | South African Tourism |
-| Big Hole | [Pit and water](https://commons.wikimedia.org/wiki/File:Open_pit_mine.jpg) | CC BY 2.0 | Irene2005 |
-| Big Hole | [Historic headgear](https://commons.wikimedia.org/wiki/File:Headgear_at_Kimberley.jpg) | CC BY-SA 3.0 | Hein Waschefort |
-| Voortrekker | [Northeast exterior](https://commons.wikimedia.org/wiki/File:Pretoria_Voortrekker_Monument_seen_from_the_northeast.jpg) | CC BY-SA 4.0 | Ymblanter |
-| Voortrekker | [Wagon laager](https://commons.wikimedia.org/wiki/File:Voortrekker_Monument_Laager.JPG) | Public domain | Tim Giddings |
-| Cape Point | [Old lighthouse](https://commons.wikimedia.org/wiki/File:Antiguo_faro,_Cape_Point,_Sud%C3%A1frica,_2018-07-23,_DD_100.jpg) | CC BY-SA 4.0 | Diego Delso |
-| Cape Point | [New lighthouse on Dias Point](https://commons.wikimedia.org/wiki/File:Cape_Point_Lighthouse_1860-1919._11_New_Lighthouse_on_Dias_Point..JPG) | CC BY-SA 4.0 | A3alb |
-| Bo-Kaap | [Wale Street](https://commons.wikimedia.org/wiki/File:Cape_Town_%28ZA%29,_Wale_Street_--_2024_--_3544.jpg) | CC BY-SA 4.0 | Dietmar Rabich |
-| Bo-Kaap | [Auwal Mosque](https://commons.wikimedia.org/wiki/File:Auwal_Mosque_in_Bo-Kaap.jpg) | CC BY-SA 4.0 | LiebeB |
-| Soccer City | [Stadium from parkland](https://commons.wikimedia.org/wiki/File:Johannesburg-_Part_II_-_Johannesburg4245.jpg) | CC0 | lumoplank |
-| Soccer City | [Soccer City 2010](https://commons.wikimedia.org/wiki/File:Soccer_City_2010_jun_10_4.jpg) | CC BY 3.0 BR | Marcello Casal Jr. / Agência Brasil |
-| Three Rondavels | [Three Rondavels](https://commons.wikimedia.org/wiki/File:ThreeRondavels.jpg) | CC BY-SA 4.0 | EGilham |
-| Three Rondavels | [Blyde River Canyon](https://commons.wikimedia.org/wiki/File:Blyde_River_Canyon,_Mpumalanga,_South_Africa_%2819894758393%29.jpg) | CC BY 2.0 | South African Tourism |
-| Baobab | [Sagole Baobab](https://commons.wikimedia.org/wiki/File:Sagole_Baobab.jpg) | CC BY-SA 3.0 | Scott Davies |
-| Baobab | [Sunland trunk and crown](https://commons.wikimedia.org/wiki/File:Adansonia_digitata_50D_0753.jpg) | CC BY-SA 4.0 | SAplants |
-| Hole in the Wall | [Hole In The Wall](https://commons.wikimedia.org/wiki/File:Hole_In_The_Wall.jpg) | CC0 | Vincentvanoosten |
-| Hole in the Wall | [Hole with swimmers](https://commons.wikimedia.org/wiki/File:Kristenmarie82.Gat-in-die-muur,_Koffiebaai.2.jpg) | CC BY 2.0 | kristenmarie82 |
-| Castle | [Gate and bell tower](https://commons.wikimedia.org/wiki/File:Castle_of_Good_Hope,_Cape_Town_01.jpg) | CC BY-SA 4.0 | Bernard Gagnon |
-| Castle | [De Kat courtyard](https://commons.wikimedia.org/wiki/File:Castle_of_Good_Hope,_Cape_Town_02.jpg) | CC BY-SA 4.0 | Bernard Gagnon |
+| Landmark         | Reference                                                                                                                                      | Licence          | Creator                             |
+| ---------------- | ---------------------------------------------------------------------------------------------------------------------------------------------- | ---------------- | ----------------------------------- |
+| Augrabies        | [Falls, March 2008](https://commons.wikimedia.org/wiki/File:Augrabies_Falls,_March_2008.jpg)                                                   | PD               | Zaian                               |
+| Augrabies        | [Falls from left bank](https://commons.wikimedia.org/wiki/File:Augrabies_Falls_National_Park_Augrabies_Falls_seen_from_the_left_bank_02.jpg)   | CC BY-SA 4.0     | Ymblanter                           |
+| SALT             | [SALT Observatory](https://commons.wikimedia.org/wiki/File:SALT_Observatory.jpg)                                                               | CC BY-SA 4.0     | Frank Fouché                        |
+| Bloukrans        | [Bridge over Bloukrans](https://commons.wikimedia.org/wiki/File:Bloukrans_Bridge_over_the_Bloukrans_River.jpg)                                 | CC BY-SA 2.0     | Maurits Vermeulen                   |
+| Pilanesberg      | [Ring complex, ESA](https://commons.wikimedia.org/wiki/File:Pilanesberg,_South_Africa_ESA380982.jpg)                                           | CC BY-SA 3.0 IGO | ESA                                 |
+| Robben Island    | [Lighthouse](https://commons.wikimedia.org/wiki/File:Robben_Island-003.jpg)                                                                    | CC BY-SA 2.0     | Harvey Barrison                     |
+| Chapman's Peak   | [Road and half-tunnel](https://commons.wikimedia.org/wiki/File:Chapman%27s_Peak_Drive,_Sud%C3%A1frica,_2018-07-23,_DD_134.jpg)                 | CC BY-SA 4.0     | Diego Delso                         |
+| Isandlwana       | [Hill and battlefield](https://commons.wikimedia.org/wiki/File:View_of_Isandlwana_Hill_and_Battlefield.jpg)                                    | CC BY-SA 4.0     | Michael Gundelfinger                |
+| Gariep           | [Wall and crest road](<https://commons.wikimedia.org/wiki/File:Gariep_Dam_Wall,_Free_State,_South_Africa_(20544151311).jpg>)                   | CC BY 2.0        | South African Tourism               |
+| Maropeng         | [Rear elevation](https://commons.wikimedia.org/wiki/File:South_Africa-Gauteng-Maropeng01.jpg)                                                  | CC BY-SA 3.0     | NJR ZA                              |
+| Mapungubwe       | [Hill from north](https://commons.wikimedia.org/wiki/File:Mapungubwe_hill_limpopo.jpg)                                                         | CC BY-SA 3.0     | Marius Loots                        |
+| Kgalagadi        | [Red dunes](https://commons.wikimedia.org/wiki/File:Dunes_rouges_du_Kgalagadi_kalahari.JPG)                                                    | CC BY-SA 3.0     | Bougnat87                           |
+| Storms River     | [Gorge estuary](https://commons.wikimedia.org/wiki/File:Storms_River_Gorge_estuary_suspension_bridge.jpg)                                      | CC BY 2.0        | Brian Snelson                       |
+| Groot Constantia | [Gable elevation](https://commons.wikimedia.org/wiki/File:Groot_Constantia_gevel.JPG)                                                          | CC BY-SA 2.5     | Vincent Steenberg                   |
+| Hermanus         | [Breaching whale](https://commons.wikimedia.org/wiki/File:HER_-_Breaching_southern_right_whale_near_Hermanus,_South_Africa,_2017.jpg)          | CC BY-SA 4.0     | Josep M. Gracia                     |
+| iSimangaliso     | [Hippos and estuary](https://commons.wikimedia.org/wiki/File:Hippopotamus_and_Hippo_tour_boat,_iSimangaliso_Wetland_Park.jpg)                  | CC BY-SA 4.0     | Ossewa                              |
+| Sani Pass        | [Summit switchbacks](https://commons.wikimedia.org/wiki/File:Sani_Pass_Lesotho.jpg)                                                            | CC BY-SA 3.0     | Martin Schärli                      |
+| Richtersveld     | [Quiver tree forest](https://commons.wikimedia.org/wiki/File:Quiver_tree_forest.jpg)                                                           | CC BY-SA 3.0     | Hein waschefort                     |
+| Vredefort        | [Landsat overview](https://commons.wikimedia.org/wiki/File:Vredefort_Crater,_South_Africa,_OLI_satellite_image,_27_June_2018_cropped.png)      | PD               | NASA/USGS                           |
+| Hartbeespoort    | [Wall and hyacinth](<https://commons.wikimedia.org/wiki/File:Dam_Wall_of_Hartbeespoort_Dam,_South_Africa_(2019).jpg>)                          | CC BY-SA 4.0     | Olga Ernst                          |
+| Knysna           | [East and West Head](https://commons.wikimedia.org/wiki/File:Knysna_%28ZA%29,_Knysna_River,_East_and_West_Head_--_2024_--_2456.jpg)            | CC BY-SA 4.0     | Dietmar Rabich                      |
+| Donkin           | [Pyramid and lighthouse](https://commons.wikimedia.org/wiki/File:Donkin_Reserve_Pyramid_and_Lighthouse.jpg)                                    | CC BY-SA 3.0     | Portiatn                            |
+| Amphitheatre     | [Amphitheatre wall](https://commons.wikimedia.org/wiki/File:Amphitheatre_Drakensberg.jpg)                                                      | PD               | Rudolph Botha                       |
+| Tugela           | [Falls in flow](https://commons.wikimedia.org/wiki/File:Tugela_falls.jpg)                                                                      | CC BY-SA 4.0     | Juniper339                          |
+| Palace           | [Palace exterior](<https://commons.wikimedia.org/wiki/File:The_Palace_of_the_Lost_City,_Sun_City,_North_West,_South_Africa_(20503766606).jpg>) | CC BY 2.0        | South African Tourism               |
+| Golden Gate      | [Brandwag](https://commons.wikimedia.org/wiki/File:Brandwag_-_panoramio.jpg)                                                                   | CC BY-SA 3.0     | Graham Maclachlan                   |
+| Kruger           | [Elephants at waterhole](<https://commons.wikimedia.org/wiki/File:Elephants_(Loxodonta_africana)_at_waterhole_(12011746915).jpg>)              | CC BY-SA 2.0     | Bernard DUPONT                      |
+| Ponte            | [Exterior](<https://commons.wikimedia.org/wiki/File:Ponte_City_(3464450399).jpg>)                                                              | CC BY-SA 2.0     | Geoffrey Hancock                    |
+| Boulders         | [Penguins and granite](https://commons.wikimedia.org/wiki/File:Boulders_Beach_Suedafrika.jpg)                                                  | CC BY-SA 4.0     | Olga Ernst                          |
+| Orlando          | [Vivid towers](https://commons.wikimedia.org/wiki/File:Orlando_Power_Station_HDR.jpg)                                                          | CC BY-SA 4.0     | Prosthetic Head                     |
+| Table Mountain   | [2024 panorama](<https://commons.wikimedia.org/wiki/File:Cape_Town_(ZA),_Table_Mountain_--_2024_--_2794%2B96%2B98%2B2800%2B01.jpg>)            | CC BY-SA 4.0     | Dietmar Rabich                      |
+| Table Mountain   | [2024 cable car](<https://commons.wikimedia.org/wiki/File:Cape_Town_(ZA),_Table_Mountain,_Seilbahn_--_2024_--_2846.jpg>)                       | CC BY-SA 4.0     | Dietmar Rabich                      |
+| Union Buildings  | [Façade and gardens](https://commons.wikimedia.org/wiki/File:Uniegebou.jpg)                                                                    | CC BY-SA 3.0     | Davinci77                           |
+| Union Buildings  | [East tower detail](https://commons.wikimedia.org/wiki/File:Union_Buildings_-_East_tower.jpg)                                                  | CC BY-SA 4.0     | Bernard Gagnon                      |
+| Moses Mabhida    | [Exterior](<https://commons.wikimedia.org/wiki/File:Moses_Mabhida_Stadium,_Durban,_KwaZulu_Natal,_South_Africa_(20513002075).jpg>)             | CC BY 2.0        | South African Tourism               |
+| Moses Mabhida    | [Bowl and seating](<https://commons.wikimedia.org/wiki/File:Moses_Mabhida_Stadium,_Durban,_KwaZulu_Natal,_South_Africa_(20519302751).jpg>)     | CC BY 2.0        | South African Tourism               |
+| Mandela Bridge   | [Daylight bridge](https://commons.wikimedia.org/wiki/File:South_Africa-Johannesburg-Nelson_Mandela_Bridge001.jpg)                              | Public domain    | NJR ZA                              |
+| Mandela Bridge   | [Bridge and city](https://commons.wikimedia.org/wiki/File:Mandela_Bridge,_Johannesburg,_Gauteng,_South_Africa.jpg)                             | CC BY 2.0        | South African Tourism               |
+| Big Hole         | [Pit and water](https://commons.wikimedia.org/wiki/File:Open_pit_mine.jpg)                                                                     | CC BY 2.0        | Irene2005                           |
+| Big Hole         | [Historic headgear](https://commons.wikimedia.org/wiki/File:Headgear_at_Kimberley.jpg)                                                         | CC BY-SA 3.0     | Hein Waschefort                     |
+| Voortrekker      | [Northeast exterior](https://commons.wikimedia.org/wiki/File:Pretoria_Voortrekker_Monument_seen_from_the_northeast.jpg)                        | CC BY-SA 4.0     | Ymblanter                           |
+| Voortrekker      | [Wagon laager](https://commons.wikimedia.org/wiki/File:Voortrekker_Monument_Laager.JPG)                                                        | Public domain    | Tim Giddings                        |
+| Cape Point       | [Old lighthouse](https://commons.wikimedia.org/wiki/File:Antiguo_faro,_Cape_Point,_Sud%C3%A1frica,_2018-07-23,_DD_100.jpg)                     | CC BY-SA 4.0     | Diego Delso                         |
+| Cape Point       | [New lighthouse on Dias Point](https://commons.wikimedia.org/wiki/File:Cape_Point_Lighthouse_1860-1919._11_New_Lighthouse_on_Dias_Point..JPG)  | CC BY-SA 4.0     | A3alb                               |
+| Bo-Kaap          | [Wale Street](https://commons.wikimedia.org/wiki/File:Cape_Town_%28ZA%29,_Wale_Street_--_2024_--_3544.jpg)                                     | CC BY-SA 4.0     | Dietmar Rabich                      |
+| Bo-Kaap          | [Auwal Mosque](https://commons.wikimedia.org/wiki/File:Auwal_Mosque_in_Bo-Kaap.jpg)                                                            | CC BY-SA 4.0     | LiebeB                              |
+| Soccer City      | [Stadium from parkland](https://commons.wikimedia.org/wiki/File:Johannesburg-_Part_II_-_Johannesburg4245.jpg)                                  | CC0              | lumoplank                           |
+| Soccer City      | [Soccer City 2010](https://commons.wikimedia.org/wiki/File:Soccer_City_2010_jun_10_4.jpg)                                                      | CC BY 3.0 BR     | Marcello Casal Jr. / Agência Brasil |
+| Three Rondavels  | [Three Rondavels](https://commons.wikimedia.org/wiki/File:ThreeRondavels.jpg)                                                                  | CC BY-SA 4.0     | EGilham                             |
+| Three Rondavels  | [Blyde River Canyon](https://commons.wikimedia.org/wiki/File:Blyde_River_Canyon,_Mpumalanga,_South_Africa_%2819894758393%29.jpg)               | CC BY 2.0        | South African Tourism               |
+| Baobab           | [Sagole Baobab](https://commons.wikimedia.org/wiki/File:Sagole_Baobab.jpg)                                                                     | CC BY-SA 3.0     | Scott Davies                        |
+| Baobab           | [Sunland trunk and crown](https://commons.wikimedia.org/wiki/File:Adansonia_digitata_50D_0753.jpg)                                             | CC BY-SA 4.0     | SAplants                            |
+| Hole in the Wall | [Hole In The Wall](https://commons.wikimedia.org/wiki/File:Hole_In_The_Wall.jpg)                                                               | CC0              | Vincentvanoosten                    |
+| Hole in the Wall | [Hole with swimmers](https://commons.wikimedia.org/wiki/File:Kristenmarie82.Gat-in-die-muur,_Koffiebaai.2.jpg)                                 | CC BY 2.0        | kristenmarie82                      |
+| Castle           | [Gate and bell tower](https://commons.wikimedia.org/wiki/File:Castle_of_Good_Hope,_Cape_Town_01.jpg)                                           | CC BY-SA 4.0     | Bernard Gagnon                      |
+| Castle           | [De Kat courtyard](https://commons.wikimedia.org/wiki/File:Castle_of_Good_Hope,_Cape_Town_02.jpg)                                              | CC BY-SA 4.0     | Bernard Gagnon                      |

@@ -1,0 +1,12 @@
+# Checkouts must match what the formatter expects (oxfmt defaults to LF), regardless
+# of the host OS. Without this, a Windows checkout with core.autocrlf=true makes
+# `format:check` fail on files nobody edited.
+* text=auto eol=lf
+*.png binary
+*.jpg binary
+*.jpeg binary
+*.webp binary
+*.gif binary
+*.glb binary
+*.woff binary
+*.woff2 binary

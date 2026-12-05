@@ -1,57 +1,42 @@
 # ThreeRT — optional high-fidelity tier
 
-## What it is
+[ThreeRT](https://github.com/meshy-dev/ThreeRT) is a Meshy research project: a native
+JS runtime with a real-time path tracer behind a three.js-style API. The engine is MIT
+licensed; the native clients (macOS/iOS, Windows/Android/Steam Deck) are not. The
+property that matters here: **the same scene file runs as plain three.js in any
+browser**, so this is a progressive-enhancement target, not a rewrite.
 
-[ThreeRT](https://github.com/meshy-dev/ThreeRT) is a research project from Meshy:
-a native JS runtime with a hardware-accelerated, real-time path tracer behind a
-three.js-style API. Every light is traced (shadows, bounce light, reflections,
-emissive surfaces) with no shadow maps, probes, lightmaps or baking. The engine
-is MIT licensed; the native clients (macOS/iOS closed source, Windows/Android/
-Steam Deck) are not.
+## What this repo implements
 
-The key property for this app: **the same scene file runs as plain three.js in
-any browser.** That makes it a progressive-enhancement target, not a rewrite.
+A browser PWA cannot run ThreeRT's native path tracer. The app cooperates with an
+optional host bridge instead:
 
-## What is actually implemented here
-
-A browser PWA cannot run ThreeRT's native path tracer. This repo therefore
-uses a capability-based bridge:
-
-- `src/three/cinematic/nativeHost.ts` detects a host-injected
-  `window.__CITYLIT_NATIVE_HOST__` object and exposes `captureFrame()` /
-  `setCinematic()` if the host provides them. With no host, detection returns
-  `null` and the WebGL renderer is used unchanged.
-- The **Cinematic lighting** toggle in Settings applies a WebGL-side
-  high-quality preset when no native host is present (larger shadow maps,
-  stronger ambient occlusion, richer tone mapping). It is a graceful
+- `src/three/cinematic/nativeHost.ts` defines the `NativeCinematicHost` interface and
+  detects `window.__CITYLIT_NATIVE_HOST__`. With no host, the WebGL renderer is used
+  unchanged.
+- The **Cinematic lighting** toggle applies a WebGL-side high-quality preset (larger
+  shadow maps, stronger AO, richer tone mapping) when no host is present. It is an
   approximation, labelled as such in the UI.
-- Postcards/gallery captures ask the native host for a traced still when
-  available and otherwise capture the regular canvas.
+- Postcard/gallery captures ask the host for a traced still when available and
+  otherwise capture the regular canvas.
 
-## Contract for a native host
+The interface is the contract: read `NativeCinematicHost` rather than a copy of it.
+This page previously carried a hand-written snippet that drifted from the type.
 
-```ts
-window.__CITYLIT_NATIVE_HOST__ = {
-  name: 'ThreeRT',
-  version: '0.1.0',
-  setCinematic(enabled) { /* switch renderer to path-traced lighting */ },
-  async captureFrame({ width, height, samples }) { /* return a data URL */ },
-}
-```
+## The one rule that is not in the type
 
-Keep the three.js scene graph identical in both renderers. Do not introduce
-materials or shaders that only exist in one path; use standard `MeshStandardMaterial`
-where fidelity matters, since that is what a path tracer understands.
+Keep the three.js scene graph identical in both renderers. Do not introduce materials
+or shaders that exist in only one path; use `MeshStandardMaterial` where fidelity
+matters, because that is what a path tracer understands.
 
 ## If you want real in-browser ray tracing
 
-`three-gpu-pathtracer` (github.com/gkjohnson/three-gpu-pathtracer, MIT) is a
-WebGL path-tracing renderer built on `three-mesh-bvh`. It could back a future
-"Cinematic" mode on capable desktops, with the existing raster renderer kept
-as the fallback for mobile and offline use. It is not bundled today because it
-would substantially increase the PWA payload.
+`three-gpu-pathtracer` (MIT, built on `three-mesh-bvh`) could back a future
+"Cinematic" mode on capable desktops, keeping the current raster renderer as the
+fallback for mobile and offline use. It is not bundled today: it would substantially
+increase the PWA payload.
 
 ## Attribution
 
-ThreeRT is a Meshy research project, MIT licensed engine. OpenStreetMap-derived
+ThreeRT is a Meshy research project with an MIT licensed engine. OpenStreetMap-derived
 imagery used by the coordinate explorer is © OpenStreetMap contributors (ODbL).
