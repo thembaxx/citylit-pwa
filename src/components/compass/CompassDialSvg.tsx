@@ -45,16 +45,48 @@ export function CompassDialSvg({
         />
       ))}
 
-      <text x={C} y="14" textAnchor="middle" dominantBaseline="central" fontSize="8" fontWeight="700" fill="#e8b04a">
+      <text
+        x={C}
+        y="14"
+        textAnchor="middle"
+        dominantBaseline="central"
+        fontSize="8"
+        fontWeight="700"
+        fill="#e8b04a"
+      >
         N
       </text>
-      <text x="46" y={C} textAnchor="middle" dominantBaseline="central" fontSize="7" fontWeight="600" fill="rgba(255,255,255,0.58)">
+      <text
+        x="46"
+        y={C}
+        textAnchor="middle"
+        dominantBaseline="central"
+        fontSize="7"
+        fontWeight="600"
+        fill="rgba(255,255,255,0.58)"
+      >
         E
       </text>
-      <text x={C} y="46" textAnchor="middle" dominantBaseline="central" fontSize="7" fontWeight="600" fill="rgba(255,255,255,0.58)">
+      <text
+        x={C}
+        y="46"
+        textAnchor="middle"
+        dominantBaseline="central"
+        fontSize="7"
+        fontWeight="600"
+        fill="rgba(255,255,255,0.58)"
+      >
         S
       </text>
-      <text x="14" y={C} textAnchor="middle" dominantBaseline="central" fontSize="7" fontWeight="600" fill="rgba(255,255,255,0.58)">
+      <text
+        x="14"
+        y={C}
+        textAnchor="middle"
+        dominantBaseline="central"
+        fontSize="7"
+        fontWeight="600"
+        fill="rgba(255,255,255,0.58)"
+      >
         W
       </text>
 
@@ -64,7 +96,15 @@ export function CompassDialSvg({
         transform={`rotate(0 ${C} ${C})`}
         aria-hidden="true"
       >
-        <line x1={C} y1={C - 26} x2={C} y2={C - 15} stroke="#ffd784" strokeWidth="1.3" strokeLinecap="round" />
+        <line
+          x1={C}
+          y1={C - 26}
+          x2={C}
+          y2={C - 15}
+          stroke="#ffd784"
+          strokeWidth="1.3"
+          strokeLinecap="round"
+        />
         <polygon points={`${C},4.4 ${C - 2.2},8.4 ${C + 2.2},8.4`} fill="#ffd784" />
         <circle cx={C} cy={C - 20.5} r="1.05" fill="#ffd784" />
       </g>

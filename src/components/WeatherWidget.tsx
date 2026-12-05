@@ -3,12 +3,7 @@ import { AnimatePresence, m } from 'motion/react';
 import { ambientAudio } from '../audio/ambientAudio';
 import { getExtremeWeatherWarnings } from '../data/weatherData';
 import { DURATION, EASE_SMOOTH_OUT, PRESS_SCALE, SPRING } from '../lib/motion';
-import type {
-  ForecastSlot,
-  SkyEvent,
-  WeatherDisplayState,
-  WeatherMoment,
-} from '../types/citylit';
+import type { ForecastSlot, SkyEvent, WeatherDisplayState, WeatherMoment } from '../types/citylit';
 import { HourlyForecast } from './HourlyForecast';
 import {
   WEATHER_TIME_PRESETS,
@@ -78,7 +73,9 @@ export function WeatherWidget({
 }: WeatherWidgetProps) {
   if (!visible || globeOpen) return null;
 
-  const activePreset = WEATHER_TIME_PRESETS.find((p) => Math.abs(activeTimeHour - p.hour) < 1.5)?.value;
+  const activePreset = WEATHER_TIME_PRESETS.find(
+    (p) => Math.abs(activeTimeHour - p.hour) < 1.5
+  )?.value;
   const warnings = weather.live ? getExtremeWeatherWarnings(weather.live) : [];
 
   return (

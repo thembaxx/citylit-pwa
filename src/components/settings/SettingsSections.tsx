@@ -1,10 +1,6 @@
 import { Eye, PawPrint, Ruler, SpeakerHigh, Waveform } from '@phosphor-icons/react';
 import { ambientAudio } from '../../audio/ambientAudio';
-import type {
-  CitylitSettings,
-  MotionSetting,
-  ScaleReferenceKind,
-} from '../../types/citylit';
+import type { CitylitSettings, MotionSetting, ScaleReferenceKind } from '../../types/citylit';
 import { PropScaleSection } from '../PropScaleSection';
 import { AnimatedNumber } from '../ui/AnimatedNumber';
 import { LiquidToggle } from '../ui/LiquidToggle';

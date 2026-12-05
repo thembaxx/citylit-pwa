@@ -61,10 +61,6 @@ function triangleCount(indices: ArrayLike<number> | null, vertexCount: number): 
   return indices ? Math.floor(indices.length / 3) : Math.floor(vertexCount / 3);
 }
 
-function vertexAt(indices: ArrayLike<number> | null, triangle: number, corner: number): number {
-  return indices ? indices[triangle * 3 + corner] : triangle * 3 + corner;
-}
-
 /** Build a CSR adjacency graph. Edges are undirected and may repeat. */
 function buildAdjacency(vertexCount: number, indices: ArrayLike<number> | null): Adjacency {
   const triangles = triangleCount(indices, vertexCount);

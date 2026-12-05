@@ -640,8 +640,6 @@ export class CitylitEngine {
   private readonly dropLocalTmp = new THREE.Vector3();
   private readonly dropWorldTmp = new THREE.Vector3();
   private readonly dropNormalTmp = new THREE.Vector3();
-  private readonly dropCenterTmp = new THREE.Vector3();
-  private readonly dropSizeTmp = new THREE.Vector3();
   private readonly dioramaPhysics = new DioramaPhysicsController();
   private readonly cinematicCamera = new CinematicCamera();
 
@@ -1850,7 +1848,8 @@ export class CitylitEngine {
           const mat = set.windows[i];
           if (visited.has(mat)) continue;
           visited.add(mat);
-          mat.emissiveIntensity = ((mat.userData.i as number | undefined) ?? 1) * windowIntensityMul;
+          mat.emissiveIntensity =
+            ((mat.userData.i as number | undefined) ?? 1) * windowIntensityMul;
         }
         for (let i = 0; i < set.lamps.length; i++) {
           const mat = set.lamps[i];

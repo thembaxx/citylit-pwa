@@ -1,12 +1,7 @@
 import { CloudFog, Lightning, Meteor, Moon, Snowflake, Sparkle, Sun } from '@phosphor-icons/react';
 import { AnimatePresence, m } from 'motion/react';
 import { SPRING } from '../../lib/motion';
-import type {
-  SkyEvent,
-  SkyEventKind,
-  WeatherMoment,
-  WeatherMomentKind,
-} from '../../types/citylit';
+import type { SkyEvent, SkyEventKind, WeatherMoment, WeatherMomentKind } from '../../types/citylit';
 
 const SKY_EVENT_ICON: Record<SkyEventKind, typeof Sun> = {
   'meteor-shower': Meteor,

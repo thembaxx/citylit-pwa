@@ -953,7 +953,11 @@ class AmbientAudioController {
 
   private chirp(biome: LandmarkBiome, intensity = 1): void {
     if (!this.ctx || !this.masterGain || this.mixer.birds <= 0.001 || intensity <= 0.01) return;
-    this.triggerChirp(biome, this.mixer.birds * intensity, this.eventPan((Math.random() - 0.5) * 0.45));
+    this.triggerChirp(
+      biome,
+      this.mixer.birds * intensity,
+      this.eventPan((Math.random() - 0.5) * 0.45)
+    );
   }
 
   private trafficPassby(intensity: number): void {
@@ -993,10 +997,7 @@ class AmbientAudioController {
 
   private cicada(intensity = 1): void {
     if (intensity <= 0.01) return;
-    this.triggerCicada(
-      this.mixer.birds * intensity,
-      this.eventPan((Math.random() - 0.5) * 0.55)
-    );
+    this.triggerCicada(this.mixer.birds * intensity, this.eventPan((Math.random() - 0.5) * 0.55));
   }
 
   private frog(intensity = 1): void {

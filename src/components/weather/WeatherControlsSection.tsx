@@ -1,11 +1,7 @@
 import { CalendarBlank, Moon, Pause, Play, Sun, SunDim, SunHorizon } from '@phosphor-icons/react';
 import { m } from 'motion/react';
 import { ambientAudio } from '../../audio/ambientAudio';
-import {
-  getSeasonName,
-  MONTHS,
-  type getExtremeWeatherWarnings,
-} from '../../data/weatherData';
+import { getSeasonName, MONTHS, type getExtremeWeatherWarnings } from '../../data/weatherData';
 import { PRESS_SCALE } from '../../lib/motion';
 import { TIME_PRESETS as SHARED_TIME_PRESETS, type TimePresetKey } from '../../lib/timePresets';
 import type { WeatherDisplayState } from '../../types/citylit';

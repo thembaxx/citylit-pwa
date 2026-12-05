@@ -199,7 +199,11 @@ export function SettingsModal({
         </div>
 
         <SceneLayersSection settings={settings} onUpdate={onUpdate} reducedMotion={reducedMotion} />
-        <AtmosphereSection mixer={settings.mixer} onUpdate={onUpdate} reducedMotion={reducedMotion} />
+        <AtmosphereSection
+          mixer={settings.mixer}
+          onUpdate={onUpdate}
+          reducedMotion={reducedMotion}
+        />
         <AudioPreferencesSection
           settings={settings}
           onUpdate={onUpdate}

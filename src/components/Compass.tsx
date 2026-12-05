@@ -43,9 +43,22 @@ export function Compass({
 
   if (!visible) return null;
 
+  const {
+    rootRef,
+    dialRef,
+    needleRef,
+    nextBearingRef,
+    hoverMarkerRef,
+    bearingTextRef,
+    cardinalTextRef,
+    tiltTextRef,
+    faceHintRef,
+    resetPulseSeq: resetPulse,
+  } = ctrl;
+
   return (
     <div
-      ref={ctrl.rootRef}
+      ref={rootRef}
       className={`compass${reduce ? ' compass--reduced' : ''}`}
       onMouseEnter={() => ctrl.setHovered(true)}
       onMouseLeave={() => {
@@ -64,9 +77,9 @@ export function Compass({
             className="pointer-events-none absolute inset-0 rounded-full border border-[#e8b04a]/80"
           />
         )}
-        {!reduce && ctrl.resetPulseSeq > 0 && (
+        {!reduce && resetPulse > 0 && (
           <m.span
-            key={`reset-pulse-${ctrl.resetPulseSeq}`}
+            key={`reset-pulse-${resetPulse}`}
             aria-hidden="true"
             initial={{ scale: 0.94, opacity: 0.6 }}
             animate={{ scale: 1.32, opacity: 0 }}
@@ -75,7 +88,7 @@ export function Compass({
           />
         )}
         <m.button
-          ref={ctrl.dialRef}
+          ref={dialRef}
           type="button"
           whileTap={reduce ? undefined : { scale: PRESS_SCALE }}
           className="compass__dial focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#e8b04a]"
@@ -107,9 +120,9 @@ export function Compass({
           }
         >
           <CompassDialSvg
-            hoverMarkerRef={ctrl.hoverMarkerRef}
-            nextBearingRef={ctrl.nextBearingRef}
-            needleRef={ctrl.needleRef}
+            hoverMarkerRef={hoverMarkerRef}
+            nextBearingRef={nextBearingRef}
+            needleRef={needleRef}
             showNextBearing={directionActive && ctrl.mode === 'diorama'}
           />
         </m.button>
@@ -121,10 +134,10 @@ export function Compass({
             reduce={reduce}
             mode={ctrl.mode}
             activeCardinal={ctrl.activeCardinal}
-            bearingTextRef={ctrl.bearingTextRef}
-            cardinalTextRef={ctrl.cardinalTextRef}
-            tiltTextRef={ctrl.tiltTextRef}
-            faceHintRef={ctrl.faceHintRef}
+            bearingTextRef={bearingTextRef}
+            cardinalTextRef={cardinalTextRef}
+            tiltTextRef={tiltTextRef}
+            faceHintRef={faceHintRef}
             onSnapHeading={ctrl.snapToHeading}
             onResetOrientation={ctrl.resetCameraOrientation}
           />

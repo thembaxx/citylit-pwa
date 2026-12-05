@@ -54,7 +54,10 @@ export function CompassReadout({
           22° TILT
         </span>
       </div>
-      <span ref={faceHintRef} className="hidden font-mono text-[10px] tracking-wide text-[#e8b04a]" />
+      <span
+        ref={faceHintRef}
+        className="hidden font-mono text-[10px] tracking-wide text-[#e8b04a]"
+      />
 
       {mode !== 'globe' ? (
         <div className="space-y-1">

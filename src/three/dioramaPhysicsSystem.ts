@@ -176,9 +176,7 @@ export class DioramaPhysicsController {
       item.object.rotation.y = savedRotY;
       item.object.updateMatrixWorld(true);
 
-      const unrotSize = localBox.isEmpty()
-        ? this.sizeTmp
-        : localBox.getSize(this.unrotSizeTmp);
+      const unrotSize = localBox.isEmpty() ? this.sizeTmp : localBox.getSize(this.unrotSizeTmp);
       const localHalfX = Math.max(0.06, unrotSize.x * 0.43);
       const localHalfZ = Math.max(0.06, unrotSize.z * 0.43);
 

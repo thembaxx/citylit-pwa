@@ -207,10 +207,7 @@ function put(
 
 const quadGeoCache = new Map<string, THREE.BufferGeometry>();
 
-function cachedQuadGeo(
-  key: string,
-  create: () => THREE.BufferGeometry
-): THREE.BufferGeometry {
+function cachedQuadGeo(key: string, create: () => THREE.BufferGeometry): THREE.BufferGeometry {
   let geo = quadGeoCache.get(key);
   if (!geo) {
     geo = create();
@@ -645,7 +642,9 @@ function buildArticulatedLimb(
     const accentRgb = hexToRgbNorm(profile.accent);
     const bellyRgb = hexToRgbNorm(profile.belly);
     const legGarterCol =
-      profile.markings === 'gemsbok' || profile.markings === 'impala' || profile.markings === 'zebra'
+      profile.markings === 'gemsbok' ||
+      profile.markings === 'impala' ||
+      profile.markings === 'zebra'
         ? accentRgb
         : profile.markings === 'kudu'
           ? bellyRgb
@@ -709,7 +708,9 @@ function buildArticulatedLimb(
     const accentRgb = hexToRgbNorm(profile.accent);
     const bellyRgb = hexToRgbNorm(profile.belly);
     const legGarterCol =
-      profile.markings === 'gemsbok' || profile.markings === 'impala' || profile.markings === 'zebra'
+      profile.markings === 'gemsbok' ||
+      profile.markings === 'impala' ||
+      profile.markings === 'zebra'
         ? accentRgb
         : profile.markings === 'kudu'
           ? bellyRgb
@@ -896,10 +897,50 @@ export function buildQuadruped(
   const legZ = 0.115 * bulk;
   const frontX = 0.24 * len;
   const rearX = -0.29 * len;
-  const fl = buildArticulatedLimb(group, species, profile, coatHex, coatMat, hoof, true, frontX, legZ);
-  const fr = buildArticulatedLimb(group, species, profile, coatHex, coatMat, hoof, true, frontX, -legZ);
-  const bl = buildArticulatedLimb(group, species, profile, coatHex, coatMat, hoof, false, rearX, legZ);
-  const br = buildArticulatedLimb(group, species, profile, coatHex, coatMat, hoof, false, rearX, -legZ);
+  const fl = buildArticulatedLimb(
+    group,
+    species,
+    profile,
+    coatHex,
+    coatMat,
+    hoof,
+    true,
+    frontX,
+    legZ
+  );
+  const fr = buildArticulatedLimb(
+    group,
+    species,
+    profile,
+    coatHex,
+    coatMat,
+    hoof,
+    true,
+    frontX,
+    -legZ
+  );
+  const bl = buildArticulatedLimb(
+    group,
+    species,
+    profile,
+    coatHex,
+    coatMat,
+    hoof,
+    false,
+    rearX,
+    legZ
+  );
+  const br = buildArticulatedLimb(
+    group,
+    species,
+    profile,
+    coatHex,
+    coatMat,
+    hoof,
+    false,
+    rearX,
+    -legZ
+  );
   const limbs = [fl, fr, bl, br];
 
   // Tail pivot mounted on body croup

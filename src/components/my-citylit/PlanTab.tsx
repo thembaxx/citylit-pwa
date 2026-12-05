@@ -1,4 +1,13 @@
-import { ArrowDown, ArrowUp, Compass, DownloadSimple, Plus, ShareNetwork, Sparkle, X } from '@phosphor-icons/react';
+import {
+  ArrowDown,
+  ArrowUp,
+  Compass,
+  DownloadSimple,
+  Plus,
+  ShareNetwork,
+  Sparkle,
+  X,
+} from '@phosphor-icons/react';
 import { LANDMARKS } from '../../data/landmarks';
 import { optimizeItinerary } from '../../lib/tripPlanning';
 import { kmForItinerary } from './myCitylitExport';

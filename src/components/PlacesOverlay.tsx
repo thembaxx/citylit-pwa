@@ -6,8 +6,10 @@ import type { PlacesSelectionInfo, PlacesWeatherMode } from '../three/placesScen
 import { PLACE_SLICE_SPECS } from '../three/placesSliceBuilders';
 import type { SavedCustomPlace, WeatherDisplayState } from '../types/citylit';
 import type { WeatherIconCondition } from './WeatherIcon';
-import { PlacesExplorerCard, PlacesSliceCard } from './places/PlacesCards';
-import { PlacesTopHeader, PlacesWeatherStrip } from './places/PlacesHeaderBar';
+import { PlacesExplorerCard } from './places/PlacesExplorerCard';
+import { PlacesSliceCard } from './places/PlacesCards';
+import { PlacesTopHeader } from './places/PlacesHeaderBar';
+import { PlacesWeatherStrip } from './places/PlacesWeatherStrip';
 
 interface PlacesOverlayProps {
   open: boolean;

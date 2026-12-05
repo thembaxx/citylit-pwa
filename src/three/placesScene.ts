@@ -304,9 +304,7 @@ export function createPlacesScene(
       return;
     }
     const showDust = (cutY: number, opacity: number) => {
-      dustColorTmp
-        .copy(dustSkyTmp)
-        .lerp(cloudNightTmp, Math.max(0, WU.lit.value - 0.15) * 0.7);
+      dustColorTmp.copy(dustSkyTmp).lerp(cloudNightTmp, Math.max(0, WU.lit.value - 0.15) * 0.7);
       dust.show(dustColorTmp, opacity, elapsed, cutY);
     };
     if (switchPhase === 1) {

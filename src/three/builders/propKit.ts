@@ -49,10 +49,7 @@ export function bench(): THREE.Group {
 const signMatCache = new Map<string, THREE.Material>();
 const propGeoCache = new Map<string, THREE.BufferGeometry>();
 
-function cachedPropGeo(
-  key: string,
-  create: () => THREE.BufferGeometry
-): THREE.BufferGeometry {
+function cachedPropGeo(key: string, create: () => THREE.BufferGeometry): THREE.BufferGeometry {
   let g = propGeoCache.get(key);
   if (!g) {
     g = create();
@@ -210,8 +207,9 @@ export function cairn(height = 0.75): THREE.Group {
     const r = radii[i];
     add(
       g,
-      cachedPropGeo(`cairn_${r}`, () =>
-        new THREE.SphereGeometry(r, 12, 8, 0, Math.PI * 2, 0, Math.PI * 0.62)
+      cachedPropGeo(
+        `cairn_${r}`,
+        () => new THREE.SphereGeometry(r, 12, 8, 0, Math.PI * 2, 0, Math.PI * 0.62)
       ),
       stone,
       (i % 2 ? 0.04 : -0.03) * i,

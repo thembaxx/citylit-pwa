@@ -180,172 +180,637 @@ function sp(
 
 /** Curated site profiles: graded rim, ground cover, anchor prop, weather, spatial audio. */
 const SITE_PROFILES: Record<string, SiteProfile> = {
-  'Table Mountain': sp('mountain', ['#5f7042', '#87905a', '#93805a', '#3c4030'], ['#7b7765', '#b0a890'], {
-    plants: ['#3d5a2e', '#5f7c3b', '#8d8a4d'], count: [14, 18], ring: [5, 1, 0.7],
-    species: ['fynbos', 'silverTree', 'protea'], pan: 0.1,
-  }),
-  'Union Buildings': sp('urban', ['#c9b98f', '#ded0a6', '#a98e63', '#6d5f47'], ['#8c7c64', '#c3b393'], {
-    plants: ['#3f6136', '#587a3f'], count: [8, 12], ring: [6, 2, 0.8], species: ['jacaranda'], pan: -0.15,
-  }),
-  'Moses Mabhida Stadium': sp('urban', ['#b9bec2', '#d7dbdf', '#8f979e', '#4a535c'], ['#8f9297', '#c3c6ca'], {
-    plants: ['#426b3e', '#5d8348'], count: [6, 10], pan: 0.25,
-  }),
-  'Nelson Mandela Bridge': sp('urban', ['#4d5560', '#6d7683', '#38414c', '#242a32'], ['#6b6f74', '#9aa0a6'], {
-    count: [6, 0], ring: [0, 0, 0], density: 1.1,
-  }),
-  'The Big Hole': sp('desert', ['#8a6a4a', '#a98a63', '#6f5237', '#463426'], ['#7d6448', '#b1926c'], {
-    plants: ['#7c7440', '#948a4c'], pan: 0.3, density: 1.2,
-  }),
-  'Voortrekker Monument': sp('urban', ['#b0a184', '#cbbb9c', '#8d7d61', '#5c5140'], ['#8b806b', '#bdb198'], {
-    plants: ['#6d7742', '#8a8f4e'], count: [10, 12], ring: [6, 2, 0.8], pan: -0.2,
-  }),
-  'Cape Point Lighthouse': sp('coastal', ['#8c8f77', '#b3b596', '#6d7460', '#3f4739'], ['#6f6a58', '#a9a189'], {
-    plants: ['#5b6e3a', '#7d8b4c', '#a49a55'], ring: [3, 1, 0.6], species: ['fynbos', 'protea'], pan: 0.4, events: ['shorebird'],
-  }),
+  'Table Mountain': sp(
+    'mountain',
+    ['#5f7042', '#87905a', '#93805a', '#3c4030'],
+    ['#7b7765', '#b0a890'],
+    {
+      plants: ['#3d5a2e', '#5f7c3b', '#8d8a4d'],
+      count: [14, 18],
+      ring: [5, 1, 0.7],
+      species: ['fynbos', 'silverTree', 'protea'],
+      pan: 0.1,
+    }
+  ),
+  'Union Buildings': sp(
+    'urban',
+    ['#c9b98f', '#ded0a6', '#a98e63', '#6d5f47'],
+    ['#8c7c64', '#c3b393'],
+    {
+      plants: ['#3f6136', '#587a3f'],
+      count: [8, 12],
+      ring: [6, 2, 0.8],
+      species: ['jacaranda'],
+      pan: -0.15,
+    }
+  ),
+  'Moses Mabhida Stadium': sp(
+    'urban',
+    ['#b9bec2', '#d7dbdf', '#8f979e', '#4a535c'],
+    ['#8f9297', '#c3c6ca'],
+    {
+      plants: ['#426b3e', '#5d8348'],
+      count: [6, 10],
+      pan: 0.25,
+    }
+  ),
+  'Nelson Mandela Bridge': sp(
+    'urban',
+    ['#4d5560', '#6d7683', '#38414c', '#242a32'],
+    ['#6b6f74', '#9aa0a6'],
+    {
+      count: [6, 0],
+      ring: [0, 0, 0],
+      density: 1.1,
+    }
+  ),
+  'The Big Hole': sp(
+    'desert',
+    ['#8a6a4a', '#a98a63', '#6f5237', '#463426'],
+    ['#7d6448', '#b1926c'],
+    {
+      plants: ['#7c7440', '#948a4c'],
+      pan: 0.3,
+      density: 1.2,
+    }
+  ),
+  'Voortrekker Monument': sp(
+    'urban',
+    ['#b0a184', '#cbbb9c', '#8d7d61', '#5c5140'],
+    ['#8b806b', '#bdb198'],
+    {
+      plants: ['#6d7742', '#8a8f4e'],
+      count: [10, 12],
+      ring: [6, 2, 0.8],
+      pan: -0.2,
+    }
+  ),
+  'Cape Point Lighthouse': sp(
+    'coastal',
+    ['#8c8f77', '#b3b596', '#6d7460', '#3f4739'],
+    ['#6f6a58', '#a9a189'],
+    {
+      plants: ['#5b6e3a', '#7d8b4c', '#a49a55'],
+      ring: [3, 1, 0.6],
+      species: ['fynbos', 'protea'],
+      pan: 0.4,
+      events: ['shorebird'],
+    }
+  ),
   'Bo-Kaap': sp('urban', ['#9a8d86', '#bbb0a6', '#7a6f68', '#4b4440'], ['#7d7368', '#aaa096'], {
-    plants: ['#4f7040'], ring: [4, 1, 0.65], pan: -0.3,
+    plants: ['#4f7040'],
+    ring: [4, 1, 0.65],
+    pan: -0.3,
   }),
-  'FNB Stadium (Soccer City)': sp('urban', ['#8f5a3c', '#b47a52', '#6c402a', '#40261a'], ['#7c6552', '#ad9276'], {
-    plants: ['#5a7245'], ring: [3, 1, 0.6], pan: 0.1,
-  }),
-  'Three Rondavels': sp('mountain', ['#8a6a45', '#b08e60', '#6b5033', '#3f2f1f'], ['#7d6144', '#b3956c'], {
-    plants: ['#5c6b3a', '#7c8547'], count: [16, 14], ring: [4, 2, 0.7], pan: 0.15,
-  }),
+  'FNB Stadium (Soccer City)': sp(
+    'urban',
+    ['#8f5a3c', '#b47a52', '#6c402a', '#40261a'],
+    ['#7c6552', '#ad9276'],
+    {
+      plants: ['#5a7245'],
+      ring: [3, 1, 0.6],
+      pan: 0.1,
+    }
+  ),
+  'Three Rondavels': sp(
+    'mountain',
+    ['#8a6a45', '#b08e60', '#6b5033', '#3f2f1f'],
+    ['#7d6144', '#b3956c'],
+    {
+      plants: ['#5c6b3a', '#7c8547'],
+      count: [16, 14],
+      ring: [4, 2, 0.7],
+      pan: 0.15,
+    }
+  ),
   Baobab: sp('savannah', ['#a0683f', '#bd8555', '#7a4c2d', '#4a2d1b'], ['#8a6046', '#bb9270'], {
-    plants: ['#6e7440', '#8b8a4c'], count: [12, 12], ring: [3, 2, 0.75], pan: 0.2, density: 1.3,
+    plants: ['#6e7440', '#8b8a4c'],
+    count: [12, 12],
+    ring: [3, 2, 0.75],
+    pan: 0.2,
+    density: 1.3,
   }),
-  'Hole in the Wall': sp('coastal', ['#7f6b53', '#a8916f', '#5f4f3c', '#382e23'], ['#716050', '#ab967c'], {
-    plants: ['#4a6b3c', '#6b8348'], pan: -0.35, events: ['shorebird'], density: 1.1,
-  }),
-  'Castle of Good Hope': sp('urban', ['#b6a374', '#d1bd8c', '#8e7a54', '#57503b'], ['#8a7b60', '#b9ab8a'], {
-    plants: ['#546b3b'], count: [10, 10], ring: [5, 1, 0.7], pan: 0.15,
-  }),
-  'Drakensberg Amphitheatre': sp('waterfall', ['#5e6a58', '#828d6e', '#4d5747', '#2e352b'], ['#6e7263', '#a3a892'], {
-    plants: ['#4d6b3d', '#6a8549'], count: [16, 14], fx: ['mist', 'foam', 'ridgeFog'], pan: 0.1, density: 1.1,
-  }),
-  'Palace of the Lost City': sp('savannah', ['#a9825a', '#c6a276', '#7f5f3f', '#4b3826'], ['#8d7458', '#bfa17e'], {
-    plants: ['#4f7040', '#6d8a4b'], count: [10, 14], ring: [4, 1, 0.8], fx: ['dust'], anchor: 'deck', pan: -0.1, density: 0.9,
-  }),
-  'Golden Gate Highlands': sp('mountain', ['#8d6334', '#c08a45', '#6d4a24', '#42301a'], ['#8a6a44', '#c39a63'], {
-    plants: ['#6c7442', '#8e8c4e'], count: [16, 12], ring: [5, 2, 0.75], pan: 0.2,
-  }),
-  'Kruger National Park': sp('savannah', ['#8e5030', '#b06a3e', '#6b3a22', '#412314'], ['#7f5741', '#b08666'], {
-    plants: ['#6f7440', '#8d8a4b'], count: [14, 18], ring: [5, 2, 0.8], species: ['marula'], pan: -0.25, events: ['cicada'], density: 1.3,
-  }),
+  'Hole in the Wall': sp(
+    'coastal',
+    ['#7f6b53', '#a8916f', '#5f4f3c', '#382e23'],
+    ['#716050', '#ab967c'],
+    {
+      plants: ['#4a6b3c', '#6b8348'],
+      pan: -0.35,
+      events: ['shorebird'],
+      density: 1.1,
+    }
+  ),
+  'Castle of Good Hope': sp(
+    'urban',
+    ['#b6a374', '#d1bd8c', '#8e7a54', '#57503b'],
+    ['#8a7b60', '#b9ab8a'],
+    {
+      plants: ['#546b3b'],
+      count: [10, 10],
+      ring: [5, 1, 0.7],
+      pan: 0.15,
+    }
+  ),
+  'Drakensberg Amphitheatre': sp(
+    'waterfall',
+    ['#5e6a58', '#828d6e', '#4d5747', '#2e352b'],
+    ['#6e7263', '#a3a892'],
+    {
+      plants: ['#4d6b3d', '#6a8549'],
+      count: [16, 14],
+      fx: ['mist', 'foam', 'ridgeFog'],
+      pan: 0.1,
+      density: 1.1,
+    }
+  ),
+  'Palace of the Lost City': sp(
+    'savannah',
+    ['#a9825a', '#c6a276', '#7f5f3f', '#4b3826'],
+    ['#8d7458', '#bfa17e'],
+    {
+      plants: ['#4f7040', '#6d8a4b'],
+      count: [10, 14],
+      ring: [4, 1, 0.8],
+      fx: ['dust'],
+      anchor: 'deck',
+      pan: -0.1,
+      density: 0.9,
+    }
+  ),
+  'Golden Gate Highlands': sp(
+    'mountain',
+    ['#8d6334', '#c08a45', '#6d4a24', '#42301a'],
+    ['#8a6a44', '#c39a63'],
+    {
+      plants: ['#6c7442', '#8e8c4e'],
+      count: [16, 12],
+      ring: [5, 2, 0.75],
+      pan: 0.2,
+    }
+  ),
+  'Kruger National Park': sp(
+    'savannah',
+    ['#8e5030', '#b06a3e', '#6b3a22', '#412314'],
+    ['#7f5741', '#b08666'],
+    {
+      plants: ['#6f7440', '#8d8a4b'],
+      count: [14, 18],
+      ring: [5, 2, 0.8],
+      species: ['marula'],
+      pan: -0.25,
+      events: ['cicada'],
+      density: 1.3,
+    }
+  ),
   'Ponte City': sp('urban', ['#5d6268', '#7f858c', '#454a50', '#262a2e'], ['#75787c', '#a8abaf'], {
-    count: [6, 0], ring: [0, 0, 0], pan: 0.3, density: 1.1,
+    count: [6, 0],
+    ring: [0, 0, 0],
+    pan: 0.3,
+    density: 1.1,
   }),
-  'Boulders Beach': sp('coastal', ['#a49d8b', '#cdc6b1', '#847d6c', '#4d4a40'], ['#7f7d72', '#c1bfb3'], {
-    plants: ['#6a7f45', '#8a9a55'], pan: -0.4, events: ['shorebird'], density: 1.1,
-  }),
-  'Cape Agulhas Lighthouse': sp('coastal', ['#9a948a', '#c0bab0', '#79736a', '#474440'], ['#77736c', '#b0aca4'], {
-    plants: ['#6b7a44', '#8b9450'], pan: 0.45, events: ['shorebird'],
-  }),
-  'Orlando Towers': sp('urban', ['#6a6259', '#8d8477', '#4d4841', '#2b2824'], ['#7b7469', '#a9a196'], {
-    plants: ['#5c7246'], count: [8, 10], pan: -0.25, density: 1.15,
-  }),
-  "Bourke's Luck Potholes": sp('waterfall', ['#8a5a35', '#b07c4c', '#653f24', '#3b2414'], ['#87654a', '#bd9a72'], {
-    plants: ['#586b3c', '#75834a'], count: [18, 10], ring: [3, 1, 0.7], pan: 0.1, density: 1.2,
-  }),
-  'Augrabies Falls': sp('waterfall', ['#7b6552', '#a58d72', '#5a4838', '#33281f'], ['#7a6853', '#b29a7c'], {
-    plants: ['#6d7442', '#8a8a4e'], count: [16, 10], ring: [3, 1, 0.7], fx: ['mist', 'foam', 'haze'], pan: -0.15, density: 1.2,
-  }),
-  'SALT Telescope': sp('desert', ['#8c7a62', '#b3a086', '#675845', '#3a3226'], ['#847761', '#bcae95'], {
-    plants: ['#7c7444', '#948a52'], count: [14, 8], pan: 0.3, density: 1.1,
-  }),
-  'Bloukrans Bridge': sp('waterfall', ['#55664a', '#79885f', '#3f4c37', '#252e20'], ['#6b705d', '#a3a68c'], {
-    plants: ['#3f6437', '#5c7f45'], count: [14, 18], ring: [6, 1, 0.85], fx: ['mist', 'ridgeFog'], pan: 0.2, events: ['cicada'], density: 1.1,
-  }),
-  'Pilanesberg Crater': sp('mountain', ['#7a6248', '#a2865f', '#594630', '#33291c'], ['#7f6a50', '#b49873'], {
-    plants: ['#6a7040', '#8a854a'], count: [16, 12], ring: [4, 2, 0.75], species: ['marula'], fx: ['ridgeFog', 'dust'], pan: -0.2,
-  }),
-  'Robben Island': sp('coastal', ['#9d9a8c', '#c4c1b1', '#7d7a6d', '#4a4841'], ['#7c7a70', '#b2b0a4'], {
-    plants: ['#6a7a4a'], pan: 0.35, events: ['shorebird'], density: 0.9,
-  }),
-  "Chapman's Peak Drive": sp('coastal', ['#7f6f58', '#a89270', '#5f5340', '#362f24'], ['#6f604e', '#a89478'], {
-    plants: ['#546b3a', '#75884a'], fx: ['surf', 'spray', 'ridgeFog'], pan: -0.4, events: ['shorebird'],
-  }),
+  'Boulders Beach': sp(
+    'coastal',
+    ['#a49d8b', '#cdc6b1', '#847d6c', '#4d4a40'],
+    ['#7f7d72', '#c1bfb3'],
+    {
+      plants: ['#6a7f45', '#8a9a55'],
+      pan: -0.4,
+      events: ['shorebird'],
+      density: 1.1,
+    }
+  ),
+  'Cape Agulhas Lighthouse': sp(
+    'coastal',
+    ['#9a948a', '#c0bab0', '#79736a', '#474440'],
+    ['#77736c', '#b0aca4'],
+    {
+      plants: ['#6b7a44', '#8b9450'],
+      pan: 0.45,
+      events: ['shorebird'],
+    }
+  ),
+  'Orlando Towers': sp(
+    'urban',
+    ['#6a6259', '#8d8477', '#4d4841', '#2b2824'],
+    ['#7b7469', '#a9a196'],
+    {
+      plants: ['#5c7246'],
+      count: [8, 10],
+      pan: -0.25,
+      density: 1.15,
+    }
+  ),
+  "Bourke's Luck Potholes": sp(
+    'waterfall',
+    ['#8a5a35', '#b07c4c', '#653f24', '#3b2414'],
+    ['#87654a', '#bd9a72'],
+    {
+      plants: ['#586b3c', '#75834a'],
+      count: [18, 10],
+      ring: [3, 1, 0.7],
+      pan: 0.1,
+      density: 1.2,
+    }
+  ),
+  'Augrabies Falls': sp(
+    'waterfall',
+    ['#7b6552', '#a58d72', '#5a4838', '#33281f'],
+    ['#7a6853', '#b29a7c'],
+    {
+      plants: ['#6d7442', '#8a8a4e'],
+      count: [16, 10],
+      ring: [3, 1, 0.7],
+      fx: ['mist', 'foam', 'haze'],
+      pan: -0.15,
+      density: 1.2,
+    }
+  ),
+  'SALT Telescope': sp(
+    'desert',
+    ['#8c7a62', '#b3a086', '#675845', '#3a3226'],
+    ['#847761', '#bcae95'],
+    {
+      plants: ['#7c7444', '#948a52'],
+      count: [14, 8],
+      pan: 0.3,
+      density: 1.1,
+    }
+  ),
+  'Bloukrans Bridge': sp(
+    'waterfall',
+    ['#55664a', '#79885f', '#3f4c37', '#252e20'],
+    ['#6b705d', '#a3a68c'],
+    {
+      plants: ['#3f6437', '#5c7f45'],
+      count: [14, 18],
+      ring: [6, 1, 0.85],
+      fx: ['mist', 'ridgeFog'],
+      pan: 0.2,
+      events: ['cicada'],
+      density: 1.1,
+    }
+  ),
+  'Pilanesberg Crater': sp(
+    'mountain',
+    ['#7a6248', '#a2865f', '#594630', '#33291c'],
+    ['#7f6a50', '#b49873'],
+    {
+      plants: ['#6a7040', '#8a854a'],
+      count: [16, 12],
+      ring: [4, 2, 0.75],
+      species: ['marula'],
+      fx: ['ridgeFog', 'dust'],
+      pan: -0.2,
+    }
+  ),
+  'Robben Island': sp(
+    'coastal',
+    ['#9d9a8c', '#c4c1b1', '#7d7a6d', '#4a4841'],
+    ['#7c7a70', '#b2b0a4'],
+    {
+      plants: ['#6a7a4a'],
+      pan: 0.35,
+      events: ['shorebird'],
+      density: 0.9,
+    }
+  ),
+  "Chapman's Peak Drive": sp(
+    'coastal',
+    ['#7f6f58', '#a89270', '#5f5340', '#362f24'],
+    ['#6f604e', '#a89478'],
+    {
+      plants: ['#546b3a', '#75884a'],
+      fx: ['surf', 'spray', 'ridgeFog'],
+      pan: -0.4,
+      events: ['shorebird'],
+    }
+  ),
   Isandlwana: sp('mountain', ['#8a7a4e', '#b09c68', '#67593a', '#3a3222'], ['#83765a', '#b9a885'], {
-    plants: ['#7a7a40', '#948f4c'], count: [14, 16], ring: [5, 2, 0.8], fx: ['dust', 'ridgeFog'], pan: 0.2, events: ['cicada'],
+    plants: ['#7a7a40', '#948f4c'],
+    count: [14, 16],
+    ring: [5, 2, 0.8],
+    fx: ['dust', 'ridgeFog'],
+    pan: 0.2,
+    events: ['cicada'],
   }),
-  'Gariep Dam': sp('waterfall', ['#6f6a58', '#958e76', '#524e40', '#2e2c24'], ['#77725e', '#afa88c'], {
-    plants: ['#657344', '#828a4e'], count: [14, 8], ring: [3, 1, 0.7], fx: ['mist', 'spray'], pan: -0.2,
-  }),
-  'Cradle of Humankind': sp('mountain', ['#8a7d64', '#b3a586', '#665c48', '#3a342a'], ['#817660', '#b8ac90'], {
-    plants: ['#6b7442', '#898a4e'], count: [16, 14], ring: [5, 1, 0.75], fx: ['dust', 'ridgeFog'], pan: 0.15, events: ['cicada'],
-  }),
-  'Mapungubwe Hill': sp('savannah', ['#8e5e3a', '#b47f52', '#6a4429', '#3e2917'], ['#866249', '#bb9873'], {
-    plants: ['#6d7440', '#8a894b'], pan: 0.25, density: 1.2,
-  }),
-  'Kgalagadi Red Dunes': sp('desert', ['#a5542e', '#c9794a', '#7c3b20', '#482210'], ['#8f5a3d', '#c58a63'], {
-    plants: ['#7d7540', '#95894a'], count: [14, 10], ring: [4, 1, 0.7], species: ['camelthorn'], pan: -0.3, density: 1.2,
-  }),
-  'Storms River Mouth': sp('coastal', ['#5f6a5c', '#83907a', '#465047', '#28302a'], ['#676b5f', '#9ba087'], {
-    plants: ['#3f6437', '#5c7f45'], ring: [4, 1, 0.6], species: ['yellowwood', 'milkwood'], fx: ['surf', 'spray', 'mist'], pan: 0.4, events: ['shorebird'],
-  }),
-  'Groot Constantia': sp('savannah', ['#8d7a5a', '#b29b74', '#6a5c43', '#3d3527'], ['#837459', '#b8a788'], {
-    plants: ['#4f6b38', '#6f8547'], count: [12, 16], ring: [6, 2, 0.8], fx: ['dust'], pan: -0.2, events: ['cicada'], density: 0.8, square: true,
-  }),
-  'Hermanus Whale Watching': sp('coastal', ['#8c8674', '#b5ae98', '#6d6859', '#403d34'], ['#75705f', '#ada68e'], {
-    plants: ['#5e7440', '#7d8c4c'], pan: 0.45, events: ['shorebird'], density: 1.1,
-  }),
-  'iSimangaliso Wetland Park': sp('wetland', ['#6d7048', '#8f925f', '#4f5336', '#2c2f1e'], ['#6f6e54', '#a5a083'], {
-    plants: ['#5c7f45', '#7d9a55'], count: [10, 18], ring: [5, 3, 0.8], pan: -0.3, events: ['frog'], density: 1.2,
-  }),
-  'Sani Pass': sp('mountain', ['#6b7058', '#8f9474', '#4d523f', '#2c3024'], ['#6d7160', '#a3a78e'], {
-    plants: ['#5b6e3c', '#7d8a4a'], count: [16, 12], ring: [3, 4, 0.7], fx: ['ridgeFog', 'dust'], pan: 0.2, density: 1.1,
-  }),
+  'Gariep Dam': sp(
+    'waterfall',
+    ['#6f6a58', '#958e76', '#524e40', '#2e2c24'],
+    ['#77725e', '#afa88c'],
+    {
+      plants: ['#657344', '#828a4e'],
+      count: [14, 8],
+      ring: [3, 1, 0.7],
+      fx: ['mist', 'spray'],
+      pan: -0.2,
+    }
+  ),
+  'Cradle of Humankind': sp(
+    'mountain',
+    ['#8a7d64', '#b3a586', '#665c48', '#3a342a'],
+    ['#817660', '#b8ac90'],
+    {
+      plants: ['#6b7442', '#898a4e'],
+      count: [16, 14],
+      ring: [5, 1, 0.75],
+      fx: ['dust', 'ridgeFog'],
+      pan: 0.15,
+      events: ['cicada'],
+    }
+  ),
+  'Mapungubwe Hill': sp(
+    'savannah',
+    ['#8e5e3a', '#b47f52', '#6a4429', '#3e2917'],
+    ['#866249', '#bb9873'],
+    {
+      plants: ['#6d7440', '#8a894b'],
+      pan: 0.25,
+      density: 1.2,
+    }
+  ),
+  'Kgalagadi Red Dunes': sp(
+    'desert',
+    ['#a5542e', '#c9794a', '#7c3b20', '#482210'],
+    ['#8f5a3d', '#c58a63'],
+    {
+      plants: ['#7d7540', '#95894a'],
+      count: [14, 10],
+      ring: [4, 1, 0.7],
+      species: ['camelthorn'],
+      pan: -0.3,
+      density: 1.2,
+    }
+  ),
+  'Storms River Mouth': sp(
+    'coastal',
+    ['#5f6a5c', '#83907a', '#465047', '#28302a'],
+    ['#676b5f', '#9ba087'],
+    {
+      plants: ['#3f6437', '#5c7f45'],
+      ring: [4, 1, 0.6],
+      species: ['yellowwood', 'milkwood'],
+      fx: ['surf', 'spray', 'mist'],
+      pan: 0.4,
+      events: ['shorebird'],
+    }
+  ),
+  'Groot Constantia': sp(
+    'savannah',
+    ['#8d7a5a', '#b29b74', '#6a5c43', '#3d3527'],
+    ['#837459', '#b8a788'],
+    {
+      plants: ['#4f6b38', '#6f8547'],
+      count: [12, 16],
+      ring: [6, 2, 0.8],
+      fx: ['dust'],
+      pan: -0.2,
+      events: ['cicada'],
+      density: 0.8,
+      square: true,
+    }
+  ),
+  'Hermanus Whale Watching': sp(
+    'coastal',
+    ['#8c8674', '#b5ae98', '#6d6859', '#403d34'],
+    ['#75705f', '#ada68e'],
+    {
+      plants: ['#5e7440', '#7d8c4c'],
+      pan: 0.45,
+      events: ['shorebird'],
+      density: 1.1,
+    }
+  ),
+  'iSimangaliso Wetland Park': sp(
+    'wetland',
+    ['#6d7048', '#8f925f', '#4f5336', '#2c2f1e'],
+    ['#6f6e54', '#a5a083'],
+    {
+      plants: ['#5c7f45', '#7d9a55'],
+      count: [10, 18],
+      ring: [5, 3, 0.8],
+      pan: -0.3,
+      events: ['frog'],
+      density: 1.2,
+    }
+  ),
+  'Sani Pass': sp(
+    'mountain',
+    ['#6b7058', '#8f9474', '#4d523f', '#2c3024'],
+    ['#6d7160', '#a3a78e'],
+    {
+      plants: ['#5b6e3c', '#7d8a4a'],
+      count: [16, 12],
+      ring: [3, 4, 0.7],
+      fx: ['ridgeFog', 'dust'],
+      pan: 0.2,
+      density: 1.1,
+    }
+  ),
   Richtersveld: sp('desert', ['#8f6a48', '#b58c61', '#6a4e34', '#3d2c1e'], ['#87684c', '#bd9c74'], {
-    plants: ['#7c7444', '#978d54'], count: [18, 8], pan: 0.25, density: 1.15,
+    plants: ['#7c7444', '#978d54'],
+    count: [18, 8],
+    pan: 0.25,
+    density: 1.15,
   }),
-  'Vredefort Dome': sp('mountain', ['#8a7a55', '#b09c70', '#665a40', '#3a3224'], ['#83785e', '#b9ae8c'], {
-    plants: ['#727a42', '#8d8a4c'], fx: ['dust', 'ridgeFog'], pan: -0.15,
-  }),
-  'Hartbeespoort Dam': sp('waterfall', ['#6d7558', '#909776', '#4f5642', '#2d3226'], ['#707460', '#a6a88c'], {
-    plants: ['#4d6b3a', '#6a8549'], count: [14, 14], fx: ['mist', 'spray'], pan: 0.1,
-  }),
-  'Knysna Heads': sp('coastal', ['#5f6a58', '#84907a', '#475043', '#282f27'], ['#6a6d5f', '#9ea28a'], {
-    plants: ['#3f6437', '#5f8246'], ring: [4, 1, 0.6], species: ['yellowwood', 'milkwood'], fx: ['surf', 'spray', 'ridgeFog'], pan: -0.45, events: ['shorebird'],
-  }),
-  'Donkin Reserve': sp('coastal', ['#8d8570', '#b3aa92', '#6c6655', '#403d33'], ['#7a7462', '#b0a990'], {
-    plants: ['#5c7240', '#7a8a4a'], fx: ['surf', 'spray', 'cityGlow'], anchor: 'bollards', pan: 0.3, events: ['shorebird'],
-  }),
-  'Constitution Hill': sp('urban', ['#887965', '#b09a7b', '#625849', '#36312a'], ['#746a5e', '#a99b88'], {
-    plants: ['#526d42', '#71834d'], count: [5, 6], ring: [0, 0, 0], pan: 0.05, density: 0.95,
-  }),
-  'Nelson Mandela Capture Site': sp('mountain', ['#81795d', '#a69a72', '#5e5945', '#353329'], ['#77715e', '#aaa083'], {
-    plants: ['#586b3b', '#7b8748'], count: [10, 12], ring: [4, 1, 0.7], species: ['fynbos'], anchor: 'bollards', pan: -0.08,
-  }),
-  'Addo Elephant National Park': sp('savannah', ['#81754c', '#a99a62', '#60583a', '#363326'], ['#766c4e', '#a99b6b'], {
-    plants: ['#687642', '#8b9148'], count: [15, 16], ring: [4, 1, 0.72], species: ['marula'], pan: 0.18, events: ['cicada'], density: 1.1,
-  }),
-  'Namaqualand Wildflowers': sp('desert', ['#8c7359', '#b19878', '#695342', '#3d322a'], ['#86705a', '#b7a083'], {
-    plants: ['#697345', '#9b8b54'], count: [18, 18], fx: ['dust', 'sparkle'], pan: -0.18, events: ['cicada'], density: 0.9,
-  }),
-  'Apartheid Museum': sp('urban', ['#554c43', '#81766a', '#3f3933', '#292725'], ['#645b50', '#938678'], {
-    plants: ['#526544', '#72804c'], count: [4, 5], ring: [0, 0, 0], pan: -0.08, density: 0.9,
-  }),
-  'Mandela House': sp('urban', ['#8b6b50', '#b1906b', '#624a39', '#392d25'], ['#79624e', '#a98b6b'], {
-    plants: ['#596b3f', '#778349'], count: [6, 8], ring: [0, 0, 0], pan: 0.12,
-  }),
-  'Durban Botanic Gardens': sp('wetland', ['#536b4a', '#789064', '#40543a', '#29372c'], ['#64735a', '#94a17a'], {
-    plants: ['#3e7040', '#6d914b'], species: ['yellowwood', 'milkwood'], fx: ['mist', 'sparkle'], anchor: 'reedbed', pan: -0.12, events: ['shorebird', 'cicada'], density: 1.05,
-  }),
-  'Hector Pieterson Memorial': sp('urban', ['#8c6554', '#b18b70', '#66483d', '#392d29'], ['#75645a', '#a9917e'], {
-    plants: ['#596b42', '#78844a'], count: [5, 7], ring: [0, 0, 0], pan: 0.12,
-  }),
-  "Pilgrim's Rest": sp('mountain', ['#6b735a', '#929476', '#4f5945', '#2d3329'], ['#706b58', '#a49a7b'], {
-    plants: ['#506e3e', '#71864b'], ring: [4, 1, 0.7], species: ['yellowwood'], pan: -0.08, events: ['cicada'], density: 0.9,
-  }),
-  'Map of Africa Viewpoint': sp('coastal', ['#5b715c', '#819278', '#425748', '#29352d'], ['#687260', '#9da58b'], {
-    plants: ['#3f6844', '#659052'], count: [12, 16], ring: [4, 1, 0.72], species: ['yellowwood', 'milkwood'], fx: ['mist', 'ridgeFog'], anchor: 'deck', pan: 0.18, events: ['shorebird'], density: 0.95,
-  }),
+  'Vredefort Dome': sp(
+    'mountain',
+    ['#8a7a55', '#b09c70', '#665a40', '#3a3224'],
+    ['#83785e', '#b9ae8c'],
+    {
+      plants: ['#727a42', '#8d8a4c'],
+      fx: ['dust', 'ridgeFog'],
+      pan: -0.15,
+    }
+  ),
+  'Hartbeespoort Dam': sp(
+    'waterfall',
+    ['#6d7558', '#909776', '#4f5642', '#2d3226'],
+    ['#707460', '#a6a88c'],
+    {
+      plants: ['#4d6b3a', '#6a8549'],
+      count: [14, 14],
+      fx: ['mist', 'spray'],
+      pan: 0.1,
+    }
+  ),
+  'Knysna Heads': sp(
+    'coastal',
+    ['#5f6a58', '#84907a', '#475043', '#282f27'],
+    ['#6a6d5f', '#9ea28a'],
+    {
+      plants: ['#3f6437', '#5f8246'],
+      ring: [4, 1, 0.6],
+      species: ['yellowwood', 'milkwood'],
+      fx: ['surf', 'spray', 'ridgeFog'],
+      pan: -0.45,
+      events: ['shorebird'],
+    }
+  ),
+  'Donkin Reserve': sp(
+    'coastal',
+    ['#8d8570', '#b3aa92', '#6c6655', '#403d33'],
+    ['#7a7462', '#b0a990'],
+    {
+      plants: ['#5c7240', '#7a8a4a'],
+      fx: ['surf', 'spray', 'cityGlow'],
+      anchor: 'bollards',
+      pan: 0.3,
+      events: ['shorebird'],
+    }
+  ),
+  'Constitution Hill': sp(
+    'urban',
+    ['#887965', '#b09a7b', '#625849', '#36312a'],
+    ['#746a5e', '#a99b88'],
+    {
+      plants: ['#526d42', '#71834d'],
+      count: [5, 6],
+      ring: [0, 0, 0],
+      pan: 0.05,
+      density: 0.95,
+    }
+  ),
+  'Nelson Mandela Capture Site': sp(
+    'mountain',
+    ['#81795d', '#a69a72', '#5e5945', '#353329'],
+    ['#77715e', '#aaa083'],
+    {
+      plants: ['#586b3b', '#7b8748'],
+      count: [10, 12],
+      ring: [4, 1, 0.7],
+      species: ['fynbos'],
+      anchor: 'bollards',
+      pan: -0.08,
+    }
+  ),
+  'Addo Elephant National Park': sp(
+    'savannah',
+    ['#81754c', '#a99a62', '#60583a', '#363326'],
+    ['#766c4e', '#a99b6b'],
+    {
+      plants: ['#687642', '#8b9148'],
+      count: [15, 16],
+      ring: [4, 1, 0.72],
+      species: ['marula'],
+      pan: 0.18,
+      events: ['cicada'],
+      density: 1.1,
+    }
+  ),
+  'Namaqualand Wildflowers': sp(
+    'desert',
+    ['#8c7359', '#b19878', '#695342', '#3d322a'],
+    ['#86705a', '#b7a083'],
+    {
+      plants: ['#697345', '#9b8b54'],
+      count: [18, 18],
+      fx: ['dust', 'sparkle'],
+      pan: -0.18,
+      events: ['cicada'],
+      density: 0.9,
+    }
+  ),
+  'Apartheid Museum': sp(
+    'urban',
+    ['#554c43', '#81766a', '#3f3933', '#292725'],
+    ['#645b50', '#938678'],
+    {
+      plants: ['#526544', '#72804c'],
+      count: [4, 5],
+      ring: [0, 0, 0],
+      pan: -0.08,
+      density: 0.9,
+    }
+  ),
+  'Mandela House': sp(
+    'urban',
+    ['#8b6b50', '#b1906b', '#624a39', '#392d25'],
+    ['#79624e', '#a98b6b'],
+    {
+      plants: ['#596b3f', '#778349'],
+      count: [6, 8],
+      ring: [0, 0, 0],
+      pan: 0.12,
+    }
+  ),
+  'Durban Botanic Gardens': sp(
+    'wetland',
+    ['#536b4a', '#789064', '#40543a', '#29372c'],
+    ['#64735a', '#94a17a'],
+    {
+      plants: ['#3e7040', '#6d914b'],
+      species: ['yellowwood', 'milkwood'],
+      fx: ['mist', 'sparkle'],
+      anchor: 'reedbed',
+      pan: -0.12,
+      events: ['shorebird', 'cicada'],
+      density: 1.05,
+    }
+  ),
+  'Hector Pieterson Memorial': sp(
+    'urban',
+    ['#8c6554', '#b18b70', '#66483d', '#392d29'],
+    ['#75645a', '#a9917e'],
+    {
+      plants: ['#596b42', '#78844a'],
+      count: [5, 7],
+      ring: [0, 0, 0],
+      pan: 0.12,
+    }
+  ),
+  "Pilgrim's Rest": sp(
+    'mountain',
+    ['#6b735a', '#929476', '#4f5945', '#2d3329'],
+    ['#706b58', '#a49a7b'],
+    {
+      plants: ['#506e3e', '#71864b'],
+      ring: [4, 1, 0.7],
+      species: ['yellowwood'],
+      pan: -0.08,
+      events: ['cicada'],
+      density: 0.9,
+    }
+  ),
+  'Map of Africa Viewpoint': sp(
+    'coastal',
+    ['#5b715c', '#819278', '#425748', '#29352d'],
+    ['#687260', '#9da58b'],
+    {
+      plants: ['#3f6844', '#659052'],
+      count: [12, 16],
+      ring: [4, 1, 0.72],
+      species: ['yellowwood', 'milkwood'],
+      fx: ['mist', 'ridgeFog'],
+      anchor: 'deck',
+      pan: 0.18,
+      events: ['shorebird'],
+      density: 0.95,
+    }
+  ),
   Hogsback: sp('waterfall', ['#52694d', '#778867', '#3e533f', '#26352d'], ['#657260', '#96a087'], {
-    plants: ['#3e6940', '#68864a'], count: [16, 18], ring: [5, 1, 0.78], species: ['yellowwood'], fx: ['mist', 'ridgeFog'], pan: -0.16, events: ['shorebird', 'cicada'], density: 1.05,
+    plants: ['#3e6940', '#68864a'],
+    count: [16, 18],
+    ring: [5, 1, 0.78],
+    species: ['yellowwood'],
+    fx: ['mist', 'ridgeFog'],
+    pan: -0.16,
+    events: ['shorebird', 'cicada'],
+    density: 1.05,
   }),
-  'Valley of Desolation': sp('mountain', ['#75634e', '#a18464', '#554638', '#302a25'], ['#79614c', '#aa8a67'], {
-    plants: ['#697344', '#8d844d'], count: [12, 10], ring: [0, 0, 0], fx: ['dust', 'haze'], pan: 0.2, density: 0.85,
-  }),
+  'Valley of Desolation': sp(
+    'mountain',
+    ['#75634e', '#a18464', '#554638', '#302a25'],
+    ['#79614c', '#aa8a67'],
+    {
+      plants: ['#697344', '#8d844d'],
+      count: [12, 10],
+      ring: [0, 0, 0],
+      fx: ['dust', 'haze'],
+      pan: 0.2,
+      density: 0.85,
+    }
+  ),
 };
 
 const FALLBACK_PROFILE: SiteProfile = sp(
@@ -505,7 +970,14 @@ let edgeWaterfallMatShared: THREE.MeshStandardMaterial | null = null;
 
 function getSquareRimBaseGeo(): THREE.BufferGeometry {
   if (squareRimBaseGeo) return squareRimBaseGeo;
-  const geo = new THREE.BoxGeometry(STAND_BLOCK_HALF * 2, 0.62, STAND_BLOCK_HALF * 2, 10, 12, 10).translate(0, -0.31, 0);
+  const geo = new THREE.BoxGeometry(
+    STAND_BLOCK_HALF * 2,
+    0.62,
+    STAND_BLOCK_HALF * 2,
+    10,
+    12,
+    10
+  ).translate(0, -0.31, 0);
   const pos = geo.attributes.position;
   for (let i = 0; i < pos.count; i++) {
     const x = pos.getX(i);
@@ -567,9 +1039,19 @@ function addCraftedRim(g: THREE.Group, profile: SiteProfile): void {
   const rTop = STAND_HALF - 0.78;
   const rOuter = STAND_HALF - 0.18;
   const rBevel = STAND_HALF - 0.02;
-  const topGeo = new THREE.RingGeometry(rTop, rOuter, 120, 2).rotateX(-Math.PI / 2).translate(0, 0.185, 0);
-  const bevelGeo = new THREE.CylinderGeometry(rOuter, rBevel, 0.075, 120, 1, true).translate(0, 0.147, 0);
-  const skirtGeo = new THREE.CylinderGeometry(rBevel, STAND_HALF, 0.135, 120, 3, true).translate(0, 0.045, 0);
+  const topGeo = new THREE.RingGeometry(rTop, rOuter, 120, 2)
+    .rotateX(-Math.PI / 2)
+    .translate(0, 0.185, 0);
+  const bevelGeo = new THREE.CylinderGeometry(rOuter, rBevel, 0.075, 120, 1, true).translate(
+    0,
+    0.147,
+    0
+  );
+  const skirtGeo = new THREE.CylinderGeometry(rBevel, STAND_HALF, 0.135, 120, 3, true).translate(
+    0,
+    0.045,
+    0
+  );
   const merged = mergeGeometries([topGeo, bevelGeo, skirtGeo], false);
   topGeo.dispose();
   bevelGeo.dispose();
@@ -689,7 +1171,14 @@ function getRimContinuityBaseGeo(): THREE.BufferGeometry {
     const base = positions.length / 3;
     for (let i = 0; i <= SEG; i++) {
       const [x, z] = edgeFn(i / SEG);
-      positions.push(x + outX * 0.015, 0, z + outZ * 0.015, x + outX * 0.015, BOT_Y, z + outZ * 0.015);
+      positions.push(
+        x + outX * 0.015,
+        0,
+        z + outZ * 0.015,
+        x + outX * 0.015,
+        BOT_Y,
+        z + outZ * 0.015
+      );
     }
     for (let i = 0; i < SEG; i++) {
       const t0 = base + i * 2;
@@ -734,7 +1223,11 @@ function addRimEdgeContinuity(g: THREE.Group, profile: SiteProfile): void {
 /** A thin low-poly stream spilling over one edge, biome-calibrated. */
 function addEdgeWaterfall(g: THREE.Group, angle: number, profile: SiteProfile): void {
   const geoKey =
-    profile.biome === 'wetland' ? 'wetland' : profile.biome === 'waterfall' ? 'waterfall' : 'coastal';
+    profile.biome === 'wetland'
+      ? 'wetland'
+      : profile.biome === 'waterfall'
+        ? 'waterfall'
+        : 'coastal';
   let geo = edgeWaterfallGeoCache.get(geoKey);
   if (!geo) {
     const rows = 10;
@@ -803,7 +1296,11 @@ function addEdgeWaterfall(g: THREE.Group, angle: number, profile: SiteProfile): 
 /** Fill the corners of the square block with sea so coastal/wetland/waterfall scenes read as water-filled cuts. */
 function addSquareWaterPlate(g: THREE.Group, profile: SiteProfile): void {
   const geoKey =
-    profile.biome === 'wetland' ? 'wetland' : profile.biome === 'waterfall' ? 'waterfall' : 'coastal';
+    profile.biome === 'wetland'
+      ? 'wetland'
+      : profile.biome === 'waterfall'
+        ? 'waterfall'
+        : 'coastal';
   let geo = waterPlateGeoCache.get(geoKey);
   if (!geo) {
     geo = new THREE.PlaneGeometry(16.2, 16.2, 32, 32).rotateX(-Math.PI / 2);
@@ -821,7 +1318,8 @@ function addSquareWaterPlate(g: THREE.Group, profile: SiteProfile): void {
       const z = pos.getZ(i);
       const r = Math.hypot(x, z);
       tmp.copy(shallow).lerp(deep, Math.min(1, Math.max(0, (r - 1.5) / 6.5)));
-      const swell = 1 + 0.06 * Math.sin(x * 0.52 + z * 0.31) + 0.035 * Math.cos(x * 0.91 - z * 0.74);
+      const swell =
+        1 + 0.06 * Math.sin(x * 0.52 + z * 0.31) + 0.035 * Math.cos(x * 0.91 - z * 0.74);
       const edge = 1 - 0.22 * Math.max(0, (r - 6.6) / 1.5);
       cols[i * 3] = tmp.r * swell * edge;
       cols[i * 3 + 1] = tmp.g * swell * edge;
@@ -1316,7 +1814,9 @@ function addReedbed(g: THREE.Group, angle: number): Update[] {
     side: THREE.DoubleSide,
   });
   rippleMat.userData.noDissolve = true;
-  reedRippleGeoShared ??= markSharedGeo(new THREE.RingGeometry(0.18, 0.24, 24).rotateX(-Math.PI / 2));
+  reedRippleGeoShared ??= markSharedGeo(
+    new THREE.RingGeometry(0.18, 0.24, 24).rotateX(-Math.PI / 2)
+  );
   const ripple = new THREE.Mesh(reedRippleGeoShared, rippleMat);
   ripple.position.set(Math.cos(angle) * 6.3, 0.075, Math.sin(angle) * 6.3);
   ripple.userData.noShadow = true;
@@ -1363,7 +1863,10 @@ type WeatherFxSpec = {
 
 const WEATHER_FX_SPECS: Record<DioramaFx, WeatherFxSpec> = {
   surf: {
-    count: 26, col: '#e6fbff', size: 0.075, opacity: 0.55,
+    count: 26,
+    col: '#e6fbff',
+    size: 0.075,
+    opacity: 0.55,
     fill: (i, t, o) => {
       const a = R(i * 3.13 + 1) * 6.2832 + t * 0.05;
       const swell = Math.sin(t * 1.1 + i * 1.7);
@@ -1372,7 +1875,10 @@ const WEATHER_FX_SPECS: Record<DioramaFx, WeatherFxSpec> = {
     },
   },
   spray: {
-    count: 20, col: '#f2feff', size: 0.06, opacity: 0.42,
+    count: 20,
+    col: '#f2feff',
+    size: 0.06,
+    opacity: 0.42,
     fill: (i, t, o) => {
       const a = R(i * 9.7 + 1) * 6.2832 + t * 0.04;
       const u = (t * 0.32 + R(i * 5.3)) % 1;
@@ -1381,7 +1887,11 @@ const WEATHER_FX_SPECS: Record<DioramaFx, WeatherFxSpec> = {
     },
   },
   mist: {
-    count: 26, col: '#eef6ff', size: 0.42, opacity: 0.16, additive: false,
+    count: 26,
+    col: '#eef6ff',
+    size: 0.42,
+    opacity: 0.16,
+    additive: false,
     fill: (i, t, o) => {
       const a = R(i * 3.7 + 2) * 6.2832 + Math.sin(t * 0.1 + i) * 0.2;
       const r = 1.4 + R(i * 5.9 + 1) * 3.2;
@@ -1390,7 +1900,10 @@ const WEATHER_FX_SPECS: Record<DioramaFx, WeatherFxSpec> = {
     },
   },
   foam: {
-    count: 18, col: '#f6ffff', size: 0.1, opacity: 0.6,
+    count: 18,
+    col: '#f6ffff',
+    size: 0.1,
+    opacity: 0.6,
     fill: (i, t, o) => {
       const a = R(i * 4.9 + 1) * 6.2832 + t * 0.12;
       const u = (t * 0.42 + R(i * 8.1)) % 1;
@@ -1399,7 +1912,10 @@ const WEATHER_FX_SPECS: Record<DioramaFx, WeatherFxSpec> = {
     },
   },
   dust: {
-    count: 24, col: '#e8c590', size: 0.055, opacity: 0.38,
+    count: 24,
+    col: '#e8c590',
+    size: 0.055,
+    opacity: 0.38,
     fill: (i, t, o) => {
       const a = R(i * 6.1 + 2) * 6.2832 + t * 0.035;
       const r = 3.2 + R(i * 4.7 + 3) * 4.2;
@@ -1407,7 +1923,11 @@ const WEATHER_FX_SPECS: Record<DioramaFx, WeatherFxSpec> = {
     },
   },
   haze: {
-    count: 12, col: '#f0dcba', size: 0.5, opacity: 0.1, additive: false,
+    count: 12,
+    col: '#f0dcba',
+    size: 0.5,
+    opacity: 0.1,
+    additive: false,
     fill: (i, t, o) => {
       const a = R(i * 2.7 + 5) * 6.2832 + Math.sin(t * 0.06 + i) * 0.12;
       const r = 2.4 + R(i * 6.3 + 1) * 4.6;
@@ -1415,7 +1935,10 @@ const WEATHER_FX_SPECS: Record<DioramaFx, WeatherFxSpec> = {
     },
   },
   sparkle: {
-    count: 26, col: '#d9fbff', size: 0.05, opacity: 0.5,
+    count: 26,
+    col: '#d9fbff',
+    size: 0.05,
+    opacity: 0.5,
     fill: (i, t, o) => {
       const a = R(i * 5.1 + 4) * 6.2832 + t * 0.02;
       const r = 2.2 + R(i * 3.9 + 2) * 4.9;
@@ -1423,7 +1946,11 @@ const WEATHER_FX_SPECS: Record<DioramaFx, WeatherFxSpec> = {
     },
   },
   cityGlow: {
-    count: 24, col: '#ffcf8a', size: 0.075, opacity: 0.24, nightPulse: true,
+    count: 24,
+    col: '#ffcf8a',
+    size: 0.075,
+    opacity: 0.24,
+    nightPulse: true,
     fill: (i, t, o) => {
       const a = R(i * 4.3 + 1) * 6.2832 + Math.sin(t * 0.05 + i) * 0.1;
       const r = 2.6 + R(i * 6.7 + 2) * 3.9;
@@ -1431,11 +1958,19 @@ const WEATHER_FX_SPECS: Record<DioramaFx, WeatherFxSpec> = {
     },
   },
   ridgeFog: {
-    count: 18, col: '#dfeaf4', size: 0.55, opacity: 0.11, additive: false,
+    count: 18,
+    col: '#dfeaf4',
+    size: 0.55,
+    opacity: 0.11,
+    additive: false,
     fill: (i, t, o) => {
       const a = R(i * 3.1 + 6) * 6.2832 + Math.sin(t * 0.05 + i) * 0.1;
       const r = 4.6 + R(i * 5.7 + 1) * 2.6;
-      o.set(Math.cos(a) * r, 1.0 + R(i * 2.9) * 2.4 + Math.sin(t * 0.18 + i) * 0.16, Math.sin(a) * r);
+      o.set(
+        Math.cos(a) * r,
+        1.0 + R(i * 2.9) * 2.4 + Math.sin(t * 0.18 + i) * 0.16,
+        Math.sin(a) * r
+      );
     },
   },
 };
@@ -1444,7 +1979,15 @@ function addWeatherFx(g: THREE.Group, profile: SiteProfile): Update[] {
   const updates: Update[] = [];
   for (let f = 0; f < profile.fx.length; f++) {
     const spec = WEATHER_FX_SPECS[profile.fx[f]];
-    const s = stream(g, spec.count, spec.col, spec.size, spec.fill, spec.opacity, spec.additive ?? true);
+    const s = stream(
+      g,
+      spec.count,
+      spec.col,
+      spec.size,
+      spec.fill,
+      spec.opacity,
+      spec.additive ?? true
+    );
     updates.push(s.update);
     if (spec.nightPulse) {
       const mat = s.material;
@@ -1767,10 +2310,7 @@ export function shopfrontBand(g: THREE.Object3D, spec: ShopfrontBandSpec): THREE
   // to the (deliberately fixed) forward light count.
   const spillW = spec.width * 1.3;
   const spillD = Math.max(0.55, spec.width * 0.34);
-  const spill = new THREE.Mesh(
-    getLampReflectionGeo(),
-    getWindowSpillMat(spec.lit ?? '#ffd08a')
-  );
+  const spill = new THREE.Mesh(getLampReflectionGeo(), getWindowSpillMat(spec.lit ?? '#ffd08a'));
   spill.scale.set(spillW, 1, spillD);
   spill.position.set(spec.x, spec.y - height * 0.5 - 0.008, spec.z + spillD * 0.4);
   spill.rotation.y = spec.ry ?? 0;
@@ -3373,7 +3913,14 @@ function addHiddenDetail(group: THREE.Group, key: string): void {
     add(holder, new THREE.SphereGeometry(small, 10, 8), dark, 0, small, 0).scale.set(1.3, 0.8, 0.9);
     add(holder, new THREE.SphereGeometry(small * 0.5, 8, 6), dark, small, small * 1.5, 0);
     for (const s of [-1, 1]) {
-      add(holder, C(small * 0.09, small * 0.09, small * 0.8, 6), dark, s * small * 0.5, small * 0.4, 0);
+      add(
+        holder,
+        C(small * 0.09, small * 0.09, small * 0.8, 6),
+        dark,
+        s * small * 0.5,
+        small * 0.4,
+        0
+      );
     }
   } else {
     add(holder, C(small, small * 0.8, small * 1.6, 8), warm, 0, small * 0.8, 0);

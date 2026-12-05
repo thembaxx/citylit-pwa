@@ -109,9 +109,8 @@ export function useCompassController({
       const nextActive =
         state.mode === 'globe'
           ? null
-          : (CARDINAL_TARGETS.find(
-              (c) => Math.abs(((rounded - c.deg + 540) % 360) - 180) < 12
-            )?.label ?? null);
+          : (CARDINAL_TARGETS.find((c) => Math.abs(((rounded - c.deg + 540) % 360) - 180) < 12)
+              ?.label ?? null);
       if (last.active !== (nextActive ?? '')) {
         last.active = nextActive ?? '';
         setActiveCardinal(nextActive);

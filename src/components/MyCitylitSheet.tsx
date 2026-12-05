@@ -45,9 +45,33 @@ interface MyCitylitSheetProps {
 }
 
 const TABS: PillOption<MyCitylitTab>[] = [
-  { value: 'plan', label: (<span className="inline-flex items-center gap-1"><Path size={13} />Plan</span>) },
-  { value: 'journal', label: (<span className="inline-flex items-center gap-1"><CalendarDots size={13} />Journal</span>) },
-  { value: 'collections', label: (<span className="inline-flex items-center gap-1"><FloppyDisk size={13} />Collections</span>) },
+  {
+    value: 'plan',
+    label: (
+      <span className="inline-flex items-center gap-1">
+        <Path size={13} />
+        Plan
+      </span>
+    ),
+  },
+  {
+    value: 'journal',
+    label: (
+      <span className="inline-flex items-center gap-1">
+        <CalendarDots size={13} />
+        Journal
+      </span>
+    ),
+  },
+  {
+    value: 'collections',
+    label: (
+      <span className="inline-flex items-center gap-1">
+        <FloppyDisk size={13} />
+        Collections
+      </span>
+    ),
+  },
 ];
 
 export function MyCitylitSheet({
@@ -97,7 +121,10 @@ export function MyCitylitSheet({
       .filter(
         ({ landmark, index }) =>
           !taken.has(index) &&
-          (!query || `${landmark.k} ${landmark.c} ${landmark.tags.join(' ')}`.toLocaleLowerCase().includes(query))
+          (!query ||
+            `${landmark.k} ${landmark.c} ${landmark.tags.join(' ')}`
+              .toLocaleLowerCase()
+              .includes(query))
       )
       .slice(0, 7);
   }, [search, itinerary]);
@@ -151,8 +178,12 @@ export function MyCitylitSheet({
     >
       <div className="flex items-start justify-between gap-3 px-1 pt-2 pb-3">
         <div>
-          <div className="text-[10px] uppercase tracking-[0.16em] text-[#e8b04a]">Your field guide</div>
-          <h2 className="m-0 mt-0.5 font-serif-display italic text-[26px] text-[#f3efe6]">My Citylit</h2>
+          <div className="text-[10px] uppercase tracking-[0.16em] text-[#e8b04a]">
+            Your field guide
+          </div>
+          <h2 className="m-0 mt-0.5 font-serif-display italic text-[26px] text-[#f3efe6]">
+            My Citylit
+          </h2>
         </div>
         <button
           type="button"
@@ -233,7 +264,9 @@ export function MyCitylitSheet({
             onChangeSearch={setCollectionSearch}
             onToggleIndex={(index) =>
               setCollectionSelection((prev) =>
-                collectionSelectionSet.has(index) ? prev.filter((item) => item !== index) : [...prev, index]
+                collectionSelectionSet.has(index)
+                  ? prev.filter((item) => item !== index)
+                  : [...prev, index]
               )
             }
             onSaveCollection={onSaveCollection}
@@ -251,7 +284,10 @@ export function MyCitylitSheet({
       {previewPhotoId && (
         <JournalPhotoPreview
           photoId={previewPhotoId}
-          alt={journalEntries.find(({ note }) => note.photoId === previewPhotoId)?.note.text || 'Journal entry attachment'}
+          alt={
+            journalEntries.find(({ note }) => note.photoId === previewPhotoId)?.note.text ||
+            'Journal entry attachment'
+          }
           onClose={() => setPreviewPhotoId(null)}
         />
       )}

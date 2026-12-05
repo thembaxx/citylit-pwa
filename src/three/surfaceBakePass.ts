@@ -44,11 +44,11 @@ function bounded(value: number): number {
 
 function occludedMaterial(material: THREE.Material): THREE.Material {
   const cached = bakedClones.get(material);
-  if (cached && !cached.userData.__disposed) return cached;
+  if (cached && !cached.userData.bakedCloneDisposed) return cached;
   const clone = material.clone();
-  clone.userData = { ...material.userData, surfaceBakeClone: true, __disposed: false };
+  clone.userData = { ...material.userData, surfaceBakeClone: true, bakedCloneDisposed: false };
   clone.addEventListener('dispose', () => {
-    clone.userData.__disposed = true;
+    clone.userData.bakedCloneDisposed = true;
     if (bakedClones.get(material) === clone) bakedClones.delete(material);
   });
   (clone as THREE.MeshStandardMaterial).vertexColors = true;

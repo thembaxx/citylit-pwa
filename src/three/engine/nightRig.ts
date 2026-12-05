@@ -172,7 +172,11 @@ export class VehicleNightLightRig {
     return rig;
   }
 
-  spawn(root: THREE.Object3D | null, currentGroup: THREE.Object3D | null, nightMode: boolean): void {
+  spawn(
+    root: THREE.Object3D | null,
+    currentGroup: THREE.Object3D | null,
+    nightMode: boolean
+  ): void {
     const isCurrent = root === currentGroup;
     if (isCurrent) this.activeVehicles = [];
     if (!root) return;

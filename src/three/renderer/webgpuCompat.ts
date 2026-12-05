@@ -543,7 +543,10 @@ export function createWebGPUCompat(webgpu: WebGPUModule, tsl: TSLModule): WebGPU
     return registerReplacement(material, replacement);
   }
 
-  function ensureGeometryUvs(geometry: THREE.BufferGeometry | undefined, mat: THREE.Material | THREE.Material[]): void {
+  function ensureGeometryUvs(
+    geometry: THREE.BufferGeometry | undefined,
+    mat: THREE.Material | THREE.Material[]
+  ): void {
     if (!geometry || geometry.getAttribute('uv') || uvPatched.has(geometry)) return;
     let needsUv = false;
     if (Array.isArray(mat)) {
@@ -560,7 +563,10 @@ export function createWebGPUCompat(webgpu: WebGPUModule, tsl: TSLModule): WebGPU
     uvPatched.add(geometry);
     const count = geometry.getAttribute('position')?.count ?? 0;
     if (count > 0) {
-      geometry.setAttribute('uv', new THREE.BufferAttribute(new Float32Array(count * 2).fill(0.5), 2));
+      geometry.setAttribute(
+        'uv',
+        new THREE.BufferAttribute(new Float32Array(count * 2).fill(0.5), 2)
+      );
     }
   }
 

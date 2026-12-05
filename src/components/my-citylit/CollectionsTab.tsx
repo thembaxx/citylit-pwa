@@ -62,28 +62,26 @@ export function CollectionsTab({
           className="mb-2 w-full rounded-lg border border-white/15 bg-white/[0.04] px-3 py-2 text-[11px]"
         />
         <div className="mb-3 max-h-44 overflow-y-auto rounded-lg border border-white/10 p-1">
-          {collectionChoices
-            .slice(0, collectionSearch ? 50 : 12)
-            .map(({ landmark, index }) => {
-              const selected = collectionSelectionSet.has(index);
-              return (
-                <button
-                  key={index}
-                  type="button"
-                  aria-pressed={selected}
-                  onClick={() => onToggleIndex(index)}
-                  className="flex w-full items-center gap-2 rounded-md px-2 py-1.5 text-left hover:bg-white/[0.06]"
+          {collectionChoices.slice(0, collectionSearch ? 50 : 12).map(({ landmark, index }) => {
+            const selected = collectionSelectionSet.has(index);
+            return (
+              <button
+                key={index}
+                type="button"
+                aria-pressed={selected}
+                onClick={() => onToggleIndex(index)}
+                className="flex w-full items-center gap-2 rounded-md px-2 py-1.5 text-left hover:bg-white/[0.06]"
+              >
+                <span
+                  className={`grid h-4 w-4 place-items-center rounded border ${selected ? 'border-[#e8b04a] bg-[#e8b04a] text-[#1a1405]' : 'border-white/25'}`}
                 >
-                  <span
-                    className={`grid h-4 w-4 place-items-center rounded border ${selected ? 'border-[#e8b04a] bg-[#e8b04a] text-[#1a1405]' : 'border-white/25'}`}
-                  >
-                    {selected && <Check size={11} weight="bold" />}
-                  </span>
-                  <span className="min-w-0 flex-1 truncate text-[11px]">{landmark.k}</span>
-                  <span className="text-[9px] text-[#a9a69e]">{landmark.tags[0]}</span>
-                </button>
-              );
-            })}
+                  {selected && <Check size={11} weight="bold" />}
+                </span>
+                <span className="min-w-0 flex-1 truncate text-[11px]">{landmark.k}</span>
+                <span className="text-[9px] text-[#a9a69e]">{landmark.tags[0]}</span>
+              </button>
+            );
+          })}
         </div>
         <button
           type="button"

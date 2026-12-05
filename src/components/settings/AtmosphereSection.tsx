@@ -23,9 +23,24 @@ const DEFAULT_MIXER: AmbientMixerSettings = { wind: 80, birds: 75, traffic: 40 }
 const PRESETS_STORAGE_KEY = 'cl-mp';
 
 const BUILTIN_MIXER_PRESETS: readonly AmbientMixerPreset[] = [
-  { id: 'rainy-city', name: 'Rainy City', mixer: { wind: 65, birds: 15, traffic: 85 }, builtIn: true },
-  { id: 'quiet-nature', name: 'Quiet Nature', mixer: { wind: 55, birds: 90, traffic: 0 }, builtIn: true },
-  { id: 'coastal-gale', name: 'Coastal Gale', mixer: { wind: 100, birds: 45, traffic: 10 }, builtIn: true },
+  {
+    id: 'rainy-city',
+    name: 'Rainy City',
+    mixer: { wind: 65, birds: 15, traffic: 85 },
+    builtIn: true,
+  },
+  {
+    id: 'quiet-nature',
+    name: 'Quiet Nature',
+    mixer: { wind: 55, birds: 90, traffic: 0 },
+    builtIn: true,
+  },
+  {
+    id: 'coastal-gale',
+    name: 'Coastal Gale',
+    mixer: { wind: 100, birds: 45, traffic: 10 },
+    builtIn: true,
+  },
 ];
 
 const MIXER_CHANNELS: Array<{

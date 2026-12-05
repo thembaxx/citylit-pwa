@@ -3109,7 +3109,16 @@ export function amphi(): THREE.Group {
   // Continuous concave crescent Drakensberg basalt wall with vertical columnar flutes
   // rising above a pale Clarens Sandstone lower bench
   const span = Math.PI * 0.82;
-  const wallGeo = new THREE.CylinderGeometry(4.45, 5.25, 6.1, 72, 18, false, Math.PI - span / 2, span);
+  const wallGeo = new THREE.CylinderGeometry(
+    4.45,
+    5.25,
+    6.1,
+    72,
+    18,
+    false,
+    Math.PI - span / 2,
+    span
+  );
   const wp = wallGeo.attributes.position;
   for (let i = 0; i < wp.count; i++) {
     const X = wp.getX(i);

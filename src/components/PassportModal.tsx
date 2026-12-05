@@ -19,11 +19,56 @@ import { PillNavigation, type PillOption } from './ui/PillNavigation';
 type PassportTab = 'stamps' | 'stats' | 'hidden' | 'notes' | 'routes';
 
 const PASSPORT_TABS: PillOption<PassportTab>[] = [
-  { value: 'stamps', label: (<><Compass size={14} weight="bold" /><span>Stamps</span></>), ariaLabel: 'Stamps view' },
-  { value: 'stats', label: (<><ChartBar size={14} weight="bold" /><span>Stats</span></>), ariaLabel: 'Discovery stats chart' },
-  { value: 'hidden', label: (<><Eye size={14} weight="bold" /><span>Hidden</span></>), ariaLabel: 'Hidden details found' },
-  { value: 'notes', label: (<><NotePencil size={14} weight="bold" /><span>Notes</span></>), ariaLabel: 'Field notes journal' },
-  { value: 'routes', label: (<><Path size={14} weight="bold" /><span>Routes</span></>), ariaLabel: 'Heritage exploration routes' },
+  {
+    value: 'stamps',
+    label: (
+      <>
+        <Compass size={14} weight="bold" />
+        <span>Stamps</span>
+      </>
+    ),
+    ariaLabel: 'Stamps view',
+  },
+  {
+    value: 'stats',
+    label: (
+      <>
+        <ChartBar size={14} weight="bold" />
+        <span>Stats</span>
+      </>
+    ),
+    ariaLabel: 'Discovery stats chart',
+  },
+  {
+    value: 'hidden',
+    label: (
+      <>
+        <Eye size={14} weight="bold" />
+        <span>Hidden</span>
+      </>
+    ),
+    ariaLabel: 'Hidden details found',
+  },
+  {
+    value: 'notes',
+    label: (
+      <>
+        <NotePencil size={14} weight="bold" />
+        <span>Notes</span>
+      </>
+    ),
+    ariaLabel: 'Field notes journal',
+  },
+  {
+    value: 'routes',
+    label: (
+      <>
+        <Path size={14} weight="bold" />
+        <span>Routes</span>
+      </>
+    ),
+    ariaLabel: 'Heritage exploration routes',
+  },
 ];
 
 const EMPTY_EGGS: ReadonlySet<string> = new Set<string>();
@@ -77,7 +122,12 @@ export function PassportModal({
     return provinces.map((pv) => {
       const list = LANDMARKS.map((lm, j) => ({ lm, j })).filter((x) => x.lm.c.endsWith(pv));
       const got = list.filter((x) => visited.has(x.j)).length;
-      return { province: pv, visited: got, remaining: Math.max(0, list.length - got), total: list.length };
+      return {
+        province: pv,
+        visited: got,
+        remaining: Math.max(0, list.length - got),
+        total: list.length,
+      };
     });
   }, [provinces, visited]);
 
@@ -135,8 +185,12 @@ export function PassportModal({
       <div className="space-y-5">
         <div className="flex items-start justify-between gap-3">
           <div>
-            <small className="text-[#e8b04a] tracking-[0.12em] uppercase text-[11px]">South Africa</small>
-            <h2 className="font-serif-display italic text-[26px] text-[#f3efe6] m-0">Explorer Passport</h2>
+            <small className="text-[#e8b04a] tracking-[0.12em] uppercase text-[11px]">
+              South Africa
+            </small>
+            <h2 className="font-serif-display italic text-[26px] text-[#f3efe6] m-0">
+              Explorer Passport
+            </h2>
           </div>
           <m.button
             type="button"

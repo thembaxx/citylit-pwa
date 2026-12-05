@@ -48,10 +48,7 @@ function solidMat(
 
 const heroGeoCache = new Map<string, THREE.BufferGeometry>();
 
-function cachedHeroGeo(
-  key: string,
-  create: () => THREE.BufferGeometry
-): THREE.BufferGeometry {
+function cachedHeroGeo(key: string, create: () => THREE.BufferGeometry): THREE.BufferGeometry {
   let geo = heroGeoCache.get(key);
   if (!geo) {
     geo = create();
@@ -65,12 +62,7 @@ function sharedSphere(r: number, w = 8, h = 6): THREE.BufferGeometry {
   return cachedHeroGeo(`hsph_${r.toFixed(4)}_${w}_${h}`, () => new THREE.SphereGeometry(r, w, h));
 }
 
-function sharedCyl(
-  rt: number,
-  rb: number,
-  h: number,
-  seg = 6
-): THREE.BufferGeometry {
+function sharedCyl(rt: number, rb: number, h: number, seg = 6): THREE.BufferGeometry {
   return cachedHeroGeo(
     `hcyl_${rt.toFixed(4)}_${rb.toFixed(4)}_${h.toFixed(4)}_${seg}`,
     () => new THREE.CylinderGeometry(rt, rb, h, seg)

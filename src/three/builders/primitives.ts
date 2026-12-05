@@ -1337,7 +1337,11 @@ export function rock(
   k = 0.12,
   y0 = 0
 ): THREE.Mesh {
-  const seg = THREE.MathUtils.clamp(Math.round(12 + Math.max(Math.abs(rt), Math.abs(rb)) * 18), 12, 48);
+  const seg = THREE.MathUtils.clamp(
+    Math.round(12 + Math.max(Math.abs(rt), Math.abs(rb)) * 18),
+    12,
+    48
+  );
   const gm = new THREE.CylinderGeometry(rt, rb, h, seg, 12);
   const p = gm.attributes.position;
   for (let i = 0; i < p.count; i++) {
@@ -2316,8 +2320,14 @@ export function bird(): THREE.Group {
   const gy = MT('#bfc5cf', 0.96, 0.6, 0, true);
   const or = M('#e8903a', 0.5);
   if (!birdBeakGeo) {
-    birdBeakGeo = cacheGeo('bird_beak', new THREE.ConeGeometry(0.012, 0.05, 6).rotateX(Math.PI / 2));
-    birdTailGeo = cacheGeo('bird_tail', new THREE.ConeGeometry(0.03, 0.09, 4).rotateX(-Math.PI / 2));
+    birdBeakGeo = cacheGeo(
+      'bird_beak',
+      new THREE.ConeGeometry(0.012, 0.05, 6).rotateX(Math.PI / 2)
+    );
+    birdTailGeo = cacheGeo(
+      'bird_tail',
+      new THREE.ConeGeometry(0.03, 0.09, 4).rotateX(-Math.PI / 2)
+    );
     const ws = new THREE.Shape();
     ws.moveTo(0, -0.05);
     ws.lineTo(0.1, -0.06);
@@ -2847,13 +2857,27 @@ export function quiverTree(
     const ex = px + dx * len;
     const ey = py + dy * len;
     const ez = pz + dz * len;
-    const seg = add(qt, C(rad * 0.76, rad, len, 7), bark, (px + ex) * 0.5, (py + ey) * 0.5, (pz + ez) * 0.5);
+    const seg = add(
+      qt,
+      C(rad * 0.76, rad, len, 7),
+      bark,
+      (px + ex) * 0.5,
+      (py + ey) * 0.5,
+      (pz + ez) * 0.5
+    );
     qtDir.set(dx, dy, dz).normalize();
     seg.quaternion.setFromUnitVectors(qtUp, qtDir);
     if (depth <= 0) {
       for (let b = 0; b < 5; b++) {
         const a = (b / 5) * Math.PI * 2 + seed;
-        const cone = add(qt, rosetteGeo, b % 2 ? tipMat : leaf, ex + Math.cos(a) * 0.03, ey + 0.04, ez + Math.sin(a) * 0.03);
+        const cone = add(
+          qt,
+          rosetteGeo,
+          b % 2 ? tipMat : leaf,
+          ex + Math.cos(a) * 0.03,
+          ey + 0.04,
+          ez + Math.sin(a) * 0.03
+        );
         cone.rotation.set(Math.sin(a) * 0.65, 0, -Math.cos(a) * 0.65);
       }
       add(qt, tipGeo, tipMat, ex, ey + 0.06, ez);
@@ -2866,7 +2890,18 @@ export function quiverTree(
       const ny = Math.max(0.45, dy * 0.82);
       const nz = dz * 0.48 + Math.sin(yaw) * 0.54;
       const inv = 1 / (Math.sqrt(nx * nx + ny * ny + nz * nz) || 1);
-      fork(ex, ey, ez, nx * inv, ny * inv, nz * inv, len * 0.72, rad * 0.72, depth - 1, idx * 2 + (s > 0 ? 1 : 0));
+      fork(
+        ex,
+        ey,
+        ez,
+        nx * inv,
+        ny * inv,
+        nz * inv,
+        len * 0.72,
+        rad * 0.72,
+        depth - 1,
+        idx * 2 + (s > 0 ? 1 : 0)
+      );
     }
   };
 
@@ -3303,7 +3338,11 @@ function getPersonPoseParts(pose: number, hasBun: boolean): PersonPartGeo[] {
     add(tpl, sphereGeo(0.034, 8, 6), roles.hair, 0, 1.612, -0.082).scale.set(1, 1, 1.1);
   }
   for (const side of [-1, 1]) {
-    add(tpl, sphereGeo(0.024, 8, 6), roles.skin, side * 0.088, 1.556, -0.004).scale.set(0.45, 1, 0.75);
+    add(tpl, sphereGeo(0.024, 8, 6), roles.skin, side * 0.088, 1.556, -0.004).scale.set(
+      0.45,
+      1,
+      0.75
+    );
     const hip = new THREE.Group();
     hip.position.set(side * 0.082, 0.9, 0);
     hip.rotation.x = side > 0 ? stride : -stride;
@@ -3314,11 +3353,13 @@ function getPersonPoseParts(pose: number, hasBun: boolean): PersonPartGeo[] {
     knee.rotation.x = walk ? -stride * 1.4 : 0;
     hip.add(knee);
     add(knee, C(0.054, 0.041, 0.4, 8), roles.trouser, 0, -0.2, 0);
-    add(knee, CB(0.088, 0.115, 0.062, 0.024), roles.shoe, 0, -0.418, 0.038).rotation.y = side * 0.06;
+    add(knee, CB(0.088, 0.115, 0.062, 0.024), roles.shoe, 0, -0.418, 0.038).rotation.y =
+      side * 0.06;
 
     const shoulder = new THREE.Group();
     shoulder.position.set(side * 0.195, 1.3, 0);
-    shoulder.rotation.x = (walk ? (side > 0 ? -stride * 1.5 : stride * 1.5) : 0) + (pose === 4 ? 0.55 : 0);
+    shoulder.rotation.x =
+      (walk ? (side > 0 ? -stride * 1.5 : stride * 1.5) : 0) + (pose === 4 ? 0.55 : 0);
     shoulder.rotation.z = side * (pose === 3 ? 0.16 : 0.07);
     tpl.add(shoulder);
     add(shoulder, C(0.05, 0.043, 0.3, 8), roles.coat, 0, -0.15, 0);
@@ -3396,14 +3437,28 @@ function finishFlora(h: THREE.Group, extraHideMat?: THREE.Material): THREE.Group
 }
 
 /** Low Peninsula fynbos shrub: clustered restios with ochre flower tips. */
-export function fynbos(g: THREE.Object3D, x: number, y: number, z: number, sc = 1, ry = 0): THREE.Group {
+export function fynbos(
+  g: THREE.Object3D,
+  x: number,
+  y: number,
+  z: number,
+  sc = 1,
+  ry = 0
+): THREE.Group {
   const h = kitHolder(g, x, y, z, sc, ry);
   const green = Mc('#506b34');
   const bloom = M('#c0894b', 0.9);
   add(h, C(0.035, 0.055, 0.26, 6), MBark('#6d5438', 0.94, 0.02), 0, 0.13, 0);
   for (let i = 0; i < 4; i++) {
     const a = (i / 4) * Math.PI * 2 + ry * 0.3;
-    add(h, icoGeo(0.15 + i * 0.012, 0), green, Math.cos(a) * 0.12, 0.24 + (i % 2) * 0.05, Math.sin(a) * 0.12);
+    add(
+      h,
+      icoGeo(0.15 + i * 0.012, 0),
+      green,
+      Math.cos(a) * 0.12,
+      0.24 + (i % 2) * 0.05,
+      Math.sin(a) * 0.12
+    );
   }
   const stemGeo = C(0.008, 0.012, 0.3, 5);
   const tipGeo = sphereGeo(0.035, 6, 4);
@@ -3418,7 +3473,14 @@ export function fynbos(g: THREE.Object3D, x: number, y: number, z: number, sc = 
 }
 
 /** Silver tree: layered silvery foliage whorls above a forked bole. */
-export function silverTree(g: THREE.Object3D, x: number, y: number, z: number, sc = 1, ry = 0): THREE.Group {
+export function silverTree(
+  g: THREE.Object3D,
+  x: number,
+  y: number,
+  z: number,
+  sc = 1,
+  ry = 0
+): THREE.Group {
   const h = kitHolder(g, x, y, z, sc, ry);
   const bark = MBark('#4c3b2c', 0.94, 0.03);
   const silver = Mc('#9da98a');
@@ -3427,18 +3489,36 @@ export function silverTree(g: THREE.Object3D, x: number, y: number, z: number, s
   const forkGeo = C(0.018, 0.03, 0.34, 6);
   for (let i = 0; i < 3; i++) {
     const a = (i / 3) * Math.PI * 2 + ry;
-    add(h, forkGeo, bark, Math.cos(a) * 0.07, 0.5, Math.sin(a) * 0.07).rotation.set(Math.sin(a) * 0.5, 0, -Math.cos(a) * 0.5);
+    add(h, forkGeo, bark, Math.cos(a) * 0.07, 0.5, Math.sin(a) * 0.07).rotation.set(
+      Math.sin(a) * 0.5,
+      0,
+      -Math.cos(a) * 0.5
+    );
   }
   for (let i = 0; i < 5; i++) {
     const a = (i / 5) * Math.PI * 2 + ry * 0.4;
-    add(h, coneGeo(0.19 - i * 0.022, 0.3, 6), i % 2 ? shaded : silver, Math.cos(a) * 0.12, 0.62 + i * 0.08, Math.sin(a) * 0.12);
+    add(
+      h,
+      coneGeo(0.19 - i * 0.022, 0.3, 6),
+      i % 2 ? shaded : silver,
+      Math.cos(a) * 0.12,
+      0.62 + i * 0.08,
+      Math.sin(a) * 0.12
+    );
   }
   add(h, coneGeo(0.12, 0.24, 6), silver, 0, 1.06, 0);
   return finishFlora(h);
 }
 
 /** Protea: stiff leaves around two coprime pink-ivory flower heads. */
-export function protea(g: THREE.Object3D, x: number, y: number, z: number, sc = 1, ry = 0): THREE.Group {
+export function protea(
+  g: THREE.Object3D,
+  x: number,
+  y: number,
+  z: number,
+  sc = 1,
+  ry = 0
+): THREE.Group {
   const h = kitHolder(g, x, y, z, sc, ry);
   const leaf = Mc('#4e6b39');
   const petal = M('#c98c86', 0.86);
@@ -3446,7 +3526,11 @@ export function protea(g: THREE.Object3D, x: number, y: number, z: number, sc = 
   const lfGeo = coneGeo(0.07, 0.3, 4);
   for (let i = 0; i < 4; i++) {
     const a = (i / 4) * Math.PI * 2 + ry;
-    add(h, lfGeo, leaf, Math.cos(a) * 0.08, 0.24, Math.sin(a) * 0.08).rotation.set(Math.sin(a) * 0.85, 0, -Math.cos(a) * 0.85);
+    add(h, lfGeo, leaf, Math.cos(a) * 0.08, 0.24, Math.sin(a) * 0.08).rotation.set(
+      Math.sin(a) * 0.85,
+      0,
+      -Math.cos(a) * 0.85
+    );
   }
   const headGeo = coneGeo(0.13, 0.2, 7);
   const bractGeo = sphereGeo(0.045, 6, 4);
@@ -3461,7 +3545,14 @@ export function protea(g: THREE.Object3D, x: number, y: number, z: number, sc = 
 }
 
 /** Marula: stout bleached bole, spreading crown and a couple of fruit. */
-export function marula(g: THREE.Object3D, x: number, y: number, z: number, sc = 1, ry = 0): THREE.Group {
+export function marula(
+  g: THREE.Object3D,
+  x: number,
+  y: number,
+  z: number,
+  sc = 1,
+  ry = 0
+): THREE.Group {
   const h = kitHolder(g, x, y, z, sc, ry);
   const bark = MBark('#89745a', 0.94, 0.03);
   const leaf = M('#4d6f38', 0.93);
@@ -3471,12 +3562,16 @@ export function marula(g: THREE.Object3D, x: number, y: number, z: number, sc = 
   const limbGeo = C(0.02, 0.032, 0.38, 6);
   for (let i = 0; i < 5; i++) {
     const a = (i / 5) * Math.PI * 2 + ry;
-    add(h, limbGeo, bark, Math.cos(a) * 0.1, 0.62, Math.sin(a) * 0.1).rotation.set(Math.sin(a) * 0.7, 0, -Math.cos(a) * 0.7);
+    add(h, limbGeo, bark, Math.cos(a) * 0.1, 0.62, Math.sin(a) * 0.1).rotation.set(
+      Math.sin(a) * 0.7,
+      0,
+      -Math.cos(a) * 0.7
+    );
   }
-  const crownGeo = icoGeo(0.24, 0);
+  const crownIco = icoGeo(0.24, 0);
   for (let i = 0; i < 4; i++) {
     const a = (i / 4) * Math.PI * 2 + 0.4;
-    add(h, crownGeo, leaf, Math.cos(a) * 0.17, 0.82 + (i % 2) * 0.09, Math.sin(a) * 0.17);
+    add(h, crownIco, leaf, Math.cos(a) * 0.17, 0.82 + (i % 2) * 0.09, Math.sin(a) * 0.17);
   }
   const fruitGeo = sphereGeo(0.05, 6, 5);
   add(h, fruitGeo, fruit, 0.14, 0.72, 0.11);
@@ -3485,7 +3580,14 @@ export function marula(g: THREE.Object3D, x: number, y: number, z: number, sc = 
 }
 
 /** Yellowwood: tall straight bole with tiered, drooping conifer boughs. */
-export function yellowwood(g: THREE.Object3D, x: number, y: number, z: number, sc = 1, ry = 0): THREE.Group {
+export function yellowwood(
+  g: THREE.Object3D,
+  x: number,
+  y: number,
+  z: number,
+  sc = 1,
+  ry = 0
+): THREE.Group {
   const h = kitHolder(g, x, y, z, sc, ry);
   const bark = MBark('#544232', 0.94, 0.03);
   const leaf = M('#38663c', 0.92);
@@ -3493,7 +3595,11 @@ export function yellowwood(g: THREE.Object3D, x: number, y: number, z: number, s
   const boughGeo = C(0.014, 0.026, 0.36, 5);
   for (let i = 0; i < 6; i++) {
     const a = (i / 6) * Math.PI * 2 + ry * 0.4;
-    add(h, boughGeo, bark, Math.cos(a) * 0.09, 0.58 + i * 0.08, Math.sin(a) * 0.09).rotation.set(Math.sin(a) * 0.9, 0, -Math.cos(a) * 0.9);
+    add(h, boughGeo, bark, Math.cos(a) * 0.09, 0.58 + i * 0.08, Math.sin(a) * 0.09).rotation.set(
+      Math.sin(a) * 0.9,
+      0,
+      -Math.cos(a) * 0.9
+    );
   }
   for (let i = 0; i < 3; i++) {
     add(h, coneGeo(0.26 - i * 0.055, 0.4, 7), leaf, 0, 0.82 + i * 0.17, 0);
@@ -3502,7 +3608,14 @@ export function yellowwood(g: THREE.Object3D, x: number, y: number, z: number, s
 }
 
 /** Jacaranda with seasonal violet blossom shell gated on season month. */
-export function jacaranda(g: THREE.Object3D, x: number, y: number, z: number, sc = 1, ry = 0): THREE.Group {
+export function jacaranda(
+  g: THREE.Object3D,
+  x: number,
+  y: number,
+  z: number,
+  sc = 1,
+  ry = 0
+): THREE.Group {
   const h = kitHolder(g, x, y, z, sc, ry);
   const bark = MBark('#5b4636', 0.94, 0.03);
   const leaf = M('#557245', 0.92);
@@ -3512,12 +3625,23 @@ export function jacaranda(g: THREE.Object3D, x: number, y: number, z: number, sc
   const limbGeo = C(0.02, 0.034, 0.4, 6);
   for (let i = 0; i < 3; i++) {
     const a = (i / 3) * Math.PI * 2 + ry;
-    add(h, limbGeo, bark, Math.cos(a) * 0.09, 0.6, Math.sin(a) * 0.09).rotation.set(Math.sin(a) * 0.6, 0, -Math.cos(a) * 0.6);
+    add(h, limbGeo, bark, Math.cos(a) * 0.09, 0.6, Math.sin(a) * 0.09).rotation.set(
+      Math.sin(a) * 0.6,
+      0,
+      -Math.cos(a) * 0.6
+    );
   }
   for (let i = 0; i < 9; i++) {
     const a = (i / 9) * Math.PI * 2 + 0.3;
     const r = 0.26 + (i % 3) * 0.11;
-    add(h, icoGeo(0.24 - (i % 3) * 0.03, 0), leaf, Math.cos(a) * r, 0.86 + (i % 2) * 0.14, Math.sin(a) * r);
+    add(
+      h,
+      icoGeo(0.24 - (i % 3) * 0.03, 0),
+      leaf,
+      Math.cos(a) * r,
+      0.86 + (i % 2) * 0.14,
+      Math.sin(a) * r
+    );
   }
   const bloomGeo = icoGeo(0.19, 0);
   for (let i = 0; i < 7; i++) {
@@ -3534,7 +3658,14 @@ export function jacaranda(g: THREE.Object3D, x: number, y: number, z: number, sc
 }
 
 /** Camel thorn: forked grey bole under a wide, flat acacia canopy. */
-export function camelthorn(g: THREE.Object3D, x: number, y: number, z: number, sc = 1, ry = 0): THREE.Group {
+export function camelthorn(
+  g: THREE.Object3D,
+  x: number,
+  y: number,
+  z: number,
+  sc = 1,
+  ry = 0
+): THREE.Group {
   const h = kitHolder(g, x, y, z, sc, ry);
   const bark = MBark('#6b5a45', 0.95, 0.03);
   const canopy = M('#5b7040', 0.94);
@@ -3543,20 +3674,38 @@ export function camelthorn(g: THREE.Object3D, x: number, y: number, z: number, s
   const forkGeo = C(0.016, 0.03, 0.36, 6);
   for (let i = 0; i < 4; i++) {
     const a = (i / 4) * Math.PI * 2 + ry;
-    add(h, forkGeo, bark, Math.cos(a) * 0.1, 0.64, Math.sin(a) * 0.1).rotation.set(Math.sin(a) * 1.05, 0, -Math.cos(a) * 1.05);
+    add(h, forkGeo, bark, Math.cos(a) * 0.1, 0.64, Math.sin(a) * 0.1).rotation.set(
+      Math.sin(a) * 1.05,
+      0,
+      -Math.cos(a) * 1.05
+    );
   }
   add(h, C(0.015, 0.015, 0.055, 12), bark, 0, 0.83, 0);
   const tuftGeo = sphereGeo(0.2, 8, 5);
   for (let i = 0; i < 5; i++) {
     const a = (i / 5) * Math.PI * 2 + 0.35;
-    add(h, tuftGeo, i % 2 ? canopy : shade, Math.cos(a) * 0.25, 0.88 + (i % 2) * 0.035, Math.sin(a) * 0.25).scale.y = 0.32;
+    add(
+      h,
+      tuftGeo,
+      i % 2 ? canopy : shade,
+      Math.cos(a) * 0.25,
+      0.88 + (i % 2) * 0.035,
+      Math.sin(a) * 0.25
+    ).scale.y = 0.32;
   }
   add(h, sphereGeo(0.23, 8, 5), canopy, 0, 0.93, 0).scale.y = 0.3;
   return finishFlora(h);
 }
 
 /** Milkwood: dense coastal evergreen with a low, rounded, glossy crown. */
-export function milkwood(g: THREE.Object3D, x: number, y: number, z: number, sc = 1, ry = 0): THREE.Group {
+export function milkwood(
+  g: THREE.Object3D,
+  x: number,
+  y: number,
+  z: number,
+  sc = 1,
+  ry = 0
+): THREE.Group {
   const h = kitHolder(g, x, y, z, sc, ry);
   const bark = MBark('#5d4c3a', 0.94, 0.02);
   const leaf = M('#3f6a45', 0.82);
@@ -3565,12 +3714,23 @@ export function milkwood(g: THREE.Object3D, x: number, y: number, z: number, sc 
   const limbGeo = C(0.018, 0.032, 0.3, 6);
   for (let i = 0; i < 3; i++) {
     const a = (i / 3) * Math.PI * 2 + ry;
-    add(h, limbGeo, bark, Math.cos(a) * 0.07, 0.6, Math.sin(a) * 0.07).rotation.set(Math.sin(a) * 0.6, 0, -Math.cos(a) * 0.6);
+    add(h, limbGeo, bark, Math.cos(a) * 0.07, 0.6, Math.sin(a) * 0.07).rotation.set(
+      Math.sin(a) * 0.6,
+      0,
+      -Math.cos(a) * 0.6
+    );
   }
-  const crownGeo = icoGeo(0.19, 0);
+  const crownIco = icoGeo(0.19, 0);
   for (let i = 0; i < 6; i++) {
     const a = (i / 6) * Math.PI * 2 + 0.2;
-    add(h, crownGeo, i % 2 ? leaf : lit, Math.cos(a) * 0.17, 0.78 + (i % 3) * 0.06, Math.sin(a) * 0.17);
+    add(
+      h,
+      crownIco,
+      i % 2 ? leaf : lit,
+      Math.cos(a) * 0.17,
+      0.78 + (i % 3) * 0.06,
+      Math.sin(a) * 0.17
+    );
   }
   add(h, icoGeo(0.24, 0), lit, 0, 0.98, 0);
   return finishFlora(h);

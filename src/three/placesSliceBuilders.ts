@@ -4946,8 +4946,9 @@ export function buildPlaceSlice(
   roadHeightSink = terrainHeightAt;
   terrainHeightSink = terrainHeightAt;
   terrainNormalSink = terrainHeightAt.normalAt;
+  let builtTerrain: ReturnType<typeof buildTerrainAndWaterMeshes>;
   try {
-    const builtTerrain = buildTerrainAndWaterMeshes(shared, name, {
+    builtTerrain = buildTerrainAndWaterMeshes(shared, name, {
       ...terrainCfg,
       heightAt: terrainHeightAt,
     });

@@ -756,8 +756,20 @@ function buildGemsbok(lod: SpeciesLod): SpeciesBuild {
   const dark = '#1e1b1c';
   const headPivot: [number, number, number] = [0, 0.4, 0.24];
   const tailPivot: [number, number, number] = [0, 0.355, -0.245];
-  const head = { part: PART.head, pivot: headPivot, axis: [1, 0, 0] as const, weight: 0.2, freq: 1.1 };
-  const tail = { part: PART.tail, pivot: tailPivot, axis: [1, 0, 0] as const, weight: 0.32, freq: 2.4 };
+  const head = {
+    part: PART.head,
+    pivot: headPivot,
+    axis: [1, 0, 0] as const,
+    weight: 0.2,
+    freq: 1.1,
+  };
+  const tail = {
+    part: PART.tail,
+    pivot: tailPivot,
+    axis: [1, 0, 0] as const,
+    weight: 0.32,
+    freq: 2.4,
+  };
   const parts: PartInput[] = [
     {
       geo: tubeGeo(
@@ -794,7 +806,16 @@ function buildGemsbok(lod: SpeciesLod): SpeciesBuild {
       ),
       color: tan,
     },
-    { geo: ball(0.056, 12, lod), color: tan, y: 0.523, z: 0.385, sx: 0.94, sy: 1.0, sz: 1.2, ...head },
+    {
+      geo: ball(0.056, 12, lod),
+      color: tan,
+      y: 0.523,
+      z: 0.385,
+      sx: 0.94,
+      sy: 1.0,
+      sz: 1.2,
+      ...head,
+    },
     {
       geo: tubeGeo(
         [
@@ -823,7 +844,16 @@ function buildGemsbok(lod: SpeciesLod): SpeciesBuild {
       color: white,
       ...head,
     },
-    { geo: ball(0.014, 9, lod), color: dark, y: 0.492, z: 0.556, sx: 1.0, sy: 0.85, sz: 0.8, ...head },
+    {
+      geo: ball(0.014, 9, lod),
+      color: dark,
+      y: 0.492,
+      z: 0.556,
+      sx: 1.0,
+      sy: 0.85,
+      sz: 0.8,
+      ...head,
+    },
     { geo: box(0.03, 0.008, 0.075), color: dark, y: 0.478, z: 0.5, ...head },
     {
       geo: ball(0.03, 9, lod),
@@ -1001,7 +1031,13 @@ function buildMeerkat(lod: SpeciesLod): SpeciesBuild {
   const fur = '#bca483';
   const dark = '#6d5a45';
   const headPivot: [number, number, number] = [0, 0.29, 0.02];
-  const head = { part: PART.head, pivot: headPivot, axis: [1, 0, 0] as const, weight: 0.22, freq: 1.3 };
+  const head = {
+    part: PART.head,
+    pivot: headPivot,
+    axis: [1, 0, 0] as const,
+    weight: 0.22,
+    freq: 1.3,
+  };
   const parts: PartInput[] = [
     {
       geo: lathe(
@@ -1043,7 +1079,13 @@ function buildMeerkat(lod: SpeciesLod): SpeciesBuild {
       weight: 0.3,
       freq: 1.6,
     },
-    ...mirrored((s) => ({ geo: box(0.022, 0.12, 0.026), color: fur, x: s * 0.035, y: 0.12, z: 0.03 })),
+    ...mirrored((s) => ({
+      geo: box(0.022, 0.12, 0.026),
+      color: fur,
+      x: s * 0.035,
+      y: 0.12,
+      z: 0.03,
+    })),
   ];
   return finishSpecies(
     parts,

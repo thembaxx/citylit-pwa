@@ -60,10 +60,7 @@ const tmpEuler = new THREE.Euler();
 const roadGeoCache = new Map<string, THREE.BufferGeometry>();
 const vehiclePaintCache = new Map<string, THREE.MeshPhysicalMaterial>();
 
-function cachedRoadGeo(
-  key: string,
-  create: () => THREE.BufferGeometry
-): THREE.BufferGeometry {
+function cachedRoadGeo(key: string, create: () => THREE.BufferGeometry): THREE.BufferGeometry {
   let g = roadGeoCache.get(key);
   if (!g) {
     g = create();
@@ -258,7 +255,8 @@ export function createSculptedRoad(
         postIM.setMatrixAt(postIdx++, tmpMat4);
 
         const b = i * 3;
-        postTopFlat[b] = p.x + basis.right.x * (latOffset - sgn * 0.01) + basis.up.x * (curbH + 0.1);
+        postTopFlat[b] =
+          p.x + basis.right.x * (latOffset - sgn * 0.01) + basis.up.x * (curbH + 0.1);
         postTopFlat[b + 1] =
           p.y + basis.right.y * (latOffset - sgn * 0.01) + basis.up.y * (curbH + 0.1);
         postTopFlat[b + 2] =
@@ -376,8 +374,9 @@ export function addTunnelPortal(
   // Voussoir arch trim ring & dark deep bore recess
   const archRing = add(
     portal,
-    cachedRoadGeo(`tunnel_arch_${archR.toFixed(3)}`, () =>
-      new THREE.TorusGeometry(archR, 0.065, 8, 18, Math.PI)
+    cachedRoadGeo(
+      `tunnel_arch_${archR.toFixed(3)}`,
+      () => new THREE.TorusGeometry(archR, 0.065, 8, 18, Math.PI)
     ),
     trim,
     0.16,
