@@ -33,10 +33,20 @@ export function bench(): THREE.Group {
   const g = new THREE.Group();
   const pl = wood();
   const fr = darkWood();
-  add(g, CB(1.35, 0.08, 0.34, 0.025), pl, 0, 0.42, 0);
-  add(g, CB(1.35, 0.26, 0.06, 0.018), pl, 0, 0.62, -0.14);
+  // Slatted timber seat & tilted slatted backrest
+  for (const sz of [-0.105, 0, 0.105]) {
+    add(g, CB(1.34, 0.032, 0.092, 0.009), pl, 0, 0.42, sz);
+  }
+  add(g, CB(1.34, 0.085, 0.038, 0.009), pl, 0, 0.56, -0.145).rotation.x = -0.14;
+  add(g, CB(1.34, 0.085, 0.038, 0.009), pl, 0, 0.665, -0.16).rotation.x = -0.14;
+
+  // Cast-iron / dark-timber A-frame end stanchions, stretchers, and armrests
   for (const x of [-0.55, 0.55]) {
-    add(g, B(0.07, 0.42, 0.28), fr, x, 0.21, 0);
+    add(g, B(0.055, 0.44, 0.055), fr, x, 0.21, 0.085).rotation.x = 0.16;
+    add(g, B(0.055, 0.44, 0.055), fr, x, 0.21, -0.085).rotation.x = -0.16;
+    add(g, B(0.05, 0.045, 0.29), fr, x, 0.39, 0);
+    add(g, B(0.05, 0.34, 0.05), fr, x, 0.56, -0.14).rotation.x = -0.14;
+    add(g, CB(0.06, 0.032, 0.29, 0.008), fr, x + (x < 0 ? -0.04 : 0.04), 0.535, -0.01);
   }
 
   const merged = mergeByMaterial(g);
@@ -99,10 +109,30 @@ export function interpretiveSign(accent = '#d8a64a', lines: readonly string[] = 
   const post = darkWood();
   const panel = signPanelMaterial(accent, lines);
   const trim = M('#efe3c8', 0.82);
-  add(g, C(0.045, 0.05, 1.05, 10), post, 0, 0.52, 0);
-  add(g, CB(0.78, 0.46, 0.05, 0.02), panel, 0, 1.12, 0);
-  add(g, CB(0.66, 0.035, 0.056, 0.008), trim, 0, 1.22, 0.01);
-  add(g, CB(0.48, 0.026, 0.056, 0.008), trim, -0.07, 1.11, 0.01);
+  const tilt = -0.42;
+  const deckY = 1.02;
+  const sinT = Math.sin(-tilt);
+  const cosT = Math.cos(-tilt);
+
+  // Twin grounded posts with base collars & horizontal cross-brace
+  for (const px of [-0.26, 0.26]) {
+    add(g, C(0.036, 0.044, 0.96, 8), post, px, 0.48, -0.04);
+    add(g, C(0.062, 0.068, 0.06, 8), post, px, 0.03, -0.04);
+  }
+  add(g, CB(0.56, 0.045, 0.045, 0.01), post, 0, 0.34, -0.04);
+
+  // Sloped timber backing plate & recessed bilingual display plaque
+  add(g, CB(0.84, 0.5, 0.042, 0.015), post, 0, deckY, 0).rotation.x = tilt;
+  add(g, CB(0.76, 0.42, 0.026, 0.012), panel, 0, deckY + 0.016 * sinT, 0.016 * cosT).rotation.x =
+    tilt;
+  add(
+    g,
+    CB(0.62, 0.032, 0.03, 0.008),
+    trim,
+    0,
+    deckY + 0.1 * cosT + 0.018 * sinT,
+    0.018 * cosT - 0.1 * sinT
+  ).rotation.x = tilt;
   const built = mergeByMaterial(g);
   markNoGroundHit(built);
   return built;
@@ -128,12 +158,22 @@ export function picnicTable(): THREE.Group {
   const g = new THREE.Group();
   const top = wood();
   const legs = darkWood();
-  add(g, CB(1.75, 0.09, 0.72, 0.03), top, 0, 0.58, 0);
-  for (const x of [-0.68, 0.68]) {
-    add(g, B(0.07, 0.5, 0.6), legs, x, 0.29, 0);
-    add(g, CB(1.65, 0.07, 0.27, 0.02), top, 0, 0.33, x < 0 ? -0.52 : 0.52);
-    add(g, B(0.07, 0.3, 0.07), legs, x, 0.16, x < 0 ? -0.52 : 0.52);
+  // 3-plank slatted tabletop
+  for (const tz of [-0.22, 0, 0.22]) {
+    add(g, CB(1.75, 0.055, 0.2, 0.016), top, 0, 0.58, tz);
   }
+  // Dual-plank side benches + A-frame crossed legs + under-table stretcher
+  for (const sz of [-0.52, 0.52]) {
+    add(g, CB(1.65, 0.045, 0.11, 0.012), top, 0, 0.33, sz - 0.065);
+    add(g, CB(1.65, 0.045, 0.11, 0.012), top, 0, 0.33, sz + 0.065);
+  }
+  for (const x of [-0.66, 0.66]) {
+    add(g, B(0.06, 0.64, 0.06), legs, x, 0.29, 0.13).rotation.x = -0.44;
+    add(g, B(0.06, 0.64, 0.06), legs, x, 0.29, -0.13).rotation.x = 0.44;
+    add(g, B(0.06, 0.05, 1.24), legs, x, 0.28, 0);
+    add(g, B(0.06, 0.05, 0.66), legs, x, 0.535, 0);
+  }
+  add(g, B(1.38, 0.045, 0.05), legs, 0, 0.27, 0);
   const built = mergeByMaterial(g);
   markNoGroundHit(built);
   return built;
@@ -197,25 +237,35 @@ export function kraalFence(length = 4, posts = 6): THREE.Group {
   return g;
 }
 
-/** Low stone cairn used as a trail/route marker in mountain and coast sites. */
+/** Low stone cairn built of stacked flat, angular sandstone slabs. */
 export function cairn(height = 0.75): THREE.Group {
   const g = new THREE.Group();
   const stone = paleStone();
-  const radii = [0.34, 0.27, 0.21, 0.15];
-  const count = Math.max(2, Math.min(4, Math.round(height / 0.2)));
+  const radii = [0.34, 0.28, 0.22, 0.16, 0.11];
+  const count = Math.max(3, Math.min(5, Math.round(height / 0.16)));
+  const slabH = (height / count) * 0.94;
+  let yCursor = slabH * 0.5;
   for (let i = 0; i < count; i++) {
     const r = radii[i];
-    add(
+    const sides = 6 + (i % 2);
+    const slab = add(
       g,
       cachedPropGeo(
-        `cairn_${r}`,
-        () => new THREE.SphereGeometry(r, 12, 8, 0, Math.PI * 2, 0, Math.PI * 0.62)
+        `cairn_slab_${r}_${slabH.toFixed(2)}_${sides}`,
+        () => new THREE.CylinderGeometry(r * 0.86, r * 1.04, slabH, sides)
       ),
       stone,
-      (i % 2 ? 0.04 : -0.03) * i,
-      i * (height / count),
-      (i % 3 ? -0.02 : 0.03) * i
-    ).scale.set(1, 0.62, 0.88);
+      (i % 2 ? 0.025 : -0.02) * i,
+      yCursor,
+      (i % 3 === 0 ? 0.02 : -0.022) * i
+    );
+    slab.rotation.set(
+      (i % 2 ? 0.04 : -0.03) * (i > 0 ? 1 : 0),
+      i * 0.95,
+      (i % 3 ? -0.03 : 0.035) * (i > 0 ? 1 : 0)
+    );
+    slab.scale.set(1.06 - (i % 2) * 0.12, 1, 0.84 + (i % 2) * 0.16);
+    yCursor += slabH * 0.9;
   }
   const built = mergeByMaterial(g);
   markNoGroundHit(built);

@@ -1,0 +1,16 @@
+# Classical Arched Colonnade Bay Module
+# Z-up, metres, bay width 1.2 m, pier height 2.2 m.
+# Mirrors Baker sandstone portico & colonnade assemblies (Union Buildings, Palace).
+
+plinth_l = box(0.26, 0.26, 0.18) | move(-0.48, 0, 0.09)
+plinth_r = box(0.26, 0.26, 0.18) | move(0.48, 0, 0.09)
+shaft_l = cyl(0.085, 1.56, segs=16) | move(-0.48, 0, 0.96)
+shaft_r = cyl(0.085, 1.56, segs=16) | move(0.48, 0, 0.96)
+cap_l = box(0.24, 0.24, 0.10) | move(-0.48, 0, 1.79)
+cap_r = box(0.24, 0.24, 0.10) | move(0.48, 0, 1.79)
+entablature = box(1.20, 0.34, 0.24) | move(0, 0, 1.96)
+cornice = box(1.26, 0.40, 0.08) | move(0, 0, 2.12)
+arch_void = cyl(0.38, 0.44, segs=24) | rot(90, 0, 0) | move(0, 0, 1.54)
+
+bay = plinth_l | add(plinth_r) | add(shaft_l) | add(shaft_r) | add(cap_l) | add(cap_r) | add(entablature) | add(cornice) | sub(arch_void)
+bay

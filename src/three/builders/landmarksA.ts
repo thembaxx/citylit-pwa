@@ -1901,22 +1901,26 @@ export function capePoint(): THREE.Group {
     '#8a8260',
   ]);
 
-  // 1860 Old Cast-Iron Lighthouse on the high peak: black lower, white upper, red dome cupola (NO active beam!)
+  // 1860 Old Cast-Iron Lighthouse on the high peak: black lower, white upper, corbelled gallery & red cupola (NO active beam!)
   const castBlack = M('#262b30', 0.48, 0.6);
   const redDome = M('#9c382c', 0.46, 0.25);
   const museumLantern = G('#ffdb88', 0.45);
+  add(g, C(0.46, 0.5, 0.14, 24), dk, -1.6, 3.88, -0.2);
   add(g, C(0.32, 0.4, 0.86, 24), castBlack, -1.6, 4.33, -0.2);
   add(g, C(0.27, 0.32, 0.66, 24), wh, -1.6, 5.09, -0.2);
-  add(g, C(0.45, 0.45, 0.09, 24), castBlack, -1.6, 5.45, -0.2);
-  add(g, C(0.22, 0.22, 0.3, 16), museumLantern, -1.6, 5.65, -0.2);
+  add(g, C(0.45, 0.3, 0.1, 24), castBlack, -1.6, 5.4, -0.2);
+  add(g, C(0.48, 0.48, 0.07, 24), castBlack, -1.6, 5.48, -0.2);
+  railing(g, 0.45, -1.6, 5.51, -0.2, castBlack, 10, 0.14, 0.012);
+  add(g, C(0.22, 0.22, 0.3, 16), museumLantern, -1.6, 5.66, -0.2);
   add(
     g,
     new THREE.SphereGeometry(0.28, 16, 10, 0, Math.PI * 2, 0, Math.PI / 2),
     redDome,
     -1.6,
-    5.8,
+    5.81,
     -0.2
   );
+  add(g, new THREE.SphereGeometry(0.055, 10, 8), redDome, -1.6, 6.1, -0.2);
   colonialHouse(g, {
     x: -1.6,
     y: 3.88,

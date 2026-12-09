@@ -35,7 +35,7 @@ Options:
   --times <list>      Hours (default 6,12,18,22)
   --tiers <list>      high|balanced (default high,balanced)
   --weather <list>    sun|rain|fog for the clear/rain/fog sweep (default sun,rain,fog)
-  --review-only       Capture hero, neutral, silhouette, normals and wireframe views for --heroes
+  --review-only       Capture hero, neutral, clay, silhouette, normals and wireframe views for --heroes
   --no-all            Skip the all-landmarks sweep
   --no-shot           Capture stats only
   --no-stats          Capture screenshots only
@@ -298,7 +298,7 @@ async function main() {
     console.log(`Engine ready. Capturing ${cfg.heroes.length} hero landmarks.`);
 
     if (cfg.reviewOnly) {
-      const modes = ['none', 'neutral', 'silhouette', 'normals', 'wireframe'];
+      const modes = ['none', 'neutral', 'clay', 'silhouette', 'normals', 'wireframe'];
       for (const index of cfg.heroes) {
         for (const reviewMode of modes) {
           const name = `review-${String(index).padStart(2, '0')}-${reviewMode}-desktop`;
@@ -403,7 +403,7 @@ async function main() {
         captured: new Date().toISOString(),
         baseUrl: cfg.baseUrl,
         method: cfg.reviewOnly
-          ? 'Live app via CDP; motion frozen; captures hero, Studio-neutral, silhouette, normals and wireframe review states; 6 warmup frames, 8 sampled frames.'
+          ? 'Live app via CDP; motion frozen; captures hero, Studio-neutral, clay, silhouette, normals and wireframe review states; 6 warmup frames, 8 sampled frames.'
           : 'Live app via CDP; motion frozen, daylight theme, immediate time/weather/tier; 6 warmup frames, 8 sampled frames; info.autoReset=false with manual reset.',
         caveat: 'Headless Chromium via CDP; frame times are relative only.',
         config: {

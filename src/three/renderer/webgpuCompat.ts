@@ -483,12 +483,75 @@ export function createWebGPUCompat(webgpu: WebGPUModule, tsl: TSLModule): WebGPU
     return material;
   }
 
+  /**
+   * TSL parity for `detailPass.ts` on PBR surfaces: upgrades standard/physical
+   * materials tagged with `microDetailOptions` to node materials carrying
+   * world-space multi-octave noise modulation on albedo, roughness, and normals.
+   */
+  function tryMicroDetailStandard(material: THREE.Material): THREE.Material | null {
+    const standard = material as THREE.MeshStandardMaterial;
+    if (!standard.isMeshStandardMaterial) return null;
+    if (standard.transparent || standard.opacity < 1) return null;
+    const opts = standard.userData?.microDetailOptions as
+      | { scale?: number; albedo?: number; roughness?: number; bump?: number }
+      | undefined;
+    if (!opts) return null;
+
+    const scale = opts.scale ?? 3.4;
+    const albedo = opts.albedo ?? 0.34;
+    const rough = opts.roughness ?? 0.5;
+    const bump = opts.bump ?? 0.16;
+
+    const nodeMat = (standard as THREE.MeshPhysicalMaterial).isMeshPhysicalMaterial
+      ? new webgpu.MeshPhysicalNodeMaterial()
+      : new webgpu.MeshStandardNodeMaterial();
+    nodeMat.copy(standard as THREE.MeshPhysicalMaterial);
+
+    const p = tsl.positionWorld.mul(scale);
+    const d0 = tsl.mx_fractal_noise_float(p, 3, 2.11, 0.5);
+    const d1 = tsl.mx_fractal_noise_float(p.mul(0.41).add(tsl.vec3(3.1, 1.7, 9.3)), 3, 2.11, 0.5);
+    const detail = tsl.clamp(tsl.mix(d0, d1, 0.45).add(0.5), 0, 1);
+
+    if (albedo > 0) {
+      nodeMat.colorNode = tsl.materialColor.mul(
+        tsl.mix(tsl.float(1), detail.mul(0.42).add(0.8), albedo)
+      );
+    }
+    if (rough > 0) {
+      nodeMat.roughnessNode = tsl.clamp(
+        tsl.materialRoughness.mul(tsl.mix(tsl.float(1), detail.mul(0.46).add(0.78), rough)),
+        0.03,
+        1
+      );
+    }
+    if (bump > 0) {
+      const dpdx = tsl.dFdx(tsl.positionView);
+      const dpdy = tsl.dFdy(tsl.positionView);
+      const dhx = tsl.dFdx(detail);
+      const dhy = tsl.dFdy(detail);
+      const r1 = tsl.cross(dpdy, tsl.materialNormal);
+      const r2 = tsl.cross(tsl.materialNormal, dpdx);
+      const det = tsl.dot(dpdx, r1);
+      const gradScale = tsl.select(
+        tsl.abs(det).greaterThan(1e-6),
+        tsl.float(bump * 0.45).div(det),
+        tsl.float(0)
+      );
+      nodeMat.normalNode = tsl.normalize(
+        tsl.materialNormal.sub(r1.mul(dhx).add(r2.mul(dhy)).mul(gradScale))
+      );
+    }
+    return nodeMat;
+  }
+
   function convert(material: THREE.Material, isPoints: boolean): THREE.Material {
     if (material.userData.citylitReviewOriginal) return material;
     const cached = converted.get(material);
     if (cached) return cached;
 
     if (!(material instanceof THREE.ShaderMaterial)) {
+      const micro = tryMicroDetailStandard(material);
+      if (micro) return registerReplacement(material, micro);
       converted.set(material, material);
       return material;
     }

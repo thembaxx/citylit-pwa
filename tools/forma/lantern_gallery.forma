@@ -1,0 +1,13 @@
+# Coastal Lighthouse Lantern & Watch Gallery Module
+# Z-up, metres, cantilevered stone/iron gallery deck, balustrade & copper cupola.
+
+watch_drum = cyl(0.42, 0.48, segs=16) | move(0, 0, 0.24)
+corbel_collar = cone(0.42, 0.56, 0.16, segs=16) | move(0, 0, 0.56)
+gallery_deck = cyl(0.58, 0.08, segs=24) | move(0, 0, 0.68)
+rail_ring = cyl(0.56, 0.03, segs=24) | move(0, 0, 0.88)
+lantern_drum = cyl(0.24, 0.34, segs=16) | move(0, 0, 0.89)
+dome_roof = cone(0.32, 0.04, 0.28, segs=16) | move(0, 0, 1.20)
+vent_ball = cyl(0.05, 0.08, segs=12) | move(0, 0, 1.38)
+
+gallery = watch_drum | add(corbel_collar) | add(gallery_deck) | add(rail_ring) | add(lantern_drum) | add(dome_roof) | add(vent_ball)
+gallery

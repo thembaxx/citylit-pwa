@@ -83,7 +83,7 @@ float dFbm(vec3 p){
 float dTriplanar(vec3 p, vec3 n){
   vec3 w = pow(abs(n), vec3(3.0));
   w /= max(w.x + w.y + w.z, 1e-4);
-  return dFbm(p.zyx) * w.x + dFbm(p.xzy) * w.y + dFbm(p.xyx) * w.z;
+  return dFbm(p.zyx) * w.x + dFbm(p.xzy) * w.y + dFbm(p.xyz) * w.z;
 }
 `;
 
@@ -115,11 +115,9 @@ export function applyMicroDetail(
   material: THREE.Material,
   options: MicroDetailOptions = {}
 ): boolean {
-  if (!enabled) return false;
   const standard = material as THREE.MeshStandardMaterial;
   if (!standard.isMeshStandardMaterial) return false;
   if (standard.transparent || standard.opacity < 1) return false;
-  if (standard.userData.microDetail) return true;
   // Polished paint and glass should stay smooth; they get their life from
   // reflections, and noise on them reads as dirt, not material.
   if (standard.metalness > 0.55 && standard.roughness < 0.4) return false;
@@ -128,6 +126,13 @@ export function applyMicroDetail(
   const albedo = options.albedo ?? 0.34;
   const rough = options.roughness ?? 0.5;
   const bump = options.bump ?? 0.16;
+
+  // Always record intent so WebGPU node conversion can apply the TSL equivalent
+  // even when GLSL onBeforeCompile patching is turned off.
+  standard.userData.microDetailOptions ??= { scale, albedo, roughness: rough, bump };
+
+  if (!enabled) return false;
+  if (standard.userData.microDetail) return true;
 
   const prevCompile = standard.onBeforeCompile;
   const prevCacheKey = standard.customProgramCacheKey;
@@ -160,7 +165,7 @@ export function applyMicroDetail(
         `#include <begin_vertex>
         #ifdef USE_INSTANCING
           vec3 dLocal = (instanceMatrix * vec4(transformed, 1.0)).xyz;
-          mat3 dNormalMatrix = mat3(instanceMatrix) * mat3(modelMatrix);
+          mat3 dNormalMatrix = mat3(modelMatrix) * mat3(instanceMatrix);
         #else
           vec3 dLocal = transformed;
           mat3 dNormalMatrix = mat3(modelMatrix);

@@ -1,0 +1,99 @@
+import assert from 'node:assert/strict';
+import test from 'node:test';
+import * as THREE from 'three';
+import { applyMicroDetail, microDetailEnabled, setMicroDetailEnabled } from './detailPass.ts';
+import { bakeGroupSurfaces } from './surfaceBakePass.ts';
+
+test('applyMicroDetail fixes triplanar Z sampling, instanced normal matrix order, and records WebGPU metadata', () => {
+  const prevEnabled = microDetailEnabled();
+  try {
+    setMicroDetailEnabled(true);
+    const stone = new THREE.MeshStandardMaterial({ color: '#b9a484', roughness: 0.85 });
+    assert.equal(
+      applyMicroDetail(stone, { scale: 4.2, albedo: 0.3, roughness: 0.4, bump: 0.15 }),
+      true
+    );
+    assert.deepEqual(stone.userData.microDetailOptions, {
+      scale: 4.2,
+      albedo: 0.3,
+      roughness: 0.4,
+      bump: 0.15,
+    });
+
+    const shader = {
+      uniforms: {} as Record<string, { value: number }>,
+      vertexShader: '#include <common>\nvoid main() {\n#include <begin_vertex>\n}',
+      fragmentShader: '#include <common>\nvoid main() {\n#include <normal_fragment_maps>\n}',
+    };
+    stone.onBeforeCompile(shader as never, {} as never);
+    assert.ok(shader.fragmentShader.includes('dFbm(p.xyz) * w.z'));
+    assert.equal(shader.fragmentShader.includes('dFbm(p.xyx)'), false);
+    assert.ok(shader.vertexShader.includes('mat3(modelMatrix) * mat3(instanceMatrix)'));
+
+    // When disabled (WebGPU path), metadata is still recorded without GLSL onBeforeCompile.
+    setMicroDetailEnabled(false);
+    const gpuStone = new THREE.MeshStandardMaterial({ color: '#c4b89c', roughness: 0.8 });
+    assert.equal(applyMicroDetail(gpuStone, { scale: 2.5 }), false);
+    assert.deepEqual(gpuStone.userData.microDetailOptions, {
+      scale: 2.5,
+      albedo: 0.34,
+      roughness: 0.5,
+      bump: 0.16,
+    });
+
+    // Shiny chrome and transparent materials remain unpatched.
+    const chrome = new THREE.MeshStandardMaterial({ metalness: 0.9, roughness: 0.15 });
+    const glass = new THREE.MeshStandardMaterial({ transparent: true, opacity: 0.5 });
+    assert.equal(applyMicroDetail(chrome), false);
+    assert.equal(applyMicroDetail(glass), false);
+    assert.equal(chrome.userData.microDetailOptions, undefined);
+    assert.equal(glass.userData.microDetailOptions, undefined);
+  } finally {
+    setMicroDetailEnabled(prevEnabled);
+  }
+});
+
+test('bakeGroupSurfaces bakes proximity AO into InstancedMesh instanceColor and is idempotent', () => {
+  const root = new THREE.Group();
+  const stone = new THREE.MeshStandardMaterial({ color: '#b8aa90', roughness: 0.88 });
+
+  // Ground floor + low enclosed overhang box over (-2, 1.2, 0)
+  const floor = new THREE.Mesh(new THREE.BoxGeometry(10, 0.2, 10), stone);
+  floor.position.set(0, -0.1, 0);
+  const overhang = new THREE.Mesh(new THREE.BoxGeometry(2.2, 0.3, 2.2), stone);
+  overhang.position.set(-2, 1.2, 0);
+  const backWall = new THREE.Mesh(new THREE.BoxGeometry(2.2, 1.4, 0.3), stone);
+  backWall.position.set(-2, 0.65, -0.95);
+  root.add(floor, overhang, backWall);
+
+  // Two instanced pillars: index 0 tucked under overhang, index 1 out in open courtyard
+  const pillarGeo = new THREE.CylinderGeometry(0.15, 0.15, 0.9, 8);
+  const pillars = new THREE.InstancedMesh(pillarGeo, stone, 2);
+  pillars.setMatrixAt(0, new THREE.Matrix4().makeTranslation(-2, 0.45, -0.45));
+  pillars.setMatrixAt(1, new THREE.Matrix4().makeTranslation(3.2, 0.45, 3.2));
+  pillars.setColorAt(0, new THREE.Color(1, 0.8, 0.6));
+  pillars.setColorAt(1, new THREE.Color(1, 0.8, 0.6));
+  root.add(pillars);
+
+  const report1 = bakeGroupSurfaces(root);
+  assert.ok(report1.meshes >= 4);
+  assert.equal(
+    pillars.geometry,
+    pillarGeo,
+    'shared geometry must not be cloned on instanced meshes'
+  );
+  assert.equal(pillars.userData.instanceAoBaked, true);
+  assert.ok(pillars.instanceColor);
+
+  const arr = pillars.instanceColor.array as Float32Array;
+  const occludedR = arr[0];
+  const openR = arr[3];
+  assert.ok(occludedR < openR, `expected occluded pillar (${occludedR}) < open (${openR})`);
+  // Existing warm tint ratio (1 : 0.8 : 0.6) stays preserved after AO scaling
+  assert.ok(Math.abs(arr[1] / arr[0] - 0.8) < 1e-4);
+
+  // Re-running bake must not double-darken the instanced pillars
+  const snapshot = Array.from(arr);
+  bakeGroupSurfaces(root);
+  assert.deepEqual(Array.from(pillars.instanceColor.array as Float32Array), snapshot);
+});

@@ -363,51 +363,72 @@ export function salt(): THREE.Group {
     2.36,
     0
   );
-  // Open 37-degree tilted shutter slot + recessed dark interior bay
-  const bay = add(en, CB(0.76, 1.68, 0.36, 0.02), dk, 0, 2.48, 1.24);
+  // Open 37-degree tilted shutter slot + recessed dark interior bay & aperture rim
+  const bay = add(en, CB(0.84, 1.72, 0.36, 0.02), dk, 0, 2.48, 1.24);
   bay.rotation.x = -0.35;
-  // Instanced hexagonal primary mirror array inside the open bay
+  const shutterFlange = add(en, CB(0.92, 1.78, 0.06, 0.015), alu, 0, 2.48, 1.38);
+  shutterFlange.rotation.x = -0.35;
+  // 37-segment axial hexagonal primary mirror honeycomb inside the open bay
   const hexT: InstanceTransform[] = [];
-  for (let row = -2; row <= 2; row++) {
-    for (let col = -2; col <= 2; col++) {
-      if (Math.abs(row) + Math.abs(col) > 3) continue;
+  for (let row = -3; row <= 3; row++) {
+    for (let col = -3; col <= 3; col++) {
+      if (Math.abs(row + col) > 3) continue;
       hexT.push({
-        x: col * 0.135 + (row % 2 ? 0.068 : 0),
-        y: 2.02 + row * 0.12,
-        z: 1.42 + (2 - row) * 0.04,
+        x: (col + row * 0.5) * 0.088,
+        y: 2.02 + row * 0.076,
+        z: 1.4 - row * 0.026,
         rx: Math.PI / 2 - 0.35,
       });
     }
   }
-  instancedMeshes(en, C(0.068, 0.068, 0.02, 6), mir, hexT);
+  instancedMeshes(en, C(0.044, 0.044, 0.02, 6), mir, hexT);
   // Suspended steel tracker payload tripod above primary mirror
   cableBatch(
     en,
     [
       [
-        [0, 2.92, 1.18],
-        [-0.34, 2.05, 1.38],
+        [0, 2.94, 1.16],
+        [-0.36, 2.02, 1.38],
       ],
       [
-        [0, 2.92, 1.18],
-        [0.34, 2.05, 1.38],
+        [0, 2.94, 1.16],
+        [0.36, 2.02, 1.38],
       ],
       [
-        [0, 2.92, 1.18],
-        [0, 2.55, 1.32],
+        [0, 2.94, 1.16],
+        [0, 2.58, 1.32],
       ],
     ],
     0.018,
     M('#aeb8bd', 0.35, 0.72)
   );
-  add(en, CB(0.24, 0.12, 0.24, 0.02), alu, 0, 2.95, 1.18);
+  add(en, CB(0.24, 0.12, 0.24, 0.02), alu, 0, 2.97, 1.16);
   add(en, C(0.26, 0.26, 0.35, 12), M('#b23a2c', 0.45), 0, 3.88, 0);
   add(en, new THREE.SphereGeometry(0.075, 10, 8), G('#ff4a3a', 2.0), 0, 4.14, 0);
 
-  // Iconic slender tall white CCAS calibration tower beside SALT
-  add(g, C(0.26, 0.34, 4.65, 16), alu, -4.4, 2.55, -1.2);
-  add(g, C(0.42, 0.42, 0.12, 16), dk, -4.4, 4.94, -1.2);
-  add(g, new THREE.SphereGeometry(0.18, 12, 8), mir, -4.4, 5.12, -1.2);
+  // Iconic slender tall white CCAS calibration tower beside SALT + tensioned guy stays
+  add(g, C(0.26, 0.34, 4.85, 16), alu, -4.4, 2.65, -1.2);
+  add(g, C(0.44, 0.44, 0.12, 16), dk, -4.4, 5.14, -1.2);
+  add(g, new THREE.SphereGeometry(0.18, 12, 8), mir, -4.4, 5.32, -1.2);
+  cableBatch(
+    g,
+    [
+      [
+        [-4.4, 4.15, -1.2],
+        [-5.25, 0.22, -0.45],
+      ],
+      [
+        [-4.4, 4.15, -1.2],
+        [-5.25, 0.22, -1.95],
+      ],
+      [
+        [-4.4, 4.15, -1.2],
+        [-3.55, 0.22, -1.2],
+      ],
+    ],
+    0.012,
+    alu
+  );
 
   // SAAO Sutherland secondary domes & operations hall
   [
@@ -1442,10 +1463,37 @@ export function maropeng(): THREE.Group {
   add(g, CB(0.52, 0.36, 0.52, 0.03), cs, 1.65, 0.4, 3.6);
   add(g, new THREE.SphereGeometry(0.15, 16, 12), bn, 1.65, 0.74, 3.6).scale.set(1, 0.9, 1.12);
 
-  // Sunken pale-dolomite Sterkfontein Sinkhole Cave + 3D timber/steel walkway boardwalk (ZERO lines()!)
+  // Sunken pale-dolomite Sterkfontein Sinkhole Cave + 3D timber/steel walkway + "Beetle" tubular shelter canopy
   add(g, C(1.18, 1.32, 0.22, 24), MStone('#aca592', 0.95), -4.15, 0.16, 1.05);
   add(g, C(0.95, 0.95, 0.12, 20), MStone('#3b3228', 0.96), -4.15, 0.18, 1.05);
   add(g, CB(2.35, 0.06, 0.38, 0.015), MWood('#8a6c49', 0.88), -4.15, 0.34, 1.05).rotation.y = 0.22;
+  const digSteel = M('#7a8288', 0.42, 0.68);
+  for (const offset of [-0.72, 0, 0.72]) {
+    const cx = -4.15 + offset * 0.96;
+    const cz = 1.05 - offset * 0.22;
+    const ribCurve = new THREE.CatmullRomCurve3([
+      new THREE.Vector3(cx - 0.18, 0.2, cz + 0.92),
+      new THREE.Vector3(cx - 0.1, 1.18, cz + 0.54),
+      new THREE.Vector3(cx, 1.44, cz),
+      new THREE.Vector3(cx + 0.1, 1.18, cz - 0.54),
+      new THREE.Vector3(cx + 0.18, 0.2, cz - 0.92),
+    ]);
+    add(g, new THREE.TubeGeometry(ribCurve, 14, 0.022, 6, false), digSteel);
+  }
+  const archShape = new THREE.Shape();
+  const a0 = Math.PI / 2 - 0.95;
+  const a1 = Math.PI / 2 + 0.95;
+  archShape.absarc(0, 0, 0.955, a0, a1, false);
+  archShape.absarc(0, 0, 0.925, a1, a0, true);
+  archShape.closePath();
+  const canopyGeo = new THREE.ExtrudeGeometry(archShape, {
+    depth: 1.66,
+    bevelEnabled: false,
+    curveSegments: 14,
+  });
+  canopyGeo.translate(0, 0, -0.83);
+  const canopyRoof = add(g, canopyGeo, MGlass('#9db6c4', 0.35, 0.05), -4.15, 0.5, 1.05);
+  canopyRoof.rotation.y = 0.22 - Math.PI / 2;
   cableBatch(
     g,
     [
@@ -3296,22 +3344,24 @@ export function donkin(): THREE.Group {
   walk.scale.y = 0.15;
   walk.position.y = 1.25;
 
-  // 1820 Donkin Stone Pyramid on 3-step chamfered square plinth + dark bronze memorial plaque
-  add(g, CB(2.1, 0.12, 2.1, 0.02), st, -0.8, 1.5, 0.4);
-  add(g, CB(1.85, 0.12, 1.85, 0.02), st, -0.8, 1.62, 0.4);
-  add(g, CB(1.6, 0.12, 1.6, 0.02), st, -0.8, 1.74, 0.4);
-  add(g, new THREE.ConeGeometry(0.82, 2.2, 4), st, -0.8, 2.9, 0.4).rotation.y = Math.PI / 4;
+  // 1820 Donkin Stone Pyramid on 3-step chamfered square plinth + coping trim & bronze memorial plaque
+  add(g, CB(2.12, 0.12, 2.12, 0.02), st, -0.8, 1.5, 0.4);
+  add(g, CB(1.86, 0.12, 1.86, 0.02), st, -0.8, 1.62, 0.4);
+  add(g, CB(1.62, 0.12, 1.62, 0.02), st, -0.8, 1.74, 0.4);
+  add(g, CB(1.24, 0.06, 1.24, 0.014), st, -0.8, 1.83, 0.4);
+  add(g, new THREE.ConeGeometry(0.84, 2.25, 4), st, -0.8, 2.96, 0.4).rotation.y = Math.PI / 4;
   add(g, CB(0.28, 0.18, 0.04, 0.005), M('#3a3228', 0.55, 0.45), -0.8, 2.08, 0.96);
 
-  // Octagonal 1861 Donkin Lighthouse + attached stone keeper's cottage wing + oxide-red lantern cupola
-  add(g, C(0.28, 0.4, 1.55, 8), wh, 1.2, 2.28, -0.4);
+  // Octagonal 1861 Donkin Lighthouse + stone keeper's cottage wing + corbelled gallery & oxide-red lantern cupola
+  add(g, C(0.28, 0.4, 1.62, 8), wh, 1.2, 2.31, -0.4);
   add(g, CB(0.75, 0.48, 0.62, 0.02), wh, 1.72, 1.7, -0.42);
   add(g, gableRoofGeo(0.77, 0.64, 0.22, 0.04), MPlaster('#8e4438', 0.8), 1.72, 1.94, -0.42);
-  add(g, C(0.45, 0.4, 0.1, 16), dk, 1.2, 3.08, -0.4);
-  railing(g, 0.44, 1.2, 3.12, -0.4, dk, 10, 0.15, 0.013);
-  add(g, C(0.23, 0.23, 0.32, 16), MPlaster('#9e3a30', 0.65), 1.2, 3.32, -0.4);
-  add(g, C(0.14, 0.14, 0.24, 12), lt, 1.2, 3.32, -0.28);
-  add(g, new THREE.ConeGeometry(0.3, 0.3, 16), MPlaster('#9e3a30', 0.65), 1.2, 3.65, -0.4);
+  add(g, C(0.45, 0.3, 0.09, 16), dk, 1.2, 3.06, -0.4);
+  add(g, C(0.46, 0.46, 0.07, 16), dk, 1.2, 3.14, -0.4);
+  railing(g, 0.44, 1.2, 3.17, -0.4, dk, 10, 0.15, 0.013);
+  add(g, C(0.23, 0.23, 0.32, 16), MPlaster('#9e3a30', 0.65), 1.2, 3.35, -0.4);
+  add(g, C(0.14, 0.14, 0.24, 12), lt, 1.2, 3.35, -0.28);
+  add(g, new THREE.ConeGeometry(0.3, 0.3, 16), MPlaster('#9e3a30', 0.65), 1.2, 3.68, -0.4);
   const bm = new THREE.Group();
   bm.position.set(1.2, 3.32, -0.4);
   g.add(bm);

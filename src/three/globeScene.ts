@@ -9,14 +9,15 @@ import {
 } from '../data/globeData';
 import { LANDMARKS } from '../data/landmarks';
 import {
-  easeInOutCubic,
-  easeOutCubic,
+  computeGlobeFlightDuration,
+  evaluateGlobeFlight,
   GLOBE_RADIUS,
   latLonToVec3,
   mulberry32,
   pointInPoly,
   provinceVisitRatio,
-  slerpDirection,
+  slerpDirectionInto,
+  smootherstep,
 } from '../lib/globeMath';
 import { getSoftTexture } from './shaders';
 import type { QualityIndex } from '../types/citylit';
@@ -28,6 +29,8 @@ const DEFAULT_LON = 24.5;
 const DEFAULT_ZOOM = 11;
 const OVERVIEW_ZOOM = 9.7;
 const PROVINCE_ZOOM = 7.2;
+const LANDMARK_ZOOM = 6.9;
+const BASE_FOV = 42;
 const UP = new THREE.Vector3(0, 1, 0);
 
 const globeDayRim = new THREE.Color('#7f95b2');
@@ -45,6 +48,7 @@ export interface GlobeController {
   open: (visited: Set<number>, province?: string) => void;
   close: () => void;
   flyTo: (lat: number, lon: number, zoom?: number) => void;
+  flyToLandmark: (landmarkIndex: number, zoom?: number) => void;
   flyToProvince: (provinceName: string) => void;
   refreshPinColors: (visited: Set<number>) => void;
   setActiveProvince: (provinceName: string) => void;
@@ -80,7 +84,7 @@ export function createGlobeScene(
   const clampZoom = (z: number) =>
     Math.max(controls.minDistance, Math.min(controls.maxDistance, z));
 
-  const camera = new THREE.PerspectiveCamera(42, initialAspect, 0.1, 100);
+  const camera = new THREE.PerspectiveCamera(BASE_FOV, initialAspect, 0.1, 100);
   camera.position.copy(latLonToVec3(DEFAULT_LAT, DEFAULT_LON, DEFAULT_ZOOM));
 
   const controls = new OrbitControls(camera, rendererDom);
@@ -478,7 +482,7 @@ export function createGlobeScene(
         const arcLift = THREE.MathUtils.clamp(arcSpan * 1.4, 0.09, 0.34);
         for (let s = 0; s <= arcSteps; s++) {
           const t = s / arcSteps;
-          const dir = slerpDirection(pA, pB, t);
+          const dir = slerpDirectionInto(pA, pB, t, new THREE.Vector3());
           const elev = GLOBE_RADIUS + 0.04 + Math.sin(t * Math.PI) * arcLift;
           pts.push(dir.multiplyScalar(elev));
         }
@@ -510,33 +514,74 @@ export function createGlobeScene(
   };
 
   const flyFrom = new THREE.Vector3();
-  const tmpFromDir = new THREE.Vector3();
-  const tmpToDir = new THREE.Vector3();
+  const flyFromDir = new THREE.Vector3();
+  const flyToDir = new THREE.Vector3();
+  const flyDirOut = new THREE.Vector3();
+  const flyPrevPos = new THREE.Vector3();
+  const flyLiveVel = new THREE.Vector3();
+  const flyHandoffVel = new THREE.Vector3();
   let flyGoal: THREE.Vector3 | null = null;
+  let flyFromRadius = DEFAULT_ZOOM;
+  let flyToRadius = DEFAULT_ZOOM;
+  let flyAngle = 0;
   let flyT = 0;
-  let flyDuration = 0.8;
+  let flyDuration = 0.9;
+  let appliedFov = BASE_FOV;
+  let hasFlyPrevPos = false;
   let zoomTarget: number | null = null;
   let hoveredPinIdx: number | null = null;
   let reveal = 0;
   let idleTime = 0;
 
-  const cancelFly = () => {
+  const setFlightFov = (fov: number) => {
+    if (Math.abs(fov - appliedFov) > 1e-3) {
+      appliedFov = fov;
+      camera.fov = fov;
+      camera.updateProjectionMatrix();
+    }
+  };
+
+  const resetFlightVectors = () => {
     flyGoal = null;
+    flyHandoffVel.set(0, 0, 0);
+    flyLiveVel.set(0, 0, 0);
+    hasFlyPrevPos = false;
+    setFlightFov(BASE_FOV);
+  };
+
+  const cancelFly = () => {
+    resetFlightVectors();
     zoomTarget = null;
     idleTime = 0;
   };
 
   const flyTo = (lat: number, lon: number, zoom = 7.4) => {
-    const goal = latLonToVec3(lat, lon, clampZoom(zoom));
+    const targetRadius = clampZoom(zoom);
+    const goal = latLonToVec3(lat, lon, targetRadius);
+    if (flyGoal) {
+      flyHandoffVel.copy(flyLiveVel).clampLength(0, 6);
+    } else {
+      flyHandoffVel.set(0, 0, 0);
+    }
     flyFrom.copy(camera.position);
+    flyFromRadius = clampZoom(flyFrom.length());
+    flyToRadius = targetRadius;
+    flyFromDir.copy(flyFrom).normalize();
+    flyToDir.copy(goal).normalize();
+    flyAngle = flyFromDir.angleTo(flyToDir);
     flyGoal = goal;
     flyT = 0;
-    tmpFromDir.copy(flyFrom).normalize();
-    tmpToDir.copy(goal).normalize();
-    const angle = tmpFromDir.angleTo(tmpToDir);
-    const radiusDelta = Math.abs(flyFrom.length() - goal.length());
-    flyDuration = THREE.MathUtils.clamp(0.35 + angle * 0.55 + radiusDelta * 0.06, 0.35, 1.25);
+    flyDuration = computeGlobeFlightDuration(flyAngle, flyFromRadius, flyToRadius);
+    flyPrevPos.copy(camera.position);
+    hasFlyPrevPos = true;
+    zoomTarget = null;
     idleTime = 0;
+  };
+
+  const flyToLandmark = (landmarkIndex: number, zoom = LANDMARK_ZOOM) => {
+    const lm = LANDMARKS[landmarkIndex];
+    if (!lm) return;
+    flyTo(lm.coords[0], lm.coords[1], zoom);
   };
 
   const flyToProvince = (provinceName: string) => {
@@ -561,6 +606,7 @@ export function createGlobeScene(
     group.scale.setScalar(0.94);
     idleTime = 0;
     hoveredPinIdx = null;
+    resetFlightVectors();
     refreshPinColors(visited);
     setActiveProvince(province);
     flyTo(-28.9, 24.8, OVERVIEW_ZOOM);
@@ -588,30 +634,61 @@ export function createGlobeScene(
       const step = motionScale === 0 ? 1 : dt / 0.42;
       reveal = THREE.MathUtils.clamp(reveal + Math.sign(target - reveal) * step, 0, 1);
     }
-    group.scale.setScalar(0.94 + 0.06 * easeOutCubic(reveal));
+    group.scale.setScalar(0.94 + 0.06 * smootherstep(reveal));
     if (!controller.isOpen && reveal === 0) return;
 
     if (flyGoal) {
-      flyT += motionScale === 0 ? 1 : dt / flyDuration;
-      const t = easeInOutCubic(Math.min(1, flyT));
-      tmpFromDir.copy(flyFrom).normalize();
-      tmpToDir.copy(flyGoal).normalize();
-      const dir = slerpDirection(tmpFromDir, tmpToDir, t);
-      const radius = THREE.MathUtils.lerp(flyFrom.length(), flyGoal.length(), t);
-      camera.position.copy(dir.multiplyScalar(clampZoom(radius)));
-      if (flyT >= 1) flyGoal = null;
+      if (motionScale === 0) {
+        camera.position.copy(flyGoal);
+        resetFlightVectors();
+      } else {
+        const safeDt = Math.max(0, dt);
+        flyT = Math.min(1, flyT + safeDt / flyDuration);
+        const sample = evaluateGlobeFlight(
+          flyFromRadius,
+          flyToRadius,
+          flyAngle,
+          controls.minDistance,
+          controls.maxDistance,
+          flyT
+        );
+        slerpDirectionInto(flyFromDir, flyToDir, sample.panProgress, flyDirOut);
+        camera.position.copy(flyDirOut).multiplyScalar(sample.radius);
+
+        // Preserve velocity continuity across interrupted flights with cubic-decay C¹ Hermite blend.
+        if (flyHandoffVel.lengthSq() > 1e-6) {
+          const oneMinusT = 1 - flyT;
+          const handoffWeight = flyDuration * flyT * oneMinusT * oneMinusT * oneMinusT;
+          camera.position.addScaledVector(flyHandoffVel, handoffWeight);
+          camera.position.setLength(clampZoom(camera.position.length()));
+        }
+
+        if (safeDt > 1e-4 && hasFlyPrevPos) {
+          flyLiveVel.subVectors(camera.position, flyPrevPos).divideScalar(safeDt);
+        }
+        flyPrevPos.copy(camera.position);
+        hasFlyPrevPos = true;
+
+        setFlightFov(BASE_FOV + sample.fovOffsetDeg);
+        if (flyT >= 1) {
+          camera.position.copy(flyGoal);
+          resetFlightVectors();
+        }
+      }
       idleTime = 0;
     } else if (zoomTarget !== null) {
+      setFlightFov(BASE_FOV);
       const len = camera.position.length();
-      if (Math.abs(len - zoomTarget) < 0.01) {
+      if (Math.abs(len - zoomTarget) < 0.004 || motionScale === 0) {
         camera.position.setLength(zoomTarget);
         zoomTarget = null;
       } else {
-        const k = motionScale === 0 ? 1 : Math.min(1, dt * 10);
+        const k = 1 - Math.exp(-Math.max(0, dt) * 8.5);
         camera.position.setLength(THREE.MathUtils.lerp(len, zoomTarget, k));
       }
       idleTime = 0;
     } else {
+      setFlightFov(BASE_FOV);
       idleTime += dt;
       // A barely-there idle drift keeps the globe feeling alive. It never runs
       // with reduced motion and stops as soon as the user interacts.
@@ -817,10 +894,12 @@ export function createGlobeScene(
     controls,
     pins,
     isOpen: false,
-    isTransitioning: () => controller.isOpen && reveal < 1,
+    isTransitioning: () =>
+      controller.isOpen && (reveal < 1 || flyGoal !== null || zoomTarget !== null),
     open,
     close,
     flyTo,
+    flyToLandmark,
     flyToProvince,
     refreshPinColors,
     setActiveProvince,

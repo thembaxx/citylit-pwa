@@ -2259,7 +2259,11 @@ export function facadeWindow(g: THREE.Group, spec: FacadeWindowSpec): THREE.Grou
   add(grp, CB(w, bar, d + 0.02, 0.008), frame, 0, -h * 0.5, 0);
   add(grp, CB(bar, h, d + 0.02, 0.008), frame, -w * 0.5, 0, 0);
   add(grp, CB(bar, h, d + 0.02, 0.008), frame, w * 0.5, 0, 0);
-  add(grp, CB(w * 0.5, 0.018, d * 0.9, 0.006), frame, 0, -h * 0.5 - 0.028, d * 0.1);
+  if (w > 0.24 && h > 0.34) {
+    add(grp, CB(bar * 0.42, h * 0.86, d * 0.42, 0.005), frame, 0, 0, -d * 0.25);
+    add(grp, CB(w * 0.84, bar * 0.4, d * 0.42, 0.005), frame, 0, h * 0.14, -d * 0.25);
+  }
+  add(grp, CB(w * 1.06, 0.024, d * 1.12, 0.007), frame, 0, -h * 0.5 - 0.026, d * 0.12);
   return mergeByMaterial(grp);
 }
 
@@ -2428,10 +2432,14 @@ export function doorSurround(g: THREE.Group, spec: DoorSurroundSpec): THREE.Grou
   const panel = MWood(spec.panel ?? '#4a3424', 0.88);
   const bar = 0.075;
   add(grp, CB(w * 0.92, h * 0.97, 0.02, 0.005), panel, 0, 0, -d * 0.45);
+  // Central door astragal stile & lock rail relief
+  add(grp, CB(bar * 0.36, h * 0.72, 0.016, 0.004), panel, 0, -h * 0.11, -d * 0.36);
+  add(grp, CB(w * 0.84, bar * 0.36, 0.016, 0.004), panel, 0, -h * 0.06, -d * 0.36);
   add(grp, CB(bar, h + bar, d, 0.012), jamb, -w * 0.5, 0, 0);
   add(grp, CB(bar, h + bar, d, 0.012), jamb, w * 0.5, 0, 0);
   add(grp, CB(w + bar * 2, bar, d, 0.012), jamb, 0, h * 0.5 + bar * 0.5, 0);
-  add(grp, CB(w + bar * 2, 0.03, d * 1.2, 0.008), jamb, 0, -h * 0.5 - 0.015, d * 0.1);
+  add(grp, CB(w * 0.92, bar * 0.52, d * 0.58, 0.006), jamb, 0, h * 0.25, -d * 0.18);
+  add(grp, CB(w + bar * 2.2, 0.036, d * 1.32, 0.009), jamb, 0, -h * 0.5 - 0.018, d * 0.14);
   return mergeByMaterial(grp);
 }
 

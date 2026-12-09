@@ -146,23 +146,77 @@ function bake(record: FacadeRecord, hour: number, cover: number): void {
   const ww = CELL_W - marginX * 2;
   const wh = CELL_H - marginY * 2;
 
-  const paintCell = (px: number, py: number, litHex: string | null): void => {
-    ctx.fillStyle = '#181c22';
+  const paintCell = (px: number, py: number, litHex: string | null, variantHash: number): void => {
+    ctx.fillStyle = '#14181e';
     ctx.fillRect(px - 1, py - 1, ww + 2, wh + 2);
+    // Pale lower stone sill highlight catches light along the facade
+    ctx.fillStyle = 'rgba(232,224,206,0.28)';
+    ctx.fillRect(px - 1, py + wh + 1, ww + 2, 1);
+
     if (litHex) {
-      ctx.fillStyle = litHex;
+      const roomGrad = ctx.createLinearGradient(px, py, px, py + wh);
+      roomGrad.addColorStop(0, litHex);
+      roomGrad.addColorStop(0.65, litHex);
+      roomGrad.addColorStop(1, '#4a321e');
+      ctx.fillStyle = roomGrad;
       ctx.fillRect(px, py, ww, wh);
-      ex.fillStyle = litHex;
+
+      const glowGrad = ex.createLinearGradient(px, py, px, py + wh);
+      glowGrad.addColorStop(0, litHex);
+      glowGrad.addColorStop(0.68, litHex);
+      glowGrad.addColorStop(1, '#3a2414');
+      ex.fillStyle = glowGrad;
       ex.fillRect(px, py, ww, wh);
+
+      const style = Math.floor(variantHash * 4) % 4;
+      if (style === 0) {
+        // Half-drawn Venetian blind slats across top 40%
+        ctx.fillStyle = 'rgba(16,18,24,0.58)';
+        ex.fillStyle = '#181410';
+        for (let b = 0; b < 3; b++) {
+          ctx.fillRect(px, py + b * 2, ww, 1);
+          ex.fillRect(px, py + b * 2, ww, 1);
+        }
+      } else if (style === 1) {
+        // Parted curtains along left & right jambs
+        ctx.fillStyle = 'rgba(20,16,18,0.55)';
+        ctx.fillRect(px, py, 3, wh);
+        ctx.fillRect(px + ww - 3, py, 3, wh);
+        ex.fillStyle = '#1b1512';
+        ex.fillRect(px, py, 3, wh);
+        ex.fillRect(px + ww - 3, py, 3, wh);
+      } else if (style === 2) {
+        // Upper valence shade band + bright desk bounce
+        ctx.fillStyle = 'rgba(18,20,26,0.5)';
+        ctx.fillRect(px, py, ww, 4);
+        ex.fillStyle = '#221a14';
+        ex.fillRect(px, py, ww, 4);
+      } else {
+        // Overhead fluorescent/warm luminaire strip at ceiling
+        ctx.fillStyle = 'rgba(255,248,225,0.65)';
+        ctx.fillRect(px + 2, py + 1, ww - 4, 2);
+        ex.fillStyle = '#fff5d4';
+        ex.fillRect(px + 2, py + 1, ww - 4, 2);
+      }
     } else {
-      ctx.fillStyle = `#${record.darkHex}`;
+      // Unlit pane catches subtle cool sky gradient from top to deep interior
+      const glassGrad = ctx.createLinearGradient(px, py, px, py + wh);
+      glassGrad.addColorStop(0, '#364657');
+      glassGrad.addColorStop(0.55, `#${record.darkHex}`);
+      glassGrad.addColorStop(1, '#12161d');
+      ctx.fillStyle = glassGrad;
       ctx.fillRect(px, py, ww, wh);
     }
-    ctx.fillStyle = 'rgba(20,24,30,0.68)';
+
+    // Recessed head lintel shadow & crisp mullion/transom crossbars
+    ctx.fillStyle = 'rgba(10,12,16,0.48)';
+    ctx.fillRect(px, py, ww, 2);
+    ctx.fillStyle = 'rgba(20,24,30,0.72)';
     ctx.fillRect(px + Math.floor(ww / 2), py, 1, wh);
     ctx.fillRect(px, py + Math.floor(wh * 0.48), ww, 1);
     if (litHex) {
-      ex.fillStyle = '#1a1a1a';
+      ex.fillStyle = '#181818';
+      ex.fillRect(px, py, ww, 2);
       ex.fillRect(px + Math.floor(ww / 2), py, 1, wh);
       ex.fillRect(px, py + Math.floor(wh * 0.48), ww, 1);
     }
@@ -186,11 +240,12 @@ function bake(record: FacadeRecord, hour: number, cover: number): void {
         roomChance > 0 && hash01(record.seed * 97 + r * cols + c * 17 + rowSalt) > 1 - roomChance;
       const coolMix = hash01(record.seed * 31 + r * 7 + c + detailSalt) < coolBias ? 0.55 : 0;
       const brightness = 0.58 + 0.42 * hash01(record.seed * 29 + r * 53 + c * 5 + detailSalt);
+      const interiorVariant = hash01(record.seed * 41 + r * 19 + c * 13 + rowSalt);
       tmpLit.copy(record.warm).lerp(record.cool, coolMix).multiplyScalar(brightness);
       const litHex = on ? `#${tmpLit.getHexString()}` : null;
       const last = Math.min(cols, c + run);
       for (let k = c; k < last; k++) {
-        paintCell(k * CELL_W + marginX, r * CELL_H + marginY, litHex);
+        paintCell(k * CELL_W + marginX, r * CELL_H + marginY, litHex, interiorVariant);
       }
       if (on) litCells += last - c;
       c = last;

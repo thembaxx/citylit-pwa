@@ -37,6 +37,7 @@ export interface SurfaceBakeReport {
 }
 
 const bakedClones = new WeakMap<THREE.Material, THREE.Material>();
+const instancedClones = new WeakMap<THREE.Material, THREE.Material>();
 
 function bounded(value: number): number {
   return value < 0.25 ? 0.25 : value > 1.35 ? 1.35 : value;
@@ -57,6 +58,20 @@ function occludedMaterial(material: THREE.Material): THREE.Material {
   return clone;
 }
 
+function instancedDetailMaterial(material: THREE.Material): THREE.Material {
+  const cached = instancedClones.get(material);
+  if (cached && !cached.userData.bakedCloneDisposed) return cached;
+  const clone = material.clone();
+  clone.userData = { ...material.userData, surfaceBakeClone: true, bakedCloneDisposed: false };
+  clone.addEventListener('dispose', () => {
+    clone.userData.bakedCloneDisposed = true;
+    if (instancedClones.get(material) === clone) instancedClones.delete(material);
+  });
+  applyMicroDetail(clone);
+  instancedClones.set(material, clone);
+  return clone;
+}
+
 function canBake(mesh: THREE.Mesh): boolean {
   const geometry = mesh.geometry;
   if (!geometry || geometry.userData.surfaceBaked) return false;
@@ -68,6 +83,25 @@ function canBake(mesh: THREE.Mesh): boolean {
   if (!standard.isMeshStandardMaterial) return false;
   if (standard.transparent || standard.opacity < 1) return false;
   if (material.userData.noSurfaceBake || mesh.userData.noSurfaceBake) return false;
+  return true;
+}
+
+function canBakeInstanced(mesh: THREE.InstancedMesh): boolean {
+  if (mesh.count <= 0) return false;
+  if (mesh.userData.instanceAoBaked || mesh.userData.noSurfaceBake || mesh.userData.noInstancedAO) {
+    return false;
+  }
+  if (mesh.userData.cannotReceiveAO) return false;
+  const geometry = mesh.geometry;
+  if (!geometry || !geometry.attributes.position || geometry.attributes.position.count === 0) {
+    return false;
+  }
+  const material = mesh.material;
+  if (Array.isArray(material)) return false;
+  const standard = material as THREE.MeshStandardMaterial;
+  if (!standard.isMeshStandardMaterial) return false;
+  if (standard.transparent || standard.opacity < 1) return false;
+  if (material.userData.noSurfaceBake || material.userData.seasonalSpecies) return false;
   return true;
 }
 
@@ -111,6 +145,12 @@ const tmpGridBox = new THREE.Box3();
 const tmpMeshBox = new THREE.Box3();
 const tmpGridSize = new THREE.Vector3();
 const tmpNormalMat = new THREE.Matrix3();
+const tmpInstLocalMat = new THREE.Matrix4();
+const tmpInstWorldMat = new THREE.Matrix4();
+const tmpInstCenter = new THREE.Vector3();
+const tmpInstHalf = new THREE.Vector3();
+const tmpInstSample = new THREE.Vector3();
+const tmpInstDir = new THREE.Vector3();
 
 function rasterize(meshes: THREE.Mesh[]): OcclusionGrid | null {
   tmpGridBox.makeEmpty();
@@ -307,6 +347,79 @@ function occlusionAtScalar(
   return 1 - 0.66 * (blocked / RAY_COUNT);
 }
 
+const INSTANCED_PROBE_DIRS: ReadonlyArray<readonly [number, number, number]> = [
+  [0, 1, 0],
+  [1, 0, 0],
+  [-1, 0, 0],
+  [0, 0, 1],
+  [0, 0, -1],
+];
+
+function bakeInstancedAO(instancedTargets: THREE.InstancedMesh[], grid: OcclusionGrid): number {
+  let seed = 10_000;
+  let bakedCount = 0;
+  for (let m = 0; m < instancedTargets.length; m++) {
+    const instanced = instancedTargets[m];
+    const geometry = instanced.geometry;
+    if (!geometry.boundingBox) geometry.computeBoundingBox();
+    const box = geometry.boundingBox;
+    if (!box) continue;
+
+    box.getCenter(tmpInstCenter);
+    box.getSize(tmpInstHalf).multiplyScalar(0.5);
+
+    const count = instanced.count;
+    let attr = instanced.instanceColor;
+    if (!attr) {
+      const arr = new Float32Array(count * 3);
+      arr.fill(1);
+      attr = new THREE.InstancedBufferAttribute(arr, 3);
+      instanced.instanceColor = attr;
+    }
+    const colors = attr.array as Float32Array;
+    const instanceArr = instanced.instanceMatrix.array as ArrayLike<number>;
+
+    for (let i = 0; i < count; i++) {
+      tmpInstLocalMat.fromArray(instanceArr, i * 16);
+      tmpInstWorldMat.multiplyMatrices(instanced.matrixWorld, tmpInstLocalMat);
+
+      let occSum = 0;
+      for (let p = 0; p < INSTANCED_PROBE_DIRS.length; p++) {
+        const [dx, dy, dz] = INSTANCED_PROBE_DIRS[p];
+        tmpInstSample.set(
+          tmpInstCenter.x + dx * tmpInstHalf.x,
+          tmpInstCenter.y + dy * tmpInstHalf.y,
+          tmpInstCenter.z + dz * tmpInstHalf.z
+        );
+        tmpInstSample.applyMatrix4(tmpInstWorldMat);
+        tmpInstDir.set(dx, dy, dz).transformDirection(tmpInstWorldMat).normalize();
+        occSum += occlusionAtScalar(
+          grid,
+          tmpInstSample.x,
+          tmpInstSample.y,
+          tmpInstSample.z,
+          tmpInstDir.x,
+          tmpInstDir.y,
+          tmpInstDir.z,
+          ++seed
+        );
+      }
+
+      const shade = bounded(0.45 + 0.55 * (occSum / INSTANCED_PROBE_DIRS.length));
+      const i3 = i * 3;
+      colors[i3] = bounded(colors[i3] * shade);
+      colors[i3 + 1] = bounded(colors[i3 + 1] * shade);
+      colors[i3 + 2] = bounded(colors[i3 + 2] * shade);
+    }
+
+    attr.needsUpdate = true;
+    instanced.userData.instanceAoBaked = true;
+    instanced.material = instancedDetailMaterial(instanced.material as THREE.Material);
+    bakedCount++;
+  }
+  return bakedCount;
+}
+
 export function bakeGroupSurfaces(
   root: THREE.Object3D,
   options: SurfaceBakeOptions = {}
@@ -325,17 +438,22 @@ export function bakeGroupSurfaces(
   root.updateMatrixWorld(true);
 
   const targets: THREE.Mesh[] = [];
+  const instancedTargets: THREE.InstancedMesh[] = [];
   const geoCounts = new Map<THREE.BufferGeometry, number>();
   root.traverse((child) => {
+    if ((child as THREE.InstancedMesh).isInstancedMesh) {
+      const instanced = child as THREE.InstancedMesh;
+      if (canBakeInstanced(instanced)) instancedTargets.push(instanced);
+      return;
+    }
     if (!(child as THREE.Mesh).isMesh) return;
-    if ((child as THREE.InstancedMesh).isInstancedMesh) return;
     const mesh = child as THREE.Mesh;
     if (canBake(mesh)) {
       targets.push(mesh);
       geoCounts.set(mesh.geometry, (geoCounts.get(mesh.geometry) ?? 0) + 1);
     }
   });
-  if (targets.length === 0) {
+  if (targets.length === 0 && instancedTargets.length === 0) {
     report.ms = nowFn() - started;
     return report;
   }
@@ -395,7 +513,7 @@ export function bakeGroupSurfaces(
   report.cavityMs = nowFn() - cavityStart;
 
   const occlusionStart = nowFn();
-  const grid = rasterize(targets);
+  const grid = targets.length > 0 ? rasterize(targets) : null;
   if (grid) {
     let seed = 1;
     for (let m = 0; m < targets.length; m++) {
@@ -461,6 +579,10 @@ export function bakeGroupSurfaces(
         data[i3 + 2] = bounded(data[i3 + 2] * shade);
       }
       colour.needsUpdate = true;
+    }
+
+    if (instancedTargets.length > 0) {
+      report.meshes += bakeInstancedAO(instancedTargets, grid);
     }
   }
   report.occlusionMs = nowFn() - occlusionStart;

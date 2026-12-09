@@ -3,7 +3,7 @@ import type { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js
 import type { ResolvedTheme } from '../../types/citylit';
 import type { SceneRenderer } from '../renderer/types';
 
-export type VisualReviewMode = 'none' | 'neutral' | 'silhouette' | 'normals' | 'wireframe';
+export type VisualReviewMode = 'none' | 'neutral' | 'clay' | 'silhouette' | 'normals' | 'wireframe';
 
 export interface VisualReviewHost {
   scene: THREE.Scene;
@@ -74,6 +74,7 @@ export class VisualReviewController {
   private prevVisibility: Array<[THREE.Object3D, boolean]> = [];
   private prevMaterials: Array<[THREE.Mesh, THREE.Material | THREE.Material[]]> = [];
 
+  private clayMat: THREE.MeshStandardMaterial | null = null;
   private silhouetteMat: THREE.MeshBasicMaterial | null = null;
   private normalMat: THREE.MeshNormalMaterial | null = null;
   private wireframeMat: THREE.MeshBasicMaterial | null = null;
@@ -125,7 +126,7 @@ export class VisualReviewController {
     this.host.clearCameraGoal();
     this.mode = mode;
 
-    if (mode === 'neutral') {
+    if (mode === 'neutral' || mode === 'clay') {
       this.host.setTheme('studio', true);
       this.host.camera.fov = rootState.camera.fov;
       this.host.camera.updateProjectionMatrix();
@@ -228,7 +229,7 @@ export class VisualReviewController {
     for (const [obj, visible] of this.prevVisibility) obj.visible = visible;
     this.prevVisibility = [];
 
-    if (this.mode === 'neutral' && preserved) {
+    if ((this.mode === 'neutral' || this.mode === 'clay') && preserved) {
       this.host.setTheme(preserved.theme, true);
     }
     if (preserved) {
@@ -275,28 +276,35 @@ export class VisualReviewController {
 
     scene.background = this.reviewBg.clone();
     scene.fog = null;
-    renderer.shadowMap.enabled = false;
+    renderer.shadowMap.enabled = mode === 'clay' ? this.prevNonNeutralShadows : false;
     controls.autoRotate = false;
     controls.enableDamping = false;
 
     const reviewMat =
-      mode === 'silhouette'
-        ? (this.silhouetteMat ??= new THREE.MeshBasicMaterial({
-            color: '#141820',
+      mode === 'clay'
+        ? (this.clayMat ??= new THREE.MeshStandardMaterial({
+            color: '#c6c2b8',
+            roughness: 0.85,
+            metalness: 0,
             side: THREE.DoubleSide,
-            toneMapped: false,
           }))
-        : mode === 'normals'
-          ? (this.normalMat ??= new THREE.MeshNormalMaterial({
+        : mode === 'silhouette'
+          ? (this.silhouetteMat ??= new THREE.MeshBasicMaterial({
+              color: '#141820',
               side: THREE.DoubleSide,
               toneMapped: false,
             }))
-          : (this.wireframeMat ??= new THREE.MeshBasicMaterial({
-              color: '#333333',
-              wireframe: true,
-              side: THREE.DoubleSide,
-              toneMapped: false,
-            }));
+          : mode === 'normals'
+            ? (this.normalMat ??= new THREE.MeshNormalMaterial({
+                side: THREE.DoubleSide,
+                toneMapped: false,
+              }))
+            : (this.wireframeMat ??= new THREE.MeshBasicMaterial({
+                color: '#333333',
+                wireframe: true,
+                side: THREE.DoubleSide,
+                toneMapped: false,
+              }));
 
     currentGroup?.traverse((object) => {
       const mesh = object as THREE.Mesh;
@@ -336,6 +344,7 @@ export class VisualReviewController {
     this.setMode('none');
     if (this.overdrawActive) this.setOverdrawDebug(false);
     this.overdrawMat?.dispose();
+    this.clayMat?.dispose();
     this.silhouetteMat?.dispose();
     this.normalMat?.dispose();
     this.wireframeMat?.dispose();
