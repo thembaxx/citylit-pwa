@@ -167,28 +167,27 @@ export class DioramaPhysicsController {
       if (box.isEmpty()) continue;
       box.getSize(this.sizeTmp);
 
-      // Measure unrotated local half-extents by temporarily zeroing object Y rotation
-      const savedRotY = item.object.rotation.y;
+      // Measure unrotated local half-extents and ground contact offset by temporarily
+      // resetting the full 3D quaternion (pitch/roll on steep hills would otherwise push
+      // world box.min.y downward and fool solveGroundingConstraint into lifting the car).
       this.quatTmp.copy(item.object.quaternion);
-      item.object.rotation.y = 0;
+      item.object.quaternion.identity();
       const localBox = this.measureMeshBoundsInGroupSpace(item.object, group);
+      this.getObjectPositionInGroup(item.object, group, this.localPosTmp);
+      const footOffsetY = localBox.isEmpty() ? 0 : localBox.min.y - this.localPosTmp.y;
       item.object.quaternion.copy(this.quatTmp);
-      item.object.rotation.y = savedRotY;
       item.object.updateMatrixWorld(true);
 
       const unrotSize = localBox.isEmpty() ? this.sizeTmp : localBox.getSize(this.unrotSizeTmp);
       const localHalfX = Math.max(0.06, unrotSize.x * 0.43);
       const localHalfZ = Math.max(0.06, unrotSize.z * 0.43);
 
-      this.getObjectPositionInGroup(item.object, group, this.localPosTmp);
-
       const yaw = item.object.rotation.y;
       const cosA = Math.abs(Math.cos(yaw));
       const sinA = Math.abs(Math.sin(yaw));
       const halfX = cosA * localHalfX + sinA * localHalfZ;
-      const halfY = Math.max(0.06, this.sizeTmp.y * 0.5);
+      const halfY = Math.max(0.06, unrotSize.y * 0.5);
       const halfZ = sinA * localHalfX + cosA * localHalfZ;
-      const footOffsetY = box.min.y - this.localPosTmp.y;
 
       const body: RigidBodyState = {
         id: nextId++,
@@ -275,7 +274,9 @@ export class DioramaPhysicsController {
           maxX = box.maxX;
           minZ = box.minZ;
           maxZ = box.maxZ;
-          floorY = Math.max(0.02, box.maxY - 0.15);
+          // Contoured pilot plinths have outer hills taller than valley roads; only
+          // flat base slabs should derive floorY from maxY - 0.15.
+          floorY = Math.max(0.02, sizeY > 0.35 ? box.minY + 0.05 : box.maxY - 0.15);
           hasPlinth = true;
         }
       }

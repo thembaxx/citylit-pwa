@@ -3222,6 +3222,7 @@ export function finalizeContactShadows(g: THREE.Object3D): void {
   mesh.renderOrder = 1;
   mesh.userData.noShadow = true;
   mesh.userData.cannotReceiveAO = true;
+  mesh.userData.noGroundHit = true;
   g.add(mesh);
 
   contactShadowMaterials.set(g, mat);

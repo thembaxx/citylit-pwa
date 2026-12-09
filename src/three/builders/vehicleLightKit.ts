@@ -121,6 +121,7 @@ function markLightMesh(mesh: THREE.InstancedMesh, renderOrder: number): void {
   mesh.userData.noShadow = true;
   mesh.userData.cannotReceiveAO = true;
   mesh.userData.noDissolve = true;
+  mesh.userData.noGroundHit = true;
 }
 
 function placeInstance(

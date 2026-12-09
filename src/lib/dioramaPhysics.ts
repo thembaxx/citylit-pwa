@@ -386,7 +386,8 @@ export function stepPhysicsConstraints(
     if (body.clampToPlinth && constrainToPlinthBounds(body, bounds)) {
       corrections++;
     }
-    const probeFromY = body.y + body.footOffsetY + Math.max(0.55, body.halfY * 2.2);
+    const stepProbeUp = Math.min(Math.max(0.08, body.maxStepUp), 0.16);
+    const probeFromY = body.y + body.footOffsetY + stepProbeUp;
     const supportY = probeGround(body.x, body.z, probeFromY, body.category);
     if (solveGroundingConstraint(body, supportY, bounds.floorY, safeDt || 1 / 60)) {
       corrections++;
@@ -426,7 +427,8 @@ export function stepPhysicsConstraints(
     if (body.clampToPlinth && constrainToPlinthBounds(body, bounds)) {
       corrections++;
     }
-    const probeFromY = body.y + body.footOffsetY + Math.max(0.55, body.halfY * 2.2);
+    const stepProbeUp = Math.min(Math.max(0.08, body.maxStepUp), 0.16);
+    const probeFromY = body.y + body.footOffsetY + stepProbeUp;
     const supportY = probeGround(body.x, body.z, probeFromY, body.category);
     if (solveGroundingConstraint(body, supportY, bounds.floorY, safeDt || 1 / 60)) {
       corrections++;

@@ -1271,8 +1271,11 @@ export function bridge(): THREE.Group {
     tree(g, -6.5 + i * 1.65, 3.7 + (i % 2) * 0.4, 0.8 + R(i) * 0.3, i % 2 ? 0 : 2);
   g.userData.tick = (t: number, dt = 0.016) => {
     cars.forEach((c, i) => {
-      const spd = 0.9 + i * 0.15;
-      c.position.x = ((((t * spd * (i % 2 ? 1 : -1) + i * 3.7) % 14) + 14) % 14) - 7;
+      const dir = i % 2 ? 1 : -1;
+      const spd = 0.96;
+      const span = 13.2;
+      const halfSpan = span * 0.5;
+      c.position.x = ((((t * spd * dir + i * 3.3) % span) + span) % span) - halfSpan;
       c.position.y = 1.77;
       spinAndBounceVehicle(c, spd, t, dt, i * 1.1);
     });
@@ -1848,19 +1851,19 @@ export function capePoint(): THREE.Group {
   const dk = M('#343c3d', 0.45, 0.65);
   sea(g, '#28627c', '#3fa3b5');
   // Two distinct sandstone humps: the high old-light peak and a lower shoulder.
-  rock(g, 1.55, 3.3, 3.8, -1.6, -0.2, '#73755d', '#a08f6d', 0.14);
-  rock(g, 1.15, 2.0, 2.2, 1.9, 0.7, '#73755d', '#95866a', 0.14);
-  rock(g, 1.2, 2.3, 1.5, 0.3, 0.2, '#697051', '#8a8468', 0.13);
+  rock(g, 1.45, 2.95, 3.8, -1.6, -0.2, '#73755d', '#a08f6d', 0.12);
+  rock(g, 1.1, 1.85, 2.2, 1.9, 0.7, '#73755d', '#95866a', 0.12);
+  rock(g, 1.1, 2.05, 1.5, 0.3, 0.2, '#697051', '#8a8468', 0.12);
   [
     [3.4, 2.2, 0.8],
-    [-3.6, -2, 0.7],
-    [2.4, -3.4, 0.6],
+    [-4.1, -2.4, 0.65],
+    [2.6, -3.5, 0.6],
   ].forEach(([x, z, r], i) =>
-    rock(g, r * 0.7, r * 1.3, 1.2 + i * 0.3, x, z, '#697051', '#8a8468', 0.13)
+    rock(g, r * 0.7, r * 1.25, 1.2 + i * 0.3, x, z, '#697051', '#8a8468', 0.12)
   );
-  // Extra buttresses and a skirt of weathered scree at the cliff foot.
-  rock(g, 0.7, 1.3, 2.4, 2.0, -1.5, '#73755d', '#95866a', 0.16);
-  rock(g, 0.6, 1.15, 2.0, -2.4, 2.3, '#73755d', '#95866a', 0.16);
+  // Extra buttresses and a skirt of weathered scree at the cliff foot (tucked clear of switchback road).
+  rock(g, 0.65, 1.1, 2.4, 1.45, -1.25, '#73755d', '#95866a', 0.14);
+  rock(g, 0.55, 0.95, 2.0, -2.05, 1.35, '#73755d', '#95866a', 0.14);
   rock(g, 0.9, 1.5, 1.5, 4.7, -1.9, '#697051', '#8a8468', 0.14);
   const screeT: InstanceTransform[] = [];
   for (let i = 0; i < 26; i++) {
@@ -1951,7 +1954,7 @@ export function capePoint(): THREE.Group {
   for (let i = 0; i <= 72; i++) {
     const u = i / 72;
     const a = 0.4 + u * Math.PI * 3.1;
-    const rad = 3.9 - u * 2.7;
+    const rad = 4.08 - u * 2.68;
     roadPts.push(
       new THREE.Vector3(-1.6 + rad * Math.cos(a), 0.22 + u * 3.6, -0.2 + rad * Math.sin(a))
     );
@@ -1959,8 +1962,8 @@ export function capePoint(): THREE.Group {
   const roadCurve = new THREE.CatmullRomCurve3(roadPts);
   const roadLen = roadCurve.getLength();
   createSculptedRoad(g, roadCurve, {
-    segments: 88,
-    halfWidth: 0.36,
+    segments: 104,
+    halfWidth: 0.4,
     shoulderWidth: 0.05,
     crownHeight: 0.012,
     skirtDepth: 0.76,
@@ -2158,13 +2161,14 @@ export function capePoint(): THREE.Group {
     bd(t);
     roadCars.forEach((c, i) => {
       const dir = i % 2 ? -1 : 1;
-      const u = (((t * 0.028 * dir + i / 3) % 1) + 1) % 1;
+      const raw = (((t * 0.028 * dir + i / 3) % 1) + 1) % 1;
+      const u = 0.045 + raw * 0.91;
       driveVehicleAlongCurve(c, roadCurve, u, {
         laneOffsetLeft: 0.155,
-        deckHeightOffset: 0.011,
+        deckHeightOffset: 0.006,
         dt,
         curveLength: roadLen,
-        duPerSec: 0.028 * dir,
+        duPerSec: 0.028 * 0.91 * dir,
         reverse: dir < 0,
         time: t,
         phase: i * 1.5,
@@ -3440,22 +3444,22 @@ export function golden(): THREE.Group {
     [
       [-0.4, -4.0, 1.4, 2.1, 3.2],
       [3.0, -3.1, 1.5, 2.3, 3.7],
-      [4.5, -0.5, 1.2, 1.8, 2.6],
-      [-4.9, 0.5, 1.2, 1.9, 2.7],
+      [4.6, -1.25, 1.2, 1.8, 2.6],
+      [-5.1, -1.15, 1.2, 1.8, 2.7],
     ] as const
   ).forEach(([x, z, a, b, h]) => rock(g, a, b, h, x, z, '#8e544a', '#c7ab7d', 0.15));
 
-  // R712 Highland Pass curving highway spanning seamlessly edge-to-edge on the stand
+  // R712 Highland Pass curving highway kept cleanly within stand borders & clear of Brandwag cliff apron
   const r712 = new THREE.CatmullRomCurve3([
-    new THREE.Vector3(-7.56, 0.21, 2.25),
-    new THREE.Vector3(-2.8, 0.21, 0.45),
-    new THREE.Vector3(1.8, 0.21, 0.35),
-    new THREE.Vector3(7.56, 0.21, 2.45),
+    new THREE.Vector3(-7.38, 0.21, 2.85),
+    new THREE.Vector3(-2.8, 0.21, 2.05),
+    new THREE.Vector3(1.8, 0.21, 1.95),
+    new THREE.Vector3(7.38, 0.21, 2.95),
   ]);
   const r712Len = r712.getLength();
   createSculptedRoad(g, r712, {
     segments: 64,
-    halfWidth: 0.36,
+    halfWidth: 0.38,
     shoulderWidth: 0.06,
     crownHeight: 0.012,
     skirtBottomY: 0.16,
@@ -3513,13 +3517,14 @@ export function golden(): THREE.Group {
     dd(t);
     rvCars.forEach((c, i) => {
       const dir = i % 2 ? -1 : 1;
-      const u = (((t * 0.045 * dir + i * 0.45) % 1) + 1) % 1;
+      const raw = (((t * 0.045 * dir + i * 0.45) % 1) + 1) % 1;
+      const u = 0.055 + raw * 0.89;
       driveVehicleAlongCurve(c, r712, u, {
-        laneOffsetLeft: 0.18,
-        deckHeightOffset: 0.011,
+        laneOffsetLeft: 0.175,
+        deckHeightOffset: 0.006,
         dt,
         curveLength: r712Len,
-        duPerSec: 0.045 * dir,
+        duPerSec: 0.045 * 0.89 * dir,
         reverse: dir < 0,
         time: t,
         phase: i * 1.4,
@@ -3852,10 +3857,24 @@ export function ponte(): THREE.Group {
     })
   );
 
+  // Circular Berea avenue tarmac ring & kerbs clear of the surrounding tower blocks
+  add(
+    g,
+    new THREE.RingGeometry(4.78, 5.72, 64).rotateX(-Math.PI / 2),
+    MWet('#353a40', 0.84, 0.15, 0.05, 'plaster'),
+    0,
+    0.203,
+    0
+  );
+  const ponteKerbMat = MStone('#9b9588', 0.88);
+  add(g, new THREE.TorusGeometry(4.76, 0.028, 5, 64).rotateX(Math.PI / 2), ponteKerbMat, 0, 0.205, 0);
+  add(g, new THREE.TorusGeometry(5.74, 0.028, 5, 64).rotateX(Math.PI / 2), ponteKerbMat, 0, 0.205, 0);
+
   const ponteBuildingCoords: Array<[number, number]> = [];
   for (let i = 0; i < 14; i++) {
     const a = i * 0.9;
-    const r = 3.3 + R(i) * 2.9;
+    // Keep surrounding Berea blocks strictly inside or outside the 4.76..5.74 avenue ring
+    const r = i % 2 === 0 ? 3.25 + R(i) * 0.85 : 6.2 + R(i) * 0.5;
     const h = 1 + R(i + 4) * 3;
     const bx = r * Math.cos(a);
     const bz = r * Math.sin(a);
@@ -3865,8 +3884,8 @@ export function ponte(): THREE.Group {
   const ponteLamps: StreetLampSpec[] = [];
   for (let i = 0; i < 12; i++) {
     const a = (i / 12) * Math.PI * 2 + 0.14;
-    const lx = 4.78 * Math.cos(a);
-    const lz = 4.78 * Math.sin(a);
+    const lx = 4.65 * Math.cos(a);
+    const lz = 4.65 * Math.sin(a);
     const blocked = ponteBuildingCoords.some(([bx, bz]) => Math.hypot(bx - lx, bz - lz) < 0.78);
     if (!blocked) {
       ponteLamps.push({
@@ -3897,12 +3916,12 @@ export function ponte(): THREE.Group {
   g.userData.tick = (t: number, dt = 0.016) => {
     cs.forEach((c, i) => {
       const d = i % 2 ? 1 : -1;
-      const a = i * 0.8 + t * 0.22 * d;
-      const r = i % 2 ? 5.1 : 5.45;
+      const a = i * (Math.PI / 4) + t * 0.22 * d;
+      const r = i % 2 ? 4.92 : 5.58;
       const tx = d > 0 ? -Math.sin(a) : Math.sin(a);
       const tz = d > 0 ? Math.cos(a) : -Math.cos(a);
-      const lane = leftLaneOffset(tx, tz, 0.24);
-      c.position.set(r * Math.cos(a) + lane.x, 0.2, r * Math.sin(a) + lane.z);
+      const lane = leftLaneOffset(tx, tz, 0.16);
+      c.position.set(r * Math.cos(a) + lane.x, 0.203, r * Math.sin(a) + lane.z);
       c.rotation.y = headingYaw(tx, tz);
       spinAndBounceVehicle(c, r * 0.22, t, dt, i * 0.9, 0.09 * d);
     });
@@ -4446,10 +4465,10 @@ export function orlando(): THREE.Group {
   T(-2.4, '#a4a798', '#6a7478');
   T(2.4, '#a4a798', '#6a7478');
 
-  // Soweto colorful perimeter homes grounded on outer berm relief
+  // Soweto colorful perimeter homes grounded strictly outside the ring road (r >= 5.75)
   for (let i = 0; i < 16; i++) {
     const a = i * 0.4;
-    const r = 5.4 + R(i) * 1.1;
+    const r = 5.8 + R(i) * 0.9;
     const x = r * Math.cos(a);
     const z = r * Math.sin(a);
     const gy = orlandoGroundHeight(x, z);
@@ -4498,7 +4517,7 @@ export function orlando(): THREE.Group {
       const tx = -Math.sin(a);
       const tz = Math.cos(a);
       const lane = leftLaneOffset(tx, tz, 0.1);
-      c.position.set(4.9 * Math.cos(a) + lane.x, 0.21, 4.9 * Math.sin(a) + lane.z);
+      c.position.set(4.9 * Math.cos(a) + lane.x, 0.205, 4.9 * Math.sin(a) + lane.z);
       c.rotation.y = headingYaw(tx, tz);
       spinAndBounceVehicle(c, 4.9 * 0.2, t, dt, i * 1.1, 0.1);
     });

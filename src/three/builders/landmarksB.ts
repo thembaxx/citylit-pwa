@@ -538,9 +538,11 @@ export function bloukrans(): THREE.Group {
     const y = 2.35 + 1.65 * (1 - (x / 3.1) ** 2);
     [-0.26, 0.26].forEach((zOff) => add(g, C(0.08, 0.1, 4.65 - y, 8), cn, x, (y + 4.65) / 2, zOff));
   }
-  add(g, CB(11, 0.2, 0.92, 0.03), roadMat, 0, 4.72, 0);
-  [-0.4, 0.4].forEach((z) =>
-    add(g, CB(11, 0.22, 0.05, 0.01), M('#858d86', 0.42, 0.65), 0, 4.92, z)
+  // Reinforced concrete deck spanning cleanly into both cliff abutments
+  add(g, CB(12.4, 0.2, 1.04, 0.02), roadMat, 0, 4.72, 0);
+  [-5.75, 5.75].forEach((ax) => add(g, CB(1.1, 0.45, 1.12, 0.04), cn, ax, 4.58, 0));
+  [-0.46, 0.46].forEach((z) =>
+    add(g, CB(11.6, 0.22, 0.05, 0.01), M('#858d86', 0.42, 0.65), 0, 4.92, z)
   );
 
   // Under-deck suspended steel mesh bungee catwalk & center-crown jump gantry
@@ -561,7 +563,7 @@ export function bloukrans(): THREE.Group {
     bloukransLamps.push({
       x,
       y: 4.82,
-      z: -0.4,
+      z: -0.46,
       kind: 'cobra',
       ry: -Math.PI / 2,
       scale: 0.68,
@@ -571,7 +573,7 @@ export function bloukrans(): THREE.Group {
     bloukransLamps.push({
       x,
       y: 4.82,
-      z: 0.4,
+      z: 0.46,
       kind: 'cobra',
       ry: Math.PI / 2,
       scale: 0.68,
@@ -602,7 +604,7 @@ export function bloukrans(): THREE.Group {
   const bridgeKinds = ['sedan', 'suv', 'bakkie', 'sedan'] as const;
   const cr = [0, 1, 2, 3].map((i) => {
     const d = i % 2 ? 1 : -1;
-    const lane = leftLaneOffset(d, 0, 0.2);
+    const lane = leftLaneOffset(d, 0, 0.21);
     const c = createDetailedVehicle(
       bridgeKinds[i],
       ['#c33', '#fff', '#36c', '#222'][i],
@@ -635,8 +637,10 @@ export function bloukrans(): THREE.Group {
     bd(t);
     mist(t);
     cr.forEach((c, i) => {
-      const spd = 0.9 + i * 0.15;
-      c.position.x = ((((t * spd * (i % 2 ? 1 : -1) + i * 3.7) % 11) + 11) % 11) - 5.5;
+      const d = i % 2 ? 1 : -1;
+      const spd = 0.96;
+      const span = 10.4;
+      c.position.x = ((((t * spd * d + i * 2.6) % span) + span) % span) - span * 0.5;
       c.position.y = 4.82;
       spinAndBounceVehicle(c, spd, t, dt, i * 1.2);
     });
@@ -1061,15 +1065,15 @@ export function chapman(): THREE.Group {
   for (let i = 0; i < 40; i++) {
     const a = -1.3 + (i * 2.6) / 39;
     const y = 2.4 + 0.46 * Math.sin(i * 0.48);
-    // Hug the sandstone shelf contour while keeping enough bench clearance for cars & piers
-    const r = 4.65 - 0.23 * y + 0.34;
+    // Hug the sandstone shelf contour with generous inner cliff & outer shoulder clearance
+    const r = 4.78 - 0.23 * y + 0.38;
     pts.push(new THREE.Vector3(r * Math.sin(a), y, -1.8 + r * Math.cos(a)));
   }
   const cv = new THREE.CatmullRomCurve3(pts);
   const cvLen = cv.getLength();
   createSculptedRoad(g, cv, {
-    segments: 88,
-    halfWidth: 0.34,
+    segments: 104,
+    halfWidth: 0.4,
     shoulderWidth: 0.06,
     crownHeight: 0.014,
     skirtDepth: 0.95,
@@ -1251,13 +1255,14 @@ export function chapman(): THREE.Group {
   g.userData.tick = (t: number, dt = 0.016) => {
     cs.forEach((c, i) => {
       const d = i % 2 ? 1 : -1;
-      const u = (((t * 0.025 * d + i / 3) % 1) + 1) % 1;
+      const raw = (((t * 0.025 * d + i / 3) % 1) + 1) % 1;
+      const u = 0.045 + raw * 0.91;
       driveVehicleAlongCurve(c, cv, u, {
         laneOffsetLeft: 0.155,
-        deckHeightOffset: 0.012,
+        deckHeightOffset: 0.007,
         dt,
         curveLength: cvLen,
-        duPerSec: 0.025 * d,
+        duPerSec: 0.025 * 0.91 * d,
         reverse: d < 0,
         time: t,
         phase: i * 1.4,
@@ -2104,14 +2109,14 @@ export function groot(): THREE.Group {
   g.add(truck);
   driveVehicleAlongCurve(truck, grootCurve, 0.18, {
     laneOffsetLeft: 0.13,
-    deckHeightOffset: 0.008,
+    deckHeightOffset: 0.004,
     dt: 0,
   });
   const bakkie = createDetailedVehicle('bakkie', '#d8d3c4', 0.52, false);
   g.add(bakkie);
-  driveVehicleAlongCurve(bakkie, grootCurve, 0.78, {
+  driveVehicleAlongCurve(bakkie, grootCurve, 0.56, {
     laneOffsetLeft: -0.14,
-    deckHeightOffset: 0.008,
+    deckHeightOffset: 0.004,
     dt: 0,
   });
   const grootLights = attachVehicleLights(g, [truck, bakkie]);
@@ -2190,7 +2195,7 @@ export function groot(): THREE.Group {
     const p = 0.1 + ((0.08 + t * 0.045) % 0.78);
     driveVehicleAlongCurve(truck, grootCurve, p, {
       laneOffsetLeft: 0.13,
-      deckHeightOffset: 0.008,
+      deckHeightOffset: 0.004,
       dt,
       curveLength: grootLen,
       duPerSec: 0.045,
@@ -2521,27 +2526,33 @@ export function sani(): THREE.Group {
   // Flanking Drakensberg basalt escarpment ridges & cold alpine slate rock pool
   rock(g, 1.3, 2.4, 4.6, -3.5, -2.7, '#4d4e48', '#6d675b', 0.14);
   rock(g, 1.2, 2.2, 4.1, 3.4, -2.5, '#4d4e48', '#6d675b', 0.14);
-  add(g, CB(0.48, 3.8, 0.08, 0.02), MCascade('#dceef6', 0.84), -1.85, 2.05, 0.55).rotation.set(
-    0.45,
-    0.2,
-    0.18
+  const saniCascade = add(
+    g,
+    CB(0.48, 3.8, 0.08, 0.02),
+    MCascade('#dceef6', 0.84),
+    -1.6,
+    2.05,
+    0.15
   );
+  saniCascade.rotation.set(0.45, 0.2, 0.18);
+  saniCascade.userData.noGroundHit = true;
+  saniCascade.userData.noPhysicsObstacle = true;
   add(g, C(0.95, 0.95, 0.05, 28), MWater('#4d5e59', 0.1, 0.25), -2.0, 0.22, 1.65);
 
   // Switchback gravel mountain pass rising cleanly from valley floor to snowy summit plateau
   const pts: THREE.Vector3[] = [];
-  for (let i = 0; i < 64; i++) {
-    const u = i / 63;
+  for (let i = 0; i < 80; i++) {
+    const u = i / 79;
     const y = 0.22 + u * 6.02;
     const a = 0.72 * Math.sin(u * Math.PI * 6.4);
-    const r = 4.65 - (2.1 * y) / 6.2 + 0.28;
+    const r = 4.82 - (2.1 * y) / 6.2 + 0.32;
     pts.push(new THREE.Vector3(r * Math.sin(a), y, -2 + r * Math.cos(a)));
   }
   const cv = new THREE.CatmullRomCurve3(pts);
   const cvLen = cv.getLength();
   createSculptedRoad(g, cv, {
-    segments: 112,
-    halfWidth: 0.34,
+    segments: 144,
+    halfWidth: 0.4,
     shoulderWidth: 0.055,
     crownHeight: 0.012,
     skirtDepth: 0.9,
@@ -2640,13 +2651,14 @@ export function sani(): THREE.Group {
   g.userData.tick = (t: number, dt = 0.016) => {
     cs.forEach((c, i) => {
       const d = i % 2 ? 1 : -1;
-      const u = (((t * 0.02 * d + i / 3) % 1) + 1) % 1;
+      const raw = (((t * 0.02 * d + i / 3) % 1) + 1) % 1;
+      const u = 0.045 + raw * 0.91;
       driveVehicleAlongCurve(c, cv, u, {
         laneOffsetLeft: 0.145,
-        deckHeightOffset: 0.011,
+        deckHeightOffset: 0.006,
         dt,
         curveLength: cvLen,
-        duPerSec: 0.02 * d,
+        duPerSec: 0.02 * 0.91 * d,
         reverse: d < 0,
         time: t,
         phase: i * 1.4,
@@ -4240,12 +4252,12 @@ export function orlando(): THREE.Group {
     '#c8b48a',
   ]);
 
-  // Soccer pitch with flat painted line strips, center circle torus & goals
-  const pz = 3.5;
-  const hw = 1.8;
-  const hd = 1.1;
+  // Soccer pitch kept strictly inside the r = 4.58 concrete ring road kerb
+  const pz = 3.05;
+  const hw = 1.45;
+  const hd = 0.84;
   const chalk = MPlaster('#f4f4f2', 0.82);
-  add(g, CB(hw * 2 + 0.16, 0.03, hd * 2 + 0.16, 0.01), M('#4f7a3c', 0.95), 0, 0.225, pz);
+  add(g, CB(hw * 2 + 0.14, 0.03, hd * 2 + 0.14, 0.01), M('#4f7a3c', 0.95), 0, 0.225, pz);
   const yL = 0.244;
   add(g, CB(hw * 2, 0.01, 0.04, 0.002), chalk, 0, yL, pz - hd);
   add(g, CB(hw * 2, 0.01, 0.04, 0.002), chalk, 0, yL, pz + hd);
@@ -4398,9 +4410,9 @@ export function orlando(): THREE.Group {
 
   const parkedSpecs: Array<readonly [number, number, number, 'suv' | 'bakkie' | 'sedan', string]> =
     [
-      [-3.6, -3.4, 0.5, 'suv', '#e2ded2'],
-      [3.7, -2.6, -0.7, 'bakkie', '#3a6289'],
-      [0.2, -4.4, 1.2, 'sedan', '#b5483a'],
+      [-2.85, 2.65, 0.5, 'suv', '#e2ded2'],
+      [2.85, 2.65, -0.7, 'bakkie', '#3a6289'],
+      [0.0, 4.18, 0.0, 'sedan', '#b5483a'],
     ];
   const parkedCars = parkedSpecs.map(([x, z, ry, kind, col]) => {
     const c = createDetailedVehicle(kind, col, 0.58, false);
