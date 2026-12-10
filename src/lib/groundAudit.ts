@@ -120,7 +120,10 @@ export function auditGrounding(
     // settle stage applies, so "settled" and "grounded" cannot disagree.
     const top = offsets.length >> 1;
     const height = offsets.length % 2 === 1 ? offsets[top] : (offsets[top - 1] + offsets[top]) / 2;
-    const spreadLimit = options.spreadByLabel?.[entries[0].sample.label] ?? spreadTolerance;
+    const fullLabel = entries[0].sample.label;
+    const baseLabel = fullLabel.split('#')[0];
+    const spreadLimit =
+      options.spreadByLabel?.[fullLabel] ?? options.spreadByLabel?.[baseLabel] ?? spreadTolerance;
     if (spread > spreadLimit) {
       // Contact points that disagree this much cannot all be on the surface the
       // prop belongs to: something between them is not the ground it stands on.

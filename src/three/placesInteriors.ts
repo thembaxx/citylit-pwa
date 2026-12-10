@@ -374,9 +374,17 @@ function royalCompound(baseCtx: BespokeInteriorContext): void {
     cy(scope, sandstone, 0.3, 0.32, 0.34, 0.6, 0.48, 0.6);
     co(scope, thatch, 0.3, 0.64, 0.34, 0.92, 0.4, 0.92);
 
-    bx(scope, dark, 1.02, 0.26, 1.0, 0.36, 0.28, 0.36);
-    sp(scope, gold, 1.02, 0.48, 1.0, 0.22, 0.12, 0.3);
-    bx(scope, gold, 1.02, 0.51, 1.16, 0.06, 0.08, 0.14);
+    bx(scope, dark, 1.02, 0.24, 1.0, 0.36, 0.24, 0.36);
+    sp(scope, gold, 1.02, 0.44, 0.98, 0.18, 0.14, 0.26);
+    sp(scope, gold, 1.02, 0.46, 1.08, 0.14, 0.15, 0.14);
+    sp(scope, gold, 1.02, 0.43, 1.18, 0.1, 0.1, 0.15);
+    co(scope, gold, 1.02, 0.51, 1.25, 0.036, 0.1, 0.036, 0.35);
+    co(scope, gold, 1.02, 0.5, 1.19, 0.028, 0.06, 0.028, 0.18);
+    for (const lx of [0.95, 1.09]) {
+      for (const lz of [0.89, 1.08]) {
+        cy(scope, gold, lx, 0.38, lz, 0.042, 0.09, 0.042);
+      }
+    }
 
     for (const bxPos of [-0.2, 1.14]) {
       bx(scope, sandstone, bxPos, 0.22, 1.18, 0.16, 0.28, 0.16);

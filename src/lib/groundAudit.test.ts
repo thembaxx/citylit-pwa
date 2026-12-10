@@ -81,6 +81,25 @@ describe('auditGrounding', () => {
     });
     assert.equal(report.ok, true);
   });
+
+  it('catches a single floating vehicle when grouped per instance id and applies base spreadByLabel', () => {
+    const kerb = (x: number) => (x > 0.5 ? 0.45 : 0);
+    const report = auditGrounding(
+      [
+        { label: 'vehicle:sedan#1', x: 0, y: 0, z: 0 },
+        { label: 'vehicle:sedan#2', x: 0, y: 0.5, z: 2 },
+        { label: 'person#3', x: 0, y: 0, z: 0 },
+        { label: 'person#3', x: 0.1, y: 0, z: 0 },
+        { label: 'person#3', x: 1, y: 0, z: 0 },
+      ],
+      kerb,
+      { spreadByLabel: { person: 0.55 } }
+    );
+    assert.equal(report.ok, false);
+    assert.equal(report.offenders.length, 1);
+    assert.equal(report.offenders[0].label, 'vehicle:sedan#2');
+    assert.equal(report.offenders[0].reason, 'floating');
+  });
 });
 
 describe('auditOpenShells', () => {

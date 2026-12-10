@@ -1024,15 +1024,15 @@ export function chapman(): THREE.Group {
   sea(g, '#2d6376', '#588d92');
 
   // Authentic two-tier geological unconformity: dark Cape Granite base + horizontally stratified TMG Sandstone upper cliff!
-  const cliffGeo = new THREE.CylinderGeometry(3.15, 4.75, 6.0, 56, 16);
+  const cliffGeo = new THREE.CylinderGeometry(2.95, 4.42, 6.0, 56, 16);
   const cp = cliffGeo.attributes.position;
   for (let i = 0; i < cp.count; i++) {
     const X = cp.getX(i);
     const Y = cp.getY(i);
     const Z = cp.getZ(i);
     const a = Math.atan2(Z, X);
-    const ledge = Y > -0.3 ? 0.07 * Math.sin(Y * 9) : 0;
-    const f = 1 + 0.11 * Math.sin(a * 4 + Y * 0.35) + ledge;
+    const ledge = Y > -0.3 ? 0.05 * Math.sin(Y * 9) : 0;
+    const f = 1 + 0.075 * Math.sin(a * 4 + Y * 0.35) + ledge;
     cp.setXYZ(i, X * f, Y, Z * f);
   }
   // #8 albedo: LANDMARK-RESEARCH 3.26 warm fractured Peninsula sandstone over
@@ -1065,15 +1065,15 @@ export function chapman(): THREE.Group {
   for (let i = 0; i < 40; i++) {
     const a = -1.3 + (i * 2.6) / 39;
     const y = 2.4 + 0.46 * Math.sin(i * 0.48);
-    // Hug the sandstone shelf contour with generous inner cliff & outer shoulder clearance
-    const r = 4.78 - 0.23 * y + 0.38;
+    // Hug the sandstone shelf contour cleanly outside every cliff bulge
+    const r = 5.18 - 0.23 * y + 0.36;
     pts.push(new THREE.Vector3(r * Math.sin(a), y, -1.8 + r * Math.cos(a)));
   }
   const cv = new THREE.CatmullRomCurve3(pts);
   const cvLen = cv.getLength();
   createSculptedRoad(g, cv, {
-    segments: 104,
-    halfWidth: 0.4,
+    segments: 108,
+    halfWidth: 0.42,
     shoulderWidth: 0.06,
     crownHeight: 0.014,
     skirtDepth: 0.95,
@@ -1971,7 +1971,7 @@ export function groot(): THREE.Group {
     facadeWindow(manorFacade, {
       x: -4.5 + dx,
       y: 0.72,
-      z: -1.7,
+      z: -2.4,
       width: 0.24,
       height: 0.38,
       depth: 0.08,
@@ -2000,16 +2000,16 @@ export function groot(): THREE.Group {
   });
   g.add(mergeByMaterial(manorFacade));
 
-  // Rear Cloete Wine Cellar with Baroque pediment gable & green shutters
-  add(g, CB(2.2, 0.1, 1.5, 0.02), MStone('#9e6e58', 0.88), -4.5, 0.3, -2.4);
-  add(g, CB(2.0, 0.72, 1.3, 0.03), wh, -4.5, 0.7, -2.4);
-  add(g, gableRoofGeo(2.0, 1.3, 0.62, 0.1), th, -4.5, 1.08, -2.4);
-  add(g, capeDutchGableGeo(0.95, 0.76, 0.14), wh, -4.5, 1.08, -1.73);
-  add(g, CB(0.55, 0.22, 0.05, 0.01), terracotta, -4.5, 1.24, -1.65);
+  // Rear Cloete Wine Cellar set cleanly north of the driveway curve
+  add(g, CB(2.2, 0.1, 1.5, 0.02), MStone('#9e6e58', 0.88), -4.5, 0.3, -3.1);
+  add(g, CB(2.0, 0.72, 1.3, 0.03), wh, -4.5, 0.7, -3.1);
+  add(g, gableRoofGeo(2.0, 1.3, 0.62, 0.1), th, -4.5, 1.08, -3.1);
+  add(g, capeDutchGableGeo(0.95, 0.76, 0.14), wh, -4.5, 1.08, -2.43);
+  add(g, CB(0.55, 0.22, 0.05, 0.01), terracotta, -4.5, 1.24, -2.35);
   [-0.6, 0, 0.6].forEach((dx) => {
-    add(g, CB(0.18, 0.34, 0.04, 0.01), wn, -4.5 + dx, 0.72, -1.72);
+    add(g, CB(0.18, 0.34, 0.04, 0.01), wn, -4.5 + dx, 0.72, -2.42);
     [-1, 1].forEach((s) =>
-      add(g, CB(0.075, 0.34, 0.04, 0.008), gn, -4.5 + dx + s * 0.15, 0.72, -1.715)
+      add(g, CB(0.075, 0.34, 0.04, 0.008), gn, -4.5 + dx + s * 0.15, 0.72, -2.415)
     );
   });
 
@@ -2065,15 +2065,15 @@ export function groot(): THREE.Group {
   const drivePts: THREE.Vector3[] = [];
   for (let i = 0; i <= 26; i++) {
     const t = i / 26;
-    const x = -7.52 + t * 7.3;
-    const z = -1.5 + 0.85 * Math.sin(t * Math.PI * 0.9);
+    const x = -7.35 + t * 7.1;
+    const z = -1.16 - 0.38 * Math.sin((Math.max(0, t - 0.28) / 0.72) * Math.PI * 0.85);
     drivePts.push(new THREE.Vector3(x, 0.215 + hAt(x, z), z));
   }
   const grootCurve = new THREE.CatmullRomCurve3(drivePts);
   const grootLen = grootCurve.getLength();
   createSculptedRoad(g, grootCurve, {
     segments: 48,
-    halfWidth: 0.3,
+    halfWidth: 0.34,
     shoulderWidth: 0.04,
     crownHeight: 0.008,
     skirtBottomY: 0.16,
@@ -2086,14 +2086,14 @@ export function groot(): THREE.Group {
   const grootLamps: StreetLampSpec[] = [
     { x: -0.62, y: 0.315, z: 0.88, kind: 'lantern', scale: 0.88, color: '#ffd584' },
     { x: 0.62, y: 0.315, z: 0.88, kind: 'lantern', scale: 0.88, color: '#ffd584' },
-    { x: -5.22, y: 0.35, z: -1.66, kind: 'lantern', scale: 0.82, color: '#ffd584' },
-    { x: -3.78, y: 0.35, z: -1.66, kind: 'lantern', scale: 0.82, color: '#ffd584' },
+    { x: -5.22, y: 0.35, z: -2.36, kind: 'lantern', scale: 0.82, color: '#ffd584' },
+    { x: -3.78, y: 0.35, z: -2.36, kind: 'lantern', scale: 0.82, color: '#ffd584' },
   ];
   for (const u of [0.26, 0.5, 0.74]) {
     const pt = grootCurve.getPointAt(u);
     const lb = computeRoadBasis(grootCurve.getTangentAt(u), 0);
-    const lx = pt.x + lb.right.x * 0.38;
-    const lz = pt.z + lb.right.z * 0.38;
+    const lx = pt.x + lb.right.x * 0.4;
+    const lz = pt.z + lb.right.z * 0.4;
     grootLamps.push({
       x: lx,
       y: 0.2 + hAt(lx, lz),
@@ -2108,14 +2108,14 @@ export function groot(): THREE.Group {
   const truck = createDetailedVehicle('suv', '#8d2f2b', 0.56, false);
   g.add(truck);
   driveVehicleAlongCurve(truck, grootCurve, 0.18, {
-    laneOffsetLeft: 0.13,
+    laneOffsetLeft: 0.16,
     deckHeightOffset: 0.004,
     dt: 0,
   });
   const bakkie = createDetailedVehicle('bakkie', '#d8d3c4', 0.52, false);
   g.add(bakkie);
   driveVehicleAlongCurve(bakkie, grootCurve, 0.56, {
-    laneOffsetLeft: -0.14,
+    laneOffsetLeft: -0.165,
     deckHeightOffset: 0.004,
     dt: 0,
   });
@@ -2194,7 +2194,7 @@ export function groot(): THREE.Group {
     bd(t);
     const p = 0.1 + ((0.08 + t * 0.045) % 0.78);
     driveVehicleAlongCurve(truck, grootCurve, p, {
-      laneOffsetLeft: 0.13,
+      laneOffsetLeft: 0.16,
       deckHeightOffset: 0.004,
       dt,
       curveLength: grootLen,
@@ -2522,10 +2522,10 @@ export function sani(): THREE.Group {
   // down toward 0.42-0.52 sRGB while the summit snow stays a deliberate white.
   const basalt = MStone('#56554e', 0.94, 0.025);
   add(g, B(15.2, 0.2, 15.2), MStone('#7d7e58', 0.95), 0, 0.1, 0);
-  rock(g, 2.5, 4.3, 6.2, 0, -2, '#4d4e48', '#6d675b', 0.11);
+  rock(g, 2.0, 3.4, 6.2, 0, -2, '#4d4e48', '#6d675b', 0.1);
   // Flanking Drakensberg basalt escarpment ridges & cold alpine slate rock pool
-  rock(g, 1.3, 2.4, 4.6, -3.5, -2.7, '#4d4e48', '#6d675b', 0.14);
-  rock(g, 1.2, 2.2, 4.1, 3.4, -2.5, '#4d4e48', '#6d675b', 0.14);
+  rock(g, 1.3, 2.4, 4.6, -3.7, -2.7, '#4d4e48', '#6d675b', 0.14);
+  rock(g, 1.2, 2.2, 4.1, 3.6, -2.5, '#4d4e48', '#6d675b', 0.14);
   const saniCascade = add(
     g,
     CB(0.48, 3.8, 0.08, 0.02),
@@ -2539,20 +2539,36 @@ export function sani(): THREE.Group {
   saniCascade.userData.noPhysicsObstacle = true;
   add(g, C(0.95, 0.95, 0.05, 28), MWater('#4d5e59', 0.1, 0.25), -2.0, 0.22, 1.65);
 
-  // Switchback gravel mountain pass rising cleanly from valley floor to snowy summit plateau
-  const pts: THREE.Vector3[] = [];
-  for (let i = 0; i < 80; i++) {
-    const u = i / 79;
-    const y = 0.22 + u * 6.02;
-    const a = 0.72 * Math.sin(u * Math.PI * 6.4);
-    const r = 4.82 - (2.1 * y) / 6.2 + 0.32;
-    pts.push(new THREE.Vector3(r * Math.sin(a), y, -2 + r * Math.cos(a)));
-  }
-  const cv = new THREE.CatmullRomCurve3(pts);
+  // Switchback gravel mountain pass with radially separated horseshoe terraces (>= 1.1m step per bend)
+  const wp = (r: number, a: number, y: number) =>
+    new THREE.Vector3(r * Math.sin(a), y, -2 + r * Math.cos(a));
+  const cv = new THREE.CatmullRomCurve3(
+    [
+      wp(5.5, -0.78, 0.22),
+      wp(5.5, -0.25, 0.7),
+      wp(5.5, 0.32, 1.2),
+      wp(5.45, 0.78, 1.66),
+      wp(4.95, 0.98, 2.02),
+      wp(4.3, 0.78, 2.4),
+      wp(4.3, 0.22, 2.86),
+      wp(4.3, -0.34, 3.34),
+      wp(4.25, -0.76, 3.78),
+      wp(3.72, -0.94, 4.12),
+      wp(3.12, -0.74, 4.48),
+      wp(3.12, -0.2, 4.94),
+      wp(3.12, 0.36, 5.4),
+      wp(2.92, 0.68, 5.76),
+      wp(2.48, 0.42, 6.06),
+      wp(2.15, 0.0, 6.24),
+    ],
+    false,
+    'centripetal',
+    0.35
+  );
   const cvLen = cv.getLength();
   createSculptedRoad(g, cv, {
-    segments: 144,
-    halfWidth: 0.4,
+    segments: 160,
+    halfWidth: 0.42,
     shoulderWidth: 0.055,
     crownHeight: 0.012,
     skirtDepth: 0.9,
@@ -2654,7 +2670,7 @@ export function sani(): THREE.Group {
       const raw = (((t * 0.02 * d + i / 3) % 1) + 1) % 1;
       const u = 0.045 + raw * 0.91;
       driveVehicleAlongCurve(c, cv, u, {
-        laneOffsetLeft: 0.145,
+        laneOffsetLeft: 0.16,
         deckHeightOffset: 0.006,
         dt,
         curveLength: cvLen,
@@ -4229,6 +4245,11 @@ export function orlando(): THREE.Group {
   const houseT: InstanceTransform[] = [];
   const roofT: InstanceTransform[] = [];
   const housePts: Array<[number, number]> = [];
+  const parkedZones: ReadonlyArray<readonly [number, number]> = [
+    [-2.85, 2.65],
+    [2.85, 2.65],
+    [0.0, 4.18],
+  ];
   for (let ix = -4; ix <= 4; ix++) {
     for (let iz = -4; iz <= 4; iz++) {
       const x = ix * 1.45 + (R(ix * 9 + iz + 40) - 0.5) * 0.22;
@@ -4237,6 +4258,7 @@ export function orlando(): THREE.Group {
       if (rad > 6.9 || (rad > 4.35 && rad < 5.35)) continue;
       if (Math.hypot(x + 2.4, z) < 2.45 || Math.hypot(x - 2.4, z) < 2.45) continue;
       if (Math.abs(x) < 2.1 && z > 2.2) continue;
+      if (parkedZones.some(([px, pz]) => Math.hypot(x - px, z - pz) < 1.15)) continue;
       const gy = orlandoGroundHeight(x, z);
       const ry = (R(ix * 5 + iz * 11 + 40) - 0.5) * 0.5;
       housePts.push([x, z]);
@@ -4408,12 +4430,13 @@ export function orlando(): THREE.Group {
   catenaryTube(g, [-6.2, 2.7, 2.6], [5.8, 2.5, 3.4], 0.45, 0.012, darkSteel, 18, 6);
   catenaryTube(g, [-6.2, 2.35, 2.6], [5.8, 2.15, 3.4], 0.45, 0.012, darkSteel, 18, 6);
 
-  const parkedSpecs: Array<readonly [number, number, number, 'suv' | 'bakkie' | 'sedan', string]> =
-    [
-      [-2.85, 2.65, 0.5, 'suv', '#e2ded2'],
-      [2.85, 2.65, -0.7, 'bakkie', '#3a6289'],
-      [0.0, 4.18, 0.0, 'sedan', '#b5483a'],
-    ];
+  const parkedSpecs: Array<
+    readonly [number, number, number, 'suv' | 'bakkie' | 'sedan' | 'minibus', string]
+  > = [
+    [-2.85, 2.65, 0.5, 'minibus', '#f3f1ea'],
+    [2.85, 2.65, -0.7, 'bakkie', '#3a6289'],
+    [0.0, 4.18, 0.0, 'sedan', '#b5483a'],
+  ];
   const parkedCars = parkedSpecs.map(([x, z, ry, kind, col]) => {
     const c = createDetailedVehicle(kind, col, 0.58, false);
     c.position.set(x, orlandoGroundHeight(x, z), z);
@@ -4431,6 +4454,7 @@ export function orlando(): THREE.Group {
     if (Math.hypot(sx + 2.4, sz) < 2.6 || Math.hypot(sx - 2.4, sz) < 2.6) continue;
     if (Math.abs(r - 4.9) < 0.5) continue;
     if (Math.abs(sx) < 2.05 && sz > 2.2 && sz < 4.8) continue;
+    if (parkedZones.some(([px, pz]) => Math.hypot(sx - px, sz - pz) < 1.15)) continue;
     stones.push({
       x: sx,
       y: orlandoGroundHeight(sx, sz) + 0.03,
@@ -4453,6 +4477,7 @@ export function orlando(): THREE.Group {
     if (Math.abs(r - 4.9) < 0.52) continue;
     if (Math.abs(gx) < 2.05 && gz > 2.15 && gz < 4.85) continue;
     if (housePts.some(([hx, hz]) => Math.hypot(gx - hx, gz - hz) < 0.62)) continue;
+    if (parkedZones.some(([px, pz]) => Math.hypot(gx - px, gz - pz) < 0.95)) continue;
     grassT.push({
       x: gx,
       y: orlandoGroundHeight(gx, gz) - 0.01,

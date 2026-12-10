@@ -818,8 +818,8 @@ export function union(): THREE.Group {
   const laneT: InstanceTransform[] = [];
   for (let i = -7; i <= 7; i++) laneT.push({ x: i * 0.8, y: 0.072, z: 4.6 });
   instancedMeshes(g, CB(0.32, 0.008, 0.03, 0.004), M('#d8d2c4', 0.85), laneT);
-  const unionKinds = ['sedan', 'suv', 'sedan', 'bakkie'] as const;
-  const cars = ['#8d2f2b', '#dedad2', '#2a6fd3', '#d8a53a'].map((col, i) => {
+  const unionKinds = ['sedan', 'minibus', 'suv', 'bakkie'] as const;
+  const cars = ['#8d2f2b', '#f2efe6', '#2a6fd3', '#d8a53a'].map((col, i) => {
     const c = createDetailedVehicle(unionKinds[i], col, 0.62, false);
     const lane = leftLaneOffset(i % 2 ? 1 : -1, 0, 0.23);
     c.position.set(0, 0.07, 4.6 + lane.z);
@@ -1135,7 +1135,7 @@ export function bridge(): THREE.Group {
     ] as const
   ).map(([x, z, c], i) => {
     const m = train(c);
-    m.position.set(x, 0.075, z);
+    m.position.set(x, 0.068, z);
     m.rotation.y = i % 2 ? Math.PI : 0;
     m.userData.x0 = x;
     g.add(m);
@@ -1850,25 +1850,25 @@ export function capePoint(): THREE.Group {
   const wh = MPlaster('#d9d5c5', 0.62);
   const dk = M('#343c3d', 0.45, 0.65);
   sea(g, '#28627c', '#3fa3b5');
-  // Two distinct sandstone humps: the high old-light peak and a lower shoulder.
-  rock(g, 1.45, 2.95, 3.8, -1.6, -0.2, '#73755d', '#a08f6d', 0.12);
-  rock(g, 1.1, 1.85, 2.2, 1.9, 0.7, '#73755d', '#95866a', 0.12);
-  rock(g, 1.1, 2.05, 1.5, 0.3, 0.2, '#697051', '#8a8468', 0.12);
+  // Two distinct sandstone humps: the high old-light peak and a lower shoulder, kept clear of spiral road.
+  rock(g, 1.18, 2.18, 3.8, -1.6, -0.2, '#73755d', '#a08f6d', 0.09);
+  rock(g, 0.92, 1.48, 2.2, 2.75, -0.95, '#73755d', '#95866a', 0.1);
+  rock(g, 0.82, 1.28, 1.5, -0.45, 0.15, '#697051', '#8a8468', 0.1);
   [
-    [3.4, 2.2, 0.8],
-    [-4.1, -2.4, 0.65],
-    [2.6, -3.5, 0.6],
+    [3.85, 2.15, 0.72],
+    [-4.95, -3.15, 0.56],
+    [2.6, -3.75, 0.58],
   ].forEach(([x, z, r], i) =>
-    rock(g, r * 0.7, r * 1.25, 1.2 + i * 0.3, x, z, '#697051', '#8a8468', 0.12)
+    rock(g, r * 0.7, r * 1.2, 1.2 + i * 0.3, x, z, '#697051', '#8a8468', 0.11)
   );
-  // Extra buttresses and a skirt of weathered scree at the cliff foot (tucked clear of switchback road).
-  rock(g, 0.65, 1.1, 2.4, 1.45, -1.25, '#73755d', '#95866a', 0.14);
-  rock(g, 0.55, 0.95, 2.0, -2.05, 1.35, '#73755d', '#95866a', 0.14);
-  rock(g, 0.9, 1.5, 1.5, 4.7, -1.9, '#697051', '#8a8468', 0.14);
+  // Extra buttresses and a skirt of weathered scree at the cliff foot (tucked safely inside spiral core).
+  rock(g, 0.5, 0.85, 2.2, -0.95, -0.75, '#73755d', '#95866a', 0.1);
+  rock(g, 0.48, 0.82, 1.9, -2.15, 0.35, '#73755d', '#95866a', 0.1);
+  rock(g, 0.85, 1.4, 1.5, 4.9, -1.9, '#697051', '#8a8468', 0.12);
   const screeT: InstanceTransform[] = [];
   for (let i = 0; i < 26; i++) {
     const a = R(i + 70) * 6.28;
-    const r = 3.6 + R(i + 90) * 1.9;
+    const r = 3.9 + R(i + 90) * 1.9;
     screeT.push({
       x: -0.4 + r * Math.cos(a),
       y: 0.24,
@@ -1880,19 +1880,19 @@ export function capePoint(): THREE.Group {
   }
   scatterRocks(g, screeT, '#73755d', '#95866a');
   // Separate fynbos caps make the two-summit profile legible from any angle.
-  add(g, C(1.15, 1.2, 0.1, 48), MStone('#697051', 0.95), -1.6, 3.84, -0.2);
-  add(g, C(0.92, 0.98, 0.09, 40), MStone('#5f7639', 0.95), 1.9, 2.24, 0.7);
+  add(g, C(1.08, 1.12, 0.1, 48), MStone('#697051', 0.95), -1.6, 3.84, -0.2);
+  add(g, C(0.84, 0.9, 0.09, 40), MStone('#5f7639', 0.95), 2.75, 2.24, -0.95);
 
   // Batched Cape fynbos cushions on both shoulders — scrub only, no trees.
   const bushT: InstanceTransform[] = [];
   for (let i = 0; i < 26; i++) {
     const high = i < 17;
     const a = R(i) * 6.28;
-    const r = R(i + 3) * (high ? 0.95 : 0.72);
+    const r = R(i + 3) * (high ? 0.92 : 0.68);
     bushT.push({
-      x: (high ? -1.6 : 1.9) + r * Math.cos(a),
+      x: (high ? -1.6 : 2.75) + r * Math.cos(a),
       y: high ? 3.94 : 2.34,
-      z: (high ? -0.2 : 0.7) + r * Math.sin(a),
+      z: (high ? -0.2 : -0.95) + r * Math.sin(a),
       sx: 0.7 + R(i + 20) * 0.5,
       sy: 0.45 + R(i + 25) * 0.3,
       sz: 0.7 + R(i + 28) * 0.5,
@@ -1937,24 +1937,24 @@ export function capePoint(): THREE.Group {
 
   // 1919 Working Dias Point Lighthouse on lower shoulder: square whitewashed masonry carrying the active sweeping beam
   const ltNew = G('#fff0a8', 2.4);
-  add(g, CB(0.46, 0.68, 0.46, 0.02), wh, 1.9, 2.62, 0.7);
-  add(g, CB(0.56, 0.06, 0.56, 0.01), dk, 1.9, 2.99, 0.7);
-  add(g, C(0.15, 0.15, 0.24, 16), ltNew, 1.9, 3.14, 0.7);
+  add(g, CB(0.46, 0.68, 0.46, 0.02), wh, 2.75, 2.62, -0.95);
+  add(g, CB(0.56, 0.06, 0.56, 0.01), dk, 2.75, 2.99, -0.95);
+  add(g, C(0.15, 0.15, 0.24, 16), ltNew, 2.75, 3.14, -0.95);
   add(
     g,
     new THREE.SphereGeometry(0.19, 16, 10, 0, Math.PI * 2, 0, Math.PI / 2),
     redDome,
-    1.9,
+    2.75,
     3.26,
-    0.7
+    -0.95
   );
 
-  // Winding switchback road snaking up the cliff face to the old lighthouse
+  // Winding switchback road snaking cleanly around the cliff face to the old lighthouse
   const roadPts: THREE.Vector3[] = [];
   for (let i = 0; i <= 72; i++) {
     const u = i / 72;
-    const a = 0.4 + u * Math.PI * 3.1;
-    const rad = 4.08 - u * 2.68;
+    const a = 0.68 + u * Math.PI * 3.05;
+    const rad = 4.28 - u * 2.48;
     roadPts.push(
       new THREE.Vector3(-1.6 + rad * Math.cos(a), 0.22 + u * 3.6, -0.2 + rad * Math.sin(a))
     );
@@ -1962,8 +1962,8 @@ export function capePoint(): THREE.Group {
   const roadCurve = new THREE.CatmullRomCurve3(roadPts);
   const roadLen = roadCurve.getLength();
   createSculptedRoad(g, roadCurve, {
-    segments: 104,
-    halfWidth: 0.4,
+    segments: 108,
+    halfWidth: 0.48,
     shoulderWidth: 0.05,
     crownHeight: 0.012,
     skirtDepth: 0.76,
@@ -2113,7 +2113,9 @@ export function capePoint(): THREE.Group {
     side: THREE.DoubleSide,
   });
   const bmNew = new THREE.Group();
-  bmNew.position.set(1.9, 3.14, 0.7);
+  bmNew.position.set(2.75, 3.14, -0.95);
+  bmNew.userData.noGroundHit = true;
+  bmNew.userData.noPhysicsObstacle = true;
   g.add(bmNew);
   [0, Math.PI].forEach((a) => {
     const c = new THREE.Mesh(
@@ -2121,9 +2123,15 @@ export function capePoint(): THREE.Group {
       bmat
     );
     c.rotation.y = a;
+    c.userData.noGroundHit = true;
+    c.userData.noPhysicsObstacle = true;
     bmNew.add(c);
   });
-  const sweepNew = addLighthouseSweep(g, 1.9, 0.17, 0.7, 6.2, '#ffefb2');
+  const sweepNew = addLighthouseSweep(g, 2.75, 0.17, -0.95, 6.2, '#ffefb2');
+  sweepNew.userData.noGroundHit = true;
+  sweepNew.userData.noPhysicsObstacle = true;
+  funicularCar.userData.noGroundHit = true;
+  funicularCar.userData.noPhysicsObstacle = true;
   const spray = drift(
     g,
     60,
@@ -2164,7 +2172,7 @@ export function capePoint(): THREE.Group {
       const raw = (((t * 0.028 * dir + i / 3) % 1) + 1) % 1;
       const u = 0.045 + raw * 0.91;
       driveVehicleAlongCurve(c, roadCurve, u, {
-        laneOffsetLeft: 0.155,
+        laneOffsetLeft: 0.24,
         deckHeightOffset: 0.006,
         dt,
         curveLength: roadLen,
@@ -3867,8 +3875,22 @@ export function ponte(): THREE.Group {
     0
   );
   const ponteKerbMat = MStone('#9b9588', 0.88);
-  add(g, new THREE.TorusGeometry(4.76, 0.028, 5, 64).rotateX(Math.PI / 2), ponteKerbMat, 0, 0.205, 0);
-  add(g, new THREE.TorusGeometry(5.74, 0.028, 5, 64).rotateX(Math.PI / 2), ponteKerbMat, 0, 0.205, 0);
+  add(
+    g,
+    new THREE.TorusGeometry(4.76, 0.028, 5, 64).rotateX(Math.PI / 2),
+    ponteKerbMat,
+    0,
+    0.205,
+    0
+  );
+  add(
+    g,
+    new THREE.TorusGeometry(5.74, 0.028, 5, 64).rotateX(Math.PI / 2),
+    ponteKerbMat,
+    0,
+    0.205,
+    0
+  );
 
   const ponteBuildingCoords: Array<[number, number]> = [];
   for (let i = 0; i < 14; i++) {
@@ -3901,11 +3923,11 @@ export function ponte(): THREE.Group {
     }
   }
   addStreetLampSet(g, ponteLamps);
-  const ponteKinds = ['sedan', 'suv', 'bakkie', 'sedan'] as const;
+  const ponteKinds = ['sedan', 'minibus', 'suv', 'bakkie'] as const;
   const cs = Array.from({ length: 8 }, (_, i) => {
     const c = createDetailedVehicle(
       ponteKinds[i % 4],
-      ['#c33', '#eee', '#36c', '#fc3', '#2a9d8f', '#222', '#e76f51', '#ddd'][i],
+      ['#c33', '#f4f1e8', '#36c', '#fc3', '#2a9d8f', '#f2efe6', '#e76f51', '#ddd'][i],
       0.62,
       false
     );

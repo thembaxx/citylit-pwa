@@ -72,6 +72,11 @@ export interface SliceSharedAssets {
   gableRoofGeo: THREE.BufferGeometry;
   flowerGeo: THREE.BufferGeometry;
   mistPlaneGeo: THREE.BufferGeometry;
+  vehBodyGeo: THREE.BufferGeometry;
+  vehGlassGeo: THREE.BufferGeometry;
+  vehTrimGeo: THREE.BufferGeometry;
+  vehRimGeo: THREE.BufferGeometry;
+  vehGlassMat: THREE.MeshStandardMaterial;
   waterTopMats: Map<string, THREE.ShaderMaterial>;
   waterWallMats: THREE.ShaderMaterial[];
   waterWallMatMap: Map<string, THREE.ShaderMaterial>;
@@ -180,6 +185,73 @@ function createFoliageGeo(): THREE.BufferGeometry {
   return geo;
 }
 
+function createSliceVehicleGeos(): {
+  vehBodyGeo: THREE.BufferGeometry;
+  vehGlassGeo: THREE.BufferGeometry;
+  vehTrimGeo: THREE.BufferGeometry;
+  vehRimGeo: THREE.BufferGeometry;
+} {
+  // Side profile in (z_forward -> +x, y -> +y), extruded along width and rotated so +Z is forward.
+  const bodyShape = new THREE.Shape();
+  bodyShape.moveTo(-0.072, 0.015);
+  bodyShape.lineTo(0.072, 0.015);
+  bodyShape.lineTo(0.075, 0.036);
+  bodyShape.lineTo(0.044, 0.044);
+  bodyShape.lineTo(0.022, 0.07);
+  bodyShape.lineTo(-0.058, 0.07);
+  bodyShape.lineTo(-0.072, 0.042);
+  bodyShape.closePath();
+
+  const vehBodyGeo = new THREE.ExtrudeGeometry(bodyShape, {
+    depth: 0.062,
+    bevelEnabled: true,
+    bevelSegments: 2,
+    bevelSize: 0.005,
+    bevelThickness: 0.005,
+    curveSegments: 2,
+  });
+  vehBodyGeo.translate(0, 0, -0.031);
+  vehBodyGeo.rotateY(-Math.PI * 0.5);
+  vehBodyGeo.computeVertexNormals();
+  vehBodyGeo.computeBoundingSphere();
+
+  const glassShape = new THREE.Shape();
+  glassShape.moveTo(-0.056, 0.043);
+  glassShape.lineTo(0.04, 0.043);
+  glassShape.lineTo(0.02, 0.066);
+  glassShape.lineTo(-0.052, 0.066);
+  glassShape.closePath();
+
+  const vehGlassGeo = new THREE.ExtrudeGeometry(glassShape, {
+    depth: 0.065,
+    bevelEnabled: true,
+    bevelSegments: 1,
+    bevelSize: 0.003,
+    bevelThickness: 0.003,
+    curveSegments: 2,
+  });
+  vehGlassGeo.translate(0, 0, -0.0325);
+  vehGlassGeo.rotateY(-Math.PI * 0.5);
+  vehGlassGeo.computeVertexNormals();
+  vehGlassGeo.computeBoundingSphere();
+
+  // Combined rocker sills, front/rear bumpers, and wheel-arch eyebrows
+  const trimParts = [
+    new THREE.BoxGeometry(0.072, 0.012, 0.152).translate(0, 0.019, 0),
+    new THREE.BoxGeometry(0.056, 0.008, 0.006).translate(0, 0.029, 0.076),
+    new THREE.BoxGeometry(0.074, 0.014, 0.032).translate(0, 0.023, 0.044),
+    new THREE.BoxGeometry(0.074, 0.014, 0.032).translate(0, 0.023, -0.044),
+  ];
+  const vehTrimGeo = mergeGeometries(trimParts, false) ?? new THREE.BoxGeometry(0.07, 0.01, 0.14);
+  trimParts.forEach((p) => p.dispose());
+  vehTrimGeo.computeBoundingSphere();
+
+  const vehRimGeo = new THREE.CylinderGeometry(0.01, 0.01, 0.0145, 10);
+  vehRimGeo.computeBoundingSphere();
+
+  return { vehBodyGeo, vehGlassGeo, vehTrimGeo, vehRimGeo };
+}
+
 export function createSliceSharedAssets(
   env: PlacesShaderEnvironment,
   terrainMat: THREE.MeshStandardMaterial,
@@ -199,6 +271,12 @@ export function createSliceSharedAssets(
   const gableRoofGeo = createGableRoofGeo();
   const flowerGeo = new THREE.DodecahedronGeometry(1, 0);
   const mistPlaneGeo = new THREE.PlaneGeometry(1, 1);
+  const { vehBodyGeo, vehGlassGeo, vehTrimGeo, vehRimGeo } = createSliceVehicleGeos();
+  const vehGlassMat = new THREE.MeshStandardMaterial({
+    color: '#172330',
+    roughness: 0.12,
+    metalness: 0.45,
+  });
 
   return {
     env,
@@ -214,6 +292,11 @@ export function createSliceSharedAssets(
     gableRoofGeo,
     flowerGeo,
     mistPlaneGeo,
+    vehBodyGeo,
+    vehGlassGeo,
+    vehTrimGeo,
+    vehRimGeo,
+    vehGlassMat,
     waterTopMats,
     waterWallMats,
     waterWallMatMap,
@@ -230,6 +313,11 @@ export function createSliceSharedAssets(
       gableRoofGeo.dispose();
       flowerGeo.dispose();
       mistPlaneGeo.dispose();
+      vehBodyGeo.dispose();
+      vehGlassGeo.dispose();
+      vehTrimGeo.dispose();
+      vehRimGeo.dispose();
+      vehGlassMat.dispose();
     },
   };
 }
@@ -1083,39 +1171,62 @@ function makeSafariVehicle(
   y: number,
   z: number,
   rotY: number,
-  scale = 1
+  scale = 1,
+  options?: {
+    snapToRoad?: boolean;
+    ribbonIndex?: number;
+    ribbonT?: number;
+    followTangent?: boolean;
+  }
 ): THREE.Group {
   const g = new THREE.Group();
-  g.position.set(x, y, z);
-  g.rotation.y = rotY;
+  g.name = 'slice:vehicle';
   g.scale.setScalar(scale);
 
-  const chassis = new THREE.Mesh(shared.boxGeo, bodyMat);
-  chassis.scale.set(0.068, 0.036, 0.14);
-  chassis.position.y = 0.026;
-  chassis.castShadow = true;
-  g.add(chassis);
+  const hull = new THREE.Mesh(shared.vehBodyGeo, bodyMat);
+  hull.castShadow = true;
+  hull.receiveShadow = true;
+  g.add(hull);
 
-  const cab = new THREE.Mesh(shared.boxGeo, canopyMat);
-  cab.scale.set(0.064, 0.028, 0.095);
-  cab.position.set(0, 0.056, -0.012);
-  g.add(cab);
+  const trim = new THREE.Mesh(shared.vehTrimGeo, wheelMat);
+  trim.castShadow = true;
+  g.add(trim);
 
+  const greenhouse = new THREE.Mesh(shared.vehGlassGeo, shared.vehGlassMat);
+  g.add(greenhouse);
+
+  // Contrasting roof rack / painted roof cap + luggage rails
+  const roof = new THREE.Mesh(shared.boxGeo, canopyMat);
+  roof.scale.set(0.056, 0.008, 0.072);
+  roof.position.set(0, 0.073, -0.017);
+  roof.castShadow = true;
+  g.add(roof);
+
+  // Four wheels with bottom strictly at y = 0 (radius = 0.017, center y = 0.017)
   [-0.036, 0.036].forEach((wx) => {
-    [-0.042, 0.042].forEach((wz) => {
+    [-0.044, 0.044].forEach((wz) => {
       const wheel = new THREE.Mesh(shared.cylinderGeo, wheelMat);
       wheel.rotation.z = Math.PI * 0.5;
-      wheel.scale.set(0.018, 0.014, 0.018);
-      wheel.position.set(wx, 0.016, wz);
+      wheel.scale.set(0.017, 0.013, 0.017);
+      wheel.position.set(wx, 0.017, wz);
       g.add(wheel);
+
+      const rim = new THREE.Mesh(shared.vehRimGeo, canopyMat);
+      rim.rotation.z = Math.PI * 0.5;
+      rim.position.set(wx, 0.017, wz);
+      g.add(rim);
     });
   });
 
-  const lamps = new THREE.Mesh(shared.boxGeo, headlightMat);
-  lamps.scale.set(0.052, 0.01, 0.008);
-  lamps.position.set(0, 0.026, 0.072);
-  g.add(lamps);
+  // Twin front headlamps
+  [-0.021, 0.021].forEach((lx) => {
+    const lamp = new THREE.Mesh(shared.boxGeo, headlightMat);
+    lamp.scale.set(0.012, 0.008, 0.006);
+    lamp.position.set(lx, 0.03, 0.077);
+    g.add(lamp);
+  });
 
+  poseSliceObjectOnSurface(g, x, y, z, rotY, options);
   return g;
 }
 
@@ -1125,11 +1236,178 @@ function makeSafariVehicle(
  * new argument through all fourteen curated call sites. It is cleared as soon
  * as the slice's lamps are batched.
  */
+interface SliceRoadRibbonRecord {
+  samples: Array<{ x: number; y: number; z: number }>;
+  width: number;
+}
 let roadLampSink: StreetLampSpec[] | null = null;
 let roadMaterialSink: THREE.MeshPhysicalMaterial[] | null = null;
 let roadHeightSink: ((x: number, z: number) => number) | null = null;
 let terrainNormalSink: TriangulatedTerrainSampler['normalAt'] | null = null;
 let terrainHeightSink: ((x: number, z: number) => number) | null = null;
+let roadRibbonSink: SliceRoadRibbonRecord[] | null = null;
+
+const POSE_NRM = new THREE.Vector3();
+const POSE_FWD = new THREE.Vector3();
+const POSE_RIGHT = new THREE.Vector3();
+const POSE_UP = new THREE.Vector3(0, 1, 0);
+const POSE_TAN = new THREE.Vector3();
+const POSE_MAT = new THREE.Matrix4();
+
+/**
+ * Align a slice vehicle or ground prop to the underlying road ribbon (when on
+ * or snapped to a road) or triangulated terrain surface so all four wheels sit
+ * flush without hovering, sinking, or pitching against the slope.
+ */
+function poseSliceObjectOnSurface(
+  obj: THREE.Object3D,
+  x: number,
+  fallbackY: number,
+  z: number,
+  yaw: number,
+  options?: {
+    snapToRoad?: boolean;
+    ribbonIndex?: number;
+    ribbonT?: number;
+    followTangent?: boolean;
+    yOffset?: number;
+  }
+): void {
+  const yOffset = options?.yOffset ?? 0;
+  let px = x;
+  let py = fallbackY;
+  let pz = z;
+  let heading = yaw;
+  let onRoad = false;
+
+  if (roadRibbonSink && roadRibbonSink.length > 0) {
+    if (
+      options?.ribbonIndex !== undefined &&
+      options.ribbonT !== undefined &&
+      roadRibbonSink[options.ribbonIndex]
+    ) {
+      const { samples } = roadRibbonSink[options.ribbonIndex];
+      const f = Math.min(1, Math.max(0, options.ribbonT)) * (samples.length - 1);
+      const i0 = Math.min(samples.length - 2, Math.floor(f));
+      const t = f - i0;
+      const a = samples[i0];
+      const b = samples[i0 + 1];
+      px = a.x + (b.x - a.x) * t;
+      py = a.y + (b.y - a.y) * t + 0.012;
+      pz = a.z + (b.z - a.z) * t;
+      POSE_TAN.set(b.x - a.x, b.y - a.y, b.z - a.z).normalize();
+      if (options.followTangent) {
+        heading = Math.atan2(POSE_TAN.x, POSE_TAN.z);
+        if (options.ribbonT < 0) heading += Math.PI;
+      }
+      onRoad = true;
+    } else {
+      let bestDistSq = Infinity;
+      let bestX = x;
+      let bestY = fallbackY;
+      let bestZ = z;
+      let bestWidth = 0;
+      let bestSegA: { x: number; y: number; z: number } | null = null;
+      let bestSegB: { x: number; y: number; z: number } | null = null;
+
+      for (const ribbon of roadRibbonSink) {
+        const s = ribbon.samples;
+        for (let i = 0; i < s.length - 1; i++) {
+          const a = s[i];
+          const b = s[i + 1];
+          const abx = b.x - a.x;
+          const abz = b.z - a.z;
+          const lenSq = abx * abx + abz * abz;
+          const t =
+            lenSq > 1e-8
+              ? Math.max(0, Math.min(1, ((x - a.x) * abx + (z - a.z) * abz) / lenSq))
+              : 0;
+          const cx = a.x + abx * t;
+          const cz = a.z + abz * t;
+          const dSq = (x - cx) * (x - cx) + (z - cz) * (z - cz);
+          if (dSq < bestDistSq) {
+            bestDistSq = dSq;
+            bestX = cx;
+            bestY = a.y + (b.y - a.y) * t + 0.012;
+            bestZ = cz;
+            bestWidth = ribbon.width;
+            bestSegA = a;
+            bestSegB = b;
+          }
+        }
+      }
+
+      if (
+        bestSegA &&
+        bestSegB &&
+        (options?.snapToRoad || bestDistSq <= Math.pow(bestWidth * 0.55, 2))
+      ) {
+        if (options?.snapToRoad) {
+          px = bestX;
+          pz = bestZ;
+        }
+        py = bestY;
+        POSE_TAN.set(
+          bestSegB.x - bestSegA.x,
+          bestSegB.y - bestSegA.y,
+          bestSegB.z - bestSegA.z
+        ).normalize();
+        if (options?.followTangent) {
+          heading = Math.atan2(POSE_TAN.x, POSE_TAN.z);
+        }
+        onRoad = true;
+      }
+    }
+  }
+
+  if (onRoad) {
+    // Road ribbons have level cross-section (`side.y === 0`), so normal is `side × tangent`.
+    POSE_RIGHT.crossVectors(POSE_TAN, POSE_UP);
+    if (POSE_RIGHT.lengthSq() < 1e-8) POSE_RIGHT.set(1, 0, 0);
+    else POSE_RIGHT.normalize();
+    POSE_NRM.crossVectors(POSE_RIGHT, POSE_TAN).normalize();
+    if (POSE_NRM.y < 0) POSE_NRM.negate();
+  } else {
+    if (terrainHeightSink) {
+      py = terrainHeightSink(px, pz);
+    }
+    if (terrainNormalSink) {
+      const nrm = terrainNormalSink(px, pz);
+      POSE_NRM.set(nrm.x, nrm.y, nrm.z).normalize();
+    } else {
+      POSE_NRM.set(0, 1, 0);
+    }
+  }
+
+  POSE_FWD.set(Math.sin(heading), 0, Math.cos(heading));
+  POSE_RIGHT.crossVectors(POSE_NRM, POSE_FWD);
+  if (POSE_RIGHT.lengthSq() < 1e-8) POSE_RIGHT.set(1, 0, 0);
+  else POSE_RIGHT.normalize();
+  POSE_FWD.crossVectors(POSE_RIGHT, POSE_NRM).normalize();
+
+  if (!onRoad && terrainHeightSink) {
+    const sc = obj.scale.x || 1;
+    let minCenterY = Infinity;
+    let maxCenterY = -Infinity;
+    for (const sx of [-0.036 * sc, 0.036 * sc]) {
+      for (const sz of [-0.044 * sc, 0.044 * sc]) {
+        const wx = px + POSE_RIGHT.x * sx + POSE_FWD.x * sz;
+        const wz = pz + POSE_RIGHT.z * sx + POSE_FWD.z * sz;
+        const wy = POSE_RIGHT.y * sx + POSE_FWD.y * sz;
+        const centerY = terrainHeightSink(wx, wz) - wy;
+        if (centerY < minCenterY) minCenterY = centerY;
+        if (centerY > maxCenterY) maxCenterY = centerY;
+      }
+    }
+    if (Number.isFinite(minCenterY) && Number.isFinite(maxCenterY)) {
+      py = (minCenterY + maxCenterY) * 0.5;
+    }
+  }
+
+  POSE_MAT.makeBasis(POSE_RIGHT, POSE_NRM, POSE_FWD);
+  obj.quaternion.setFromRotationMatrix(POSE_MAT);
+  obj.position.set(px, py + yOffset, pz);
+}
 
 function addRoadRibbon(
   parent: THREE.Group,
@@ -1144,6 +1422,9 @@ function addRoadRibbon(
   if (!heightAt) return;
   const samples = sampleRoadRibbon(points, heightAt, segments);
   if (samples.length < 2) return;
+  if (roadRibbonSink) {
+    roadRibbonSink.push({ samples, width });
+  }
 
   if (roadLampSink && roadLampSink.length < 10 && width >= 0.16) {
     for (const i of [Math.floor(segments / 3), Math.floor((segments * 2) / 3)]) {
@@ -1736,11 +2017,12 @@ export function buildPlaceSlice(
           wheelMat,
           carMat,
           headlightMat,
-          -0.78,
-          hFn(-0.78, 0.18),
-          0.18,
-          0.2,
-          0.65
+          -0.7,
+          hFn(-0.7, 0.38),
+          0.38,
+          0.08,
+          0.65,
+          { snapToRoad: true, followTangent: true }
         )
       );
 
@@ -1974,10 +2256,11 @@ export function buildPlaceSlice(
           roverCanopy,
           headlightMat,
           0.15,
-          hFn(0.15, -0.26),
-          -0.26,
+          hFn(0.15, -0.23),
+          -0.23,
           -1.2,
-          1.15
+          1.05,
+          { snapToRoad: true, followTangent: true }
         )
       );
 
@@ -2231,7 +2514,8 @@ export function buildPlaceSlice(
           hFn(-0.82, 0.92),
           0.92,
           0.0,
-          0.72
+          0.72,
+          { snapToRoad: true, followTangent: true }
         ),
         makeSafariVehicle(
           shared,
@@ -2243,7 +2527,8 @@ export function buildPlaceSlice(
           hFn(-0.45, 0.55),
           0.55,
           Math.PI * 0.5,
-          0.72
+          0.72,
+          { snapToRoad: true, followTangent: true }
         )
       );
 
@@ -2609,26 +2894,29 @@ export function buildPlaceSlice(
         trackMat(new THREE.MeshStandardMaterial({ color, roughness: 0.55 }))
       );
       [
-        [0.42, 0.92, 0.4],
-        [-0.24, 0.52, -0.5],
-        [0.45, 0.14, 0.35],
-        [0.24, -0.56, -0.4],
-      ].forEach(([tx, tz, rot], idx) => {
+        [0.21, 1],
+        [0.41, -1],
+        [0.61, 1],
+        [0.8, -1],
+      ].forEach(([ribbonT, dir], idx) => {
         const tm = truckMats[idx % truckMats.length];
-        root.add(
-          makeSafariVehicle(
-            shared,
-            tm,
-            tireM,
-            whiteRoof,
-            headlightMat,
-            tx,
-            hFn(tx, tz),
-            tz,
-            rot,
-            0.68
-          )
+        const car = makeSafariVehicle(
+          shared,
+          tm,
+          tireM,
+          whiteRoof,
+          headlightMat,
+          0,
+          0,
+          0,
+          0,
+          0.66,
+          { ribbonIndex: 0, ribbonT, followTangent: true }
         );
+        if (dir < 0) {
+          car.rotateY(Math.PI);
+        }
+        root.add(car);
       });
       const stoneM = trackMat(new THREE.MeshStandardMaterial({ color: '#787166', roughness: 0.9 }));
       const roofM = trackMat(new THREE.MeshStandardMaterial({ color: '#465241', roughness: 0.85 }));
@@ -2788,9 +3076,9 @@ export function buildPlaceSlice(
           tireM,
           tractorM,
           headlightMat,
-          -0.78,
-          hFn(-0.78, 0.36),
-          0.36,
+          -0.88,
+          hFn(-0.88, 0.22),
+          0.22,
           0.72,
           0.68
         )
@@ -2994,11 +3282,35 @@ export function buildPlaceSlice(
       const funStation = new THREE.Mesh(shared.boxGeo, darkTrimM);
       funStation.scale.set(0.11, 0.06, 0.09);
       funStation.position.set(-0.02, stationY + 0.03, -0.34);
-      funStation.rotation.y = 0.72;
-      const tram = new THREE.Mesh(shared.boxGeo, redM);
-      tram.scale.set(0.052, 0.036, 0.088);
-      tram.position.set(-0.16, hFn(-0.16, -0.53) + 0.045, -0.53);
-      tram.rotation.y = 0.72;
+      funStation.rotation.y = 0.64;
+
+      const creamM = trackMat(
+        new THREE.MeshStandardMaterial({ color: '#f3efe4', roughness: 0.48 })
+      );
+      const tram = new THREE.Group();
+      tram.name = 'slice:funicular-tram';
+      const bogie = new THREE.Mesh(shared.boxGeo, darkTrimM);
+      bogie.scale.set(0.044, 0.012, 0.08);
+      bogie.position.set(0, 0.006, 0);
+      const lowerHull = new THREE.Mesh(shared.boxGeo, redM);
+      lowerHull.scale.set(0.052, 0.018, 0.09);
+      lowerHull.position.set(0, 0.02, 0);
+      lowerHull.castShadow = true;
+      const cabinGlass = new THREE.Mesh(shared.boxGeo, shared.vehGlassMat);
+      cabinGlass.scale.set(0.048, 0.016, 0.078);
+      cabinGlass.position.set(0, 0.036, 0);
+      const tramRoof = new THREE.Mesh(shared.boxGeo, creamM);
+      tramRoof.scale.set(0.05, 0.007, 0.084);
+      tramRoof.position.set(0, 0.047, 0);
+      const noseLamp = new THREE.Mesh(shared.boxGeo, headlightMat);
+      noseLamp.scale.set(0.024, 0.007, 0.005);
+      noseLamp.position.set(0, 0.022, 0.046);
+      tram.add(bogie, lowerHull, cabinGlass, tramRoof, noseLamp);
+      poseSliceObjectOnSurface(tram, -0.16, hFn(-0.16, -0.53), -0.53, 0.64, {
+        ribbonIndex: 0,
+        ribbonT: 0.52,
+        followTangent: true,
+      });
       root.add(funStation, tram);
 
       const trees: TreePlacement[] = [];
@@ -3253,7 +3565,8 @@ export function buildPlaceSlice(
           hFn(0.12, 0.72),
           0.72,
           1.2,
-          0.75
+          0.72,
+          { snapToRoad: true, followTangent: true }
         )
       );
 
@@ -4400,8 +4713,9 @@ export function buildPlaceSlice(
           0.75,
           hFn(0.75, 0.02),
           0.02,
-          0.4,
-          0.72
+          1.89,
+          0.68,
+          { snapToRoad: true, followTangent: true }
         ),
         makeSafariVehicle(
           shared,
@@ -4412,8 +4726,9 @@ export function buildPlaceSlice(
           -0.82,
           hFn(-0.82, 0.42),
           0.42,
-          1.1,
-          0.72
+          1.7,
+          0.68,
+          { snapToRoad: true, followTangent: true }
         )
       );
 
@@ -4877,10 +5192,68 @@ export function buildPlaceSlice(
       root.add(royalWall);
 
       const goldM = trackGlowMat('#ffd269', '#e8a82e', 0.55);
-      const rhino = new THREE.Mesh(shared.boxGeo, goldM);
-      rhino.scale.set(0.085, 0.055, 0.052);
-      rhino.position.set(-0.15, hFn(-0.15, -0.12) + 0.045, -0.12);
-      root.add(rhino);
+      const rhinoGroup = new THREE.Group();
+      rhinoGroup.name = 'slice:golden-rhino';
+      const baseY = hFn(-0.15, -0.12);
+      rhinoGroup.position.set(-0.15, baseY, -0.12);
+      rhinoGroup.rotation.y = 0.52;
+
+      const plinthLower = new THREE.Mesh(shared.boxGeo, stoneWallM);
+      plinthLower.scale.set(0.088, 0.024, 0.118);
+      plinthLower.position.set(0, 0.008, 0);
+      const plinthCap = new THREE.Mesh(shared.boxGeo, stoneWallM);
+      plinthCap.scale.set(0.072, 0.012, 0.1);
+      plinthCap.position.set(0, 0.024, 0);
+
+      const rhinoBody = new THREE.Mesh(shared.sphereGeo, goldM);
+      rhinoBody.scale.set(0.024, 0.022, 0.036);
+      rhinoBody.position.set(0, 0.056, -0.004);
+      const rhinoShoulder = new THREE.Mesh(shared.sphereGeo, goldM);
+      rhinoShoulder.scale.set(0.022, 0.024, 0.02);
+      rhinoShoulder.position.set(0, 0.06, 0.014);
+      const rhinoHead = new THREE.Mesh(shared.sphereGeo, goldM);
+      rhinoHead.scale.set(0.015, 0.015, 0.024);
+      rhinoHead.position.set(0, 0.054, 0.034);
+      rhinoHead.rotation.x = 0.25;
+      const frontHorn = new THREE.Mesh(shared.coneGeo, goldM);
+      frontHorn.scale.set(0.0048, 0.022, 0.0048);
+      frontHorn.position.set(0, 0.068, 0.052);
+      frontHorn.rotation.x = 0.34;
+      const rearHorn = new THREE.Mesh(shared.coneGeo, goldM);
+      rearHorn.scale.set(0.0036, 0.013, 0.0036);
+      rearHorn.position.set(0, 0.065, 0.04);
+      rearHorn.rotation.x = 0.18;
+
+      [-0.014, 0.014].forEach((lx) => {
+        const ear = new THREE.Mesh(shared.coneGeo, goldM);
+        ear.scale.set(0.0032, 0.009, 0.0032);
+        ear.position.set(lx * 0.72, 0.069, 0.024);
+        ear.rotation.z = -lx * 14;
+        rhinoGroup.add(ear);
+        [-0.02, 0.018].forEach((lz) => {
+          const leg = new THREE.Mesh(shared.cylinderGeo, goldM);
+          leg.scale.set(0.0052, 0.02, 0.0052);
+          leg.position.set(lx, 0.038, lz);
+          rhinoGroup.add(leg);
+        });
+      });
+
+      const tail = new THREE.Mesh(shared.cylinderGeo, goldM);
+      tail.scale.set(0.0026, 0.016, 0.0026);
+      tail.position.set(0, 0.048, -0.039);
+      tail.rotation.x = -0.35;
+
+      rhinoGroup.add(
+        plinthLower,
+        plinthCap,
+        rhinoBody,
+        rhinoShoulder,
+        rhinoHead,
+        frontHorn,
+        rearHorn,
+        tail
+      );
+      root.add(rhinoGroup);
 
       addInstancedTrees(
         root,
@@ -4946,6 +5319,7 @@ export function buildPlaceSlice(
   roadHeightSink = terrainHeightAt;
   terrainHeightSink = terrainHeightAt;
   terrainNormalSink = terrainHeightAt.normalAt;
+  roadRibbonSink = [];
   let builtTerrain: ReturnType<typeof buildTerrainAndWaterMeshes>;
   try {
     builtTerrain = buildTerrainAndWaterMeshes(shared, name, {
@@ -4968,6 +5342,7 @@ export function buildPlaceSlice(
     roadHeightSink = null;
     terrainHeightSink = null;
     terrainNormalSink = null;
+    roadRibbonSink = null;
   }
   // Street furniture lamps sampled from the curated road ribbons. Reuses the
   // diorama instanced hardware/bulb/pool shaders without promoting a light or
@@ -5019,6 +5394,7 @@ export function buildPlaceSlice(
   hitBox.position.y = 1.15;
   hitBox.userData.landmarkIndex = spec.landmarkIndex;
   hitBox.userData.sliceIndex = seed;
+  hitBox.userData.noGroundHit = true;
   root.add(hitBox);
 
   let lastRoadWet = -1;

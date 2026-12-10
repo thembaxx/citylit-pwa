@@ -2239,7 +2239,8 @@ export class CitylitEngine {
       // Sample the contact points, not the origin: a figure's origin is the middle
       // of its stride, so an origin test calls a person hovering even when their
       // soles are exactly on the plaza.
-      const label = object.name || anchor.label;
+      const baseLabel = object.name || anchor.label;
+      const label = `${baseLabel}#${object.id}`;
       for (const point of anchor.points) {
         world.set(point.x, point.y, point.z).applyMatrix4(object.matrixWorld);
         samples.push({ label, x: world.x, y: world.y, z: world.z });

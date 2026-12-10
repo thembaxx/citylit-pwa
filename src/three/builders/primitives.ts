@@ -2711,43 +2711,94 @@ export function gondola(col: string): THREE.Group {
 
 export function train(col: string): THREE.Group {
   const t = new THREE.Group();
-  const b = M(col, 0.45, 0.35);
-  const wn = M('#1a2230', 0.1, 0.6);
+  const b = M(col, 0.38, 0.42);
+  const wn = M('#16202e', 0.08, 0.65);
   const wh = M('#15161a', 0.8);
-  const st = M('#e8e8ea', 0.6);
+  const rimMat = M('#9aa3ad', 0.35, 0.72);
+  const st = M('#eae8e2', 0.55);
+  const trimMat = M('#2b2f36', 0.72, 0.25);
+  const hlMat = G('#fff2c0', 1.4);
+  const tlMat = G('#e63939', 1.3);
+
   const cw = new THREE.CylinderGeometry(0.06, 0.06, 0.04, 12).rotateX(Math.PI / 2);
+  const cRim = new THREE.CylinderGeometry(0.036, 0.036, 0.044, 10).rotateX(Math.PI / 2);
+
   const mk = (nose: boolean) => {
     const s = new THREE.Shape();
-    s.moveTo(-0.4, 0);
-    s.lineTo(-0.4, 0.28);
-    s.lineTo(0.4, 0.28);
+    s.moveTo(-0.4, 0.015);
+    s.lineTo(-0.4, 0.295);
     if (nose) {
-      s.lineTo(0.5, 0.14);
-      s.lineTo(0.5, 0);
+      s.lineTo(0.24, 0.295);
+      s.lineTo(0.39, 0.22);
+      s.lineTo(0.51, 0.115);
+      s.lineTo(0.52, 0.022);
+      s.lineTo(0.49, 0.015);
     } else {
-      s.lineTo(0.4, 0);
+      s.lineTo(0.4, 0.295);
+      s.lineTo(0.4, 0.015);
     }
     s.closePath();
     return new THREE.ExtrudeGeometry(s, {
       depth: 0.28,
       bevelEnabled: true,
-      bevelSize: 0.015,
+      bevelSize: 0.016,
       bevelThickness: 0.02,
       bevelSegments: 2,
-    }).translate(0, 0.08, -0.14);
+    }).translate(0, 0.068, -0.14);
   };
   const A = mk(false);
   const N = mk(true);
+
   [-0.86, 0, 0.86].forEach((x, k) => {
-    add(t, k === 2 ? N : A, b, x, 0, 0);
-    add(t, CB(0.66, 0.07, 0.34, 0.01), wn, x - (k === 2 ? 0.04 : 0), 0.27, 0);
-    add(t, CB(0.8, 0.03, 0.3, 0.008), st, x, 0.38, 0);
+    const isNose = k === 2;
+    const isTail = k === 0;
+    add(t, isNose ? N : A, b, x, 0, 0);
+    // Recessed panoramic window strip + bright accent livery stripe
+    add(t, CB(isNose ? 0.58 : 0.68, 0.072, 0.338, 0.01), wn, x - (isNose ? 0.06 : 0), 0.265, 0);
+    add(t, CB(isNose ? 0.68 : 0.78, 0.024, 0.336, 0.006), st, x - (isNose ? 0.02 : 0), 0.175, 0);
+    // Roof crown + cooling pods
+    add(t, CB(isNose ? 0.66 : 0.78, 0.028, 0.29, 0.01), st, x - (isNose ? 0.06 : 0), 0.375, 0);
+    add(t, CB(0.16, 0.022, 0.18, 0.008), st, x - (isNose ? 0.1 : 0.16), 0.4, 0);
+    if (!isNose) add(t, CB(0.16, 0.022, 0.18, 0.008), st, x + 0.16, 0.4, 0);
+
+    // Aerodynamic raked nose windscreen & twin headlamps on lead car
+    if (isNose) {
+      const visor = add(t, CB(0.14, 0.078, 0.265, 0.014), wn, x + 0.33, 0.262, 0);
+      visor.rotation.z = 0.62;
+      add(t, CB(0.03, 0.032, 0.27, 0.008), trimMat, x + 0.525, 0.1, 0);
+      for (const lz of [-0.09, 0.09]) {
+        add(t, CB(0.016, 0.024, 0.044, 0.004), hlMat, x + 0.525, 0.14, lz);
+      }
+    } else if (isTail) {
+      for (const lz of [-0.09, 0.09]) {
+        add(t, CB(0.014, 0.026, 0.042, 0.004), tlMat, x - 0.415, 0.16, lz);
+      }
+    }
+
+    // Center coach overhead diamond pantograph collector
+    if (k === 1) {
+      const armA = add(t, CB(0.18, 0.012, 0.014, 0.003), trimMat, x - 0.06, 0.445, 0);
+      armA.rotation.z = 0.48;
+      const armB = add(t, CB(0.18, 0.012, 0.014, 0.003), trimMat, x + 0.06, 0.445, 0);
+      armB.rotation.z = -0.48;
+      add(t, CB(0.02, 0.012, 0.22, 0.003), rimMat, x, 0.49, 0);
+    }
+
+    // Underbody bogie beam + 4 flanged wheels sitting at y = 0
+    add(t, CB(0.62, 0.04, 0.25, 0.008), trimMat, x, 0.075, 0);
     for (const wx of [-0.26, 0.26]) {
       for (const z of [-0.13, 0.13]) {
         add(t, cw, wh, x + wx, 0.06, z);
+        add(t, cRim, rimMat, x + wx, 0.06, z);
       }
     }
   });
+
+  // Articulated accordion gangways joining cars
+  for (const gx of [-0.43, 0.43]) {
+    add(t, CB(0.08, 0.24, 0.24, 0.01), trimMat, gx, 0.22, 0);
+  }
+
   mergeByMaterial(t);
   return t;
 }

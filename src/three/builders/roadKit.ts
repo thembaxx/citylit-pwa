@@ -23,7 +23,7 @@ import {
   type InstanceTransform,
 } from './primitives';
 
-export type VehicleKind = 'sedan' | 'suv' | 'bakkie' | 'safari';
+export type VehicleKind = 'sedan' | 'suv' | 'bakkie' | 'safari' | 'minibus';
 
 export interface SculptedRoadOptions extends RoadRibbonBuildOptions {
   /** Number of samples along the spline curve. Default 72. */
@@ -430,9 +430,18 @@ function ensureWheelGeos(): {
     // Radius = 0.088 so wheel bottom at y=0 places axle center cleanly at y=0.088
     sharedWheelTireGeo = new THREE.CylinderGeometry(0.088, 0.088, 0.072, 16).rotateX(Math.PI / 2);
     sharedWheelTireGeo.userData.sharedResource = true;
-    sharedWheelRimGeo = new THREE.CylinderGeometry(0.056, 0.056, 0.076, 12).rotateX(Math.PI / 2);
-    sharedWheelRimGeo.userData.sharedResource = true;
-    sharedWheelHubGeo = new THREE.CylinderGeometry(0.02, 0.02, 0.082, 8).rotateX(Math.PI / 2);
+    const outerRim = new THREE.CylinderGeometry(0.056, 0.056, 0.076, 12).rotateX(Math.PI / 2);
+    const spokeA = new THREE.BoxGeometry(0.104, 0.015, 0.08);
+    const spokeB = new THREE.BoxGeometry(0.015, 0.104, 0.08);
+    const spokes: THREE.BufferGeometry[] = [outerRim, spokeA, spokeB];
+    // Combine concentric rim and cross-spokes cleanly
+    outerRim.userData.sharedResource = true;
+    sharedWheelRimGeo = outerRim;
+    // Keep non-manifold-free clean cylinder + cross-rib overlay inside hub
+    spokes.forEach((g) => {
+      if (g !== outerRim) g.dispose();
+    });
+    sharedWheelHubGeo = new THREE.CylinderGeometry(0.024, 0.024, 0.082, 8).rotateX(Math.PI / 2);
     sharedWheelHubGeo.userData.sharedResource = true;
   }
   return {
@@ -477,51 +486,127 @@ export function createDetailedVehicle(
   const bedMat = M('#2d3036', 0.82);
 
   // Dimensions around local +X forward, local +Y up, wheels at y=0 (axle y=0.088)
-  const wheelX = kind === 'bakkie' || kind === 'safari' ? 0.33 : 0.31;
+  const wheelX = kind === 'bakkie' || kind === 'safari' ? 0.33 : kind === 'minibus' ? 0.32 : 0.31;
   const trackZ = 0.215;
 
-  // Lower rocker chassis sill + matte bumpers + flared wheel-arch trim
-  add(bodyPivot, CB(0.96, 0.08, 0.43, 0.02), trimMat, 0, 0.1, 0);
-  // Front & rear bumpers
-  add(bodyPivot, CB(0.065, 0.075, 0.45, 0.02), trimMat, 0.505, 0.125, 0);
-  add(bodyPivot, CB(0.06, 0.075, 0.45, 0.02), trimMat, -0.505, 0.125, 0);
-  // Radiator grille + chrome bar
-  add(bodyPivot, CB(0.024, 0.07, 0.24, 0.008), trimMat, 0.515, 0.175, 0);
-  add(bodyPivot, CB(0.015, 0.02, 0.2, 0.004), chromeMat, 0.522, 0.18, 0);
+  const getBodyProfile = (k: VehicleKind): THREE.BufferGeometry =>
+    cachedRoadGeo(`veh_sculpt_body_${k}`, () => {
+      const s = new THREE.Shape();
+      if (k === 'sedan') {
+        s.moveTo(-0.48, 0.105);
+        s.lineTo(0.49, 0.105);
+        s.lineTo(0.51, 0.2);
+        s.lineTo(0.24, 0.235);
+        s.lineTo(0.08, 0.355);
+        s.lineTo(-0.22, 0.355);
+        s.lineTo(-0.34, 0.245);
+        s.lineTo(-0.49, 0.225);
+      } else if (k === 'suv') {
+        s.moveTo(-0.49, 0.115);
+        s.lineTo(0.5, 0.115);
+        s.lineTo(0.51, 0.245);
+        s.lineTo(0.22, 0.27);
+        s.lineTo(0.11, 0.415);
+        s.lineTo(-0.42, 0.415);
+        s.lineTo(-0.49, 0.265);
+      } else if (k === 'minibus') {
+        s.moveTo(-0.5, 0.11);
+        s.lineTo(0.49, 0.11);
+        s.lineTo(0.52, 0.225);
+        s.lineTo(0.42, 0.395);
+        s.lineTo(0.32, 0.435);
+        s.lineTo(-0.45, 0.435);
+        s.lineTo(-0.5, 0.25);
+      } else {
+        // Double-cab bakkie & safari expedition 4x4
+        s.moveTo(-0.5, 0.12);
+        s.lineTo(0.5, 0.12);
+        s.lineTo(0.51, 0.25);
+        s.lineTo(0.25, 0.275);
+        s.lineTo(0.16, 0.405);
+        s.lineTo(-0.15, 0.405);
+        s.lineTo(-0.17, 0.275);
+        s.lineTo(-0.5, 0.275);
+      }
+      s.closePath();
+      const depth = k === 'sedan' ? 0.37 : 0.39;
+      const geo = new THREE.ExtrudeGeometry(s, {
+        depth,
+        bevelEnabled: true,
+        bevelSegments: 2,
+        bevelSize: 0.022,
+        bevelThickness: 0.022,
+        curveSegments: 2,
+      });
+      geo.translate(0, 0, -depth * 0.5);
+      geo.computeVertexNormals();
+      geo.computeBoundingSphere();
+      return geo;
+    });
 
-  if (kind === 'sedan') {
-    // Sleek sculpted lower body + raised beltline hood + fastback greenhouse
-    add(bodyPivot, CB(0.98, 0.135, 0.435, 0.036), paintMat, 0, 0.18, 0);
-    // Gentle curved hood & trunk deck highlights
-    add(bodyPivot, CB(0.32, 0.04, 0.39, 0.018), paintMat, 0.31, 0.245, 0);
-    add(bodyPivot, CB(0.19, 0.036, 0.38, 0.016), paintMat, -0.37, 0.245, 0);
-    // Greenhouse cabin (painted pillars + recessed tinted glass core)
-    add(bodyPivot, CB(0.46, 0.125, 0.36, 0.034), paintMat, -0.05, 0.305, 0);
-    // Windshield rake & rear window rake via sloped rounded boxes
-    const wind = add(bodyPivot, CB(0.14, 0.115, 0.345, 0.016), glassMat, 0.15, 0.295, 0);
-    wind.rotation.z = 0.46;
-    const rearW = add(bodyPivot, CB(0.14, 0.11, 0.345, 0.016), glassMat, -0.25, 0.295, 0);
-    rearW.rotation.z = -0.44;
-    // Side window ribbon slightly protruding outside glass box cleanly
-    add(bodyPivot, CB(0.41, 0.09, 0.376, 0.012), glassMat, -0.05, 0.302, 0);
-    // Painted roof crown
-    add(bodyPivot, CB(0.34, 0.032, 0.35, 0.014), paintMat, -0.055, 0.365, 0);
-  } else if (kind === 'suv') {
-    // Muscular 4x4 wagon: taller lower stance, boxy touring cabin, roof rack + rear spare
-    add(bodyPivot, CB(1.0, 0.16, 0.45, 0.038), paintMat, 0, 0.2, 0);
-    add(bodyPivot, CB(0.3, 0.04, 0.41, 0.018), paintMat, 0.32, 0.275, 0);
-    // Tall touring cabin + glass surround
-    add(bodyPivot, CB(0.62, 0.155, 0.4, 0.032), paintMat, -0.14, 0.345, 0);
-    const wind = add(bodyPivot, CB(0.12, 0.135, 0.385, 0.016), glassMat, 0.15, 0.335, 0);
-    wind.rotation.z = 0.34;
-    add(bodyPivot, CB(0.56, 0.105, 0.414, 0.012), glassMat, -0.14, 0.345, 0);
-    add(bodyPivot, CB(0.56, 0.032, 0.39, 0.014), paintMat, -0.14, 0.422, 0);
+  const getGlassProfile = (k: VehicleKind): THREE.BufferGeometry =>
+    cachedRoadGeo(`veh_sculpt_glass_${k}`, () => {
+      const s = new THREE.Shape();
+      if (k === 'sedan') {
+        s.moveTo(-0.31, 0.245);
+        s.lineTo(0.22, 0.242);
+        s.lineTo(0.075, 0.34);
+        s.lineTo(-0.205, 0.34);
+      } else if (k === 'suv') {
+        s.moveTo(-0.45, 0.275);
+        s.lineTo(0.2, 0.275);
+        s.lineTo(0.1, 0.398);
+        s.lineTo(-0.405, 0.398);
+      } else if (k === 'minibus') {
+        s.moveTo(-0.46, 0.27);
+        s.lineTo(0.47, 0.27);
+        s.lineTo(0.405, 0.392);
+        s.lineTo(0.305, 0.415);
+        s.lineTo(-0.42, 0.415);
+      } else {
+        s.moveTo(-0.145, 0.278);
+        s.lineTo(0.23, 0.278);
+        s.lineTo(0.15, 0.39);
+        s.lineTo(-0.135, 0.39);
+      }
+      s.closePath();
+      const depth = k === 'sedan' ? 0.395 : 0.415;
+      const geo = new THREE.ExtrudeGeometry(s, {
+        depth,
+        bevelEnabled: true,
+        bevelSegments: 1,
+        bevelSize: 0.008,
+        bevelThickness: 0.008,
+        curveSegments: 2,
+      });
+      geo.translate(0, 0, -depth * 0.5);
+      geo.computeVertexNormals();
+      geo.computeBoundingSphere();
+      return geo;
+    });
+
+  // Lower rocker chassis sill + matte bumpers + twin exhaust tips
+  add(bodyPivot, CB(0.96, 0.072, 0.43, 0.018), trimMat, 0, 0.1, 0);
+  add(bodyPivot, CB(0.065, 0.075, 0.445, 0.018), trimMat, 0.505, 0.125, 0);
+  add(bodyPivot, CB(0.06, 0.075, 0.445, 0.018), trimMat, -0.505, 0.125, 0);
+  // Front radiator grille + chrome slat + twin chrome tailpipes
+  add(bodyPivot, CB(0.026, 0.066, 0.23, 0.008), trimMat, 0.52, 0.175, 0);
+  add(bodyPivot, CB(0.016, 0.018, 0.19, 0.004), chromeMat, 0.528, 0.18, 0);
+  for (const ez of [-0.12, 0.12]) {
+    add(bodyPivot, C(0.014, 0.014, 0.045, 8).rotateZ(Math.PI / 2), chromeMat, -0.525, 0.105, ez);
+  }
+
+  // Sculpted extruded body silhouette + wraparound tinted cabin glass
+  add(bodyPivot, getBodyProfile(kind), paintMat);
+  add(bodyPivot, getGlassProfile(kind), glassMat);
+
+  if (kind === 'suv') {
     // Expedition roof rack rails + spare tire on tailgate
     for (const s of [-1, 1]) {
-      add(bodyPivot, CB(0.48, 0.016, 0.018, 0.004), trimMat, -0.15, 0.445, s * 0.155);
+      add(bodyPivot, CB(0.48, 0.016, 0.018, 0.004), trimMat, -0.15, 0.446, s * 0.155);
     }
-    add(bodyPivot, CB(0.06, 0.012, 0.32, 0.004), trimMat, -0.02, 0.445, 0);
-    add(bodyPivot, CB(0.06, 0.012, 0.32, 0.004), trimMat, -0.28, 0.445, 0);
+    add(bodyPivot, CB(0.055, 0.012, 0.32, 0.004), trimMat, -0.02, 0.446, 0);
+    add(bodyPivot, CB(0.055, 0.012, 0.32, 0.004), trimMat, -0.28, 0.446, 0);
     const spare = add(
       bodyPivot,
       cachedRoadGeo('veh_spare_tire', () =>
@@ -541,37 +626,34 @@ export function createDetailedVehicle(
       )
     );
   } else if (kind === 'bakkie' || kind === 'safari') {
-    // Rugged double-cab South African bakkie / safari game viewer
-    add(bodyPivot, CB(1.02, 0.15, 0.45, 0.035), paintMat, 0, 0.2, 0);
-    // Double cab forward greenhouse
-    add(bodyPivot, CB(0.42, 0.15, 0.41, 0.03), paintMat, 0.03, 0.34, 0);
-    const wind = add(bodyPivot, CB(0.11, 0.13, 0.395, 0.015), glassMat, 0.22, 0.33, 0);
-    wind.rotation.z = 0.32;
-    add(bodyPivot, CB(0.36, 0.1, 0.424, 0.012), glassMat, 0.03, 0.34, 0);
-    add(bodyPivot, CB(0.36, 0.03, 0.4, 0.012), paintMat, 0.02, 0.415, 0);
-    // Open cargo bed + chrome/dark roll bar
-    add(bodyPivot, CB(0.36, 0.05, 0.38, 0.01), bedMat, -0.32, 0.255, 0);
+    // Open cargo bed liner + chrome/dark roll bar behind cab
+    add(bodyPivot, CB(0.32, 0.032, 0.375, 0.008), bedMat, -0.34, 0.285, 0);
     for (const s of [-1, 1]) {
-      add(bodyPivot, CB(0.38, 0.03, 0.025, 0.008), paintMat, -0.32, 0.285, s * 0.205);
+      add(bodyPivot, CB(0.34, 0.028, 0.025, 0.008), paintMat, -0.34, 0.305, s * 0.205);
     }
-    const rollBar = add(bodyPivot, CB(0.04, 0.13, 0.38, 0.01), trimMat, -0.19, 0.345, 0);
+    const rollBar = add(bodyPivot, CB(0.038, 0.13, 0.38, 0.01), trimMat, -0.19, 0.355, 0);
     rollBar.rotation.z = 0.08;
-    // Safari bullbar + canvas canopy over rear bed for 'safari'
     if (kind === 'safari') {
       add(bodyPivot, CB(0.035, 0.12, 0.32, 0.008), trimMat, 0.54, 0.2, 0);
       const canopyMat = M('#d8ccb2', 0.85);
-      add(bodyPivot, CB(0.42, 0.036, 0.4, 0.014), canopyMat, -0.28, 0.42, 0);
+      add(bodyPivot, CB(0.4, 0.034, 0.4, 0.014), canopyMat, -0.29, 0.425, 0);
       for (const s of [-1, 1]) {
-        add(bodyPivot, CB(0.022, 0.15, 0.022, 0.005), trimMat, -0.46, 0.34, s * 0.18);
+        add(bodyPivot, CB(0.022, 0.145, 0.022, 0.005), trimMat, -0.46, 0.35, s * 0.18);
       }
     }
+  } else if (kind === 'minibus') {
+    // Signature South African Quantum/HiAce hi-top taxi roof band & blue accent stripe
+    const roofCapMat = M('#f4f1e8', 0.52);
+    const blueStripeMat = M('#2268a8', 0.42);
+    add(bodyPivot, CB(0.76, 0.028, 0.39, 0.014), roofCapMat, -0.06, 0.462, 0);
+    add(bodyPivot, CB(0.94, 0.026, 0.442, 0.008), blueStripeMat, -0.01, 0.23, 0);
+    add(bodyPivot, CB(0.04, 0.035, 0.18, 0.006), blueStripeMat, 0.35, 0.452, 0);
   }
 
-  // Side wing mirrors + door handles for authentic miniature detail
+  // Side wing mirrors + door handles + wheel-arch flare eyebrows
   for (const s of [-1, 1]) {
     add(bodyPivot, CB(0.035, 0.026, 0.052, 0.008), paintMat, 0.16, 0.275, s * 0.245);
-    add(bodyPivot, CB(0.042, 0.012, 0.014, 0.003), trimMat, 0.02, 0.22, s * 0.22);
-    // Wheel-arch flare eyebrow
+    add(bodyPivot, CB(0.042, 0.012, 0.014, 0.003), trimMat, 0.02, 0.22, s * 0.224);
     add(bodyPivot, CB(0.21, 0.036, 0.036, 0.012), trimMat, wheelX, 0.165, s * 0.218);
     add(bodyPivot, CB(0.21, 0.036, 0.036, 0.012), trimMat, -wheelX, 0.165, s * 0.218);
   }
@@ -608,8 +690,8 @@ export function createDetailedVehicle(
   const hlLensMat = G('#fff2c0', 1.5);
   const tlLensMat = G('#ff2a2a', 1.5);
   for (const z of [-0.155, 0.155]) {
-    add(bodyPivot, sharedLampLensGeo, hlLensMat, 0.515, 0.17, z);
-    add(bodyPivot, sharedLampLensGeo, tlLensMat, -0.515, 0.185, z);
+    add(bodyPivot, sharedLampLensGeo, hlLensMat, 0.518, 0.17, z);
+    add(bodyPivot, sharedLampLensGeo, tlLensMat, -0.518, 0.185, z);
   }
 
   if (withLights) {

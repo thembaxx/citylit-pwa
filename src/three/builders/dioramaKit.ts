@@ -1821,6 +1821,7 @@ function addReedbed(g: THREE.Group, angle: number): Update[] {
   ripple.position.set(Math.cos(angle) * 6.3, 0.075, Math.sin(angle) * 6.3);
   ripple.userData.noShadow = true;
   ripple.userData.cannotReceiveAO = true;
+  ripple.userData.noGroundHit = true;
   g.add(ripple);
 
   return [
@@ -2324,6 +2325,7 @@ export function shopfrontBand(g: THREE.Object3D, spec: ShopfrontBandSpec): THREE
   spill.userData.noShadow = true;
   spill.userData.cannotReceiveAO = true;
   spill.userData.noDissolve = true;
+  spill.userData.noGroundHit = true;
   g.add(spill);
   return mesh;
 }
@@ -3031,6 +3033,7 @@ function addLampWaterReflections(
   im.userData.noShadow = true;
   im.userData.cannotReceiveAO = true;
   im.userData.noDissolve = true;
+  im.userData.noGroundHit = true;
 }
 
 let wetRoadMatShared: THREE.ShaderMaterial | null = null;
@@ -3128,6 +3131,7 @@ function addWetRoadStreaks(
   im.userData.noShadow = true;
   im.userData.cannotReceiveAO = true;
   im.userData.noDissolve = true;
+  im.userData.noGroundHit = true;
 }
 
 export function addStreetLampSet(
@@ -3460,6 +3464,7 @@ export function addLighthouseSweep(
   mesh.userData.noShadow = true;
   mesh.userData.cannotReceiveAO = true;
   mesh.userData.noDissolve = true;
+  mesh.userData.noGroundHit = true;
   g.add(mesh);
   return mesh;
 }
@@ -3783,6 +3788,7 @@ function silhouetteFor(kind: ScaleReferenceKind, height: number): THREE.Group {
     obj.userData.noShadow = true;
     obj.userData.cannotReceiveAO = true;
     obj.userData.noDissolve = true;
+    obj.userData.noGroundHit = true;
     obj.castShadow = false;
     obj.receiveShadow = false;
   });
@@ -3860,6 +3866,7 @@ function addWildlifeLayer(group: THREE.Group, key: string): Update[] {
     const proxy = new THREE.Mesh(wildlifeProxyGeoShared, wildlifeProxyMatShared);
     proxy.position.set(spot.position[0], spot.position[1] + 0.4, spot.position[2]);
     proxy.userData.cannotReceiveAO = true;
+    proxy.userData.noGroundHit = true;
     wrapper.add(proxy);
     group.add(wrapper);
 
@@ -3894,6 +3901,7 @@ function addCreatureLife(group: THREE.Group, key: string, biome: LandmarkBiome):
     if (!(obj instanceof THREE.Mesh)) return;
     obj.userData.noShadow = true;
     obj.userData.cannotReceiveAO = true;
+    obj.userData.noGroundHit = true;
     obj.castShadow = false;
     obj.receiveShadow = false;
   });
@@ -3940,6 +3948,7 @@ function addHiddenDetail(group: THREE.Group, key: string): void {
     if (!(obj instanceof THREE.Mesh)) return;
     obj.userData.noShadow = true;
     obj.userData.cannotReceiveAO = true;
+    obj.userData.noGroundHit = true;
     obj.castShadow = false;
     obj.receiveShadow = false;
   });
