@@ -2115,22 +2115,24 @@ export function App() {
           onBackToLandmarks={backToLandmarks}
           onClose={toggleGlobe}
         />
-
         {/* Hover label for globe pins, which live inside the WebGL canvas. */}
         {globeOpen && globeHover && LANDMARKS[globeHover.index] && (
           <div
-            className="pointer-events-none fixed z-30 max-w-[220px] -translate-y-full rounded-lg border border-white/15 bg-[#121319]/95 px-2.5 py-1.5 text-[12px] leading-tight text-[#f3efe6] shadow-xl"
-            style={{ left: globeHover.x + 14, top: globeHover.y - 6 }}
+            className="pointer-events-none fixed z-30 max-w-[228px] -translate-y-full rounded-lg border border-white/15 bg-[#121319]/95 px-2.5 py-1.5 text-[12px] leading-tight text-[#f3efe6] shadow-xl"
+            style={{
+              left: Math.min(window.innerWidth - 240, Math.max(12, globeHover.x + 14)),
+              top: Math.max(72, globeHover.y - 8),
+            }}
             role="status"
           >
             <span className="font-semibold text-[#e8b04a]">{LANDMARKS[globeHover.index].k}</span>
-            <span className="block text-[11px] text-white/60">
+            <span className="block text-[11px] text-white/65">
               {LANDMARKS[globeHover.index].c}
+              {LANDMARKS[globeHover.index].biome ? ` · ${LANDMARKS[globeHover.index].biome}` : ''}
               {visited.has(globeHover.index) ? ' · visited' : ''}
             </span>
           </div>
         )}
-
         {/* Places 3D Geological Diorama Archipelago HUD */}
         <PlacesOverlay
           key={placesOpen ? 'places-open' : 'places-closed'}
@@ -2465,7 +2467,6 @@ export function App() {
           exploring={exploring}
           onInstalledToast={showToast}
         />
-
         <InfoDrawer
           open={infoOpen}
           index={displayIndex}
@@ -2479,7 +2480,6 @@ export function App() {
             setGalleryOpen(true);
           }}
         />
-
         <GalleryModal
           open={galleryOpen}
           index={displayIndex}
@@ -2488,7 +2488,6 @@ export function App() {
           onClose={() => setGalleryOpen(false)}
           onShare={shareCurrentLandmark}
         />
-
         <Suspense fallback={null}>
           {passportLoaded && (
             <PassportModal
@@ -2522,7 +2521,6 @@ export function App() {
             />
           )}
         </Suspense>
-
         <ScaleRulerModal
           open={rulerOpen}
           visited={visited}
@@ -2537,7 +2535,6 @@ export function App() {
             selectLandmark(i);
           }}
         />
-
         <SettingsModal
           open={settingsOpen}
           settings={settings}
@@ -2604,8 +2601,6 @@ export function App() {
           onShare={handleShareUrl}
           onToast={showToast}
         />
-
-        {/* Boot Splash */}
         <BootSplash done={booted} reducedMotion={reducedMotion} />
       </div>
     </LayoutGroup>

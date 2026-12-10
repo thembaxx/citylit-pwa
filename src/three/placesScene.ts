@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
+import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import {
   createPlacesShaderEnv,
   createPlacesVolumetricFogLayer,
@@ -126,7 +127,7 @@ export function createPlacesScene(
   const cloudMat = createSliceCloudMaterial(env);
   const shared = createSliceSharedAssets(env, terrainMat, cloudMat);
 
-  // Compact single-slice cartographic stage base (soft ground contact + compass rings)
+  // Compact single-slice cartographic stage base (soft ground contact + compass bezel)
   const cartoGroup = new THREE.Group();
   cartoGroup.position.set(0, -0.06, 0);
   group.add(cartoGroup);
@@ -147,10 +148,49 @@ export function createPlacesScene(
   shadowDisc.userData.cannotReceiveAO = true;
   cartoGroup.add(shadowDisc);
 
-  // One shared set of editorial markers for whichever slice is active. They
-  // use the same focus table as the Places card, so a marker and its chip
-  // always point at the same place. No per-slice geometry or lights.
-  const markerGeo = new THREE.SphereGeometry(0.085, 10, 8);
+  // Subtle museum brass compass dial & cardinal azimuth ticks framing the geological slice
+  const compassParts: THREE.BufferGeometry[] = [];
+  const outerRing = new THREE.RingGeometry(2.14, 2.172, 64);
+  outerRing.rotateX(-Math.PI / 2);
+  compassParts.push(outerRing);
+  const innerRing = new THREE.RingGeometry(1.94, 1.954, 64);
+  innerRing.rotateX(-Math.PI / 2);
+  compassParts.push(innerRing);
+  for (let t = 0; t < 8; t++) {
+    const angle = (t / 8) * Math.PI * 2;
+    const isCardinal = t % 2 === 0;
+    const tick = new THREE.PlaneGeometry(isCardinal ? 0.022 : 0.012, isCardinal ? 0.14 : 0.08);
+    tick.rotateX(-Math.PI / 2);
+    tick.rotateY(-angle);
+    tick.translate(Math.sin(angle) * 2.16, 0, Math.cos(angle) * 2.16);
+    compassParts.push(tick);
+  }
+  const northChevron = new THREE.RingGeometry(0.001, 0.068, 3);
+  northChevron.rotateX(-Math.PI / 2);
+  northChevron.rotateY(-Math.PI / 6);
+  northChevron.translate(0, 0, -2.29);
+  compassParts.push(northChevron);
+  const compassGeo = mergeGeometries(compassParts, false);
+  compassParts.forEach((g) => g.dispose());
+  const compassMat = new THREE.MeshBasicMaterial({
+    color: '#e8b04a',
+    transparent: true,
+    opacity: 0.36,
+    side: THREE.DoubleSide,
+    depthWrite: false,
+  });
+  const compassMesh = new THREE.Mesh(compassGeo, compassMat);
+  compassMesh.position.y = 0.012;
+  compassMesh.renderOrder = 1;
+  compassMesh.userData.noShadow = true;
+  compassMesh.userData.cannotReceiveAO = true;
+  cartoGroup.add(compassMesh);
+
+  // Multi-part editorial beacons (raycastable orb + vertical pin stem + flush halo ring)
+  const markerGeo = new THREE.SphereGeometry(0.085, 12, 10);
+  const markerStemGeo = new THREE.CylinderGeometry(0.008, 0.008, 0.16, 6);
+  const markerHaloGeo = new THREE.RingGeometry(0.115, 0.148, 22);
+  markerHaloGeo.rotateX(-Math.PI / 2);
   const markerMats = (Object.keys(HIGHLIGHT_COLORS) as Array<keyof typeof HIGHLIGHT_COLORS>).map(
     (category) =>
       new THREE.MeshBasicMaterial({
@@ -160,17 +200,51 @@ export function createPlacesScene(
         depthWrite: false,
       })
   );
+  const markerHaloMats = (
+    Object.keys(HIGHLIGHT_COLORS) as Array<keyof typeof HIGHLIGHT_COLORS>
+  ).map(
+    (category) =>
+      new THREE.MeshBasicMaterial({
+        color: HIGHLIGHT_COLORS[category],
+        transparent: true,
+        opacity: 0.45,
+        side: THREE.DoubleSide,
+        depthWrite: false,
+      })
+  );
   const markerGroup = new THREE.Group();
   markerGroup.name = 'places-editorial-markers';
   markerGroup.visible = false;
+  const markerHalos: THREE.Mesh[] = [];
+  const markerStems: THREE.Mesh[] = [];
+  const markerScales = new Float32Array(HIGHLIGHT_FOCUS.length).fill(1);
   const markerMeshes = HIGHLIGHT_FOCUS.map((focus, index) => {
-    const marker = new THREE.Mesh(markerGeo, markerMats[index % markerMats.length]);
+    const colorMat = markerMats[index % markerMats.length];
+    const haloMat = markerHaloMats[index % markerHaloMats.length];
+    const marker = new THREE.Mesh(markerGeo, colorMat);
     marker.position.set(focus[0], focus[1], focus[2]);
     marker.userData.highlightIndex = index;
     marker.userData.noShadow = true;
     marker.userData.cannotReceiveAO = true;
     marker.renderOrder = 4;
     markerGroup.add(marker);
+
+    const stem = new THREE.Mesh(markerStemGeo, colorMat);
+    stem.position.set(focus[0], focus[1] - 0.08, focus[2]);
+    stem.userData.noShadow = true;
+    stem.userData.cannotReceiveAO = true;
+    stem.renderOrder = 4;
+    markerGroup.add(stem);
+    markerStems.push(stem);
+
+    const halo = new THREE.Mesh(markerHaloGeo, haloMat);
+    halo.position.set(focus[0], focus[1] - 0.16, focus[2]);
+    halo.userData.noShadow = true;
+    halo.userData.cannotReceiveAO = true;
+    halo.renderOrder = 4;
+    markerGroup.add(halo);
+    markerHalos.push(halo);
+
     return marker;
   });
   group.add(markerGroup);
@@ -208,6 +282,7 @@ export function createPlacesScene(
   let selectedSliceIndex = 0;
   let osmSliceIndex: number | null = null;
   let hoveredSliceIndex: number | null = null;
+  let hoveredHighlightIndex: number | null = null;
   let visitedSet = new Set<number>();
   let weatherMode: PlacesWeatherMode = 'auto';
   let sectionActive = false;
@@ -479,6 +554,7 @@ export function createPlacesScene(
     markerGroup.visible = false;
     sectionActive = false;
     hoveredSliceIndex = null;
+    hoveredHighlightIndex = null;
     flyGoalCam = null;
     flyGoalTarget = null;
   };
@@ -525,10 +601,13 @@ export function createPlacesScene(
     raycaster.setFromCamera(pointerVec, camera);
     // Markers are tiny spheres and act as their own tap proxies; check them
     // before the coarse island hit-box so a marker tap always wins.
-    if (raycaster.intersectObjects(markerMeshes, false).length > 0) {
+    const markerHits = raycaster.intersectObjects(markerMeshes, false);
+    if (markerHits.length > 0) {
+      hoveredHighlightIndex = (markerHits[0].object.userData.highlightIndex as number) ?? null;
       hoveredSliceIndex = selectedSliceIndex;
       return hoveredSliceIndex;
     }
+    hoveredHighlightIndex = null;
     const hits = raycaster.intersectObject(activeSlice.hitBox, false);
     if (!hits.length) {
       hoveredSliceIndex = null;
@@ -720,18 +799,30 @@ export function createPlacesScene(
     const isVisited = visitedSet.has(s.spec.landmarkIndex);
     const isHovered = hoveredSliceIndex === selectedSliceIndex;
     const rimMat = s.ringMesh.material as THREE.MeshStandardMaterial;
-    if (isHovered || isVisited) {
-      s.ringMesh.visible = true;
-      rimMat.color.set(isHovered ? '#ffd784' : '#7dffb0');
-      rimMat.emissive.copy(rimMat.color);
-      rimMat.opacity = isHovered ? 0.72 : 0.42;
-      rimMat.emissiveIntensity = isHovered ? 0.6 : 0.35;
-    } else {
-      s.ringMesh.visible = true;
-      rimMat.color.set('#e8b04a');
-      rimMat.emissive.set('#e8b04a');
-      rimMat.opacity = 0.55;
-      rimMat.emissiveIntensity = 0.45;
+    s.ringMesh.visible = true;
+    const targetHex = isHovered ? '#ffd784' : isVisited ? '#7dffb0' : '#e8b04a';
+    const targetOpacity = isHovered ? 0.72 : isVisited ? 0.45 : 0.55;
+    const targetEmissive = isHovered ? 0.62 : isVisited ? 0.36 : 0.45;
+    rimMat.color.set(targetHex);
+    rimMat.emissive.set(targetHex);
+    const ringLerp = motionScale === 0 ? 1 : 1 - Math.exp(-dt * 10.0);
+    rimMat.opacity += (targetOpacity - rimMat.opacity) * ringLerp;
+    rimMat.emissiveIntensity += (targetEmissive - rimMat.emissiveIntensity) * ringLerp;
+
+    // Smoothly animate editorial beacon scales & halo pulse
+    const safeDtMarkers = Math.max(0, dt);
+    for (let m = 0; m < markerMeshes.length; m++) {
+      const hoveredMarker = hoveredHighlightIndex === m;
+      const targetS = hoveredMarker ? 1.38 : 1.0;
+      const sVal =
+        motionScale === 0
+          ? targetS
+          : THREE.MathUtils.damp(markerScales[m], targetS, 12, safeDtMarkers);
+      markerScales[m] = sVal;
+      markerMeshes[m].scale.setScalar(sVal);
+      const pulse = 1 + 0.08 * Math.sin(animTime * 2.6 + m * 0.9);
+      markerHalos[m].scale.setScalar(sVal * pulse);
+      markerHaloMats[m].opacity = hoveredMarker ? 0.85 : 0.42;
     }
 
     s.tick?.(animTime, litStrength);
@@ -753,9 +844,14 @@ export function createPlacesScene(
     cloudMat.dispose();
     shadowDiscGeo.dispose();
     shadowDiscMat.dispose();
+    compassGeo.dispose();
+    compassMat.dispose();
     dust.dispose();
     markerGeo.dispose();
+    markerStemGeo.dispose();
+    markerHaloGeo.dispose();
     markerMats.forEach((mat) => mat.dispose());
+    markerHaloMats.forEach((mat) => mat.dispose());
   };
 
   const controller: PlacesController = {

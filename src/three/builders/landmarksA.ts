@@ -182,17 +182,25 @@ const lump = (
   const s = new THREE.SphereGeometry(r, segX, segY);
   const p = s.attributes.position;
   for (let i = 0; i < p.count; i++) {
-    const f = 1 + 0.08 * n(p.getX(i) * 3, p.getZ(i) * 3);
-    p.setXYZ(i, p.getX(i) * f * sx, p.getY(i) * f * sy, p.getZ(i) * f);
+    const px = p.getX(i);
+    const py = p.getY(i);
+    const pz = p.getZ(i);
+    const f = 1 + 0.08 * n(px * 3, pz * 3);
+    // Compress the lower hemisphere so flanking peaks nest cleanly inside the base slab
+    // instead of bulging beneath y = 0.
+    const yScaled = py < 0 ? py * 0.16 : py * sy;
+    p.setXYZ(i, px * f * sx, yScaled * f, pz * f);
   }
   p.needsUpdate = true;
   s.computeVertexNormals();
   s.computeBoundingBox();
   s.computeBoundingSphere();
+  const minY = s.boundingBox ? s.boundingBox.min.y : -r * 0.18;
+  const spanY = Math.max(0.01, (s.boundingBox ? s.boundingBox.max.y : r * sy) - minY);
   const ca = new THREE.Color(c1);
   const cb = new THREE.Color(c2);
-  tint(s, (k, _X, Y) => k.copy(ca).lerp(cb, Math.min(1, Math.max(0, (Y + r) / (r * 2)))));
-  weatherVertexColors(s, { ao: 0.24, exposure: 0.12, grain: 0.05, aoSpan: r * 2 });
+  tint(s, (k, _X, Y) => k.copy(ca).lerp(cb, Math.min(1, Math.max(0, (Y - minY) / spanY))));
+  weatherVertexColors(s, { ao: 0.24, exposure: 0.12, grain: 0.05, aoSpan: spanY });
   return add(
     g,
     s,
@@ -376,7 +384,10 @@ export function table(): THREE.Group {
   add(g, CB(0.88, 0.09, 0.74, 0.02), M('#3b4248', 0.45, 0.55), 1.0, 1.05, 6.4);
   add(g, CB(0.7, 0.42, 0.64, 0.04), MPlaster('#d8d3c8', 0.72), 1.0, 2.85, 3.3);
   add(g, CB(0.78, 0.08, 0.72, 0.02), M('#3b4248', 0.45, 0.55), 1.0, 3.09, 3.3);
-  // Twin volumetric haul + track cables
+  // Twin volumetric haul + track cables + steel tension gantry saddles
+  const gantrySteel = M('#4b535d', 0.42, 0.72);
+  add(g, CB(0.56, 0.18, 0.1, 0.015), gantrySteel, 1.2, 1.12, 6.18);
+  add(g, CB(0.56, 0.16, 0.1, 0.015), gantrySteel, 1.2, 2.94, 3.56);
   catenaryTube(g, [1.0, 1.08, 6.4], [1.0, 2.92, 3.4], 0.14, 0.016, cableMat, 20);
   catenaryTube(g, [1.4, 1.08, 6.4], [1.4, 2.92, 3.4], 0.14, 0.016, cableMat, 20);
   addStreetLampSet(g, [
@@ -988,12 +999,33 @@ export function stadium(): THREE.Group {
   add(bowl, CB(0.04, 0.018, 2.0, 0.005), pitchLineMat, 0, 0.175, 0);
   add(bowl, new THREE.RingGeometry(0.3, 0.335, 48).rotateX(-Math.PI / 2), pitchLineMat, 0, 0.18, 0);
 
-  // Translucent PTFE hung roof canopy + volumetric radial trusses
+  // Split-Y concrete & pin-joint steel arch thrust abutments anchoring the catenary spine
+  const abutmentMat = MStone('#7f7c73', 0.88);
+  const abutmentSpecs: Array<[number, number, number]> = [
+    [-5.6, 1.53, 0.36],
+    [-5.6, -1.53, 0.36],
+    [5.6, 0.08, -0.36],
+    [5.6, -0.08, -0.36],
+  ];
+  abutmentSpecs.forEach(([ax, az, tiltZ]) => {
+    const shoe = add(g, CB(0.52, 0.42, 0.34, 0.03), abutmentMat, ax, 0.25, az);
+    shoe.rotation.z = tiltZ;
+  });
+
+  // Translucent PTFE hung roof canopy, inner steel compression ring, & volumetric radial trusses
   const rm = MT('#cfc0a2', 0.72, 0.55, 0.05, true);
   add(
     bowl,
     new THREE.LatheGeometry([new THREE.Vector2(3.3, 2.15), new THREE.Vector2(4.45, 2.4)], 84),
     rm
+  );
+  add(
+    bowl,
+    new THREE.TorusGeometry(3.3, 0.055, 8, 96).rotateX(Math.PI / 2),
+    M('#aeb6c0', 0.38, 0.7),
+    0,
+    2.15,
+    0
   );
   const roofTrussSegs: Array<readonly [[number, number, number], [number, number, number]]> = [];
   for (let i = 0; i < 36; i++) {
@@ -2399,7 +2431,29 @@ export function soccer(): THREE.Group {
   );
   add(g, new THREE.TorusGeometry(4.15, 0.06, 8, 96).rotateX(Math.PI / 2), gl, 0, 3.9, 0);
 
+  // Recessed "fire under the pot" warm amber calabash ember collar + courtyard podium ramps
   const fire = G('#be8655', 1.05);
+  add(
+    g,
+    new THREE.TorusGeometry(4.78, 0.07, 8, 96).rotateX(Math.PI / 2),
+    G('#ff8a36', 0.9),
+    0,
+    0.25,
+    0
+  );
+  const rampMat = MStone('#8e7052', 0.88);
+  for (let i = 0; i < 4; i++) {
+    const a = (i / 4) * Math.PI * 2 + Math.PI / 4;
+    const ramp = add(
+      g,
+      CB(0.75, 0.14, 1.1, 0.02),
+      rampMat,
+      4.9 * Math.cos(a),
+      0.24,
+      4.9 * Math.sin(a)
+    );
+    ramp.rotation.y = -a + Math.PI / 2;
+  }
   add(g, new THREE.TorusGeometry(5.05, 0.045, 8, 128).rotateX(Math.PI / 2), fire, 0, 0.23, 0);
   const lampT: InstanceTransform[] = [];
   for (let i = 0; i < 56; i++) {
@@ -3838,17 +3892,24 @@ export function ponte(): THREE.Group {
     side: THREE.DoubleSide,
   });
   add(g, C(1.56, 1.56, 0.48, 48, 1, true), crownMat, 0, baseY + towerH + 0.42, 0);
-  const framePosts: Array<readonly [[number, number, number], [number, number, number]]> = [];
+  // Radial sky-ring steel catwalk trusses spanning the open hollow core + crown lattice frame
+  const trussSegs: Array<readonly [[number, number, number], [number, number, number]]> = [];
   for (let i = 0; i < 12; i++) {
     const a = (i / 12) * Math.PI * 2;
-    const fx = 1.56 * Math.cos(a);
-    const fz = 1.56 * Math.sin(a);
-    framePosts.push([
+    const ca = Math.cos(a);
+    const sa = Math.sin(a);
+    const fx = 1.56 * ca;
+    const fz = 1.56 * sa;
+    trussSegs.push([
       [fx, baseY + towerH, fz],
       [fx, baseY + towerH + 0.7, fz],
     ]);
+    trussSegs.push([
+      [0.85 * ca, baseY + towerH + 0.02, 0.85 * sa],
+      [1.56 * ca, baseY + towerH + 0.02, 1.56 * sa],
+    ]);
   }
-  cableBatch(g, framePosts, 0.02, M('#b8bcc2', 0.4, 0.7));
+  cableBatch(g, trussSegs, 0.02, M('#b8bcc2', 0.4, 0.7));
 
   // Rooftop obstruction beacons on the crown ring, blinking with the skyline.
   registerBeacons(
@@ -4347,7 +4408,7 @@ export function agulhas(): THREE.Group {
   }
   scatterRocks(g, reefT, '#4e4945', '#6c635a');
 
-  // Red Pharos tower with single broad white band + Keeper's wing FUSED seamlessly to the base plinth!
+  // Red Pharos tower with monotonic flush taper, single broad white band, mullioned lantern & Keeper's wing
   add(g, CB(1.5, 0.42, 1.5, 0.04), wh, -0.4, 0.62, 0);
   colonialHouse(g, {
     x: -1.45,
@@ -4359,20 +4420,28 @@ export function agulhas(): THREE.Group {
     wall: '#e6e1d3',
     roof: '#9c3a2c',
   });
+  add(g, CB(0.56, 0.08, 0.24, 0.015), MStone('#686058', 0.92), -1.45, 0.46, 1.06);
   for (let i = 0; i < 6; i++) {
-    add(
-      g,
-      C(0.62 - i * 0.045, 0.68 - i * 0.045, 0.62, 32),
-      i === 4 ? wh : rd,
-      -0.4,
-      0.83 + i * 0.62,
-      0
-    );
+    const rBot = 0.68 - i * 0.038;
+    const rTop = 0.68 - (i + 1) * 0.038;
+    add(g, C(rTop, rBot, 0.62, 32), i === 4 ? wh : rd, -0.4, 0.83 + i * 0.62, 0);
   }
-  add(g, C(0.5, 0.45, 0.12, 32), dk, -0.4, 4.32, 0);
+  add(g, C(0.5, 0.46, 0.12, 32), dk, -0.4, 4.32, 0);
   railing(g, 0.5, -0.4, 4.38, 0, dk, 10, 0.14, 0.012);
   add(g, C(0.3, 0.3, 0.4, 24), lt, -0.4, 4.57, 0);
+  const lanternMullions: Array<readonly [[number, number, number], [number, number, number]]> = [];
+  for (let i = 0; i < 8; i++) {
+    const a = (i / 8) * Math.PI * 2;
+    const mx = -0.4 + 0.305 * Math.cos(a);
+    const mz = 0.305 * Math.sin(a);
+    lanternMullions.push([
+      [mx, 4.37, mz],
+      [mx, 4.77, mz],
+    ]);
+  }
+  cableBatch(g, lanternMullions, 0.012, dk);
   add(g, new THREE.ConeGeometry(0.38, 0.4, 24), rd, -0.4, 4.97, 0);
+  add(g, C(0.014, 0.018, 0.24, 6), dk, -0.4, 5.26, 0);
 
   // Authentic Cape Agulhas Southernmost Tip cairn + brass plaque + coastal boardwalk
   add(g, CB(0.52, 0.14, 0.52, 0.02), MStone('#686058', 0.94), 2.35, 0.54, 2.25);

@@ -114,26 +114,35 @@ export function createWebGPUCompat(webgpu: WebGPUModule, tsl: TSLModule): WebGPU
   }
 
   /**
-   * Globe ocean disc: a dark navy sphere with a fresnel limb. The GLSL version
-   * has no colour uniform, so the generic fallback rendered it as flat white.
+   * Globe ocean disc: sun-terminator shaded navy sphere with a fresnel limb.
    */
   function tryGlobeOcean(src: THREE.ShaderMaterial): THREE.Material | null {
     if (src.userData.citylitCompat !== 'globeOcean') return null;
     const facing = tsl.abs(tsl.dot(tsl.normalView, tsl.positionViewDirection));
     const limb = tsl.pow(tsl.float(1).sub(facing), 2.2);
     const night = uniformNumber(src, src.uniforms.uNight, 0);
+    const sunUniform = src.uniforms.uSunDir;
+    const sunInit =
+      sunUniform?.value instanceof THREE.Vector3
+        ? sunUniform.value.clone()
+        : new THREE.Vector3(0.55, 0.72, 0.42).normalize();
+    const sunDir = tsl.uniform(sunInit);
+    if (sunUniform) addLink(src, sunUniform, sunDir);
+    const sunTerm = tsl.smoothstep(-0.34, 0.68, tsl.dot(tsl.normalWorld, tsl.normalize(sunDir)));
+    const nightCol = tsl.vec3(0.024, 0.038, 0.064);
+    const dayCol = tsl.vec3(0.048, 0.078, 0.122);
     const material = new webgpu.MeshBasicNodeMaterial();
     material.colorNode = tsl
-      .vec3(0.043, 0.063, 0.094)
-      .add(tsl.vec3(0.018, 0.045, 0.085).mul(limb))
-      .mul(tsl.float(1).sub(night.mul(0.42)));
+      .mix(nightCol, dayCol, sunTerm.mul(tsl.float(1).sub(night.mul(0.55))))
+      .add(tsl.vec3(0.026, 0.068, 0.125).mul(limb).mul(sunTerm.mul(0.55).add(0.45)))
+      .mul(tsl.float(1).sub(night.mul(0.36)));
     material.side = src.side;
     material.depthWrite = src.depthWrite;
     material.fog = false;
     return material;
   }
 
-  /** Additive atmosphere rim of the globe, tinted by the animated uGlow vector. */
+  /** Additive atmosphere rim of the globe, tinted by the animated uGlow and sun crescent. */
   function tryGlobeAtmosphere(src: THREE.ShaderMaterial): THREE.Material | null {
     if (src.userData.citylitCompat !== 'globeAtmosphere') return null;
     const glowUniform = src.uniforms.uGlow;
@@ -143,12 +152,24 @@ export function createWebGPUCompat(webgpu: WebGPUModule, tsl: TSLModule): WebGPU
         : new THREE.Vector3(0.28, 0.55, 0.95);
     const glow = tsl.uniform(glowValue.clone());
     addLink(src, glowUniform, glow);
+    const sunUniform = src.uniforms.uSunDir;
+    const sunInit =
+      sunUniform?.value instanceof THREE.Vector3
+        ? sunUniform.value.clone()
+        : new THREE.Vector3(0.55, 0.72, 0.42).normalize();
+    const sunDir = tsl.uniform(sunInit);
+    if (sunUniform) addLink(src, sunUniform, sunDir);
     const facing = tsl.abs(tsl.dot(tsl.normalView, tsl.positionViewDirection));
     const rim = tsl.pow(tsl.float(1).sub(facing), 4);
     const night = uniformNumber(src, src.uniforms.uNight, 0);
+    const sunRim = tsl
+      .smoothstep(-0.28, 0.75, tsl.dot(tsl.normalWorld, tsl.normalize(sunDir)))
+      .mul(0.58)
+      .add(0.42);
+    const limbWeight = tsl.mix(sunRim, 0.85, night.mul(0.7));
     const material = new webgpu.MeshBasicNodeMaterial();
     material.colorNode = glow;
-    material.opacityNode = rim.mul(tsl.float(0.55).add(night.mul(0.3)));
+    material.opacityNode = rim.mul(tsl.float(0.55).add(night.mul(0.3))).mul(limbWeight);
     material.transparent = true;
     material.depthWrite = false;
     material.blending = THREE.AdditiveBlending;

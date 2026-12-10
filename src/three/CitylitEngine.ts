@@ -930,6 +930,9 @@ export class CitylitEngine {
       transparent: false,
       opacity: 1,
       side: THREE.DoubleSide,
+      polygonOffset: true,
+      polygonOffsetFactor: -1,
+      polygonOffsetUnits: -1,
     });
     this.ringMat.userData.i = 0.6;
     // The stand's trim: a thin glowing line around the cut block's top edge.
@@ -937,7 +940,7 @@ export class CitylitEngine {
     // cover it with a flat plate.
     const trimOuter = STAND_BLOCK_HALF;
     const trimInner = STAND_BLOCK_HALF - 0.07;
-    const trimY = 0.002;
+    const trimY = 0.014;
     const trimOuterPts: Array<[number, number]> = [
       [-trimOuter, -trimOuter],
       [trimOuter, -trimOuter],

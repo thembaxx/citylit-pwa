@@ -4782,11 +4782,16 @@ export function buildPlaceSlice(
   } else if (name === 'Table Mountain') {
     const heightAt = (x: number, z: number) => {
       const boxDist = Math.max(Math.abs(x * 1.15), Math.abs(z * 1.65));
-      const plateau = 1 - smoothstep(0.55, 1.15, boxDist);
+      const plateau = Math.min(1, smoothstep(1.14, 0.54, boxDist) * 1.08);
+      const gorge =
+        Math.exp(-Math.pow((x + 0.04) * 9.5, 2)) *
+        smoothstep(0.05, 0.44, z) *
+        smoothstep(1.06, 0.42, z) *
+        0.34;
       const devils =
         Math.exp(-Math.pow((x - 0.88) * 3.4, 2) - Math.pow((z + 0.35) * 3.4, 2)) * 0.42;
       const lions = Math.exp(-Math.pow((x + 0.92) * 3.5, 2) - Math.pow((z - 0.38) * 3.5, 2)) * 0.36;
-      return 0.78 + plateau * 1.16 + devils + lions + fbm2(x * 3, z * 3) * 0.07;
+      return 0.78 + plateau * 1.16 - gorge + devils + lions + fbm2(x * 3, z * 3) * 0.065;
     };
     terrainCfg = {
       strataTopColor: '#9c8b70',
@@ -4798,12 +4803,13 @@ export function buildPlaceSlice(
         else out.set('#466e2c');
       },
     };
-    maxTopY = 2.45;
+    maxTopY = 2.28;
     postDecorators.push((hFn) => {
       const stM = trackMat(new THREE.MeshStandardMaterial({ color: '#d8d0c2', roughness: 0.78 }));
       const roofStM = trackMat(
         new THREE.MeshStandardMaterial({ color: '#474f59', roughness: 0.72 })
       );
+      const cairnM = trackMat(new THREE.MeshStandardMaterial({ color: '#7a7060', roughness: 0.9 }));
       const cableM = trackMat(
         new THREE.MeshStandardMaterial({ color: '#3b3e44', roughness: 0.5, metalness: 0.65 })
       );
@@ -4817,8 +4823,8 @@ export function buildPlaceSlice(
       // Vertical sculpted sandstone buttress ribs along front northern cliffs (Twelve Apostles / Gorge)
       const buttresses = [
         [-0.48, 0.56, 0.16, 0.76, 0.14],
-        [-0.16, 0.58, 0.18, 0.82, 0.15],
-        [0.16, 0.58, 0.18, 0.82, 0.15],
+        [-0.18, 0.58, 0.16, 0.8, 0.14],
+        [0.18, 0.58, 0.16, 0.8, 0.14],
         [0.48, 0.55, 0.16, 0.74, 0.14],
         [-0.78, 0.32, 0.14, 0.52, 0.14],
         [0.78, 0.32, 0.14, 0.52, 0.14],
@@ -4835,6 +4841,16 @@ export function buildPlaceSlice(
         color: '#918068',
       }));
       addInstancedRocks(root, shared, buttresses, localMaterials);
+
+      // Maclear's Beacon summit stone cairn
+      const beaconY = hFn(0.56, -0.18);
+      const cairnBase = new THREE.Mesh(shared.cylinderGeo, cairnM);
+      cairnBase.scale.set(0.055, 0.065, 0.055);
+      cairnBase.position.set(0.56, beaconY + 0.032, -0.18);
+      const cairnCap = new THREE.Mesh(shared.coneGeo, cairnM);
+      cairnCap.scale.set(0.044, 0.045, 0.044);
+      cairnCap.position.set(0.56, beaconY + 0.085, -0.18);
+      root.add(cairnBase, cairnCap);
 
       const station = new THREE.Mesh(shared.boxGeo, stM);
       station.scale.set(0.22, 0.085, 0.14);
@@ -4867,19 +4883,18 @@ export function buildPlaceSlice(
       gondolaB.scale.set(0.034, 0.04, 0.034);
       root.add(gondolaA, gondolaB);
 
-      // Iconic Table Mountain "tablecloth" cloud blanket spilling over the plateau.
-      // Instanced soft puffs share the volumetric cloud shader for a cohesive read.
+      // Iconic Table Mountain "tablecloth" cloud blanket spilling over the northern plateau rim.
       const tableclothPuffs = [];
-      for (let p = 0; p < 11; p++) {
-        const px = -0.62 + p * 0.125;
-        const pz = 0.05 + Math.sin(p * 1.35) * 0.13 + (p % 2) * 0.12;
-        const spill = Math.max(0, Math.abs(px) - 0.32);
+      for (let p = 0; p < 12; p++) {
+        const px = -0.64 + p * 0.118;
+        const pz = 0.1 + Math.sin(p * 1.35) * 0.14 + (p % 2) * 0.12;
+        const spill = Math.max(0, Math.abs(px) - 0.3);
         tableclothPuffs.push({
           x: px,
-          y: 2.05 - spill * 0.22 + Math.sin(p * 2.1) * 0.014,
+          y: 2.02 - spill * 0.24 + Math.sin(p * 2.1) * 0.014,
           z: pz,
           sx: 0.175 + (p % 3) * 0.018,
-          sy: 0.085 + (p % 2) * 0.012,
+          sy: 0.082 + (p % 2) * 0.012,
           sz: 0.16 + (p % 4) * 0.012,
           phase: 2.6 + p * 0.43,
         });
@@ -4890,12 +4905,12 @@ export function buildPlaceSlice(
 
       const clothPlume = addLocalMistPlume(
         0.02,
-        2.06,
-        0.22,
+        2.02,
+        0.26,
         2.1,
         0.85,
         '#f6faff',
-        0.62,
+        0.6,
         -0.95,
         0.15
       );
@@ -4937,7 +4952,7 @@ export function buildPlaceSlice(
           p0y + (p1y - p0y) * uB - 0.03,
           p0z + (p1z - p0z) * uB
         );
-        clothPlume.position.z = 0.22 + Math.sin(t * 0.35) * 0.08;
+        clothPlume.position.z = 0.26 + Math.sin(t * 0.35) * 0.08;
       });
     });
   } else if (name === 'Three Rondavels') {
@@ -4961,26 +4976,47 @@ export function buildPlaceSlice(
     maxTopY = 2.35;
     postDecorators.push((hFn) => {
       const rockM = trackMat(new THREE.MeshStandardMaterial({ color: '#b5613b', roughness: 0.88 }));
+      const ledgeM = trackMat(new THREE.MeshStandardMaterial({ color: '#9c5232', roughness: 0.9 }));
       const capM = trackMat(new THREE.MeshStandardMaterial({ color: '#45752a', roughness: 0.9 }));
+      // Stepped quartzite Rondavel cliff drums + vegetated domed hut crowns
       [
-        [-0.65, -0.35, 0.22, 0.76],
+        [-0.64, -0.35, 0.22, 0.76],
         [0.0, -0.45, 0.25, 0.9],
-        [0.65, -0.25, 0.2, 0.72],
+        [0.64, -0.25, 0.2, 0.72],
       ].forEach(([rx, rz, rr, rh]) => {
         const y = hFn(rx, rz);
+        const talus = new THREE.Mesh(shared.cylinderGeo, ledgeM);
+        talus.scale.set(rr * 1.24, rh * 0.26, rr * 1.24);
+        talus.position.set(rx, y + rh * 0.12, rz);
         const col = new THREE.Mesh(shared.cylinderGeo, rockM);
         col.scale.set(rr, rh, rr);
-        col.position.set(rx, y + rh * 0.42, rz);
+        col.position.set(rx, y + rh * 0.44, rz);
         col.castShadow = true;
-        const cap = new THREE.Mesh(shared.coneGeo, capM);
-        cap.scale.set(rr * 1.12, rh * 0.36, rr * 1.12);
-        cap.position.set(rx, y + rh * 0.96, rz);
-        root.add(col, cap);
+        const shoulder = new THREE.Mesh(shared.cylinderGeo, ledgeM);
+        shoulder.scale.set(rr * 1.07, rh * 0.13, rr * 1.07);
+        shoulder.position.set(rx, y + rh * 0.84, rz);
+        const cap = new THREE.Mesh(shared.sphereGeo, capM);
+        cap.scale.set(rr * 1.1, rh * 0.28, rr * 1.1);
+        cap.position.set(rx, y + rh * 0.94, rz);
+        const apex = new THREE.Mesh(shared.coneGeo, capM);
+        apex.scale.set(rr * 0.42, rh * 0.16, rr * 0.42);
+        apex.position.set(rx, y + rh * 1.18, rz);
+        root.add(talus, col, shoulder, cap, apex);
       });
+
+      // Mapjaneng ("The Chief") flat-topped quartzite cliff buttress beside the rondavels
+      const chiefY = hFn(-0.96, -0.18);
+      const chiefBase = new THREE.Mesh(shared.boxGeo, ledgeM);
+      chiefBase.scale.set(0.32, 0.56, 0.28);
+      chiefBase.position.set(-0.96, chiefY + 0.24, -0.18);
+      const chiefCap = new THREE.Mesh(shared.boxGeo, capM);
+      chiefCap.scale.set(0.34, 0.065, 0.3);
+      chiefCap.position.set(-0.96, chiefY + 0.54, -0.18);
+      root.add(chiefBase, chiefCap);
 
       // Canyon cliff crags + Blyde River lookout platform + gorge trees
       const canyonRocks = [
-        [-0.95, 0.08, 0.22],
+        [-0.95, 0.14, 0.22],
         [0.95, 0.12, 0.21],
         [-0.32, 0.22, 0.17],
         [0.34, 0.18, 0.18],
@@ -5053,6 +5089,7 @@ export function buildPlaceSlice(
     maxTopY = 1.78;
     postDecorators.push((hFn) => {
       const damM = trackMat(new THREE.MeshStandardMaterial({ color: '#d4d0c5', roughness: 0.72 }));
+      const deckM = trackMat(new THREE.MeshStandardMaterial({ color: '#4c525c', roughness: 0.82 }));
       const spillM = trackMat(
         new THREE.MeshStandardMaterial({
           color: '#e5f8ff',
@@ -5061,22 +5098,61 @@ export function buildPlaceSlice(
           roughness: 0.28,
         })
       );
-      for (let i = -4; i <= 4; i++) {
-        const a = i * 0.16;
-        const seg = new THREE.Mesh(shared.boxGeo, damM);
-        seg.scale.set(0.24, 0.46, 0.12);
-        seg.position.set(Math.sin(a) * 0.95, 0.92, 0.12 - Math.cos(a) * 0.18);
-        seg.rotation.y = -a;
-        seg.castShadow = true;
-        root.add(seg);
-        if (Math.abs(i) <= 2) {
-          const pier = new THREE.Mesh(shared.boxGeo, damM);
-          pier.scale.set(0.05, 0.52, 0.16);
-          pier.position.set(Math.sin(a) * 0.95, 0.95, 0.12 - Math.cos(a) * 0.18);
-          pier.rotation.y = -a;
-          root.add(pier);
-        }
+
+      // Continuous parabolic double-curvature concrete arch dam wall + roadway crest
+      const archShape = new THREE.Shape();
+      const archSteps = 20;
+      for (let i = 0; i <= archSteps; i++) {
+        const a = -0.74 + (i / archSteps) * 1.48;
+        const x = Math.sin(a) * 1.18;
+        const y = -0.14 + Math.cos(a) * 0.24;
+        if (i === 0) archShape.moveTo(x, y);
+        else archShape.lineTo(x, y);
       }
+      for (let i = archSteps; i >= 0; i--) {
+        const a = -0.74 + (i / archSteps) * 1.48;
+        const x = Math.sin(a) * 1.06;
+        const y = -0.14 + Math.cos(a) * 0.12;
+        archShape.lineTo(x, y);
+      }
+      archShape.closePath();
+
+      const damWallGeo = new THREE.ExtrudeGeometry(archShape, {
+        depth: 0.46,
+        bevelEnabled: true,
+        bevelThickness: 0.01,
+        bevelSize: 0.008,
+        bevelSegments: 1,
+      });
+      damWallGeo.rotateX(-Math.PI / 2);
+      localGeometries.push(damWallGeo);
+      const damWall = new THREE.Mesh(damWallGeo, damM);
+      damWall.position.set(0, 0.7, 0.04);
+      damWall.castShadow = true;
+      damWall.receiveShadow = true;
+      root.add(damWall);
+
+      const damRoadGeo = new THREE.ExtrudeGeometry(archShape, {
+        depth: 0.025,
+        bevelEnabled: false,
+      });
+      damRoadGeo.rotateX(-Math.PI / 2);
+      localGeometries.push(damRoadGeo);
+      const damRoad = new THREE.Mesh(damRoadGeo, deckM);
+      damRoad.position.set(0, 1.17, 0.04);
+      root.add(damRoad);
+
+      // Spillway sluice buttress piers across center crest
+      for (let i = -2; i <= 2; i++) {
+        const a = i * 0.16;
+        const pier = new THREE.Mesh(shared.boxGeo, damM);
+        pier.scale.set(0.055, 0.52, 0.18);
+        pier.position.set(Math.sin(a) * 1.12, 0.96, 0.04 - Math.cos(a) * 0.18);
+        pier.rotation.y = -a;
+        pier.castShadow = true;
+        root.add(pier);
+      }
+
       const spill = new THREE.Mesh(shared.boxGeo, spillM);
       spill.scale.set(0.55, 0.34, 0.08);
       spill.position.set(0, 0.88, 0.14);

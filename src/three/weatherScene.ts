@@ -812,7 +812,6 @@ export function createWeatherScene(scene: THREE.Scene): WeatherSceneController {
   const setSkyCloudsEnabled = (enabled: boolean) => {
     skyCloudsEnabled = enabled;
     skyMat.uniforms.uSkyClouds.value = enabled ? 1 : 0;
-    skyDome.visible = enabled;
   };
 
   const update: WeatherSceneController['update'] = (
@@ -860,7 +859,7 @@ export function createWeatherScene(scene: THREE.Scene): WeatherSceneController {
       }
     }
 
-    skyDome.visible = wStudio < 0.995 && skyCloudsEnabled;
+    skyDome.visible = wStudio < 0.995;
     const k = motionScale === 0 ? 1 : 1 - Math.exp(-safeDt * 1.8);
     const sk = motionScale === 0 ? 1 : 1 - Math.exp(-safeDt * 0.55);
     current.sky.lerp(target.sky, k);

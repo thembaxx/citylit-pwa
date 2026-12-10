@@ -368,20 +368,20 @@ export function salt(): THREE.Group {
   bay.rotation.x = -0.35;
   const shutterFlange = add(en, CB(0.92, 1.78, 0.06, 0.015), alu, 0, 2.48, 1.38);
   shutterFlange.rotation.x = -0.35;
-  // 37-segment axial hexagonal primary mirror honeycomb inside the open bay
+  // 91-segment axial hexagonal primary mirror honeycomb inside the open bay
   const hexT: InstanceTransform[] = [];
-  for (let row = -3; row <= 3; row++) {
-    for (let col = -3; col <= 3; col++) {
-      if (Math.abs(row + col) > 3) continue;
+  for (let row = -5; row <= 5; row++) {
+    for (let col = -5; col <= 5; col++) {
+      if (Math.abs(row + col) > 5) continue;
       hexT.push({
-        x: (col + row * 0.5) * 0.088,
-        y: 2.02 + row * 0.076,
-        z: 1.4 - row * 0.026,
+        x: (col + row * 0.5) * 0.058,
+        y: 2.18 + row * 0.05,
+        z: 1.4 - row * 0.018,
         rx: Math.PI / 2 - 0.35,
       });
     }
   }
-  instancedMeshes(en, C(0.044, 0.044, 0.02, 6), mir, hexT);
+  instancedMeshes(en, C(0.028, 0.028, 0.016, 6), mir, hexT);
   // Suspended steel tracker payload tripod above primary mirror
   cableBatch(
     en,

@@ -101,17 +101,17 @@ export function createGlobeScene(
   const group = new THREE.Group();
   group.visible = false;
 
-  // Ocean sphere with a gentle Fresnel limb so the disc reads as a lit globe.
+  const sunDirUniform = { value: new THREE.Vector3(0.55, 0.72, 0.42).normalize() };
+
+  // Ocean sphere with sun-terminator shading, specular glint, and Fresnel limb.
   const oceanMat = new THREE.ShaderMaterial({
-    uniforms: { uNight: { value: 0 } },
+    uniforms: { uNight: { value: 0 }, uSunDir: sunDirUniform },
     vertexShader:
-      'varying vec3 N,V;void main(){N=normalize(normalMatrix*normal);vec4 p=modelViewMatrix*vec4(position,1.);V=normalize(-p.xyz);gl_Position=projectionMatrix*p;}',
+      'varying vec3 N,V,W,WV;void main(){N=normalize(normalMatrix*normal);vec4 wp=modelMatrix*vec4(position,1.);W=normalize((modelMatrix*vec4(position,0.)).xyz);WV=normalize(cameraPosition-wp.xyz);vec4 p=modelViewMatrix*vec4(position,1.);V=normalize(-p.xyz);gl_Position=projectionMatrix*p;}',
     fragmentShader:
-      'uniform float uNight;varying vec3 N,V;void main(){float f=pow(1.-abs(dot(N,V)),2.2);vec3 base=vec3(.043,.063,.094);vec3 col=base+vec3(.018,.045,.085)*f;col*=1.0-uNight*.42;gl_FragColor=vec4(col,1.);}',
+      'uniform float uNight;uniform vec3 uSunDir;varying vec3 N,V,W,WV;void main(){vec3 nrm=normalize(N);vec3 viewV=normalize(V);vec3 wn=normalize(W);vec3 wv=normalize(WV);vec3 sd=normalize(uSunDir);float f=pow(1.-abs(dot(nrm,viewV)),2.2);float sunTerm=smoothstep(-.34,.68,dot(wn,sd));vec3 hVec=normalize(sd+wv);float spec=pow(max(dot(wn,hVec),0.),48.)*sunTerm*(1.-uNight*.78);vec3 nightCol=vec3(.024,.038,.064);vec3 dayCol=vec3(.048,.078,.122);vec3 col=mix(nightCol,dayCol,sunTerm*(1.-uNight*.55));col+=vec3(.026,.068,.125)*f*(.45+.55*sunTerm);col+=vec3(.55,.72,.92)*spec*.24;col*=1.-uNight*.36;gl_FragColor=vec4(col,1.);}',
   });
-  // Globe materials have no colour uniforms, so the WebGPU adapter cannot
-  // infer a stand-in colour and would draw the ocean/limb flat white. Tag them
-  // so webgpuCompat can rebuild the ocean disc and its rim glow in TSL.
+  // Globe materials have custom uniforms, so webgpuCompat mirrors them in TSL.
   oceanMat.userData.citylitCompat = 'globeOcean';
   const sphere = new THREE.Mesh(
     new THREE.SphereGeometry(
@@ -123,8 +123,7 @@ export function createGlobeScene(
   );
   group.add(sphere);
 
-  // Tighter glow atmosphere rim. The glow color is a uniform so the
-  // sunset/dawn tint can sweep it during the day (see update()).
+  // Tighter glow atmosphere rim weighted toward the sunward crescent.
   const atmosphereMat = new THREE.ShaderMaterial({
     side: THREE.BackSide,
     transparent: true,
@@ -133,11 +132,12 @@ export function createGlobeScene(
     uniforms: {
       uGlow: { value: new THREE.Vector3(0.28, 0.55, 0.95) },
       uNight: { value: 0 },
+      uSunDir: sunDirUniform,
     },
     vertexShader:
-      'varying vec3 N,V;void main(){N=normalize(normalMatrix*normal);vec4 p=modelViewMatrix*vec4(position,1.);V=normalize(-p.xyz);gl_Position=projectionMatrix*p;}',
+      'varying vec3 N,V,W;void main(){N=normalize(normalMatrix*normal);W=normalize((modelMatrix*vec4(position,0.)).xyz);vec4 p=modelViewMatrix*vec4(position,1.);V=normalize(-p.xyz);gl_Position=projectionMatrix*p;}',
     fragmentShader:
-      'uniform vec3 uGlow;uniform float uNight;varying vec3 N,V;void main(){float a=1.-abs(dot(N,V));float f=a*a*a*a;gl_FragColor=vec4(uGlow,f*(.55+.3*uNight));}',
+      'uniform vec3 uGlow;uniform float uNight;uniform vec3 uSunDir;varying vec3 N,V,W;void main(){float a=1.-abs(dot(normalize(N),normalize(V)));float f=a*a*a*a;float sunRim=.42+.58*smoothstep(-.28,.75,dot(normalize(W),normalize(uSunDir)));float limbWeight=mix(sunRim,.85,uNight*.7);gl_FragColor=vec4(uGlow,f*(.55+.3*uNight)*limbWeight);}',
   });
   atmosphereMat.userData.citylitCompat = 'globeAtmosphere';
   const atmosphere = new THREE.Mesh(
@@ -150,30 +150,48 @@ export function createGlobeScene(
   );
   group.add(atmosphere);
 
-  // Deterministic starfield backdrop
-  const buildStarPositions = (count: number): number[] => {
+  // Deterministic spectral starfield backdrop
+  const starPalette = [
+    new THREE.Color('#cfe2ff'),
+    new THREE.Color('#f7f4ec'),
+    new THREE.Color('#ffd49e'),
+    new THREE.Color('#9bc0f5'),
+  ];
+  const buildStarFieldAttrs = (count: number) => {
     const rand = mulberry32(0x5a17c1);
-    const pos: number[] = [];
+    const positions = new Float32Array(count * 3);
+    const colors = new Float32Array(count * 3);
     for (let i = 0; i < count; i++) {
       const a = rand() * 6.283;
       const z = rand() * 2 - 1;
       const r = Math.sqrt(1 - z * z);
-      pos.push(r * Math.cos(a) * 35, z * 35, r * Math.sin(a) * 35);
+      const dist = 35 + rand() * 11;
+      positions[i * 3] = r * Math.cos(a) * dist;
+      positions[i * 3 + 1] = z * dist;
+      positions[i * 3 + 2] = r * Math.sin(a) * dist;
+
+      const tint = starPalette[Math.floor(rand() * starPalette.length)];
+      const lum = 0.45 + 0.55 * Math.pow(rand(), 0.7);
+      colors[i * 3] = tint.r * lum;
+      colors[i * 3 + 1] = tint.g * lum;
+      colors[i * 3 + 2] = tint.b * lum;
     }
-    return pos;
+    return { positions, colors };
   };
-  const starCountFor = (d: number) => Math.max(180, Math.round(600 * d));
+  const starCountFor = (d: number) => Math.max(180, Math.round(620 * d));
+  const initialStars = buildStarFieldAttrs(starCountFor(detail));
+  const starGeo = new THREE.BufferGeometry();
+  starGeo.setAttribute('position', new THREE.BufferAttribute(initialStars.positions, 3));
+  starGeo.setAttribute('color', new THREE.BufferAttribute(initialStars.colors, 3));
   const starField = new THREE.Points(
-    new THREE.BufferGeometry().setAttribute(
-      'position',
-      new THREE.Float32BufferAttribute(buildStarPositions(starCountFor(detail)), 3)
-    ),
+    starGeo,
     new THREE.PointsMaterial({
-      color: '#9ab4e0',
-      size: 0.14,
+      color: '#ffffff',
+      vertexColors: true,
+      size: 0.16,
       map: getSoftTexture(),
       transparent: true,
-      opacity: 0.7,
+      opacity: 0.78,
       depthWrite: false,
     })
   );
@@ -395,28 +413,70 @@ export function createGlobeScene(
   );
   fitLabels();
 
-  // Pulsing landmark pins
+  // Multi-part damped landmark pins (orb + stem + tangent surface halo ring)
+  const visitTintColor = new THREE.Color('#7dffb0');
+  const zAxis = new THREE.Vector3(0, 0, 1);
+  const pinNormalTmp = new THREE.Vector3();
   const pinGeo = new THREE.SphereGeometry(0.022, 10, 8);
+  const pinHaloGeo = new THREE.RingGeometry(0.028, 0.044, 20);
+  const pinStemGeo = new THREE.CylinderGeometry(0.004, 0.004, 0.036, 6);
+  pinStemGeo.rotateX(Math.PI / 2);
   const pinSuppressed: boolean[] = new Array(LANDMARKS.length).fill(false);
+  const pinScales = new Float32Array(LANDMARKS.length).fill(1);
+  const pinHalos: THREE.Mesh[] = [];
+  const pinStems: THREE.Mesh[] = [];
   const pins: THREE.Mesh[] = LANDMARKS.map((lm, i) => {
     const pin = new THREE.Mesh(
       pinGeo,
       new THREE.MeshBasicMaterial({ color: '#ffcf6a', transparent: true, opacity: 1 })
     );
-    const pos = latLonToVec3(lm.coords[0], lm.coords[1], GLOBE_RADIUS + 0.05);
+    const pos = latLonToVec3(lm.coords[0], lm.coords[1], GLOBE_RADIUS + 0.056);
     pin.position.copy(pos);
     pin.userData = { i, p: i * 0.7 };
     group.add(pin);
+
+    pinNormalTmp.copy(pos).normalize();
+
+    const halo = new THREE.Mesh(
+      pinHaloGeo,
+      new THREE.MeshBasicMaterial({
+        color: '#ffcf6a',
+        transparent: true,
+        opacity: 0.42,
+        side: THREE.DoubleSide,
+        depthWrite: false,
+      })
+    );
+    halo.position.copy(pinNormalTmp).multiplyScalar(GLOBE_RADIUS + 0.024);
+    halo.quaternion.setFromUnitVectors(zAxis, pinNormalTmp);
+    group.add(halo);
+    pinHalos.push(halo);
+
+    const stem = new THREE.Mesh(
+      pinStemGeo,
+      new THREE.MeshBasicMaterial({
+        color: '#e8c474',
+        transparent: true,
+        opacity: 0.6,
+        depthWrite: false,
+      })
+    );
+    stem.position.copy(pinNormalTmp).multiplyScalar(GLOBE_RADIUS + 0.036);
+    stem.quaternion.setFromUnitVectors(zAxis, pinNormalTmp);
+    group.add(stem);
+    pinStems.push(stem);
+
     return pin;
   });
 
-  const visitTintColor = new THREE.Color('#7dffb0');
-  const zAxis = new THREE.Vector3(0, 0, 1);
-
   const refreshPinColors = (visited: Set<number>) => {
     for (let idx = 0; idx < pins.length; idx++) {
-      const mat = pins[idx].material as THREE.MeshBasicMaterial;
-      mat.color.set(visited.has(idx) ? '#7dffb0' : '#ffcf6a');
+      const hex = visited.has(idx) ? '#7dffb0' : '#ffcf6a';
+      (pins[idx].material as THREE.MeshBasicMaterial).color.set(hex);
+      (pinHalos[idx].material as THREE.MeshBasicMaterial).color.set(hex);
+      (pinStems[idx].material as THREE.MeshBasicMaterial).color.set(
+        visited.has(idx) ? '#55d88a' : '#e8c474'
+      );
     }
     // Tint each province towards green in proportion to how many of its
     // landmarks have been visited — a subtle completion heat-map on the globe.
@@ -429,11 +489,19 @@ export function createGlobeScene(
 
   const routeGroup = new THREE.Group();
   group.add(routeGroup);
-  const routeLines: Array<{ mat: THREE.LineBasicMaterial; phase: number }> = [];
+  const routeTubes: Array<{ mat: THREE.MeshBasicMaterial; phase: number }> = [];
+  const routeBeads: Array<{
+    mesh: THREE.Mesh;
+    mat: THREE.MeshBasicMaterial;
+    curve: THREE.CatmullRomCurve3;
+    phase: number;
+  }> = [];
   const routeRings: THREE.Mesh[] = [];
+  const routeBeadPos = new THREE.Vector3();
 
   const clearRouteVisuals = () => {
-    routeLines.length = 0;
+    routeTubes.length = 0;
+    routeBeads.length = 0;
     routeRings.length = 0;
     while (routeGroup.children.length > 0) {
       const child = routeGroup.children[0];
@@ -486,15 +554,29 @@ export function createGlobeScene(
           const elev = GLOBE_RADIUS + 0.04 + Math.sin(t * Math.PI) * arcLift;
           pts.push(dir.multiplyScalar(elev));
         }
-        const lineGeo = new THREE.BufferGeometry().setFromPoints(pts);
-        const lineMat = new THREE.LineBasicMaterial({
+        const curve = new THREE.CatmullRomCurve3(pts);
+        const tubeGeo = new THREE.TubeGeometry(curve, 32, 0.011, 6, false);
+        const tubeMat = new THREE.MeshBasicMaterial({
           color: baseCol,
           transparent: true,
-          opacity: 0.85,
+          opacity: 0.82,
+          depthWrite: false,
         });
-        const line = new THREE.Line(lineGeo, lineMat);
-        routeGroup.add(line);
-        routeLines.push({ mat: lineMat, phase: i * 0.6 });
+        const tube = new THREE.Mesh(tubeGeo, tubeMat);
+        routeGroup.add(tube);
+        routeTubes.push({ mat: tubeMat, phase: i * 0.6 });
+
+        const beadGeo = new THREE.SphereGeometry(0.025, 10, 8);
+        const beadMat = new THREE.MeshBasicMaterial({
+          color: '#fff6dc',
+          transparent: true,
+          opacity: 0.95,
+          depthWrite: false,
+        });
+        const bead = new THREE.Mesh(beadGeo, beadMat);
+        bead.position.copy(pts[0]);
+        routeGroup.add(bead);
+        routeBeads.push({ mesh: bead, mat: beadMat, curve, phase: (i - 1) * 0.28 });
       }
     }
   };
@@ -623,7 +705,7 @@ export function createGlobeScene(
 
   const update = (
     dt: number,
-    _elapsed: number,
+    elapsed: number,
     motionScale: number,
     keyLight?: THREE.DirectionalLight,
     nightWeight = 0
@@ -707,23 +789,58 @@ export function createGlobeScene(
     }
 
     declutterPins();
+    const safeDtPins = Math.max(0, dt);
     for (let idx = 0; idx < pins.length; idx++) {
       const pin = pins[idx];
-      const suppressed = pinSuppressed[idx] && hoveredPinIdx !== idx;
-      pin.scale.setScalar(hoveredPinIdx === idx ? 1.35 : suppressed ? 0.6 : 1);
-      (pin.material as THREE.MeshBasicMaterial).opacity = suppressed ? 0.5 : 1;
+      const halo = pinHalos[idx];
+      const stem = pinStems[idx];
+      const hovered = hoveredPinIdx === idx;
+      const suppressed = pinSuppressed[idx] && !hovered;
+      const targetScale = hovered ? 1.45 : suppressed ? 0.62 : 1;
+      const s =
+        motionScale === 0
+          ? targetScale
+          : THREE.MathUtils.damp(pinScales[idx], targetScale, 12, safeDtPins);
+      pinScales[idx] = s;
+      pin.scale.setScalar(s);
+      (pin.material as THREE.MeshBasicMaterial).opacity = suppressed ? 0.48 : 1;
+      const haloScale = hovered
+        ? 1.42 + 0.14 * Math.sin(elapsed * 4.2) * motionScale
+        : suppressed
+          ? 0.65
+          : 1;
+      halo.scale.setScalar(haloScale);
+      (halo.material as THREE.MeshBasicMaterial).opacity = hovered
+        ? 0.88
+        : suppressed
+          ? 0.16
+          : 0.42;
+      (stem.material as THREE.MeshBasicMaterial).opacity = hovered ? 0.92 : suppressed ? 0.25 : 0.6;
     }
 
-    // Animate active route arcs & stop rings
-    for (let i = 0; i < routeLines.length; i++) {
-      routeLines[i].mat.opacity = 0.78;
+    // Animate active route tubes, traveling pulse beads, and stop rings
+    for (let i = 0; i < routeTubes.length; i++) {
+      routeTubes[i].mat.opacity =
+        0.74 + 0.12 * Math.sin(elapsed * 2.2 + routeTubes[i].phase) * motionScale;
+    }
+    for (let i = 0; i < routeBeads.length; i++) {
+      const b = routeBeads[i];
+      const t = motionScale === 0 ? 0.5 : (((elapsed * 0.42 + b.phase) % 1) + 1) % 1;
+      b.curve.getPointAt(t, routeBeadPos);
+      b.mesh.position.copy(routeBeadPos);
+      b.mat.opacity = Math.sin(t * Math.PI) * 0.95;
     }
     for (let i = 0; i < routeRings.length; i++) {
-      routeRings[i].scale.setScalar(1);
+      const ring = routeRings[i];
+      const phase = (ring.userData.phase as number) || 0;
+      const pulse = 1 + 0.14 * Math.sin(elapsed * 2.8 + phase) * motionScale;
+      ring.scale.setScalar(pulse);
     }
 
-    // Warm the globe's rim with the sun direction: cool at day, amber as the
-    // sun drops — the same key light weather drives, so the sweep shows up.
+    // Warm the globe's rim and ocean terminator with the key light's sun direction.
+    if (keyLight && keyLight.position.lengthSq() > 1e-4) {
+      sunDirUniform.value.copy(keyLight.position).normalize();
+    }
     const sunAlt = keyLight ? THREE.MathUtils.clamp(keyLight.position.y / 34, -0.35, 0.9) : 0.5;
     const duskBlend = THREE.MathUtils.clamp(
       THREE.MathUtils.mapLinear(sunAlt, 0.1, -0.3, 0, 1),
@@ -860,10 +977,11 @@ export function createGlobeScene(
       );
     });
     starField.geometry.dispose();
-    starField.geometry = new THREE.BufferGeometry().setAttribute(
-      'position',
-      new THREE.Float32BufferAttribute(buildStarPositions(starCountFor(detail)), 3)
-    );
+    const rebuiltStars = buildStarFieldAttrs(starCountFor(detail));
+    const rebuiltStarGeo = new THREE.BufferGeometry();
+    rebuiltStarGeo.setAttribute('position', new THREE.BufferAttribute(rebuiltStars.positions, 3));
+    rebuiltStarGeo.setAttribute('color', new THREE.BufferAttribute(rebuiltStars.colors, 3));
+    starField.geometry = rebuiltStarGeo;
   };
 
   const dispose = () => {
