@@ -3626,48 +3626,129 @@ export function constitutionHill(): THREE.Group {
   const g = new THREE.Group();
   const sandstone = MStone('#927c63', 0.88);
   const paleStone = MStone('#c0aa88', 0.82);
+  const brick = MStone('#8e4d3a', 0.88);
   const concrete = M('#81796a', 0.84);
+  const timber = MWood('#825b38', 0.78);
   const glass = MGlass('#527987', 0.34, 0.48);
   const courtLight = MPlaster('#c5b89e', 0.76);
 
-  // The old prison's heavy perimeter walls and watchtowers.
-  add(g, CB(8.2, 1.5, 0.38, 0.04), sandstone, 0, 1.25, -3.5);
-  add(g, CB(0.38, 1.5, 6.8, 0.04), sandstone, -3.9, 1.25, 0);
-  add(g, CB(0.38, 1.5, 6.8, 0.04), sandstone, 3.9, 1.25, 0);
+  // Hilltop sandstone plinth & paved Constitution Square forecourt
+  add(g, CB(10.0, 0.36, 8.8, 0.06), concrete, 0, 0.18, 0);
+  add(g, CB(9.4, 0.08, 8.2, 0.03), MWet('#b4a284', 0.86, 0.14, 0.04, 'stone'), 0, 0.38, 0);
+
+  // The Old Fort & Number Four brick perimeter walls with recessed arched prison colonnade
+  add(g, CB(8.2, 1.45, 0.4, 0.04), sandstone, 0, 1.12, -3.45);
+  add(g, CB(0.4, 1.45, 6.6, 0.04), sandstone, -3.9, 1.12, -0.15);
+  add(g, CB(0.4, 1.45, 6.6, 0.04), sandstone, 3.9, 1.12, -0.15);
+  for (let i = -3; i <= 3; i++) {
+    facadeWindow(g, {
+      x: i * 1.05,
+      y: 1.05,
+      z: -3.23,
+      width: 0.48,
+      height: 0.78,
+      depth: 0.1,
+      frame: '#6b5a47',
+      glass: '#26292d',
+    });
+  }
   for (const x of [-3.7, 3.7]) {
-    add(g, CB(0.82, 2.7, 0.82, 0.06), paleStone, x, 2.55, -3.15);
-    add(g, CB(1.0, 0.2, 1.0, 0.04), concrete, x, 4.0, -3.15);
+    add(g, CB(0.86, 2.5, 0.86, 0.06), paleStone, x, 1.65, -3.15);
+    add(g, CB(1.04, 0.18, 1.04, 0.04), brick, x, 2.95, -3.15);
+    add(g, C(0.08, 0.46, 0.32, 4), M('#5a7c68', 0.48, 0.36), x, 3.2, -3.15).rotation.y =
+      Math.PI / 4;
   }
-  // Modern Constitutional Court: low, warm-toned public hall with a glazed entry.
-  add(g, CB(4.6, 1.75, 3.2, 0.08), courtLight, 0.2, 1.0, 1.15);
-  add(g, CB(3.2, 1.15, 0.16, 0.02), glass, 0.2, 1.05, -0.48);
-  add(g, CB(4.9, 0.18, 3.45, 0.03), sandstone, 0.2, 1.97, 1.15);
-  for (let i = 0; i < 5; i++) {
-    add(g, CB(0.055, 1.35, 0.055, 0.005), M('#75634e', 0.72), -1.45 + i * 0.8, 1.05, -0.56);
+
+  // Great African Steps ascending brick passage linking Number Four to the Constitutional Court
+  for (let s = 0; s < 6; s++) {
+    add(g, CB(1.35, 0.08, 0.5, 0.01), brick, -2.55, 0.44 + s * 0.065, 2.2 - s * 0.48);
   }
+  add(g, CB(0.18, 0.95, 3.0, 0.02), brick, -3.28, 0.86, 0.95);
+
+  // Modern Constitutional Court: luminous glazed hall, cantilevered roof slab & slanted timber columns
+  add(g, CB(4.6, 1.68, 3.2, 0.08), courtLight, 0.35, 1.24, 1.15);
+  add(g, CB(3.3, 1.15, 0.16, 0.02), glass, 0.35, 1.28, -0.46);
+  add(g, CB(5.05, 0.18, 3.55, 0.03), sandstone, 0.35, 2.18, 1.15);
+  add(g, CB(3.6, 0.24, 0.65, 0.02), glass, 0.35, 2.34, 1.15);
+  for (let i = 0; i < 6; i++) {
+    const col = add(g, CB(0.08, 1.65, 0.08, 0.01), timber, -1.35 + i * 0.68, 1.26, -0.66);
+    col.rotation.z = (i % 2 === 0 ? 1 : -1) * 0.08;
+  }
+  const chSign = interpretiveSign('#d8a64a', ['CONSTITUTION', 'HILL']);
+  chSign.position.set(2.4, 0.42, 3.2);
+  chSign.scale.setScalar(0.32);
+  g.add(chSign);
+  addStreetLampSet(g, [
+    {
+      x: -1.65,
+      y: 0.42,
+      z: -0.95,
+      kind: 'bollard',
+      scale: 0.85,
+      color: '#ffd990',
+      poolRadius: 0.9,
+    },
+    { x: 0.35, y: 0.42, z: -0.95, kind: 'bollard', scale: 0.85, color: '#ffd990', poolRadius: 0.9 },
+    { x: 2.35, y: 0.42, z: -0.95, kind: 'bollard', scale: 0.85, color: '#ffd990', poolRadius: 0.9 },
+  ]);
   return g;
 }
 
 export function captureSite(): THREE.Group {
   const g = new THREE.Group();
   const grass = M('#7c8650', 0.96);
-  const steel = M('#44494a', 0.66, 0.58);
-  const bronze = M('#594b39', 0.76);
+  const steel = M('#3b3f42', 0.56, 0.62);
+  const pathStone = MWet('#948772', 0.86, 0.14, 0.04, 'stone');
   add(g, C(4.8, 5.2, 0.24, 64), grass, 0, 0.12, 0);
-  add(g, CB(3.5, 0.22, 1.0, 0.04), MStone('#837763', 0.84), 0, 0.25, -0.7);
-  // Fifty slender uprights evoke the aligned steel columns of the memorial.
-  const colT: InstanceTransform[] = [];
-  for (let i = 0; i < 50; i++) {
-    const x = -2.6 + (i % 10) * 0.58;
-    const row = Math.floor(i / 10);
-    const z = -2.2 + row * 0.72;
-    const height = 1.2 + ((i * 17) % 13) * 0.12;
-    colT.push({ x, y: 0.35 + height / 2, z, sy: height, rz: ((i % 3) - 1) * 0.025 });
+
+  // Curved Midlands approach pathway + viewing plinth
+  add(g, CB(4.2, 0.12, 0.95, 0.03), pathStone, 0, 0.26, 2.35);
+  add(g, CB(3.6, 0.16, 1.05, 0.04), MStone('#837763', 0.84), 0, 0.28, -0.5);
+
+  // Marco Cianfanelli optical alignment sculpture: 45 laser-cut Corten steel flat blades
+  // arranged across depth planes so their varied crest profiles align into a silhouette wall
+  const bladeT: InstanceTransform[] = [];
+  for (let i = 0; i < 45; i++) {
+    const col = i % 9;
+    const row = Math.floor(i / 9);
+    const nx = (col - 4) / 4;
+    const x = nx * 2.15 + Math.sin(row * 1.4 + col * 0.7) * 0.08;
+    const z = -1.75 + row * 0.54;
+    const archEnvelope = Math.max(0.28, 1 - Math.pow(nx * 0.85, 2));
+    const crestOffset =
+      0.55 * Math.exp(-Math.pow((x + 0.15) * 1.2, 2)) + 0.18 * Math.sin(col * 1.9 + row);
+    const height = 1.45 + archEnvelope * 1.35 + crestOffset;
+    bladeT.push({
+      x,
+      y: 0.34 + height / 2,
+      z,
+      sy: height,
+      ry: nx * 0.12,
+      rz: ((i % 3) - 1) * 0.015,
+    });
   }
-  instancedMeshes(g, C(0.035, 0.035, 1, 6), steel, colT);
-  // The portrait reads as a dark, abstract profile against the column field.
-  add(g, new THREE.SphereGeometry(0.72, 20, 16), bronze, 0, 1.85, 0.15).scale.set(0.62, 1.0, 0.34);
-  add(g, C(0.12, 0.12, 0.8, 12), bronze, 0.2, 1.2, 0.2).rotation.z = -0.35;
+  instancedMeshes(g, CB(0.038, 1, 0.16, 0.006), steel, bladeT);
+
+  const csSign = interpretiveSign('#c89a48', ['NELSON MANDELA', 'CAPTURE SITE']);
+  csSign.position.set(1.65, 0.32, 2.45);
+  csSign.scale.setScalar(0.32);
+  g.add(csSign);
+  const csTufts: InstanceTransform[] = [];
+  for (let i = 0; i < 38; i++) {
+    const ang = R(i * 17 + 13) * Math.PI * 2;
+    const rad = 1.6 + R(i * 23 + 7) * 2.9;
+    const tx = Math.cos(ang) * rad;
+    const tz = Math.sin(ang) * rad;
+    if (Math.abs(tx) < 2.2 && tz > 1.75) continue;
+    if (Math.abs(tx) < 2.35 && tz > -2.0 && tz < 0.7) continue;
+    csTufts.push({ x: tx, y: 0.24, z: tz, ry: ang, sy: 0.72 + R(i + 5) * 0.35 });
+  }
+  grassTufts(g, csTufts, ['#6d7c46', '#839154', '#5c6b3a']);
+  addStreetLampSet(g, [
+    { x: -1.4, y: 0.28, z: 1.35, kind: 'uplight', scale: 0.9, color: '#ffcf7d', coneHeight: 2.2 },
+    { x: 0.0, y: 0.28, z: 1.35, kind: 'uplight', scale: 0.95, color: '#ffcf7d', coneHeight: 2.4 },
+    { x: 1.4, y: 0.28, z: 1.35, kind: 'uplight', scale: 0.9, color: '#ffcf7d', coneHeight: 2.2 },
+  ]);
   return g;
 }
 
@@ -3943,11 +4024,20 @@ export function mapOfAfricaViewpoint(): THREE.Group {
   const g = new THREE.Group();
   const ground = M('#61764c', 0.97);
   const lookoutStone = MStone('#77705b', 0.9);
+  const deckWood = MWood('#7c5838', 0.86);
   const water = MWater('#287f89', 0.16, 0.3, 1, { x: 0.6, z: 0.7, speed: 0.7 });
   add(g, C(5.3, 5.5, 0.18, 64), ground, 0, 0.09, 0);
-  // Broad river loop below a modest lookout deck.
+
+  // Outeniqua sandstone gorge cliffs framing the Kaaimans River meander bend
+  rock(g, 1.8, 1.4, 2.2, -3.5, -2.5, '#686b56', '#8a8268', 0.12, 0.3);
+  rock(g, 2.1, 1.65, 2.4, 0.0, -3.45, '#686b56', '#8a8268', 0.12, 0.3);
+  rock(g, 1.85, 1.45, 2.1, 3.4, -2.5, '#686b56', '#8a8268', 0.12, 0.3);
+  rock(g, 1.15, 0.85, 1.35, -3.7, 1.1, '#5d664f', '#7e7860', 0.1, 0.28);
+  rock(g, 1.2, 0.88, 1.4, 3.6, 1.4, '#5d664f', '#7e7860', 0.1, 0.28);
+
+  // Broad Kaaimans river loop below the gorge escarpment
   const riverPoints = [
-    new THREE.Vector3(-4.8, 0, 2.8),
+    new THREE.Vector3(-4.6, 0, 2.6),
     new THREE.Vector3(-2.5, 0, 1.8),
     new THREE.Vector3(-0.8, 0, 0.15),
     new THREE.Vector3(1.2, 0, -0.55),
@@ -3956,7 +4046,7 @@ export function mapOfAfricaViewpoint(): THREE.Group {
     new THREE.Vector3(1.0, 0, 3.1),
     new THREE.Vector3(-1.2, 0, 2.15),
     new THREE.Vector3(-2.9, 0, 0.7),
-    new THREE.Vector3(-4.8, 0, 2.8),
+    new THREE.Vector3(-4.6, 0, 2.6),
   ];
   const river = new THREE.TubeGeometry(
     new THREE.CatmullRomCurve3(riverPoints, true),
@@ -3967,18 +4057,32 @@ export function mapOfAfricaViewpoint(): THREE.Group {
   );
   river.scale(1, 0.12, 1);
   add(g, river, water, 0, 0.2, 0);
+
   for (const [x, z, scale] of [
-    [-4.1, -2.7, 1.2],
-    [-2.6, -3.4, 0.9],
-    [0.2, -3.5, 1.1],
-    [3.7, -2.7, 1.25],
-    [-4.0, 4.1, 0.9],
-    [4.2, 4.0, 1.0],
+    [-3.9, -2.6, 1.15],
+    [-2.5, -3.2, 0.95],
+    [2.4, -3.1, 1.05],
+    [3.6, -2.5, 1.2],
+    [-3.9, 3.6, 0.9],
+    [4.0, 3.5, 1.0],
   ] as const) {
     tree(g, x, z, scale, 1.1);
   }
-  add(g, CB(2.0, 0.16, 0.9, 0.035), MStone('#9a8b70', 0.82), 0, 1.05, -4.3);
-  for (const x of [-0.86, 0.86]) add(g, CB(0.08, 0.9, 0.08, 0.01), lookoutStone, x, 0.65, -4.3);
+
+  // Timber & sandstone headland lookout deck cantilevered from the north ridge
+  add(g, CB(2.3, 0.14, 1.05, 0.03), deckWood, 0, 1.48, -3.55);
+  add(g, CB(2.1, 0.08, 0.88, 0.02), lookoutStone, 0, 1.38, -3.65);
+  for (const x of [-0.92, 0.92]) {
+    add(g, CB(0.12, 1.25, 0.12, 0.015), lookoutStone, x, 0.82, -3.55);
+  }
+  add(g, CB(2.2, 0.06, 0.06, 0.01), deckWood, 0, 1.76, -3.08);
+  for (const rx of [-1.05, -0.35, 0.35, 1.05]) {
+    add(g, CB(0.05, 0.24, 0.05, 0.008), deckWood, rx, 1.65, -3.08);
+  }
+  const mapSign = interpretiveSign('#d8a64a', ['MAP OF AFRICA', 'WILDERNESS']);
+  mapSign.position.set(0.65, 1.55, -3.25);
+  mapSign.scale.setScalar(0.28);
+  g.add(mapSign);
   return g;
 }
 
@@ -3986,39 +4090,53 @@ export function hogsback(): THREE.Group {
   const g = new THREE.Group();
   const ridgeRock = MStone('#687361', 0.9);
   const water = MWater('#4d9ba0', 0.18, 0.32, 1, { x: 0.5, z: 0.8, speed: 0.9 });
+  const cascadeMat = MCascade('#eef6fa', 0.88);
   const moss = M('#536b43', 0.98);
   add(g, C(5.3, 5.5, 0.18, 64), M('#536646', 0.98), 0, 0.09, 0);
-  // Amathole ridgeline and a narrow waterfall threading through forest.
+
+  // Layered Amathole cliff amphitheatre & mossy shelf boulders
   for (let i = 0; i < 5; i++) {
-    const ridge = add(
-      g,
-      new THREE.ConeGeometry(1.65, 3.3 + (i % 2) * 0.7, 6),
-      ridgeRock,
-      -4 + i * 2,
-      1.5,
-      -3.1
-    );
-    ridge.scale.z = 0.62;
-    ridge.rotation.z = (i % 2 ? 1 : -1) * 0.08;
+    const cx = -3.8 + i * 1.9;
+    const h = 3.1 + (i % 2) * 0.75;
+    rock(g, 1.45, h * 0.55, 1.15, cx, -2.95, '#616e5a', '#7c856b', 0.14, 0.35);
   }
-  add(g, CB(0.72, 3.1, 0.12, 0.02), water, 0.25, 1.78, -1.4);
-  add(g, new THREE.SphereGeometry(0.7, 16, 10), water, 0.25, 0.25, -0.8).scale.set(1.5, 0.2, 0.8);
+  add(g, CB(1.85, 0.65, 0.95, 0.06), ridgeRock, 0.25, 1.65, -1.95);
+
+  // Multi-tier Madonna & Child cascading waterfall & swirling turquoise plunge basin
+  add(g, CB(0.54, 1.35, 0.12, 0.02), cascadeMat, 0.25, 2.42, -1.78);
+  add(g, CB(0.66, 1.45, 0.14, 0.02), cascadeMat, 0.25, 0.98, -1.42).rotation.x = 0.22;
+  add(g, C(1.15, 1.35, 0.14, 24), water, 0.25, 0.2, -0.75);
+  const splashDrift = drift(
+    g,
+    24,
+    '#e8f6ff',
+    0.11,
+    (i, t) => {
+      const k = (t * 0.65 + R(i * 5)) % 1;
+      return [0.25 + Math.sin(i * 1.7) * 0.55, 0.28 + Math.sin(k * Math.PI) * 0.42, -0.8 + k * 0.4];
+    },
+    0.45
+  );
+
   for (const [x, z, scale] of [
-    [-4.1, 0.6, 1.2],
-    [-3.0, 2.8, 1.0],
-    [3.5, 0.3, 1.25],
-    [4.0, 2.5, 1.1],
+    [-3.9, 0.6, 1.2],
+    [-2.9, 2.7, 1.0],
+    [3.4, 0.3, 1.25],
+    [3.8, 2.4, 1.1],
   ] as const) {
     yellowwood(g, x, 0.12, z, scale);
   }
   for (const [x, z] of [
     [-1.8, 2.7],
     [2.0, 2.8],
-    [-4.0, -1.7],
-    [3.8, -1.4],
+    [-3.9, -1.7],
+    [3.7, -1.4],
   ] as const) {
-    add(g, new THREE.SphereGeometry(0.58, 12, 8), moss, x, 1.0, z).scale.set(1.1, 0.9, 1.0);
+    add(g, new THREE.SphereGeometry(0.58, 12, 8), moss, x, 0.72, z).scale.set(1.1, 0.75, 1.0);
   }
+  g.userData.tick = (t: number) => {
+    splashDrift(t);
+  };
   return g;
 }
 
@@ -4029,42 +4147,70 @@ export function valleyOfDesolation(): THREE.Group {
   const sunlit = MStone('#a18768', 0.88);
   const scrub = M('#687345', 0.96);
   add(g, C(5.3, 5.5, 0.2, 64), earth, 0, 0.1, 0);
-  // Layered Karoo ridges form a shallow backdrop behind the dolerite spires.
+
+  // Layered Camdeboo escarpment cliff backdrop behind the fractured dolerite spires
   for (let i = 0; i < 5; i++) {
-    const x = -4 + i * 2;
-    const ridge = add(
-      g,
-      new THREE.ConeGeometry(1.45, 2.4 + (i % 2) * 0.6, 5),
-      i % 2 ? rockMat : sunlit,
-      x,
-      1.15,
-      -3.0
-    );
-    ridge.scale.set(1.25, 1, 0.62);
-    ridge.rotation.z = (i % 2 ? 1 : -1) * 0.08;
+    const x = -3.6 + i * 1.8;
+    rock(g, 1.35, 1.45 + (i % 2) * 0.4, 0.95, x, -2.8, '#7d6552', '#a88c6c', 0.14, 0.35);
   }
-  // Tall narrow dolerite columns rise above the eroded sandstone ledges.
+
+  // Tall fractured hexagonal basalt/dolerite columns + stepped joint caps
   for (let i = 0; i < 9; i++) {
-    const x = -3.4 + i * 0.84;
-    const height = 1.8 + ((i * 7) % 5) * 0.38;
-    const z = -0.15 - (i % 3) * 0.7;
-    const column = add(
+    const x = -3.2 + i * 0.8;
+    const height = 1.9 + ((i * 7) % 5) * 0.42;
+    const z = -0.15 - (i % 3) * 0.65;
+    const r = 0.28 + (i % 2) * 0.05;
+    const colMat = i % 2 ? rockMat : sunlit;
+    const shaft = add(g, C(r * 0.88, r * 1.06, height, 6), colMat, x, 0.2 + height / 2, z);
+    shaft.rotation.z = ((i % 3) - 1) * 0.04;
+    shaft.rotation.y = i * 0.35;
+    // Jointed cap block resting on top fissure
+    const cap = add(
       g,
-      CB(0.5 + (i % 2) * 0.08, height, 0.62, 0.08),
-      i % 2 ? rockMat : sunlit,
-      x,
-      0.24 + height / 2,
+      C(r * 0.76, r * 0.88, 0.26, 6),
+      sunlit,
+      x + ((i % 3) - 1) * 0.04,
+      0.26 + height,
       z
     );
-    column.rotation.z = ((i % 3) - 1) * 0.045;
+    cap.rotation.y = i * 0.45;
   }
+
+  // Karoo talus scree boulders + cliff-edge stone lookout terrace
+  const screeT: InstanceTransform[] = [];
+  for (let i = 0; i < 18; i++) {
+    screeT.push({
+      x: -3.6 + i * 0.42,
+      y: 0.24,
+      z: 0.65 + (i % 3) * 0.35,
+      ry: i * 0.9,
+      sx: 0.24 + (i % 2) * 0.1,
+      sy: 0.14,
+      sz: 0.22,
+    });
+  }
+  scatterRocks(g, screeT, '#7a6350', '#9f8566');
+  add(g, CB(1.5, 0.16, 0.75, 0.03), sunlit, 2.2, 0.32, 2.5);
+  railing(g, 0.62, 2.2, 0.5, 2.5, M('#594c3d', 0.82), 8, 0.22, 0.02);
+
   for (const [x, z] of [
-    [-3.2, 2.2],
+    [-3.1, 2.2],
     [2.8, 2.4],
   ] as const) {
     add(g, C(0.09, 0.14, 0.75, 8), scrub, x, 0.56, z);
     add(g, new THREE.SphereGeometry(0.48, 10, 8), scrub, x, 1.08, z).scale.set(1.2, 0.58, 1);
   }
+  const canyonMist = drift(
+    g,
+    20,
+    '#e8dcc8',
+    0.14,
+    (i, t) => [((t * 0.25 + i * 0.8) % 6) - 3, 0.65 + (i % 3) * 0.22, -0.9 + (i % 4) * 0.35],
+    0.32
+  );
+  g.userData.tick = (t: number) => {
+    canyonMist(t);
+  };
   return g;
 }
 

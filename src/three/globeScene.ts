@@ -330,6 +330,24 @@ export function createGlobeScene(
     )
   );
 
+  // Subtle Tropic of Capricorn (-23.44°) reference arc across Southern Africa
+  const tropicVerts: number[] = [];
+  for (let lon = 8; lon < 40; lon += 2) {
+    if ((Math.floor(lon) / 2) % 2 === 1) continue;
+    const a = latLonToVec3(-23.44, lon, GLOBE_RADIUS + 0.013);
+    const b = latLonToVec3(-23.44, lon + 2, GLOBE_RADIUS + 0.013);
+    tropicVerts.push(a.x, a.y, a.z, b.x, b.y, b.z);
+  }
+  group.add(
+    new THREE.LineSegments(
+      new THREE.BufferGeometry().setAttribute(
+        'position',
+        new THREE.Float32BufferAttribute(tropicVerts, 3)
+      ),
+      new THREE.LineBasicMaterial({ color: '#7ea8d8', transparent: true, opacity: 0.34 })
+    )
+  );
+
   AFRICA_POLYS.forEach((poly) => addPolyBorder(poly, '#3d5885', 0.6, GLOBE_RADIUS + 0.015));
   NEIGHBOR_POLYS.forEach((poly) => addPolyBorder(poly, '#2f4568', 0.45, GLOBE_RADIUS + 0.016));
   GLOBE_PROVINCES.forEach((pv, i) =>
@@ -408,9 +426,10 @@ export function createGlobeScene(
   GLOBE_PROVINCES.forEach((pv) =>
     addLabel(pv.name.toUpperCase(), pv.lat, pv.lon, '#ffe8ba', 0.5, 26)
   );
-  GLOBE_NEIGHBOR_LABELS.forEach(([name, lon, lat]) =>
-    addLabel(name, lat, lon, name.includes('Ocean') ? '#7da6d8' : '#b7cbe8', 0.78, 32)
-  );
+  GLOBE_NEIGHBOR_LABELS.forEach(([name, lon, lat]) => {
+    const sp = addLabel(name, lat, lon, name.includes('Ocean') ? '#7da6d8' : '#b7cbe8', 0.78, 32);
+    sp.userData.isNeighbor = true;
+  });
   fitLabels();
 
   // Multi-part damped landmark pins (orb + stem + tangent surface halo ring)
@@ -497,12 +516,15 @@ export function createGlobeScene(
     phase: number;
   }> = [];
   const routeRings: THREE.Mesh[] = [];
+  const routeHaloRings: Array<{ mesh: THREE.Mesh; mat: THREE.MeshBasicMaterial; phase: number }> =
+    [];
   const routeBeadPos = new THREE.Vector3();
 
   const clearRouteVisuals = () => {
     routeTubes.length = 0;
     routeBeads.length = 0;
     routeRings.length = 0;
+    routeHaloRings.length = 0;
     while (routeGroup.children.length > 0) {
       const child = routeGroup.children[0];
       routeGroup.remove(child);
@@ -538,6 +560,20 @@ export function createGlobeScene(
       ring.userData.phase = i * 0.55;
       routeGroup.add(ring);
       routeRings.push(ring);
+
+      const haloGeo = new THREE.RingGeometry(0.105, 0.122, 24);
+      const haloMat = new THREE.MeshBasicMaterial({
+        color: baseCol,
+        transparent: true,
+        opacity: 0.48,
+        side: THREE.DoubleSide,
+        depthWrite: false,
+      });
+      const haloRing = new THREE.Mesh(haloGeo, haloMat);
+      haloRing.position.copy(surface);
+      haloRing.quaternion.copy(ring.quaternion);
+      routeGroup.add(haloRing);
+      routeHaloRings.push({ mesh: haloRing, mat: haloMat, phase: i * 0.45 });
 
       if (i > 0) {
         const prevLm = LANDMARKS[stopIndices[i - 1]];
@@ -818,6 +854,19 @@ export function createGlobeScene(
       (stem.material as THREE.MeshBasicMaterial).opacity = hovered ? 0.92 : suppressed ? 0.25 : 0.6;
     }
 
+    // Fade distant neighbor/ocean labels slightly when zoomed close to a province
+    const neighborOpacity = THREE.MathUtils.clamp(
+      (camera.position.length() - 6.8) / 2.2,
+      0.28,
+      0.95
+    );
+    for (let i = 0; i < labelSprites.length; i++) {
+      const sp = labelSprites[i];
+      if (sp.userData.isNeighbor) {
+        sp.material.opacity = neighborOpacity;
+      }
+    }
+
     // Animate active route tubes, traveling pulse beads, and stop rings
     for (let i = 0; i < routeTubes.length; i++) {
       routeTubes[i].mat.opacity =
@@ -835,6 +884,12 @@ export function createGlobeScene(
       const phase = (ring.userData.phase as number) || 0;
       const pulse = 1 + 0.14 * Math.sin(elapsed * 2.8 + phase) * motionScale;
       ring.scale.setScalar(pulse);
+    }
+    for (let i = 0; i < routeHaloRings.length; i++) {
+      const h = routeHaloRings[i];
+      const cycle = motionScale === 0 ? 0.35 : (((elapsed * 0.65 + h.phase) % 1) + 1) % 1;
+      h.mesh.scale.setScalar(0.95 + cycle * 0.72);
+      h.mat.opacity = (1 - cycle) * 0.62;
     }
 
     // Warm the globe's rim and ocean terminator with the key light's sun direction.

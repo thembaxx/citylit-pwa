@@ -170,6 +170,17 @@ export function createPlacesScene(
   northChevron.rotateY(-Math.PI / 6);
   northChevron.translate(0, 0, -2.29);
   compassParts.push(northChevron);
+  // Subtle front museum specimen scale bar & graduated ticks just clear of the slice edge
+  const scaleRail = new THREE.PlaneGeometry(3.0, 0.012);
+  scaleRail.rotateX(-Math.PI / 2);
+  scaleRail.translate(0, 0, 1.72);
+  compassParts.push(scaleRail);
+  for (let s = -3; s <= 3; s++) {
+    const sTick = new THREE.PlaneGeometry(0.014, s === 0 ? 0.075 : 0.048);
+    sTick.rotateX(-Math.PI / 2);
+    sTick.translate(s * 0.5, 0, 1.72);
+    compassParts.push(sTick);
+  }
   const compassGeo = mergeGeometries(compassParts, false);
   compassParts.forEach((g) => g.dispose());
   const compassMat = new THREE.MeshBasicMaterial({

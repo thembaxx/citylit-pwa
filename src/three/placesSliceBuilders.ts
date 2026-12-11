@@ -3880,12 +3880,33 @@ export function buildPlaceSlice(
       wheelR.position.x = 0.215;
       root.add(brace, headDeck, wheelL, wheelR);
 
-      // Cantilevered skywalk viewing platform projecting over the crater edge
+      // Cantilevered skywalk viewing platform with under-deck steel trusses & cyan glass balustrade
       const skywalk = new THREE.Mesh(shared.boxGeo, steelM);
-      skywalk.scale.set(0.46, 0.028, 0.13);
+      skywalk.scale.set(0.48, 0.026, 0.14);
       skywalk.position.set(0.72, 1.32, -0.45);
       skywalk.rotation.y = -0.68;
-      root.add(skywalk);
+      const skyStrut = new THREE.Mesh(shared.boxGeo, steelM);
+      skyStrut.scale.set(0.32, 0.022, 0.05);
+      skyStrut.position.set(0.79, 1.24, -0.52);
+      skyStrut.rotation.y = -0.68;
+      skyStrut.rotation.z = 0.42;
+      const railGlassM = trackMat(
+        new THREE.MeshStandardMaterial({
+          color: '#a8e3ee',
+          transparent: true,
+          opacity: 0.48,
+          roughness: 0.16,
+        })
+      );
+      const skyRail = new THREE.Mesh(shared.boxGeo, railGlassM);
+      skyRail.scale.set(0.48, 0.048, 0.145);
+      skyRail.position.set(0.72, 1.355, -0.45);
+      skyRail.rotation.y = -0.68;
+      // Vertical hoist cable descending from headgear sheaves into pit rim
+      const hoistWire = new THREE.Mesh(shared.cylinderGeo, steelM);
+      hoistWire.scale.set(0.005, 0.72, 0.005);
+      hoistWire.position.set(0.18, ty + 0.05, -1.0);
+      root.add(skywalk, skyStrut, skyRail, hoistWire);
 
       // Kimberley dirt museum street + corrugated tin houses + hoist powerhouse + visitor hall
       addRoadRibbon(
@@ -4041,7 +4062,7 @@ export function buildPlaceSlice(
       const baseZ = -0.58;
       const by = hFn(0, baseZ);
 
-      // Baker semicircular colonnade with recessed window arches & columns
+      // Baker semicircular colonnade with recessed window arches & classical columns
       const arcSegs = 8;
       for (let i = 0; i < arcSegs; i++) {
         const a = Math.PI * (0.15 + (i / (arcSegs - 1)) * 0.7);
@@ -4056,11 +4077,14 @@ export function buildPlaceSlice(
         archRecess.scale.set(0.13, 0.085, 0.146);
         archRecess.position.set(cx, by + 0.095, cz);
         archRecess.rotation.y = a - Math.PI * 0.5;
+        const col = new THREE.Mesh(shared.cylinderGeo, sandstoneM);
+        col.scale.set(0.014, 0.18, 0.014);
+        col.position.set(cx, by + 0.095, cz + 0.072);
         const roof = new THREE.Mesh(shared.boxGeo, tileRoofM);
         roof.scale.set(0.19, 0.04, 0.15);
         roof.position.set(cx, by + 0.21, cz);
         roof.rotation.y = a - Math.PI * 0.5;
-        root.add(block, archRecess, roof);
+        root.add(block, archRecess, col, roof);
       }
       [
         [-0.78, -0.45],
@@ -4092,10 +4116,14 @@ export function buildPlaceSlice(
         const lantern = new THREE.Mesh(shared.cylinderGeo, warmWindowMat);
         lantern.scale.set(0.05, 0.06, 0.05);
         lantern.position.set(tx, by + 0.38, tz);
-        root.add(tower, dome, lantern);
+        // Atlas bronze finial globe atop each cupola
+        const finial = new THREE.Mesh(shared.sphereGeo, copperDomeM);
+        finial.scale.set(0.02, 0.02, 0.02);
+        finial.position.set(tx, by + 0.54, tz);
+        root.add(tower, dome, lantern, finial);
       });
 
-      // Stepped retaining stone terrace walls + grand staircase + reflecting lawn pool
+      // Stepped retaining stone terrace walls + grand staircase + reflecting lawn pool + rostrum plinth
       [
         [-0.12, 0.96],
         [0.32, 0.45],
@@ -4108,10 +4136,16 @@ export function buildPlaceSlice(
       const stairs = new THREE.Mesh(shared.boxGeo, sandstoneM);
       stairs.scale.set(0.24, 0.04, 0.92);
       stairs.position.set(0, hFn(0, 0.48) + 0.03, 0.48);
+      const poolRim = new THREE.Mesh(shared.cylinderGeo, sandstoneM);
+      poolRim.scale.set(0.24, 0.025, 0.16);
+      poolRim.position.set(0, hFn(0, 0.16) + 0.012, 0.16);
       const pool = new THREE.Mesh(shared.cylinderGeo, poolWaterM);
-      pool.scale.set(0.22, 0.02, 0.14);
-      pool.position.set(0, hFn(0, 0.16) + 0.02, 0.16);
-      root.add(stairs, pool);
+      pool.scale.set(0.21, 0.022, 0.13);
+      pool.position.set(0, hFn(0, 0.16) + 0.022, 0.16);
+      const rostrum = new THREE.Mesh(shared.cylinderGeo, sandstoneM);
+      rostrum.scale.set(0.045, 0.08, 0.045);
+      rostrum.position.set(0, hFn(0, -0.26) + 0.04, -0.26);
+      root.add(stairs, poolRim, pool, rostrum);
 
       const jacs: TreePlacement[] = [];
       for (let i = 0; i < 9; i++) {
@@ -4172,17 +4206,23 @@ export function buildPlaceSlice(
           opacity: 0.9,
         })
       );
+      // Multi-tiered Tugela Falls cascading ribbons + whitewater plunge apron + shelf rocks
       [
-        [0.14, 1.32, -0.42, 0.085, 1.12],
+        [0.14, 1.56, -0.52, 0.082, 0.64],
+        [0.14, 1.04, -0.34, 0.098, 0.56],
         [-0.08, 1.38, -0.5, 0.042, 0.96],
         [0.34, 1.28, -0.46, 0.038, 0.92],
       ].forEach(([fx, fy, fz, fw, fh]) => {
-        const ribbon = new THREE.Mesh(shared.boxGeo, fallMat);
-        ribbon.scale.set(fw, fh, 0.07);
+        const ribbon = new THREE.Mesh(shared.cylinderGeo, fallMat);
+        ribbon.scale.set(fw * 0.6, fh, fw * 0.45);
         ribbon.position.set(fx, fy, fz);
-        ribbon.rotation.x = 0.22;
+        ribbon.rotation.x = 0.24;
         root.add(ribbon);
       });
+      const splashApron = new THREE.Mesh(shared.cylinderGeo, fallMat);
+      splashApron.scale.set(0.22, 0.025, 0.18);
+      splashApron.position.set(0.14, 0.68, -0.1);
+      root.add(splashApron);
 
       // Fluted Drakensberg Sentinel basalt buttresses & plunge-pool boulders
       const buttresses = [
