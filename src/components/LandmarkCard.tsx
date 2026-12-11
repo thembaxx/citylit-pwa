@@ -593,7 +593,7 @@ export function LandmarkCard({
   ];
 
   const smallBtn =
-    'min-w-11 min-h-11 rounded-full grid place-items-center bg-white/[0.06] border border-white/15 text-[#f3efe6] hover:border-[#e8b04a] hover:text-[#e8b04a] transition-colors cursor-pointer';
+    'min-w-11 min-h-11 rounded-full grid place-items-center bg-white/[0.06] border border-white/15 text-[#f3efe6] hover:border-[#e8b04a] hover:text-[#e8b04a] transition-colors cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#e8b04a]';
 
   const submitDraftNote = () => {
     const clean = draftNote.trim();
@@ -688,14 +688,25 @@ export function LandmarkCard({
                 <m.button
                   key={label}
                   type="button"
+                  whileHover={reducedMotion ? undefined : { y: -1, scale: 1.04 }}
                   whileTap={reducedMotion ? undefined : { scale: PRESS_SCALE }}
                   transition={SPRING.snappy}
                   onClick={onClick}
                   aria-label={ariaLabel}
                   title={ariaLabel}
-                  className={`${smallBtn} ${active ? 'border-[#ff6b81] text-[#ff6b81]' : ''}`}
+                  className={`${smallBtn} ${active ? 'border-[#ff6b81] text-[#ff6b81] bg-[#ff6b81]/10' : ''}`}
                 >
-                  <Icon size={16} weight={active ? 'fill' : 'regular'} />
+                  <m.span
+                    key={Icon === Heart ? (active ? 'fav-on' : 'fav-off') : 'static'}
+                    initial={
+                      Icon === Heart && active && !reducedMotion ? { scale: 0.7 } : false
+                    }
+                    animate={{ scale: 1 }}
+                    transition={SPRING.pop}
+                    className="grid place-items-center"
+                  >
+                    <Icon size={16} weight={active ? 'fill' : 'regular'} />
+                  </m.span>
                 </m.button>
               ))}
             </div>
@@ -703,7 +714,9 @@ export function LandmarkCard({
             <div className="flex items-center gap-2">
               <m.button
                 type="button"
+                whileHover={reducedMotion ? undefined : { scale: 1.05 }}
                 whileTap={reducedMotion ? undefined : { scale: PRESS_SCALE }}
+                transition={SPRING.snappy}
                 onClick={onPrev}
                 aria-label="Previous landmark"
                 className={`${smallBtn} w-8 h-8`}
@@ -723,7 +736,9 @@ export function LandmarkCard({
               </span>
               <m.button
                 type="button"
+                whileHover={reducedMotion ? undefined : { scale: 1.05 }}
                 whileTap={reducedMotion ? undefined : { scale: PRESS_SCALE }}
+                transition={SPRING.snappy}
                 onClick={onNext}
                 aria-label="Next landmark"
                 className={`${smallBtn} w-8 h-8`}
@@ -732,7 +747,9 @@ export function LandmarkCard({
               </m.button>
               <m.button
                 type="button"
+                whileHover={reducedMotion ? undefined : { scale: 1.05 }}
                 whileTap={reducedMotion ? undefined : { scale: PRESS_SCALE }}
+                transition={SPRING.snappy}
                 onClick={onToggleCompact}
                 aria-label="Expand controls"
                 title="Expand controls"
@@ -865,10 +882,14 @@ export function LandmarkCard({
                 aria-valuemax={activeRoute.stopIndices.length}
                 aria-valuenow={routeStopIdx >= 0 ? routeStopIdx + 1 : 0}
               >
-                <div
-                  className="h-full rounded-full transition-[width] duration-300"
+                <m.div
+                  className="h-full w-full origin-left rounded-full"
+                  initial={false}
+                  animate={{
+                    scaleX: Math.max(0, (routeStopIdx + 1) / activeRoute.stopIndices.length),
+                  }}
+                  transition={{ duration: reducedMotion ? 0 : 0.3, ease: EASE_SMOOTH_OUT }}
                   style={{
-                    width: `${Math.max(0, (routeStopIdx + 1) / activeRoute.stopIndices.length) * 100}%`,
                     backgroundColor: activeRoute.color,
                   }}
                 />
@@ -897,7 +918,8 @@ export function LandmarkCard({
                   animate="animate"
                   exit="exit"
                   custom={slideCustom}
-                  className="min-w-0 flex-1 overflow-hidden cursor-grab touch-none active:cursor-grabbing"
+                  title="Drag sideways to switch landmarks · drag down to peek"
+                  className="group min-w-0 flex-1 overflow-hidden cursor-grab touch-none active:cursor-grabbing"
                   onTouchStart={(e) => {
                     clearHold();
                     const t = e.touches[0];
@@ -909,9 +931,15 @@ export function LandmarkCard({
                   onTouchEnd={clearHold}
                   onTouchMove={() => clearHold()}
                 >
-                  <small className="block text-[#e8b04a] tracking-[0.12em] uppercase text-[11px] [@media(max-width:374px)]:text-[10px] [@media(max-width:374px)]:tracking-[0.08em]">
-                    {lm.c}
-                  </small>
+                  <div className="mb-1 flex items-center gap-2">
+                    <small className="block text-[#e8b04a] tracking-[0.12em] uppercase text-[11px] [@media(max-width:374px)]:text-[10px] [@media(max-width:374px)]:tracking-[0.08em]">
+                      {lm.c}
+                    </small>
+                    <span
+                      aria-hidden="true"
+                      className="h-[3px] w-7 rounded-full bg-white/15 group-hover:bg-[#e8b04a]/55 transition-colors"
+                    />
+                  </div>
                   <m.h1
                     layoutId="landmark-title"
                     transition={reducedMotion ? { duration: 0 } : SPRING.morph}
@@ -1052,14 +1080,25 @@ export function LandmarkCard({
                 <m.button
                   key={label}
                   type="button"
+                  whileHover={reducedMotion ? undefined : { y: -1, scale: 1.04 }}
                   whileTap={reducedMotion ? undefined : { scale: PRESS_SCALE }}
                   transition={SPRING.snappy}
                   onClick={onClick}
                   aria-label={label}
                   title={label}
-                  className={`${smallBtn} ${active ? 'border-[#ff6b81] text-[#ff6b81]' : ''}`}
+                  className={`${smallBtn} ${active ? 'border-[#ff6b81] text-[#ff6b81] bg-[#ff6b81]/10' : ''}`}
                 >
-                  <Icon size={16} weight={active ? 'fill' : 'regular'} />
+                  <m.span
+                    key={Icon === Heart ? (active ? 'fav-on' : 'fav-off') : 'static'}
+                    initial={
+                      Icon === Heart && active && !reducedMotion ? { scale: 0.7 } : false
+                    }
+                    animate={{ scale: 1 }}
+                    transition={SPRING.pop}
+                    className="grid place-items-center"
+                  >
+                    <Icon size={16} weight={active ? 'fill' : 'regular'} />
+                  </m.span>
                 </m.button>
               ))}
             </div>
@@ -1088,10 +1127,18 @@ export function LandmarkCard({
                           CAMERA_PRESETS.find((p) => p.id === activePreset)?.label ?? 'Default'
                         }`}
                         title="Choose 3D camera view"
-                        className="h-6 px-2 rounded-full inline-flex items-center gap-1 bg-white/[0.04] border border-white/10 text-[10.5px] text-[#c8c4bc] hover:border-[#e8b04a]/65 hover:text-[#e8b04a] transition-colors cursor-pointer"
+                        className={`h-6 px-2.5 rounded-full inline-flex items-center gap-1 border text-[10.5px] transition-colors cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#e8b04a] ${
+                          activePreset !== 'default'
+                            ? 'bg-[#e8b04a]/16 border-[#e8b04a]/65 text-[#e8b04a]'
+                            : 'bg-white/[0.04] border-white/10 text-[#c8c4bc] hover:border-[#e8b04a]/65 hover:text-[#e8b04a]'
+                        }`}
                       >
                         <Camera size={11} />
-                        <span>View</span>
+                        <span>
+                          {activePreset !== 'default'
+                            ? (CAMERA_PRESETS.find((p) => p.id === activePreset)?.label ?? 'View')
+                            : 'View'}
+                        </span>
                         <CaretDown size={9} />
                       </button>
                     }
@@ -1103,7 +1150,7 @@ export function LandmarkCard({
                     onClick={() => onStepPin(1)}
                     title="Cycle through 3D fact pins & personal notes (Shortcut: P)"
                     aria-label={`Cycle 3D pins (${totalInteractivePins} available)`}
-                    className="h-6 px-2.5 rounded-full inline-flex items-center gap-1 bg-white/[0.04] border border-white/10 text-[10.5px] font-mono tabular-nums text-[#d6d1c6] hover:border-[#5cd6a9]/60 hover:text-[#5cd6a9] transition-colors cursor-pointer ml-auto"
+                    className="h-6 px-2.5 rounded-full inline-flex items-center gap-1 bg-white/[0.04] border border-white/10 text-[10.5px] font-mono tabular-nums text-[#d6d1c6] hover:border-[#5cd6a9]/60 hover:text-[#5cd6a9] transition-colors cursor-pointer ml-auto focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#5cd6a9]"
                   >
                     <MapPin size={11} weight="fill" className="text-[#e8b04a]" />
                     <span>Pins ({totalInteractivePins})</span>
@@ -1442,17 +1489,21 @@ export function LandmarkCard({
               >
                 <m.button
                   type="button"
+                  whileHover={reducedMotion ? undefined : { y: -1, scale: 1.02 }}
                   whileTap={reducedMotion ? undefined : { scale: PRESS_SCALE }}
+                  transition={SPRING.snappy}
                   onClick={onOpenInfo}
                   aria-label="Landmark historical and architectural details"
-                  className="h-9 px-3 rounded-full inline-flex items-center gap-1.5 bg-white/[0.06] border border-white/15 text-[12px] font-medium text-[#f3efe6] hover:border-[#e8b04a] hover:text-[#e8b04a] transition-colors cursor-pointer whitespace-nowrap shrink-0"
+                  className="h-9 px-3 rounded-full inline-flex items-center gap-1.5 bg-white/[0.06] border border-white/15 text-[12px] font-medium text-[#f3efe6] hover:border-[#e8b04a] hover:text-[#e8b04a] transition-colors cursor-pointer whitespace-nowrap shrink-0 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#e8b04a]"
                 >
                   <Info size={15} />
                   Details
                 </m.button>
                 <m.button
                   type="button"
+                  whileHover={reducedMotion ? undefined : { scale: 1.05 }}
                   whileTap={reducedMotion ? undefined : { scale: PRESS_SCALE }}
+                  transition={SPRING.snappy}
                   onClick={onPrev}
                   aria-label="Previous landmark"
                   className={smallBtn}
@@ -1472,7 +1523,9 @@ export function LandmarkCard({
                 </span>
                 <m.button
                   type="button"
+                  whileHover={reducedMotion ? undefined : { scale: 1.05 }}
                   whileTap={reducedMotion ? undefined : { scale: PRESS_SCALE }}
+                  transition={SPRING.snappy}
                   onClick={onNext}
                   aria-label="Next landmark"
                   className={smallBtn}
@@ -1481,7 +1534,9 @@ export function LandmarkCard({
                 </m.button>
                 <m.button
                   type="button"
+                  whileHover={reducedMotion ? undefined : { scale: 1.05 }}
                   whileTap={reducedMotion ? undefined : { scale: PRESS_SCALE }}
+                  transition={SPRING.snappy}
                   onClick={onToggleCompact}
                   aria-label="Compact controls"
                   title="Compact controls"

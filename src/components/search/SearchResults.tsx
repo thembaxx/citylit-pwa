@@ -57,7 +57,7 @@ export function SearchResults({
               animate={reducedMotion ? { opacity: 1 } : 'animate'}
               exit={reducedMotion ? { opacity: 0 } : 'exit'}
               transition={SPRING.snappy}
-              className={`group relative flex flex-col rounded-xl overflow-hidden bg-white/[0.04] border text-left ${
+              className={`group relative flex flex-col rounded-xl overflow-hidden bg-white/[0.04] border text-left transition-[transform,border-color] duration-200 hover:-translate-y-0.5 ${
                 isSelected ? 'border-[#e8b04a]' : 'border-white/10 hover:border-[#e8b04a]/70'
               }`}
             >
@@ -74,7 +74,7 @@ export function SearchResults({
                       src={thumbnails[i]}
                       alt={lm.k}
                       loading="lazy"
-                      className="w-full h-full object-cover block"
+                      className="w-full h-full object-cover block transition-transform duration-300 ease-out group-hover:scale-[1.04]"
                     />
                   ) : (
                     <div className="w-full h-full shimmer-bg" />
@@ -92,17 +92,26 @@ export function SearchResults({
                   )}
                   <m.button
                     type="button"
+                    whileHover={reducedMotion ? undefined : { scale: 1.08 }}
                     whileTap={reducedMotion ? undefined : { scale: PRESS_SCALE }}
                     onClick={(e) => {
                       e.stopPropagation();
                       onToggleFavorite(i);
                     }}
                     aria-label={isFav ? 'Unsave landmark' : 'Save landmark'}
-                    className={`pointer-events-auto absolute top-1.5 right-1.5 z-20 w-7 h-7 rounded-full bg-[#121319]/85 grid place-items-center cursor-pointer ${
+                    className={`pointer-events-auto absolute top-1.5 right-1.5 z-20 w-7 h-7 rounded-full bg-[#121319]/85 grid place-items-center cursor-pointer transition-colors focus-visible:outline-2 focus-visible:outline-[#e8b04a] ${
                       isFav ? 'text-[#ff6b81]' : 'text-[#a9a69e] hover:text-[#f3efe6]'
                     }`}
                   >
-                    <Heart size={14} weight={isFav ? 'fill' : 'regular'} />
+                    <m.span
+                      key={isFav ? 'fav' : 'unfav'}
+                      initial={isFav && !reducedMotion ? { scale: 0.65 } : false}
+                      animate={{ scale: 1 }}
+                      transition={SPRING.pop}
+                      className="grid place-items-center"
+                    >
+                      <Heart size={14} weight={isFav ? 'fill' : 'regular'} />
+                    </m.span>
                   </m.button>
                 </div>
                 <div className="p-3">

@@ -98,9 +98,10 @@ export function PlacesSliceCard({
               <m.button
                 type="button"
                 whileTap={reducedMotion ? undefined : { scale: PRESS_SCALE }}
+                transition={SPRING.snappy}
                 onClick={() => onStepSlice(-1)}
                 aria-label="Previous slice"
-                className="w-8 h-8 rounded-full grid place-items-center bg-white/[0.06] border border-white/15 text-[#f3efe6] hover:border-[#e8b04a] hover:text-[#e8b04a] cursor-pointer"
+                className="hud-lift w-8 h-8 rounded-full grid place-items-center bg-white/[0.06] border border-white/15 text-[#f3efe6] hover:border-[#e8b04a] hover:text-[#e8b04a] cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#e8b04a]"
               >
                 <CaretLeft size={14} weight="bold" />
               </m.button>
@@ -110,9 +111,10 @@ export function PlacesSliceCard({
               <m.button
                 type="button"
                 whileTap={reducedMotion ? undefined : { scale: PRESS_SCALE }}
+                transition={SPRING.snappy}
                 onClick={() => onStepSlice(1)}
                 aria-label="Next slice"
-                className="w-8 h-8 rounded-full grid place-items-center bg-white/[0.06] border border-white/15 text-[#f3efe6] hover:border-[#e8b04a] hover:text-[#e8b04a] cursor-pointer"
+                className="hud-lift w-8 h-8 rounded-full grid place-items-center bg-white/[0.06] border border-white/15 text-[#f3efe6] hover:border-[#e8b04a] hover:text-[#e8b04a] cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#e8b04a]"
               >
                 <CaretRight size={14} weight="bold" />
               </m.button>
@@ -127,7 +129,7 @@ export function PlacesSliceCard({
                 aria-pressed={sectionActive}
                 aria-label="Section view of the cutaway layers"
                 title="Section view of the cutaway layers"
-                className={`h-8 px-2.5 rounded-full inline-flex items-center gap-1.5 border text-[12px] transition-colors cursor-pointer ${
+                className={`hud-lift h-8 px-2.5 rounded-full inline-flex items-center gap-1.5 border text-[12px] cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#5cd6a9] ${
                   sectionActive
                     ? 'bg-[#5cd6a9]/18 border-[#5cd6a9] text-[#5cd6a9]'
                     : 'bg-white/[0.06] border-white/15 text-[#f3efe6] hover:border-[#e8b04a] hover:text-[#e8b04a]'
@@ -141,7 +143,7 @@ export function PlacesSliceCard({
                 whileTap={reducedMotion ? undefined : { scale: PRESS_SCALE }}
                 transition={SPRING.snappy}
                 onClick={() => onOpenLandmark(selectedPlace.landmarkIndex)}
-                className="h-8 px-3.5 rounded-full inline-flex items-center gap-1.5 bg-[#e8b04a] text-[#1a1405] text-[12px] font-semibold hover:bg-[#f2be5d] transition-colors cursor-pointer"
+                className="hud-lift h-8 px-3.5 rounded-full inline-flex items-center gap-1.5 bg-[#e8b04a] text-[#1a1405] text-[12px] font-semibold hover:bg-[#f2be5d] cursor-pointer shadow-[0_4px_14px_rgba(232,176,74,0.25)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#e8b04a]"
               >
                 <span>Open diorama</span>
                 <ArrowUpRight size={14} weight="bold" />

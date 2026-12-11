@@ -9,7 +9,7 @@ import {
   type Icon,
 } from '@phosphor-icons/react';
 import { m } from 'motion/react';
-import { PRESS_SCALE } from '../../lib/motion';
+import { PRESS_SCALE, SPRING } from '../../lib/motion';
 import { TIME_PRESETS } from '../../lib/timePresets';
 import type { PlacesWeatherMode } from '../../three/placesScene';
 import type { SavedCustomPlace, WeatherDisplayState } from '../../types/citylit';
@@ -71,7 +71,7 @@ export function PlacesWeatherStrip({
   return (
     <div className="absolute left-3.5 sm:left-4 top-[calc(62px+env(safe-area-inset-top,0px))] max-w-[calc(100vw-28px)] space-y-1.5 pointer-events-auto">
       <div className="flex flex-wrap items-center gap-1.5">
-        <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-[#121319]/90 border border-white/15 text-[11.5px] text-[#f3efe6] shadow-md">
+        <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-[#121319]/88 backdrop-blur-md border border-white/15 text-[11.5px] text-[#f3efe6] shadow-md">
           <WeatherIcon condition={weather.condition} night={weather.night} size={16} />
           <span className="font-semibold tabular-nums">{weather.temp}°C</span>
           <span className="text-[#a9a69e] hidden sm:inline">· {weather.label}</span>
@@ -86,7 +86,7 @@ export function PlacesWeatherStrip({
               type="button"
               whileTap={reducedMotion ? undefined : { scale: PRESS_SCALE }}
               aria-label="Time and weather controls"
-              className="sm:hidden inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-[#121319]/90 border border-white/15 text-[11px] text-[#f3efe6] shadow-md cursor-pointer"
+              className="sm:hidden inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-[#121319]/88 backdrop-blur-md border border-white/15 text-[11px] text-[#f3efe6] shadow-md cursor-pointer focus-visible:outline-2 focus-visible:outline-[#e8b04a]"
             >
               <Clock size={13} className="text-[#e8b04a]" />
               <span>Time &amp; weather</span>
@@ -94,22 +94,36 @@ export function PlacesWeatherStrip({
           }
         />
 
-        <div className="hidden sm:inline-flex items-center p-0.5 rounded-full bg-[#121319]/90 border border-white/15 shadow-md">
+        <div
+          role="group"
+          aria-label="Time of day"
+          className="hidden sm:inline-flex items-center p-0.5 rounded-full bg-[#121319]/88 backdrop-blur-md border border-white/15 shadow-md"
+        >
           {QUICK_TIMES.map((preset) => {
             const active = Math.abs(activeTimeHour - preset.hour) < 1.5;
             return (
-              <button
+              <m.button
                 key={preset.label}
                 type="button"
+                whileTap={reducedMotion ? undefined : { scale: PRESS_SCALE }}
+                aria-pressed={active}
                 onClick={() => onSelectTimePreset(preset.hour)}
-                className={`px-2.5 py-0.5 rounded-full text-[11px] transition-colors cursor-pointer ${
-                  active
-                    ? 'bg-[#e8b04a] text-[#1a1405] font-semibold'
-                    : 'text-[#a9a69e] hover:text-[#f3efe6]'
+                className={`relative px-2.5 py-0.5 rounded-full text-[11px] transition-colors cursor-pointer focus-visible:outline-2 focus-visible:outline-[#e8b04a] ${
+                  active ? 'text-[#1a1405] font-semibold' : 'text-[#a9a69e] hover:text-[#f3efe6]'
                 }`}
               >
-                {preset.label}
-              </button>
+                {active &&
+                  (reducedMotion ? (
+                    <span className="absolute inset-0 rounded-full bg-[#e8b04a]" />
+                  ) : (
+                    <m.span
+                      layoutId="places-time-pill"
+                      transition={SPRING.snappy}
+                      className="absolute inset-0 rounded-full bg-[#e8b04a]"
+                    />
+                  ))}
+                <span className="relative z-10">{preset.label}</span>
+              </m.button>
             );
           })}
         </div>
@@ -117,24 +131,33 @@ export function PlacesWeatherStrip({
         <div
           role="group"
           aria-label="Atmosphere shader mode"
-          className="hidden sm:inline-flex items-center p-0.5 rounded-full bg-[#121319]/90 border border-white/15 shadow-md"
+          className="hidden sm:inline-flex items-center p-0.5 rounded-full bg-[#121319]/88 backdrop-blur-md border border-white/15 shadow-md"
         >
           {WEATHER_MODES.map((wm) => {
             const active = weatherMode === wm.id;
             return (
-              <button
+              <m.button
                 key={wm.id}
                 type="button"
+                whileTap={reducedMotion ? undefined : { scale: PRESS_SCALE }}
                 aria-pressed={active}
                 onClick={() => onSelectWeatherMode(wm.id)}
-                className={`px-2.5 py-0.5 rounded-full text-[11px] transition-colors cursor-pointer ${
-                  active
-                    ? 'bg-[#e8b04a] text-[#1a1405] font-semibold'
-                    : 'text-[#a9a69e] hover:text-[#f3efe6]'
+                className={`relative px-2.5 py-0.5 rounded-full text-[11px] transition-colors cursor-pointer focus-visible:outline-2 focus-visible:outline-[#e8b04a] ${
+                  active ? 'text-[#1a1405] font-semibold' : 'text-[#a9a69e] hover:text-[#f3efe6]'
                 }`}
               >
-                {wm.label}
-              </button>
+                {active &&
+                  (reducedMotion ? (
+                    <span className="absolute inset-0 rounded-full bg-[#e8b04a]" />
+                  ) : (
+                    <m.span
+                      layoutId="places-weather-pill"
+                      transition={SPRING.snappy}
+                      className="absolute inset-0 rounded-full bg-[#e8b04a]"
+                    />
+                  ))}
+                <span className="relative z-10">{wm.label}</span>
+              </m.button>
             );
           })}
         </div>

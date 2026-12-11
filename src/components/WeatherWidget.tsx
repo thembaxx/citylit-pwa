@@ -176,7 +176,7 @@ export function WeatherWidget({
         onClick={onToggleGlobe}
         aria-label="Open 3D South Africa globe"
         title="3D South Africa Globe"
-        className={`w-10 h-10 rounded-full grid place-items-center bg-[#121319]/92 border cursor-pointer shrink-0 ${
+        className={`hud-lift w-10 h-10 rounded-full grid place-items-center bg-[#121319]/88 backdrop-blur-md border cursor-pointer shrink-0 shadow-[0_6px_18px_rgba(0,0,0,0.42),inset_0_1px_0_rgba(255,255,255,0.08)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#e8b04a] ${
           globeOpen
             ? 'border-[#e8b04a] text-[#e8b04a]'
             : 'border-white/15 text-[#f3efe6] hover:border-[#e8b04a] hover:text-[#e8b04a]'

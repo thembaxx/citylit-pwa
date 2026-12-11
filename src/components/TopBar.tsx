@@ -51,29 +51,32 @@ function IconButton({
   reducedMotion,
 }: IconButtonProps) {
   const buttonTone = accent
-    ? 'bg-[#e8b04a] border-[#e8b04a] text-[#1a1405]'
-    : `bg-[#121319]/90 text-[#f3efe6] hover:border-[#e8b04a] hover:text-[#e8b04a] ${
-        active ? 'border-[#e8b04a] text-[#e8b04a]' : 'border-white/15'
+    ? 'bg-[#e8b04a] border-[#e8b04a] text-[#1a1405] shadow-[0_6px_18px_rgba(232,176,74,0.28),inset_0_1px_0_rgba(255,255,255,0.35)] hover:bg-[#f0bc5c]'
+    : `bg-[#121319]/88 backdrop-blur-md text-[#f3efe6] shadow-[0_6px_18px_rgba(0,0,0,0.42),inset_0_1px_0_rgba(255,255,255,0.08)] hover:border-[#e8b04a] hover:text-[#e8b04a] ${
+        active
+          ? 'border-[#e8b04a]/85 text-[#e8b04a] shadow-[0_0_14px_rgba(232,176,74,0.22),inset_0_1px_0_rgba(255,255,255,0.1)]'
+          : 'border-white/15'
       }`;
 
   return (
     <m.button
       type="button"
+      whileHover={reducedMotion ? undefined : { y: -1, scale: 1.04 }}
       whileTap={reducedMotion ? undefined : { scale: PRESS_SCALE }}
       transition={SPRING.snappy}
       onClick={onClick}
       aria-label={label}
       title={title ?? label}
-      className={`w-9 h-9 sm:w-10 sm:h-10 rounded-full grid place-items-center border cursor-pointer focus-visible:outline-2 focus-visible:outline-[#e8b04a] ${buttonTone}`}
+      className={`w-9 h-9 sm:w-10 sm:h-10 rounded-full grid place-items-center border transition-colors duration-150 cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#e8b04a] ${buttonTone}`}
     >
       <AnimatePresence mode="wait" initial={false}>
         <m.span
           key={label + String(active)}
           initial={
-            reducedMotion ? { opacity: 0 } : { opacity: 0, scale: 0.94, filter: 'blur(2px)' }
+            reducedMotion ? { opacity: 0 } : { opacity: 0, scale: 0.92, filter: 'blur(2px)' }
           }
           animate={{ opacity: 1, scale: 1, filter: 'blur(0px)' }}
-          exit={reducedMotion ? { opacity: 0 } : { opacity: 0, scale: 0.94, filter: 'blur(2px)' }}
+          exit={reducedMotion ? { opacity: 0 } : { opacity: 0, scale: 0.92, filter: 'blur(2px)' }}
           transition={reducedMotion ? { duration: 0 } : swapTransition}
           className="grid place-items-center"
         >
@@ -152,7 +155,9 @@ function TopBarHeader({
     >
       <div
         className={`font-serif-display italic text-[22px] tracking-[0.01em] select-none transition-colors duration-300 ${
-          resolveTheme(theme) === 'dark' ? 'text-[#f3efe6]' : 'text-[#16202e]'
+          resolveTheme(theme) === 'dark'
+            ? 'text-[#f3efe6] drop-shadow-[0_1px_10px_rgba(0,0,0,0.65)]'
+            : 'text-[#16202e] drop-shadow-[0_1px_8px_rgba(255,255,255,0.45)]'
         }`}
       >
         cıtylit
@@ -191,6 +196,7 @@ export function TopBar({
     return (
       <m.button
         type="button"
+        whileHover={reducedMotion ? undefined : { scale: 1.05 }}
         whileTap={reducedMotion ? undefined : { scale: PRESS_SCALE }}
         onClick={onToggleFullscreen}
         aria-label="Exit fullscreen"
@@ -198,9 +204,9 @@ export function TopBar({
         // Keep the control reachable when idle: fading it out with
         // pointer-events disabled left no way to leave fullscreen without
         // first waking the UI with a pointer move (impossible on touch).
-        animate={{ opacity: idleInFullscreen ? 0.45 : 0.8 }}
-        transition={{ duration: reducedMotion ? 0 : 0.3 }}
-        className="fixed right-[calc(1rem+env(safe-area-inset-right,0px))] top-[calc(14px+env(safe-area-inset-top,0px))] z-20 w-10 h-10 rounded-full grid place-items-center bg-[#121319]/90 border border-white/15 text-[#f3efe6] hover:border-[#e8b04a] hover:text-[#e8b04a] cursor-pointer"
+        animate={{ opacity: idleInFullscreen ? 0.45 : 0.85 }}
+        transition={{ duration: reducedMotion ? 0 : 0.25 }}
+        className="fixed right-[calc(1rem+env(safe-area-inset-right,0px))] top-[calc(14px+env(safe-area-inset-top,0px))] z-20 w-10 h-10 rounded-full grid place-items-center bg-[#121319]/88 backdrop-blur-md border border-white/15 text-[#f3efe6] hover:border-[#e8b04a] hover:text-[#e8b04a] transition-colors cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#e8b04a] shadow-lg"
       >
         <CornersIn size={18} />
       </m.button>

@@ -1,4 +1,5 @@
 import {
+  CaretDown,
   CloudLightning,
   CloudRain,
   ThermometerCold,
@@ -102,7 +103,7 @@ export function WeatherTrigger({
       whileTap={reducedMotion ? undefined : { scale: PRESS_SCALE }}
       onClick={onToggle}
       aria-expanded={expanded}
-      className="flex items-center gap-3 w-full text-left cursor-pointer"
+      className="group flex items-center gap-3 w-full text-left cursor-pointer rounded-xl focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#e8b04a]"
     >
       <m.span layout={!reducedMotion} className="shrink-0">
         <WeatherIcon condition={weather.condition} night={weather.night} size={28} />
@@ -153,6 +154,14 @@ export function WeatherTrigger({
           </m.div>
         </AnimatePresence>
       </div>
+      <m.span
+        aria-hidden="true"
+        animate={{ rotate: expanded ? 180 : 0 }}
+        transition={reducedMotion ? { duration: 0 } : SPRING.snappy}
+        className="shrink-0 text-[#a9a69e] group-hover:text-[#e8b04a] transition-colors"
+      >
+        <CaretDown size={13} weight="bold" />
+      </m.span>
     </m.button>
   );
 }

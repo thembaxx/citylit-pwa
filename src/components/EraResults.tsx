@@ -120,7 +120,7 @@ function EraRow({ entry, active, favorite, visited, thumbnail, onPick }: EraRowP
             alt=""
             loading="lazy"
             decoding="async"
-            className="block h-full w-full object-cover"
+            className="block h-full w-full object-cover transition-transform duration-300 ease-out group-hover:scale-[1.06]"
           />
         ) : (
           <span className="block h-full w-full shimmer-bg" aria-hidden="true" />
@@ -153,7 +153,7 @@ function EraRow({ entry, active, favorite, visited, thumbnail, onPick }: EraRowP
       </span>
       <span
         aria-hidden="true"
-        className="shrink-0 text-[#a9a69e]/35 transition-colors group-hover:text-[#e8b04a]"
+        className="shrink-0 text-[#a9a69e]/35 transition-[transform,color] duration-150 group-hover:translate-x-0.5 group-hover:text-[#e8b04a]"
       >
         <CaretRight size={12} weight="bold" />
       </span>

@@ -1,6 +1,8 @@
 import { useState } from 'react';
+import { m } from 'motion/react';
 import { LANDMARKS, PROVINCES } from '../data/landmarks';
 import { getMonthCondition } from '../data/weatherData';
+import { PRESS_SCALE, SPRING } from '../lib/motion';
 import { resolveExplorerEditorial, resolvePlaceEditorial } from '../lib/placeEditorial';
 import type { PlacesSelectionInfo, PlacesWeatherMode } from '../three/placesScene';
 import { PLACE_SLICE_SPECS } from '../three/placesSliceBuilders';
@@ -188,19 +190,31 @@ export function PlacesOverlay({
         {['All', ...PROVINCES].map((pv) => {
           const active = activeProvince === pv;
           return (
-            <button
+            <m.button
               key={pv}
               type="button"
+              whileTap={reducedMotion ? undefined : { scale: PRESS_SCALE }}
+              transition={SPRING.snappy}
               aria-pressed={active}
               onClick={() => onSelectProvince(pv)}
-              className={`province-pill shrink-0 whitespace-nowrap rounded-full px-3.5 py-1.5 text-[12.5px] bg-[#121319]/92 border transition cursor-pointer ${
+              className={`province-pill relative shrink-0 whitespace-nowrap rounded-full px-3.5 py-1.5 text-[12.5px] bg-[#121319]/88 backdrop-blur-md border cursor-pointer focus-visible:outline-2 focus-visible:outline-[#e8b04a] ${
                 active
                   ? 'border-[#e8b04a] text-[#e8b04a]'
                   : 'border-white/15 text-[#f3efe6] hover:border-[#e8b04a]'
               }`}
             >
-              {pv}
-            </button>
+              {active &&
+                (reducedMotion ? (
+                  <span className="absolute inset-0 rounded-full bg-[#e8b04a]/15" />
+                ) : (
+                  <m.span
+                    layoutId="places-province-pill"
+                    className="absolute inset-0 rounded-full border border-[#e8b04a] bg-[#e8b04a]/15"
+                    transition={SPRING.snappy}
+                  />
+                ))}
+              <span className="relative z-10">{pv}</span>
+            </m.button>
           );
         })}
       </div>
