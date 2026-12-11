@@ -14,6 +14,9 @@ Files: index.html, public/icons/, generated manifest and service worker in dist/
 - Serve the production build locally: `pnpm preview` — use this to test the service worker, since the dev SW is intentionally disabled.
 - `pnpm qa:offline` validates service-worker-controlled reloads while offline; `pnpm qa:smoke` checks landmark search/deep links and keyboard dialog behavior in a production browser.
 - `pnpm start` serves `dist/` via the Express fallback in `server.js`.
+- Optional native builds (scriptc): `docs/SCRIPTC_PLAN.md` records the investigation and
+  the adoption decision — a single-file native server and tools beside the Node entries,
+  gated by `pnpm scriptc:coverage`. The default path is unchanged.
 
 ## Native iOS and Android app
 

@@ -50,11 +50,14 @@ for (const name of selected) {
   const startedCheck = Date.now();
   console.log(`\n$ npm run ${name}`);
   // Windows cannot exec npm.cmd directly (Node rejects .cmd without a shell).
-  const run = spawnSync(npm, ['run', name], {
-    cwd: ROOT,
-    stdio: 'inherit',
-    shell: process.platform === 'win32',
-  });
+  // Inline literal options per branch: a computed `shell` value (or a computed
+  // options object) is the one form scriptc cannot compile — see
+  // docs/SCRIPTC_PLAN.md. The branches keep the Windows .cmd behaviour identical.
+  const runArgs = ['run', name];
+  const run =
+    process.platform === 'win32'
+      ? spawnSync(npm, runArgs, { cwd: ROOT, stdio: 'inherit', shell: true })
+      : spawnSync(npm, runArgs, { cwd: ROOT, stdio: 'inherit', shell: false });
   if (run.error) console.error(String(run.error));
   results.push({ name, status: run.status, seconds: (Date.now() - startedCheck) / 1000 });
   if (run.status !== 0) break;

@@ -11,7 +11,12 @@
     "build": "tsc --noEmit && vite build",
     "preview": "vite preview --host 0.0.0.0 --port 3000",
     "lint": "oxlint && tsc --noEmit",
-    "test": "node --test src/lib/*.test.ts src/data/*.test.ts src/services/*.test.ts src/three/*.test.ts src/three/renderer/*.test.ts src/three/builders/*.test.ts apps/native/tests/*.test.ts",
+    "test": "node --test src/lib/*.test.ts src/data/*.test.ts src/services/*.test.ts src/three/*.test.ts src/three/renderer/*.test.ts src/three/builders/*.test.ts apps/native/tests/*.test.ts tools/scriptc/*.test.ts",
+    "scriptc:coverage": "node tools/scriptc/coverage.mjs",
+    "scriptc:server": "node tools/scriptc/server.ts",
+    "scriptc:build-server": "scriptc build tools/scriptc/server.ts -o dist-native/citylit-server --no-keep-llvm",
+    "scriptc:build-tools": "scriptc build tools/scriptc/compare-metrics.ts -o dist-native/compare-metrics --no-keep-llvm && scriptc build scripts/verify.mjs -o dist-native/verify --no-keep-llvm",
+    "scriptc:build-wasm": "node tools/scriptc/build-wasm.mjs",
     "format": "oxfmt src",
     "format:check": "oxfmt --check src",
     "qa:capture": "node scripts/run-qa-capture.mjs",
@@ -56,7 +61,11 @@
     "workbox-window": "7.4.1"
   },
   "devDependencies": {
+    "@scriptc/runtime-linux-x64-gnu": "0.5.2",
+    "@scriptc/runtime-wasm32-wasi": "0.5.2",
+    "@scriptc/runtime-win32-x64-msvc": "0.5.2",
     "playwright": "^1.65.1",
-    "puppeteer": "^25.18.1"
+    "puppeteer": "^25.18.1",
+    "scriptc": "0.5.2"
   }
 }

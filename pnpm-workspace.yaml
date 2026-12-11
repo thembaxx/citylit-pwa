@@ -1,5 +1,8 @@
 allowBuilds:
   puppeteer: true
+  # scriptc's postinstall copies the native compiler binary into place; without
+  # this allowance pnpm leaves a shell stub that cannot run (see docs/SCRIPTC_PLAN.md).
+  scriptc: true
 
 # Targeted override: workbox-build@7.4.1 pins glob@11, which pulls a minimatch
 # version affected by two moderate advisories (GHSA-3g3m-2fjr-6pw4 and

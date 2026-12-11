@@ -1,0 +1,20 @@
+{
+  "profile_format": 1,
+  "name": "physics",
+  "entry": "physics.ts",
+  "emission": "llvm",
+  "abi": {
+    "prefix": "physics_",
+    "init_symbol": "physics_init",
+    "sink_register_symbol": "physics_sink"
+  },
+  "callbacks": [],
+  "exports": [
+    {
+      "export": "stepWorld",
+      "symbol": "physics_step_world",
+      "params": ["bytes"],
+      "returns": "bytes"
+    }
+  ]
+}

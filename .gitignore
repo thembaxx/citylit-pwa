@@ -1,6 +1,10 @@
 node_modules
 dist
 dev-dist
+dist-native/
+tools/scriptc/coverage-report.json
+tools/scriptc/wasm/physics.wasm
+tools/scriptc/wasm/physics.lib.ll
 qa-renderers/
 graphify-out/cache/
 

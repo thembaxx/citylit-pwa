@@ -239,6 +239,25 @@ export const AGENT_TEXT_SURFACE: readonly AgentTextFile[] = [
     ],
   },
   {
+    path: 'docs/SCRIPTC_PLAN.md',
+    kind: 'architecture-doc',
+    budgetBytes: 14_500,
+    claimUnit: 'section',
+    claims: [
+      {
+        section: '## Verdict',
+        classification: 'judgment',
+        note: 'scriptc is a spike behind gates, not a migration of the PWA build',
+      },
+      {
+        section: '*',
+        classification: 'mechanically-enforceable',
+        enforcedBy: 'src/lib/docsContracts.test.ts',
+        note: 'link, path and command references in this file are checked by the docs contracts',
+      },
+    ],
+  },
+  {
     path: 'docs/qa-mobile.md',
     kind: 'qa-checklist',
     budgetBytes: 3000,
@@ -261,6 +280,19 @@ export const AGENT_TEXT_SURFACE: readonly AgentTextFile[] = [
         section: '## Decision',
         classification: 'judgment',
         note: 'the identity-carrying banner shape; the lint rules that forced it are executable',
+      },
+    ],
+  },
+  {
+    path: 'docs/adr/0002-scriptc-adoption.md',
+    kind: 'adr',
+    budgetBytes: 3200,
+    claimUnit: 'section',
+    claims: [
+      {
+        section: '## Decision',
+        classification: 'judgment',
+        note: 'adopted server and tools behind the coverage ledger; physics spike not integrated',
       },
     ],
   },

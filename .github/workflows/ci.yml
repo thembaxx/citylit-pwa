@@ -33,3 +33,70 @@ jobs:
 
       - name: Browser smoke tests
         run: pnpm qa:smoke
+
+  scriptc:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 12
+          run_install: false
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: pnpm
+
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+
+      # scriptc links executables with zig on every platform; pin the version
+      # the same way the compiler and runtime packs are pinned (0.5.2 era).
+      - name: Install zig
+        run: |
+          curl -fsSL https://ziglang.org/download/0.17.1/zig-x86_64-linux-0.17.1.tar.xz -o /tmp/zig.tar.xz
+          sudo tar -xJf /tmp/zig.tar.xz -C /opt
+          echo "/opt/zig-x86_64-linux-0.17.1" >> "$GITHUB_PATH"
+
+      # The ledger gates adopted entries (server, tools) on zero blockers;
+      # informational entries are measured but cannot fail the job.
+      - name: Coverage ledger
+        run: pnpm scriptc:coverage
+
+      - name: Build native artifacts
+        run: |
+          pnpm scriptc:build-server
+          pnpm scriptc:build-tools
+          pnpm scriptc:build-wasm
+
+      - name: Smoke test the Linux server
+        run: |
+          mkdir -p dist-native/dist
+          printf '<!doctype html><title>smoke</title>' > dist-native/dist/index.html
+          printf '{"name":"smoke"}' > dist-native/dist/manifest.webmanifest
+          PORT=34567 ./dist-native/citylit-server > /tmp/server.log 2>&1 &
+          server_pid=$!
+          sleep 2
+          curl -fsS http://127.0.0.1:34567/ | grep -q '<title>smoke</title>'
+          curl -fsSI http://127.0.0.1:34567/manifest.webmanifest | grep -qi 'application/manifest+json'
+          curl -fsS http://127.0.0.1:34567/deep/route | grep -q '<title>smoke</title>'
+          kill "$server_pid"
+          cat /tmp/server.log
+
+      - name: Cross-compile the Windows server
+        env:
+          SCRIPTC_TARGET: x86_64-windows-gnu
+        run: pnpm exec scriptc build tools/scriptc/server.ts -o dist-native/citylit-server.exe --no-keep-llvm
+
+      - name: Record the toolchain
+        run: |
+          pnpm exec scriptc --version
+          ls -la dist-native
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: scriptc-artifacts
+          path: dist-native/

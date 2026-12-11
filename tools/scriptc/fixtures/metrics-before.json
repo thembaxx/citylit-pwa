@@ -1,0 +1,39 @@
+{
+  "states": [
+    {
+      "file": "qa/table-mountain-day.png",
+      "index": 0,
+      "hour": 12,
+      "weather": "clear",
+      "tier": "high",
+      "viewport": "desktop",
+      "calls": 100,
+      "triangles": 10000,
+      "programs": 10,
+      "frameMs": 20
+    },
+    {
+      "file": "qa/kruger-night.png",
+      "index": 1,
+      "hour": 0,
+      "weather": "storm",
+      "tier": "high",
+      "viewport": "desktop",
+      "calls": 200,
+      "triangles": 20000,
+      "programs": 12,
+      "frameMs": 33.3
+    },
+    {
+      "index": 2,
+      "hour": 6,
+      "weather": "fog",
+      "tier": "medium",
+      "viewport": "mobile",
+      "calls": 50,
+      "triangles": 5000,
+      "programs": 8,
+      "frameMs": 16.7
+    }
+  ]
+}

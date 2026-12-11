@@ -1,0 +1,40 @@
+{
+  "states": [
+    {
+      "file": "qa/table-mountain-day.png",
+      "index": 0,
+      "hour": 12,
+      "weather": "clear",
+      "tier": "high",
+      "viewport": "desktop",
+      "calls": 110,
+      "triangles": 10500,
+      "programs": 12,
+      "frameMs": 22
+    },
+    {
+      "file": "qa/kruger-night.png",
+      "index": 1,
+      "hour": 0,
+      "weather": "storm",
+      "tier": "high",
+      "viewport": "desktop",
+      "calls": 200,
+      "triangles": 20000,
+      "programs": 12,
+      "frameMs": 33.3
+    },
+    {
+      "file": "qa/big-hole-sunset.png",
+      "index": 3,
+      "hour": 18,
+      "weather": "clear",
+      "tier": "low",
+      "viewport": "mobile",
+      "calls": 80,
+      "triangles": 8000,
+      "programs": 9,
+      "frameMs": 18.2
+    }
+  ]
+}
