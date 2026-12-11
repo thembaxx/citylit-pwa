@@ -425,7 +425,6 @@ export function App() {
       document.documentElement.style.removeProperty('--cl-kbd-inset');
     };
   }, []);
-
   const showToast = useCallback((msg: string) => {
     ambientAudio.playUi('info');
     setToastBanner((previous) => ({ id: (previous?.id ?? 0) + 1, text: msg }));
@@ -462,7 +461,6 @@ export function App() {
     const timer = window.setTimeout(() => setCineBanner(null), 2200);
     return () => window.clearTimeout(timer);
   }, [cineBanner]);
-
   const showFact = useCallback((text: string) => {
     ambientAudio.playUi('subtle', { intensity: 0.7 });
     setActiveNoteCallout(null);
@@ -2125,11 +2123,16 @@ export function App() {
               exit={reducedMotion ? { opacity: 0 } : { opacity: 0, scale: 0.96 }}
               transition={{ duration: reducedMotion ? 0 : DURATION.micro, ease: EASE_SMOOTH_OUT }}
               className="pointer-events-none fixed z-30 max-w-[228px] -translate-y-full rounded-xl border border-white/15 bg-[#121319]/90 backdrop-blur-md px-2.5 py-1.5 text-[12px] leading-tight text-[#f3efe6] shadow-xl"
-              style={{ left: Math.min(window.innerWidth - 240, Math.max(12, globeHover.x + 14)), top: Math.max(72, globeHover.y - 8) }}
+              style={{
+                left: Math.min(window.innerWidth - 240, Math.max(12, globeHover.x + 14)),
+                top: Math.max(72, globeHover.y - 8),
+              }}
             >
               <span className="font-semibold text-[#e8b04a]">{LANDMARKS[globeHover.index].k}</span>
               <span className="block text-[11px] text-white/65">
-                {LANDMARKS[globeHover.index].c}{LANDMARKS[globeHover.index].biome ? ` · ${LANDMARKS[globeHover.index].biome}` : ''}{visited.has(globeHover.index) ? ' · visited' : ''}
+                {LANDMARKS[globeHover.index].c}
+                {LANDMARKS[globeHover.index].biome ? ` · ${LANDMARKS[globeHover.index].biome}` : ''}
+                {visited.has(globeHover.index) ? ' · visited' : ''}
               </span>
             </m.div>
           )}

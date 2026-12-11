@@ -4600,7 +4600,7 @@ export function orlando(): THREE.Group {
     if (Math.hypot(sx + 2.4, sz) < 2.6 || Math.hypot(sx - 2.4, sz) < 2.6) continue;
     if (Math.abs(r - 4.9) < 0.5) continue;
     if (Math.abs(sx) < 2.05 && sz > 2.2 && sz < 4.8) continue;
-    if (parkedZones.some(([px, pz]) => Math.hypot(sx - px, sz - pz) < 1.15)) continue;
+    if (parkedZones.some(([qx, qz]) => Math.hypot(sx - qx, sz - qz) < 1.15)) continue;
     stones.push({
       x: sx,
       y: orlandoGroundHeight(sx, sz) + 0.03,
@@ -4623,7 +4623,7 @@ export function orlando(): THREE.Group {
     if (Math.abs(r - 4.9) < 0.52) continue;
     if (Math.abs(gx) < 2.05 && gz > 2.15 && gz < 4.85) continue;
     if (housePts.some(([hx, hz]) => Math.hypot(gx - hx, gz - hz) < 0.62)) continue;
-    if (parkedZones.some(([px, pz]) => Math.hypot(gx - px, gz - pz) < 0.95)) continue;
+    if (parkedZones.some(([qx, qz]) => Math.hypot(gx - qx, gz - qz) < 0.95)) continue;
     grassT.push({
       x: gx,
       y: orlandoGroundHeight(gx, gz) - 0.01,
