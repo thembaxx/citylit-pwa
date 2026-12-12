@@ -3059,26 +3059,34 @@ export function gemsbok(
 
 export function boat(col: string, sc = 1): THREE.Group {
   const b = new THREE.Group();
-  const h = new THREE.Shape();
-  h.moveTo(-0.5, 0);
-  h.lineTo(0.5, 0);
-  h.lineTo(0.62, 0.14);
-  h.lineTo(-0.5, 0.14);
-  h.closePath();
-  add(
-    b,
-    new THREE.ExtrudeGeometry(h, {
-      depth: 0.24,
+  let hullGeo = geoCache.landmark_boat_hull;
+  if (!hullGeo) {
+    // Plan-view tapered hull pointing along +X (extruded upward along +Y)
+    const plan = new THREE.Shape();
+    plan.moveTo(-0.48, -0.13);
+    plan.lineTo(0.24, -0.145);
+    plan.lineTo(0.62, 0);
+    plan.lineTo(0.24, 0.145);
+    plan.lineTo(-0.48, 0.13);
+    plan.closePath();
+    hullGeo = new THREE.ExtrudeGeometry(plan, {
+      depth: 0.14,
       bevelEnabled: true,
       bevelSize: 0.015,
       bevelThickness: 0.015,
       bevelSegments: 1,
-    }).translate(0, 0.04, -0.12),
-    M('#f0eee8', 0.45)
-  );
-  add(b, CB(0.4, 0.16, 0.22, 0.02), M(col, 0.55), -0.08, 0.26, 0);
-  add(b, CB(0.28, 0.06, 0.23, 0.01), MT('#1c2a3a', 0.85, 0.15, 0.6), -0.06, 0.28, 0);
-  add(b, C(0.035, 0.048, 0.14, 8), M('#c8342d', 0.6), -0.15, 0.4, 0);
+    });
+    hullGeo.rotateX(Math.PI / 2);
+    hullGeo.translate(0, 0.175, 0);
+    hullGeo.computeVertexNormals();
+    cacheGeo('landmark_boat_hull', hullGeo);
+  }
+  add(b, hullGeo, M('#f0eee8', 0.45));
+  add(b, CB(0.28, 0.022, 0.18, 0.008), MWood('#8a623c', 0.78), 0.14, 0.19, 0);
+  add(b, CB(0.42, 0.14, 0.21, 0.02), M(col, 0.55), -0.08, 0.25, 0);
+  add(b, CB(0.3, 0.06, 0.22, 0.01), MT('#1c2a3a', 0.85, 0.15, 0.6), -0.06, 0.28, 0);
+  add(b, C(0.032, 0.044, 0.14, 8), M('#c8342d', 0.6), -0.17, 0.39, 0);
+  add(b, C(0.012, 0.012, 0.18, 6), M('#d0d5db', 0.35, 0.8), 0.02, 0.41, 0);
   mergeByMaterial(b);
   b.scale.setScalar(sc);
   return b;

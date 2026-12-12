@@ -197,7 +197,7 @@ export function PlacesOverlay({
               transition={SPRING.snappy}
               aria-pressed={active}
               onClick={() => onSelectProvince(pv)}
-              className={`province-pill relative shrink-0 whitespace-nowrap rounded-full px-3.5 py-1.5 text-[12.5px] bg-[#121319]/88 backdrop-blur-md border cursor-pointer focus-visible:outline-2 focus-visible:outline-[#e8b04a] ${
+              className={`province-pill relative shrink-0 whitespace-nowrap rounded-full px-3.5 py-1.5 text-[12.5px] bg-[#121319]/95 border cursor-pointer focus-visible:outline-2 focus-visible:outline-[#e8b04a] ${
                 active
                   ? 'border-[#e8b04a] text-[#e8b04a]'
                   : 'border-white/15 text-[#f3efe6] hover:border-[#e8b04a]'

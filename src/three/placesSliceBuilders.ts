@@ -76,6 +76,7 @@ export interface SliceSharedAssets {
   vehGlassGeo: THREE.BufferGeometry;
   vehTrimGeo: THREE.BufferGeometry;
   vehRimGeo: THREE.BufferGeometry;
+  boatHullGeo: THREE.BufferGeometry;
   vehGlassMat: THREE.MeshStandardMaterial;
   waterTopMats: Map<string, THREE.ShaderMaterial>;
   waterWallMats: THREE.ShaderMaterial[];
@@ -190,57 +191,61 @@ function createSliceVehicleGeos(): {
   vehGlassGeo: THREE.BufferGeometry;
   vehTrimGeo: THREE.BufferGeometry;
   vehRimGeo: THREE.BufferGeometry;
+  boatHullGeo: THREE.BufferGeometry;
 } {
   // Side profile in (z_forward -> +x, y -> +y), extruded along width and rotated so +Z is forward.
   const bodyShape = new THREE.Shape();
   bodyShape.moveTo(-0.072, 0.015);
   bodyShape.lineTo(0.072, 0.015);
-  bodyShape.lineTo(0.075, 0.036);
-  bodyShape.lineTo(0.044, 0.044);
-  bodyShape.lineTo(0.022, 0.07);
-  bodyShape.lineTo(-0.058, 0.07);
-  bodyShape.lineTo(-0.072, 0.042);
+  bodyShape.lineTo(0.076, 0.035);
+  bodyShape.lineTo(0.044, 0.045);
+  bodyShape.lineTo(0.022, 0.072);
+  bodyShape.lineTo(-0.058, 0.072);
+  bodyShape.lineTo(-0.073, 0.042);
   bodyShape.closePath();
 
   const vehBodyGeo = new THREE.ExtrudeGeometry(bodyShape, {
-    depth: 0.062,
+    depth: 0.064,
     bevelEnabled: true,
     bevelSegments: 2,
     bevelSize: 0.005,
     bevelThickness: 0.005,
     curveSegments: 2,
   });
-  vehBodyGeo.translate(0, 0, -0.031);
+  vehBodyGeo.translate(0, 0, -0.032);
   vehBodyGeo.rotateY(-Math.PI * 0.5);
   vehBodyGeo.computeVertexNormals();
   vehBodyGeo.computeBoundingSphere();
 
   const glassShape = new THREE.Shape();
-  glassShape.moveTo(-0.056, 0.043);
-  glassShape.lineTo(0.04, 0.043);
-  glassShape.lineTo(0.02, 0.066);
-  glassShape.lineTo(-0.052, 0.066);
+  glassShape.moveTo(-0.056, 0.044);
+  glassShape.lineTo(0.041, 0.044);
+  glassShape.lineTo(0.02, 0.067);
+  glassShape.lineTo(-0.052, 0.067);
   glassShape.closePath();
 
   const vehGlassGeo = new THREE.ExtrudeGeometry(glassShape, {
-    depth: 0.065,
+    depth: 0.067,
     bevelEnabled: true,
     bevelSegments: 1,
     bevelSize: 0.003,
     bevelThickness: 0.003,
     curveSegments: 2,
   });
-  vehGlassGeo.translate(0, 0, -0.0325);
+  vehGlassGeo.translate(0, 0, -0.0335);
   vehGlassGeo.rotateY(-Math.PI * 0.5);
   vehGlassGeo.computeVertexNormals();
   vehGlassGeo.computeBoundingSphere();
 
-  // Combined rocker sills, front/rear bumpers, and wheel-arch eyebrows
+  // Combined rocker sills, front/rear bumpers, fender arch flares & side wing mirrors
   const trimParts = [
-    new THREE.BoxGeometry(0.072, 0.012, 0.152).translate(0, 0.019, 0),
-    new THREE.BoxGeometry(0.056, 0.008, 0.006).translate(0, 0.029, 0.076),
-    new THREE.BoxGeometry(0.074, 0.014, 0.032).translate(0, 0.023, 0.044),
-    new THREE.BoxGeometry(0.074, 0.014, 0.032).translate(0, 0.023, -0.044),
+    new THREE.BoxGeometry(0.074, 0.011, 0.154).translate(0, 0.018, 0),
+    new THREE.BoxGeometry(0.06, 0.01, 0.008).translate(0, 0.028, 0.077),
+    new THREE.BoxGeometry(0.058, 0.01, 0.008).translate(0, 0.028, -0.077),
+    new THREE.BoxGeometry(0.076, 0.014, 0.034).translate(0, 0.023, 0.044),
+    new THREE.BoxGeometry(0.076, 0.014, 0.034).translate(0, 0.023, -0.044),
+    new THREE.BoxGeometry(0.01, 0.007, 0.011).translate(-0.042, 0.048, 0.026),
+    new THREE.BoxGeometry(0.01, 0.007, 0.011).translate(0.042, 0.048, 0.026),
   ];
   const vehTrimGeo = mergeGeometries(trimParts, false) ?? new THREE.BoxGeometry(0.07, 0.01, 0.14);
   trimParts.forEach((p) => p.dispose());
@@ -249,7 +254,29 @@ function createSliceVehicleGeos(): {
   const vehRimGeo = new THREE.CylinderGeometry(0.01, 0.01, 0.0145, 10);
   vehRimGeo.computeBoundingSphere();
 
-  return { vehBodyGeo, vehGlassGeo, vehTrimGeo, vehRimGeo };
+  // Sculpted watertight boat hull with pointed bow aligned along +Z (normalized ~1x1x1 bounds)
+  const hullShape = new THREE.Shape();
+  hullShape.moveTo(-0.32, -0.48);
+  hullShape.lineTo(0.32, -0.48);
+  hullShape.lineTo(0.42, -0.05);
+  hullShape.lineTo(0.32, 0.25);
+  hullShape.lineTo(0.0, 0.54);
+  hullShape.lineTo(-0.32, 0.25);
+  hullShape.lineTo(-0.42, -0.05);
+  hullShape.closePath();
+  const boatHullGeo = new THREE.ExtrudeGeometry(hullShape, {
+    depth: 0.24,
+    bevelEnabled: true,
+    bevelSegments: 1,
+    bevelSize: 0.04,
+    bevelThickness: 0.04,
+  });
+  boatHullGeo.center();
+  boatHullGeo.rotateX(Math.PI * 0.5);
+  boatHullGeo.computeVertexNormals();
+  boatHullGeo.computeBoundingSphere();
+
+  return { vehBodyGeo, vehGlassGeo, vehTrimGeo, vehRimGeo, boatHullGeo };
 }
 
 export function createSliceSharedAssets(
@@ -271,7 +298,7 @@ export function createSliceSharedAssets(
   const gableRoofGeo = createGableRoofGeo();
   const flowerGeo = new THREE.DodecahedronGeometry(1, 0);
   const mistPlaneGeo = new THREE.PlaneGeometry(1, 1);
-  const { vehBodyGeo, vehGlassGeo, vehTrimGeo, vehRimGeo } = createSliceVehicleGeos();
+  const { vehBodyGeo, vehGlassGeo, vehTrimGeo, vehRimGeo, boatHullGeo } = createSliceVehicleGeos();
   const vehGlassMat = new THREE.MeshStandardMaterial({
     color: '#172330',
     roughness: 0.12,
@@ -296,6 +323,7 @@ export function createSliceSharedAssets(
     vehGlassGeo,
     vehTrimGeo,
     vehRimGeo,
+    boatHullGeo,
     vehGlassMat,
     waterTopMats,
     waterWallMats,
@@ -317,6 +345,7 @@ export function createSliceSharedAssets(
       vehGlassGeo.dispose();
       vehTrimGeo.dispose();
       vehRimGeo.dispose();
+      boatHullGeo.dispose();
       vehGlassMat.dispose();
     },
   };
@@ -2179,27 +2208,52 @@ export function buildPlaceSlice(
       });
 
       const boatGroup = new THREE.Group();
-      const hull = new THREE.Mesh(
-        shared.boxGeo,
-        trackMat(new THREE.MeshStandardMaterial({ color: '#ede8dc', roughness: 0.45 }))
+      boatGroup.name = 'slice:estuary-boat';
+      const boatWhiteMat = trackMat(
+        new THREE.MeshStandardMaterial({ color: '#ede8dc', roughness: 0.42 })
       );
-      hull.scale.set(0.085, 0.032, 0.18);
-      const canopy = new THREE.Mesh(
-        shared.boxGeo,
-        trackMat(new THREE.MeshStandardMaterial({ color: '#39523b', roughness: 0.8 }))
+      const boatTrimMat = trackMat(
+        new THREE.MeshStandardMaterial({ color: '#6b4d32', roughness: 0.72 })
       );
-      canopy.scale.set(0.078, 0.016, 0.12);
-      canopy.position.y = 0.055;
-      boatGroup.add(hull, canopy);
-      boatGroup.position.set(-0.04, 0.835, -0.75);
+      const canopyMat = trackMat(
+        new THREE.MeshStandardMaterial({ color: '#39523b', roughness: 0.8 })
+      );
+      const hull = new THREE.Mesh(shared.boatHullGeo, boatWhiteMat);
+      hull.scale.set(0.11, 0.095, 0.185);
+      hull.castShadow = true;
+      const deckTrim = new THREE.Mesh(shared.boxGeo, boatTrimMat);
+      deckTrim.scale.set(0.068, 0.008, 0.12);
+      deckTrim.position.set(0, 0.018, -0.012);
+      const canopy = new THREE.Mesh(shared.boxGeo, canopyMat);
+      canopy.scale.set(0.078, 0.012, 0.11);
+      canopy.position.set(0, 0.056, -0.016);
+      boatGroup.add(hull, deckTrim, canopy);
+      for (const px of [-0.032, 0.032]) {
+        for (const pz of [-0.062, 0.03]) {
+          const post = new THREE.Mesh(shared.cylinderGeo, boatTrimMat);
+          post.scale.set(0.003, 0.036, 0.003);
+          post.position.set(px, 0.036, pz);
+          boatGroup.add(post);
+        }
+      }
+      boatGroup.position.set(-0.08, 0.832, -0.68);
       root.add(boatGroup);
 
       // Humid subtropical coastal mist drift over estuary
       addLocalMistPlume(0.15, 1.05, 0.1, 1.8, 0.48, '#e3f4ec', 0.28, -0.35, 0.4);
 
       sliceTicks.push((t) => {
-        boatGroup.position.z = -0.58 + Math.sin(t * 0.45) * 0.42;
-        boatGroup.position.x = Math.sin(boatGroup.position.z * 1.8) * 0.24 - 0.1;
+        const phase = t * 0.48;
+        const s = Math.sin(phase);
+        const c = Math.cos(phase);
+        const z = -0.68 + s * 0.34;
+        const dz = c * 0.34 * 0.48;
+        const centerX = Math.sin(z * 1.8) * 0.24 - 0.1;
+        const x = centerX + c * 0.055;
+        const dx = Math.cos(z * 1.8) * 1.8 * 0.24 * dz - s * 0.055 * 0.48;
+        boatGroup.position.set(x, 0.83 + Math.sin(t * 2.1) * 0.004, z);
+        boatGroup.rotation.y = Math.atan2(dx, dz);
+        boatGroup.rotation.z = Math.sin(t * 1.7) * 0.035;
         sliceHippos.forEach((hg, i) => {
           hg.userData.animate?.(t * 0.9 + i * 1.3, false);
         });
@@ -3290,22 +3344,40 @@ export function buildPlaceSlice(
       const tram = new THREE.Group();
       tram.name = 'slice:funicular-tram';
       const bogie = new THREE.Mesh(shared.boxGeo, darkTrimM);
-      bogie.scale.set(0.044, 0.012, 0.08);
-      bogie.position.set(0, 0.006, 0);
+      bogie.scale.set(0.044, 0.011, 0.084);
+      bogie.position.set(0, 0.0055, 0);
       const lowerHull = new THREE.Mesh(shared.boxGeo, redM);
-      lowerHull.scale.set(0.052, 0.018, 0.09);
+      lowerHull.scale.set(0.054, 0.018, 0.094);
       lowerHull.position.set(0, 0.02, 0);
       lowerHull.castShadow = true;
+      const bumper = new THREE.Mesh(shared.boxGeo, darkTrimM);
+      bumper.scale.set(0.056, 0.007, 0.098);
+      bumper.position.set(0, 0.012, 0);
       const cabinGlass = new THREE.Mesh(shared.boxGeo, shared.vehGlassMat);
-      cabinGlass.scale.set(0.048, 0.016, 0.078);
+      cabinGlass.scale.set(0.05, 0.017, 0.082);
       cabinGlass.position.set(0, 0.036, 0);
       const tramRoof = new THREE.Mesh(shared.boxGeo, creamM);
-      tramRoof.scale.set(0.05, 0.007, 0.084);
+      tramRoof.scale.set(0.052, 0.007, 0.088);
       tramRoof.position.set(0, 0.047, 0);
-      const noseLamp = new THREE.Mesh(shared.boxGeo, headlightMat);
-      noseLamp.scale.set(0.024, 0.007, 0.005);
-      noseLamp.position.set(0, 0.022, 0.046);
-      tram.add(bogie, lowerHull, cabinGlass, tramRoof, noseLamp);
+      const crest = new THREE.Mesh(shared.boxGeo, darkTrimM);
+      crest.scale.set(0.026, 0.005, 0.054);
+      crest.position.set(0, 0.052, 0);
+      tram.add(bogie, bumper, lowerHull, cabinGlass, tramRoof, crest);
+      for (const side of [-1, 1] as const) {
+        for (const bz of [-0.028, 0.028]) {
+          const bogieWheel = new THREE.Mesh(shared.cylinderGeo, darkTrimM);
+          bogieWheel.rotation.z = Math.PI * 0.5;
+          bogieWheel.scale.set(0.0075, 0.006, 0.0075);
+          bogieWheel.position.set(side * 0.022, 0.0075, bz);
+          tram.add(bogieWheel);
+        }
+      }
+      for (const lz of [-0.048, 0.048]) {
+        const noseLamp = new THREE.Mesh(shared.boxGeo, headlightMat);
+        noseLamp.scale.set(0.024, 0.007, 0.005);
+        noseLamp.position.set(0, 0.022, lz);
+        tram.add(noseLamp);
+      }
       poseSliceObjectOnSurface(tram, -0.16, hFn(-0.16, -0.53), -0.53, 0.64, {
         ribbonIndex: 0,
         ribbonT: 0.52,
@@ -3791,12 +3863,31 @@ export function buildPlaceSlice(
       jetty.scale.set(0.45, 0.04, 0.06);
       jetty.position.set(1.02, 0.8, 0.25);
       root.add(jetty);
-      const ferry = new THREE.Mesh(
-        shared.boxGeo,
-        trackMat(new THREE.MeshStandardMaterial({ color: '#ffffff', roughness: 0.5 }))
+      const ferry = new THREE.Group();
+      ferry.name = 'slice:harbour-ferry';
+      const ferryWhite = trackMat(
+        new THREE.MeshStandardMaterial({ color: '#f4f2ec', roughness: 0.44 })
       );
-      ferry.scale.set(0.14, 0.04, 0.07);
-      ferry.position.set(1.22, 0.8, 0.48);
+      const ferryNavy = trackMat(
+        new THREE.MeshStandardMaterial({ color: '#274d78', roughness: 0.52 })
+      );
+      const ferryFunnelM = trackMat(
+        new THREE.MeshStandardMaterial({ color: '#c44634', roughness: 0.55 })
+      );
+      const ferryHull = new THREE.Mesh(shared.boatHullGeo, ferryNavy);
+      ferryHull.scale.set(0.092, 0.1, 0.165);
+      ferryHull.castShadow = true;
+      const ferryDeck = new THREE.Mesh(shared.boxGeo, ferryWhite);
+      ferryDeck.scale.set(0.056, 0.024, 0.086);
+      ferryDeck.position.set(0, 0.026, -0.012);
+      const ferryBridge = new THREE.Mesh(shared.boxGeo, shared.vehGlassMat);
+      ferryBridge.scale.set(0.044, 0.014, 0.034);
+      ferryBridge.position.set(0, 0.042, 0.004);
+      const ferryFunnel = new THREE.Mesh(shared.cylinderGeo, ferryFunnelM);
+      ferryFunnel.scale.set(0.008, 0.024, 0.008);
+      ferryFunnel.position.set(0, 0.046, -0.034);
+      ferry.add(ferryHull, ferryDeck, ferryBridge, ferryFunnel);
+      ferry.position.set(1.18, 0.795, 0.52);
       root.add(ferry);
 
       const islandTrees: TreePlacement[] = [];
@@ -3821,8 +3912,13 @@ export function buildPlaceSlice(
       addInstancedTrees(root, shared, islandTrees, localMaterials);
 
       sliceTicks.push((t) => {
+        const vx = 0.12 * 0.7 * Math.cos(t * 0.7);
+        const vz = -0.1 * 0.7 * Math.sin(t * 0.7);
         ferry.position.x = 1.18 + Math.sin(t * 0.7) * 0.12;
+        ferry.position.y = 0.795 + Math.sin(t * 2.2) * 0.003;
         ferry.position.z = 0.52 + Math.cos(t * 0.7) * 0.1;
+        ferry.rotation.y = Math.atan2(vx, vz);
+        ferry.rotation.z = Math.sin(t * 1.8) * 0.03;
       });
     });
   } else if (name === 'The Big Hole') {
@@ -4316,12 +4412,16 @@ export function buildPlaceSlice(
         const bg = new THREE.Group();
         bg.position.set(bx, 0.81, bz);
         bg.rotation.y = rot;
-        const hull = new THREE.Mesh(shared.boxGeo, hullM);
-        hull.scale.set(0.045, 0.024, 0.11);
+        const hull = new THREE.Mesh(shared.boatHullGeo, hullM);
+        hull.scale.set(0.064, 0.075, 0.125);
+        hull.castShadow = true;
+        const mast = new THREE.Mesh(shared.cylinderGeo, deckM);
+        mast.scale.set(0.003, 0.11, 0.003);
+        mast.position.set(0, 0.068, 0.004);
         const sail = new THREE.Mesh(shared.coneGeo, sailM);
-        sail.scale.set(0.036, 0.13, 0.014);
-        sail.position.y = 0.078;
-        bg.add(hull, sail);
+        sail.scale.set(0.038, 0.115, 0.012);
+        sail.position.set(0, 0.078, -0.014);
+        bg.add(hull, mast, sail);
         root.add(bg);
         boats.push(bg);
       });

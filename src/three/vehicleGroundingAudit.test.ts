@@ -135,6 +135,8 @@ test('all animated landmark vehicles and place slice vehicles remain grounded an
         ) => {
           vehBodyGeo: THREE.BufferGeometry;
           vehGlassGeo: THREE.BufferGeometry;
+          vehTrimGeo: THREE.BufferGeometry;
+          boatHullGeo: THREE.BufferGeometry;
           dispose: () => void;
         };
         buildPlaceSlice: (
@@ -143,6 +145,7 @@ test('all animated landmark vehicles and place slice vehicles remain grounded an
           seed: number
         ) => {
           root: THREE.Group;
+          tick: (elapsed: number, litStrength: number) => void;
           dispose: () => void;
         };
       };
@@ -252,6 +255,113 @@ test('all animated landmark vehicles and place slice vehicles remain grounded an
     const shared = createSliceSharedAssets(env, terrainMat, cloudMat);
     checkWatertightShell(shared.vehBodyGeo, 'slice:vehBodyGeo');
     checkWatertightShell(shared.vehGlassGeo, 'slice:vehGlassGeo');
+    checkWatertightShell(shared.vehTrimGeo, 'slice:vehTrimGeo');
+    checkWatertightShell(shared.boatHullGeo, 'slice:boatHullGeo');
+
+    // 2b. Directional heading and steering regression checks on fixed scenes
+    const checkHeadingMatchesMotion = (
+      group: THREE.Group,
+      target: THREE.Object3D,
+      localBow: THREE.Vector3,
+      times: readonly number[],
+      label: string,
+      minDot = 0.72
+    ) => {
+      const tick = group.userData.tick as ((t: number, dt?: number) => void) | undefined;
+      assert.ok(tick, `${label}: expected tick function`);
+      const p0 = new THREE.Vector3();
+      const p1 = new THREE.Vector3();
+      const vel = new THREE.Vector3();
+      const bow = new THREE.Vector3();
+      for (const t of times) {
+        tick(t, 0.016);
+        group.updateMatrixWorld(true);
+        p0.copy(target.position);
+        bow.copy(localBow).applyQuaternion(target.quaternion).setY(0).normalize();
+        tick(t + 0.05, 0.05);
+        p1.copy(target.position);
+        vel.subVectors(p1, p0).setY(0);
+        if (vel.lengthSq() > 1e-8) {
+          vel.normalize();
+          const dot = bow.dot(vel);
+          assert.ok(
+            dot >= minDot,
+            `${label} t=${t}: bow ${bow.toArray().map((n) => n.toFixed(2))} vs vel ${vel.toArray().map((n) => n.toFixed(2))} (dot=${dot.toFixed(3)})`
+          );
+        }
+      }
+    };
+
+    // Ponte City & Orlando Towers: wheel steer sign must follow turn direction
+    for (const key of ['Ponte City', 'Orlando Towers'] as const) {
+      const group = LANDMARK_BUILDERS[key]();
+      const tick = group.userData.tick as ((t: number, dt?: number) => void) | undefined;
+      assert.ok(tick, `${key}: expected tick`);
+      tick(2.0, 0.016);
+      group.updateMatrixWorld(true);
+      let checkedSteer = 0;
+      group.traverse((obj) => {
+        if (!obj.userData?.isVehicle) return;
+        const pivots = obj.userData.frontSteerPivots as THREE.Object3D[] | undefined;
+        assert.ok(pivots && pivots.length === 2, `${key}: expected frontSteerPivots`);
+        const pBefore = obj.position.clone();
+        const fwdBefore = new THREE.Vector3(1, 0, 0)
+          .applyQuaternion(obj.quaternion)
+          .setY(0)
+          .normalize();
+        tick(2.15, 0.05);
+        const velAfter = obj.position.clone().sub(pBefore).setY(0).normalize();
+        const rightTurnCross = fwdBefore.x * velAfter.z - fwdBefore.z * velAfter.x;
+        if (Math.abs(rightTurnCross) > 0.005) {
+          // +Y rotation turns toward -Z (left), so turning right (+cross in XZ) requires steer < 0
+          for (const pivot of pivots) {
+            assert.ok(
+              rightTurnCross > 0 ? pivot.rotation.y < 0 : pivot.rotation.y > 0,
+              `${key}: steer ${pivot.rotation.y.toFixed(3)} inverted for turn cross ${rightTurnCross.toFixed(4)}`
+            );
+          }
+          checkedSteer++;
+        }
+      });
+      assert.ok(checkedSteer >= 1, `${key}: expected at least 1 steering vehicle`);
+    }
+
+    // Groot Constantia: opposing lane vehicles face opposite directions
+    {
+      const group = LANDMARK_BUILDERS['Groot Constantia']();
+      group.updateMatrixWorld(true);
+      const vehs: THREE.Object3D[] = [];
+      group.traverse((obj) => {
+        if (obj.userData?.isVehicle) vehs.push(obj);
+      });
+      assert.equal(vehs.length, 2, 'Groot Constantia: expected 2 opposing vehicles');
+      const f0 = new THREE.Vector3(1, 0, 0).applyQuaternion(vehs[0].quaternion).setY(0).normalize();
+      const f1 = new THREE.Vector3(1, 0, 0).applyQuaternion(vehs[1].quaternion).setY(0).normalize();
+      assert.ok(
+        f0.dot(f1) < -0.5,
+        `Groot Constantia: vehicles should face opposing lanes, dot=${f0.dot(f1).toFixed(3)}`
+      );
+    }
+
+    // Knysna Heads: yachts & boat bows (+X) stay aligned with instantaneous velocity
+    {
+      const group = LANDMARK_BUILDERS['Knysna Heads']();
+      const vessels: THREE.Object3D[] = [];
+      group.traverse((obj) => {
+        if (obj.name.startsWith('knysna:')) vessels.push(obj);
+      });
+      assert.equal(vessels.length, 9, 'Knysna Heads: expected 8 yachts + 1 boat');
+      for (const vessel of vessels) {
+        checkHeadingMatchesMotion(
+          group,
+          vessel,
+          new THREE.Vector3(1, 0, 0),
+          [0.5, 3.2, 7.1],
+          vessel.name,
+          0.72
+        );
+      }
+    }
 
     let checkedSliceVehicles = 0;
     try {
@@ -314,6 +424,35 @@ test('all animated landmark vehicles and place slice vehicles remain grounded an
             assert.ok(
               Math.abs(gap) <= 0.03,
               `slice ${spec.landmarkName} (${veh.name}) gap=${gap.toFixed(4)} out of [-0.03, +0.03]`
+            );
+          }
+        }
+        if (
+          spec.landmarkName === 'iSimangaliso Wetland Park' ||
+          spec.landmarkName === 'Robben Island'
+        ) {
+          const vesselName =
+            spec.landmarkName === 'iSimangaliso Wetland Park'
+              ? 'slice:estuary-boat'
+              : 'slice:harbour-ferry';
+          const vessel = built.root.getObjectByName(vesselName);
+          assert.ok(vessel, `${spec.landmarkName}: missing ${vesselName}`);
+          const p0 = new THREE.Vector3();
+          const p1 = new THREE.Vector3();
+          const bow = new THREE.Vector3();
+          const vel = new THREE.Vector3();
+          for (const t of [0, 1.5, 3.1, 4.7]) {
+            built.tick(t, 0);
+            built.root.updateMatrixWorld(true);
+            p0.copy(vessel.position);
+            bow.set(0, 0, 1).applyQuaternion(vessel.quaternion).setY(0).normalize();
+            built.tick(t + 0.04, 0);
+            p1.copy(vessel.position);
+            vel.subVectors(p1, p0).setY(0).normalize();
+            const dot = bow.dot(vel);
+            assert.ok(
+              dot >= 0.85,
+              `${spec.landmarkName} ${vesselName} t=${t}: bow vs vel dot=${dot.toFixed(3)}`
             );
           }
         }

@@ -52,7 +52,7 @@ function IconButton({
 }: IconButtonProps) {
   const buttonTone = accent
     ? 'bg-[#e8b04a] border-[#e8b04a] text-[#1a1405] shadow-[0_6px_18px_rgba(232,176,74,0.28),inset_0_1px_0_rgba(255,255,255,0.35)] hover:bg-[#f0bc5c]'
-    : `bg-[#121319]/88 backdrop-blur-md text-[#f3efe6] shadow-[0_6px_18px_rgba(0,0,0,0.42),inset_0_1px_0_rgba(255,255,255,0.08)] hover:border-[#e8b04a] hover:text-[#e8b04a] ${
+    : `bg-[#121319]/95 text-[#f3efe6] shadow-[0_6px_18px_rgba(0,0,0,0.42),inset_0_1px_0_rgba(255,255,255,0.08)] hover:border-[#e8b04a] hover:text-[#e8b04a] ${
         active
           ? 'border-[#e8b04a]/85 text-[#e8b04a] shadow-[0_0_14px_rgba(232,176,74,0.22),inset_0_1px_0_rgba(255,255,255,0.1)]'
           : 'border-white/15'
@@ -206,7 +206,7 @@ export function TopBar({
         // first waking the UI with a pointer move (impossible on touch).
         animate={{ opacity: idleInFullscreen ? 0.45 : 0.85 }}
         transition={{ duration: reducedMotion ? 0 : 0.25 }}
-        className="fixed right-[calc(1rem+env(safe-area-inset-right,0px))] top-[calc(14px+env(safe-area-inset-top,0px))] z-20 w-10 h-10 rounded-full grid place-items-center bg-[#121319]/88 backdrop-blur-md border border-white/15 text-[#f3efe6] hover:border-[#e8b04a] hover:text-[#e8b04a] transition-colors cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#e8b04a] shadow-lg"
+        className="fixed right-[calc(1rem+env(safe-area-inset-right,0px))] top-[calc(14px+env(safe-area-inset-top,0px))] z-20 w-10 h-10 rounded-full grid place-items-center bg-[#121319]/95 border border-white/15 text-[#f3efe6] hover:border-[#e8b04a] hover:text-[#e8b04a] transition-colors cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#e8b04a] shadow-lg"
       >
         <CornersIn size={18} />
       </m.button>

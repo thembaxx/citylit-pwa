@@ -62,9 +62,18 @@ export class DioramaPhysicsController {
   private readonly sizeTmp = new THREE.Vector3();
   private readonly unrotSizeTmp = new THREE.Vector3();
   private readonly quatTmp = new THREE.Quaternion();
+  private readonly fwdTmp = new THREE.Vector3();
   private readonly worldPosTmp = new THREE.Vector3();
   private readonly localPosTmp = new THREE.Vector3();
   private readonly parentInvTmp = new THREE.Matrix4();
+
+  private extractPlanarHeadingYaw(object: THREE.Object3D): number {
+    this.fwdTmp.set(1, 0, 0).applyQuaternion(object.quaternion);
+    if (this.fwdTmp.x * this.fwdTmp.x + this.fwdTmp.z * this.fwdTmp.z < 1e-8) {
+      return object.rotation.y;
+    }
+    return Math.atan2(-this.fwdTmp.z, this.fwdTmp.x);
+  }
 
   private readonly probeGround = (
     x: number,
@@ -182,7 +191,7 @@ export class DioramaPhysicsController {
       const localHalfX = Math.max(0.06, unrotSize.x * 0.43);
       const localHalfZ = Math.max(0.06, unrotSize.z * 0.43);
 
-      const yaw = item.object.rotation.y;
+      const yaw = this.extractPlanarHeadingYaw(item.object);
       const cosA = Math.abs(Math.cos(yaw));
       const sinA = Math.abs(Math.sin(yaw));
       const halfX = cosA * localHalfX + sinA * localHalfZ;
@@ -374,7 +383,7 @@ export class DioramaPhysicsController {
       entry.body.y = this.localPosTmp.y;
       entry.body.z = this.localPosTmp.z;
 
-      const yaw = entry.object.rotation.y;
+      const yaw = this.extractPlanarHeadingYaw(entry.object);
       const cosA = Math.abs(Math.cos(yaw));
       const sinA = Math.abs(Math.sin(yaw));
       entry.body.halfX = cosA * entry.localHalfX + sinA * entry.localHalfZ;

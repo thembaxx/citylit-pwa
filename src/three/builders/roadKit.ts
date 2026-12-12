@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import {
   buildRoadRibbonBuffers,
   computeCorneringDynamics,
@@ -417,37 +418,70 @@ export function addTunnelPortal(
 
 let sharedWheelTireGeo: THREE.BufferGeometry | null = null;
 let sharedWheelRimGeo: THREE.BufferGeometry | null = null;
-let sharedWheelHubGeo: THREE.BufferGeometry | null = null;
-let sharedLampLensGeo: THREE.BufferGeometry | null = null;
+let sharedWheelSpokeGeo: THREE.BufferGeometry | null = null;
+let sharedLampPairGeo: THREE.BufferGeometry | null = null;
 let sharedPoolPlaneGeo: THREE.BufferGeometry | null = null;
+
+function createFiveSpokeStarGeo(): THREE.BufferGeometry {
+  const s = new THREE.Shape();
+  const spokes = 5;
+  const outerR = 0.052;
+  const innerR = 0.021;
+  const halfAngle = 0.16;
+  for (let i = 0; i < spokes; i++) {
+    const a = (i / spokes) * Math.PI * 2;
+    const x1 = Math.cos(a - halfAngle) * innerR;
+    const y1 = Math.sin(a - halfAngle) * innerR;
+    const x2 = Math.cos(a - halfAngle * 0.6) * outerR;
+    const y2 = Math.sin(a - halfAngle * 0.6) * outerR;
+    const x3 = Math.cos(a + halfAngle * 0.6) * outerR;
+    const y3 = Math.sin(a + halfAngle * 0.6) * outerR;
+    const x4 = Math.cos(a + halfAngle) * innerR;
+    const y4 = Math.sin(a + halfAngle) * innerR;
+    if (i === 0) s.moveTo(x1, y1);
+    else s.lineTo(x1, y1);
+    s.lineTo(x2, y2);
+    s.lineTo(x3, y3);
+    s.lineTo(x4, y4);
+  }
+  s.closePath();
+  const geo = new THREE.ExtrudeGeometry(s, {
+    depth: 0.078,
+    bevelEnabled: false,
+    curveSegments: 1,
+  });
+  geo.translate(0, 0, -0.039);
+  geo.computeVertexNormals();
+  geo.computeBoundingSphere();
+  geo.userData.sharedResource = true;
+  return geo;
+}
+
+function mergeDisjointBoxes(parts: THREE.BufferGeometry[]): THREE.BufferGeometry {
+  const merged = mergeGeometries(parts, false) ?? new THREE.BoxGeometry(0.1, 0.1, 0.1);
+  for (let i = 0; i < parts.length; i++) parts[i].dispose();
+  merged.computeBoundingSphere();
+  merged.userData.sharedResource = true;
+  return merged;
+}
 
 function ensureWheelGeos(): {
   tire: THREE.BufferGeometry;
   rim: THREE.BufferGeometry;
-  hub: THREE.BufferGeometry;
+  spoke: THREE.BufferGeometry;
 } {
   if (!sharedWheelTireGeo) {
     // Radius = 0.088 so wheel bottom at y=0 places axle center cleanly at y=0.088
     sharedWheelTireGeo = new THREE.CylinderGeometry(0.088, 0.088, 0.072, 16).rotateX(Math.PI / 2);
     sharedWheelTireGeo.userData.sharedResource = true;
-    const outerRim = new THREE.CylinderGeometry(0.056, 0.056, 0.076, 12).rotateX(Math.PI / 2);
-    const spokeA = new THREE.BoxGeometry(0.104, 0.015, 0.08);
-    const spokeB = new THREE.BoxGeometry(0.015, 0.104, 0.08);
-    const spokes: THREE.BufferGeometry[] = [outerRim, spokeA, spokeB];
-    // Combine concentric rim and cross-spokes cleanly
-    outerRim.userData.sharedResource = true;
-    sharedWheelRimGeo = outerRim;
-    // Keep non-manifold-free clean cylinder + cross-rib overlay inside hub
-    spokes.forEach((g) => {
-      if (g !== outerRim) g.dispose();
-    });
-    sharedWheelHubGeo = new THREE.CylinderGeometry(0.024, 0.024, 0.082, 8).rotateX(Math.PI / 2);
-    sharedWheelHubGeo.userData.sharedResource = true;
+    sharedWheelRimGeo = new THREE.CylinderGeometry(0.056, 0.056, 0.075, 12).rotateX(Math.PI / 2);
+    sharedWheelRimGeo.userData.sharedResource = true;
+    sharedWheelSpokeGeo = createFiveSpokeStarGeo();
   }
   return {
     tire: sharedWheelTireGeo,
     rim: sharedWheelRimGeo!,
-    hub: sharedWheelHubGeo!,
+    spoke: sharedWheelSpokeGeo!,
   };
 }
 
@@ -490,17 +524,17 @@ export function createDetailedVehicle(
   const trackZ = 0.215;
 
   const getBodyProfile = (k: VehicleKind): THREE.BufferGeometry =>
-    cachedRoadGeo(`veh_sculpt_body_${k}`, () => {
+    cachedRoadGeo(`veh_sculpt_body_v2_${k}`, () => {
       const s = new THREE.Shape();
       if (k === 'sedan') {
         s.moveTo(-0.48, 0.105);
         s.lineTo(0.49, 0.105);
         s.lineTo(0.51, 0.2);
-        s.lineTo(0.24, 0.235);
-        s.lineTo(0.08, 0.355);
-        s.lineTo(-0.22, 0.355);
-        s.lineTo(-0.34, 0.245);
-        s.lineTo(-0.49, 0.225);
+        s.lineTo(0.24, 0.236);
+        s.lineTo(0.08, 0.358);
+        s.lineTo(-0.22, 0.358);
+        s.lineTo(-0.34, 0.248);
+        s.lineTo(-0.495, 0.228);
       } else if (k === 'suv') {
         s.moveTo(-0.49, 0.115);
         s.lineTo(0.5, 0.115);
@@ -545,13 +579,13 @@ export function createDetailedVehicle(
     });
 
   const getGlassProfile = (k: VehicleKind): THREE.BufferGeometry =>
-    cachedRoadGeo(`veh_sculpt_glass_${k}`, () => {
+    cachedRoadGeo(`veh_sculpt_glass_v2_${k}`, () => {
       const s = new THREE.Shape();
       if (k === 'sedan') {
-        s.moveTo(-0.31, 0.245);
-        s.lineTo(0.22, 0.242);
-        s.lineTo(0.075, 0.34);
-        s.lineTo(-0.205, 0.34);
+        s.moveTo(-0.31, 0.248);
+        s.lineTo(0.22, 0.244);
+        s.lineTo(0.075, 0.342);
+        s.lineTo(-0.205, 0.342);
       } else if (k === 'suv') {
         s.moveTo(-0.45, 0.275);
         s.lineTo(0.2, 0.275);
@@ -585,35 +619,85 @@ export function createDetailedVehicle(
       return geo;
     });
 
-  // Lower rocker chassis sill + matte bumpers + twin exhaust tips
-  add(bodyPivot, CB(0.96, 0.072, 0.43, 0.018), trimMat, 0, 0.1, 0);
-  add(bodyPivot, CB(0.065, 0.075, 0.445, 0.018), trimMat, 0.505, 0.125, 0);
-  add(bodyPivot, CB(0.06, 0.075, 0.445, 0.018), trimMat, -0.505, 0.125, 0);
-  // Front radiator grille + chrome slat + twin chrome tailpipes
-  add(bodyPivot, CB(0.026, 0.066, 0.23, 0.008), trimMat, 0.52, 0.175, 0);
-  add(bodyPivot, CB(0.016, 0.018, 0.19, 0.004), chromeMat, 0.528, 0.18, 0);
-  for (const ez of [-0.12, 0.12]) {
-    add(bodyPivot, C(0.014, 0.014, 0.045, 8).rotateZ(Math.PI / 2), chromeMat, -0.525, 0.105, ez);
-  }
+  // Batched dark exterior trim per vehicle class (1 draw call vs ~14 separate boxes)
+  const trimGeo = cachedRoadGeo(`veh_trim_batch_${kind}`, () => {
+    const parts: THREE.BufferGeometry[] = [
+      // Lower rocker chassis sill
+      new THREE.BoxGeometry(0.92, 0.064, 0.42).translate(0, 0.098, 0),
+      // Front bumper splitter & rear bumper step (clear of sill ends)
+      new THREE.BoxGeometry(0.056, 0.068, 0.445).translate(0.506, 0.125, 0),
+      new THREE.BoxGeometry(0.054, 0.068, 0.445).translate(-0.506, 0.125, 0),
+      // Front radiator grille
+      new THREE.BoxGeometry(0.022, 0.062, 0.22).translate(0.526, 0.184, 0),
+    ];
+    for (const s of [-1, 1]) {
+      // Door handles & flared wheel-arch eyebrows (kept disjoint from each other)
+      parts.push(new THREE.BoxGeometry(0.042, 0.012, 0.014).translate(0.02, 0.222, s * 0.224));
+      parts.push(new THREE.BoxGeometry(0.21, 0.032, 0.034).translate(wheelX, 0.165, s * 0.226));
+      parts.push(new THREE.BoxGeometry(0.21, 0.032, 0.034).translate(-wheelX, 0.165, s * 0.226));
+    }
+    if (kind === 'suv') {
+      for (const s of [-1, 1]) {
+        parts.push(new THREE.BoxGeometry(0.46, 0.016, 0.018).translate(-0.15, 0.448, s * 0.155));
+      }
+      parts.push(new THREE.BoxGeometry(0.048, 0.012, 0.28).translate(-0.02, 0.448, 0));
+      parts.push(new THREE.BoxGeometry(0.048, 0.012, 0.28).translate(-0.28, 0.448, 0));
+    } else if (kind === 'bakkie' || kind === 'safari') {
+      parts.push(new THREE.BoxGeometry(0.034, 0.12, 0.36).translate(-0.19, 0.36, 0));
+      if (kind === 'safari') {
+        parts.push(new THREE.BoxGeometry(0.032, 0.1, 0.32).translate(0.556, 0.205, 0));
+        for (const s of [-1, 1]) {
+          parts.push(new THREE.BoxGeometry(0.022, 0.135, 0.022).translate(-0.46, 0.35, s * 0.18));
+        }
+      }
+    }
+    return mergeDisjointBoxes(parts);
+  });
 
-  // Sculpted extruded body silhouette + wraparound tinted cabin glass
+  // Batched chrome slats & twin tailpipes (1 draw call)
+  const chromeGeo = cachedRoadGeo('veh_chrome_batch', () =>
+    mergeDisjointBoxes([
+      new THREE.BoxGeometry(0.016, 0.016, 0.18).translate(0.544, 0.186, 0),
+      new THREE.CylinderGeometry(0.014, 0.014, 0.044, 8)
+        .rotateZ(Math.PI / 2)
+        .translate(-0.542, 0.105, -0.12),
+      new THREE.CylinderGeometry(0.014, 0.014, 0.044, 8)
+        .rotateZ(Math.PI / 2)
+        .translate(-0.542, 0.105, 0.12),
+    ])
+  );
+
+  add(bodyPivot, trimGeo, trimMat);
+  add(bodyPivot, chromeGeo, chromeMat);
   add(bodyPivot, getBodyProfile(kind), paintMat);
   add(bodyPivot, getGlassProfile(kind), glassMat);
 
-  if (kind === 'suv') {
-    // Expedition roof rack rails + spare tire on tailgate
-    for (const s of [-1, 1]) {
-      add(bodyPivot, CB(0.48, 0.016, 0.018, 0.004), trimMat, -0.15, 0.446, s * 0.155);
-    }
-    add(bodyPivot, CB(0.055, 0.012, 0.32, 0.004), trimMat, -0.02, 0.446, 0);
-    add(bodyPivot, CB(0.055, 0.012, 0.32, 0.004), trimMat, -0.28, 0.446, 0);
+  // Side wing mirrors (paint-matched) + subtle sedan lip spoiler
+  const mirrorGeo = cachedRoadGeo('veh_mirror_pair', () =>
+    mergeDisjointBoxes([
+      new THREE.BoxGeometry(0.034, 0.024, 0.048).translate(0.16, 0.275, -0.245),
+      new THREE.BoxGeometry(0.034, 0.024, 0.048).translate(0.16, 0.275, 0.245),
+    ])
+  );
+  add(bodyPivot, mirrorGeo, paintMat);
+
+  if (kind === 'sedan') {
+    add(
+      bodyPivot,
+      cachedRoadGeo('veh_sedan_spoiler', () => new THREE.BoxGeometry(0.048, 0.016, 0.36)),
+      paintMat,
+      -0.46,
+      0.248,
+      0
+    );
+  } else if (kind === 'suv') {
     const spare = add(
       bodyPivot,
       cachedRoadGeo('veh_spare_tire', () =>
         new THREE.CylinderGeometry(0.088, 0.088, 0.055, 14).rotateZ(Math.PI / 2)
       ),
       rubberMat,
-      -0.525,
+      -0.545,
       0.24,
       0
     );
@@ -626,40 +710,60 @@ export function createDetailedVehicle(
       )
     );
   } else if (kind === 'bakkie' || kind === 'safari') {
-    // Open cargo bed liner + chrome/dark roll bar behind cab
-    add(bodyPivot, CB(0.32, 0.032, 0.375, 0.008), bedMat, -0.34, 0.285, 0);
-    for (const s of [-1, 1]) {
-      add(bodyPivot, CB(0.34, 0.028, 0.025, 0.008), paintMat, -0.34, 0.305, s * 0.205);
-    }
-    const rollBar = add(bodyPivot, CB(0.038, 0.13, 0.38, 0.01), trimMat, -0.19, 0.355, 0);
-    rollBar.rotation.z = 0.08;
+    add(
+      bodyPivot,
+      cachedRoadGeo('veh_bakkie_bed', () => new THREE.BoxGeometry(0.32, 0.032, 0.375)),
+      bedMat,
+      -0.34,
+      0.285,
+      0
+    );
+    add(
+      bodyPivot,
+      cachedRoadGeo('veh_bakkie_rails', () =>
+        mergeDisjointBoxes([
+          new THREE.BoxGeometry(0.34, 0.028, 0.025).translate(-0.34, 0.305, -0.205),
+          new THREE.BoxGeometry(0.34, 0.028, 0.025).translate(-0.34, 0.305, 0.205),
+        ])
+      ),
+      paintMat
+    );
     if (kind === 'safari') {
-      add(bodyPivot, CB(0.035, 0.12, 0.32, 0.008), trimMat, 0.54, 0.2, 0);
       const canopyMat = M('#d8ccb2', 0.85);
-      add(bodyPivot, CB(0.4, 0.034, 0.4, 0.014), canopyMat, -0.29, 0.425, 0);
-      for (const s of [-1, 1]) {
-        add(bodyPivot, CB(0.022, 0.145, 0.022, 0.005), trimMat, -0.46, 0.35, s * 0.18);
-      }
+      add(
+        bodyPivot,
+        cachedRoadGeo('veh_safari_canopy', () => new THREE.BoxGeometry(0.4, 0.034, 0.4)),
+        canopyMat,
+        -0.29,
+        0.425,
+        0
+      );
     }
   } else if (kind === 'minibus') {
-    // Signature South African Quantum/HiAce hi-top taxi roof band & blue accent stripe
     const roofCapMat = M('#f4f1e8', 0.52);
     const blueStripeMat = M('#2268a8', 0.42);
-    add(bodyPivot, CB(0.76, 0.028, 0.39, 0.014), roofCapMat, -0.06, 0.462, 0);
-    add(bodyPivot, CB(0.94, 0.026, 0.442, 0.008), blueStripeMat, -0.01, 0.23, 0);
-    add(bodyPivot, CB(0.04, 0.035, 0.18, 0.006), blueStripeMat, 0.35, 0.452, 0);
-  }
-
-  // Side wing mirrors + door handles + wheel-arch flare eyebrows
-  for (const s of [-1, 1]) {
-    add(bodyPivot, CB(0.035, 0.026, 0.052, 0.008), paintMat, 0.16, 0.275, s * 0.245);
-    add(bodyPivot, CB(0.042, 0.012, 0.014, 0.003), trimMat, 0.02, 0.22, s * 0.224);
-    add(bodyPivot, CB(0.21, 0.036, 0.036, 0.012), trimMat, wheelX, 0.165, s * 0.218);
-    add(bodyPivot, CB(0.21, 0.036, 0.036, 0.012), trimMat, -wheelX, 0.165, s * 0.218);
+    add(
+      bodyPivot,
+      cachedRoadGeo('veh_minibus_cap', () => new THREE.BoxGeometry(0.76, 0.028, 0.39)),
+      roofCapMat,
+      -0.06,
+      0.462,
+      0
+    );
+    add(
+      bodyPivot,
+      cachedRoadGeo('veh_minibus_stripe', () =>
+        mergeDisjointBoxes([
+          new THREE.BoxGeometry(0.94, 0.026, 0.442).translate(-0.01, 0.23, 0),
+          new THREE.BoxGeometry(0.04, 0.035, 0.18).translate(0.35, 0.452, 0),
+        ])
+      ),
+      blueStripeMat
+    );
   }
 
   // Four separately articulated wheels + front steering knuckles resting at y=0
-  const { tire, rim, hub } = ensureWheelGeos();
+  const { tire, rim, spoke } = ensureWheelGeos();
   const wheels: THREE.Group[] = [];
   const frontSteerPivots: THREE.Group[] = [];
 
@@ -676,23 +780,23 @@ export function createDetailedVehicle(
       const spinHub = new THREE.Group();
       steerPivot.add(spinHub);
       add(spinHub, tire, rubberMat);
-      add(spinHub, rim, alloyMat);
-      add(spinHub, hub, trimMat);
+      add(spinHub, rim, trimMat);
+      add(spinHub, spoke, alloyMat);
       wheels.push(spinHub);
     }
   }
 
-  // Flush headlight / taillight lens jewels mounted to sprung bodyPivot
-  if (!sharedLampLensGeo) {
-    sharedLampLensGeo = new THREE.BoxGeometry(0.022, 0.036, 0.075);
-    sharedLampLensGeo.userData.sharedResource = true;
+  // Flush twin headlight / taillight lens pairs mounted to sprung bodyPivot
+  if (!sharedLampPairGeo) {
+    sharedLampPairGeo = mergeDisjointBoxes([
+      new THREE.BoxGeometry(0.022, 0.036, 0.075).translate(0, 0, -0.155),
+      new THREE.BoxGeometry(0.022, 0.036, 0.075).translate(0, 0, 0.155),
+    ]);
   }
   const hlLensMat = G('#fff2c0', 1.5);
   const tlLensMat = G('#ff2a2a', 1.5);
-  for (const z of [-0.155, 0.155]) {
-    add(bodyPivot, sharedLampLensGeo, hlLensMat, 0.518, 0.17, z);
-    add(bodyPivot, sharedLampLensGeo, tlLensMat, -0.518, 0.185, z);
-  }
+  add(bodyPivot, sharedLampPairGeo, hlLensMat, 0.522, 0.17, 0);
+  add(bodyPivot, sharedLampPairGeo, tlLensMat, -0.522, 0.185, 0);
 
   if (withLights) {
     const beamGeo = cachedRoadGeo('veh_beam', () =>

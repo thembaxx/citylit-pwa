@@ -4006,7 +4006,7 @@ export function ponte(): THREE.Group {
       const lane = leftLaneOffset(tx, tz, 0.16);
       c.position.set(r * Math.cos(a) + lane.x, 0.203, r * Math.sin(a) + lane.z);
       c.rotation.y = headingYaw(tx, tz);
-      spinAndBounceVehicle(c, r * 0.22, t, dt, i * 0.9, 0.09 * d);
+      spinAndBounceVehicle(c, r * 0.22, t, dt, i * 0.9, -0.09 * d);
     });
     csLights.sync();
   };
@@ -4610,7 +4610,7 @@ export function orlando(): THREE.Group {
       const lane = leftLaneOffset(tx, tz, 0.1);
       c.position.set(4.9 * Math.cos(a) + lane.x, 0.205, 4.9 * Math.sin(a) + lane.z);
       c.rotation.y = headingYaw(tx, tz);
-      spinAndBounceVehicle(c, 4.9 * 0.2, t, dt, i * 1.1, 0.1);
+      spinAndBounceVehicle(c, 4.9 * 0.2, t, dt, i * 1.1, -0.1);
     });
     ocLights.sync();
   };

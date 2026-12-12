@@ -2115,8 +2115,9 @@ export function groot(): THREE.Group {
   const bakkie = createDetailedVehicle('bakkie', '#d8d3c4', 0.52, false);
   g.add(bakkie);
   driveVehicleAlongCurve(bakkie, grootCurve, 0.56, {
-    laneOffsetLeft: -0.165,
+    laneOffsetLeft: 0.165,
     deckHeightOffset: 0.004,
+    reverse: true,
     dt: 0,
   });
   const grootLights = attachVehicleLights(g, [truck, bakkie]);
@@ -3203,13 +3204,13 @@ export function knysna(): THREE.Group {
     const main = new THREE.Shape();
     main.moveTo(0, 0);
     main.lineTo(0, 0.72);
-    main.lineTo(0.42, 0.02);
+    main.lineTo(-0.42, 0.02);
     main.closePath();
     add(b, new THREE.ShapeGeometry(main), sailMat, -0.02, 0.2, 0);
     const jib = new THREE.Shape();
     jib.moveTo(0, 0);
     jib.lineTo(0, 0.5);
-    jib.lineTo(-0.28, 0.03);
+    jib.lineTo(0.32, 0.03);
     jib.closePath();
     add(b, new THREE.ShapeGeometry(jib), sailMat, -0.02, 0.2, 0);
     b.scale.setScalar(sc);
@@ -3228,10 +3229,12 @@ export function knysna(): THREE.Group {
   ];
   for (let i = 0; i < 8; i++) {
     const y = sailboat(yachtCols[i], 0.55 + R(i) * 0.25);
+    y.name = `knysna:yacht-${i}`;
     g.add(y);
     yachts.push(y);
   }
   const bt = boat('#3d6fa8', 0.9);
+  bt.name = 'knysna:boat';
   g.add(bt);
 
   // Curved translucent volumetric whitewater bar rollers across the Knysna Bar (ZERO lines()!)
@@ -3292,17 +3295,23 @@ export function knysna(): THREE.Group {
   const bd = birds(g, 4, 3.4, 6);
   g.userData.tick = (t: number) => {
     const u = (t * 0.05) % 1;
-    bt.position.set(Math.sin(t * 0.7) * 0.6, 0.12, -6.5 + u * 3.2);
-    bt.rotation.y = -Math.PI / 2;
+    const btVx = 0.6 * 0.7 * Math.cos(t * 0.7);
+    const btVz = 0.05 * 3.2;
+    bt.position.set(Math.sin(t * 0.7) * 0.6, 0.12 + Math.sin(t * 1.9) * 0.008, -6.5 + u * 3.2);
+    bt.rotation.y = headingYaw(btVx, btVz);
+    bt.rotation.z = Math.sin(t * 1.3) * 0.025;
     yachts.forEach((y, i) => {
-      const a = t * 0.06 * (i % 2 ? 1 : -1) + i * 0.8;
+      const dir = i % 2 ? 1 : -1;
+      const a = t * 0.06 * dir + i * 0.8;
       const rr = 1.6 + R(i) * 1.6;
+      const vx = -Math.sin(a) * rr * dir;
+      const vz = Math.cos(a) * rr * 0.7 * dir;
       y.position.set(
         Math.cos(a) * rr,
         0.1 + Math.sin(t * 1.1 + i) * 0.025,
         -5 + Math.sin(a) * rr * 0.7
       );
-      y.rotation.y = -a + (i % 2 ? Math.PI / 2 : -Math.PI / 2) + Math.sin(t * 0.5 + i) * 0.08;
+      y.rotation.y = headingYaw(vx, vz) + Math.sin(t * 0.5 + i) * 0.06;
       y.rotation.z = Math.sin(t * 0.9 + i) * 0.04;
     });
     foam(t);
@@ -3987,36 +3996,67 @@ export function hectorPieterson(): THREE.Group {
 export function pilgrimsRest(): THREE.Group {
   const g = new THREE.Group();
   const timber = MWood('#60432e', 0.88);
+  const darkWood = MWood('#462f1f', 0.9);
   const iron = M('#424746', 0.76, 0.28);
+  const redIron = M('#7c3a2d', 0.72, 0.22);
   const plaster = MPlaster('#c7b99c', 0.86);
   const stone = MStone('#85755f', 0.9);
+  const trim = MWood('#e3dac7', 0.76);
+  const glass = MGlass('#66828a', 0.4, 0.46);
 
   add(g, C(5.2, 5.4, 0.18, 64), M('#68714c', 0.98), 0, 0.09, 0);
-  for (const [x, z, width, height] of [
-    [-2.4, -1.5, 1.8, 1.25],
-    [0.15, -2.25, 2.0, 1.45],
-    [2.35, -0.7, 1.65, 1.15],
+  for (const [x, z, width, height, roofMat] of [
+    [-2.4, -1.5, 1.85, 1.22, redIron],
+    [0.15, -2.25, 2.05, 1.42, iron],
+    [2.35, -0.7, 1.7, 1.14, redIron],
   ] as const) {
-    add(g, CB(width, height, 1.3, 0.035), x === 0.15 ? plaster : timber, x, 0.18 + height / 2, z);
-    const roof = add(
+    const depth = 1.32;
+    add(g, CB(width, height, depth, 0.035), x === 0.15 ? plaster : timber, x, 0.18 + height / 2, z);
+    // Crisp gabled corrugated-iron pitched roof + overhanging timber stoep canopy
+    add(g, gableRoofGeo(width + 0.22, 0.48, depth + 0.22), roofMat, x, 0.18 + height, z);
+    const veranda = add(
       g,
-      new THREE.ConeGeometry(width * 0.78, 0.58, 4),
-      iron,
+      CB(width + 0.18, 0.06, 0.56, 0.014),
+      roofMat,
       x,
-      0.25 + height + 0.22,
-      z
+      0.95,
+      z + depth * 0.5 + 0.22
     );
-    roof.rotation.y = Math.PI / 4;
-    add(g, CB(0.34, 0.7, 0.06, 0.015), stone, x, 0.55, z + 0.68);
-    for (const dx of [-0.48, 0.48]) {
-      add(g, CB(0.26, 0.28, 0.05, 0.01), MGlass('#66828a', 0.4, 0.46), x + dx, 0.9, z + 0.68);
+    veranda.rotation.x = 0.2;
+    for (const px of [-width * 0.44, 0, width * 0.44]) {
+      add(g, CB(0.055, 0.74, 0.055, 0.01), trim, x + px, 0.55, z + depth * 0.5 + 0.44);
+    }
+    // Raised timber veranda deck + stone hearth chimney
+    add(g, CB(width + 0.16, 0.12, 0.52, 0.02), darkWood, x, 0.24, z + depth * 0.5 + 0.22);
+    add(
+      g,
+      CB(0.24, height + 0.68, 0.24, 0.02),
+      stone,
+      x - width * 0.38,
+      0.18 + (height + 0.68) / 2,
+      z - depth * 0.34
+    );
+    add(g, CB(0.34, 0.7, 0.06, 0.015), darkWood, x, 0.55, z + depth * 0.5 + 0.01);
+    for (const dx of [-0.5, 0.5]) {
+      add(g, CB(0.28, 0.3, 0.05, 0.01), trim, x + dx, 0.92, z + depth * 0.5);
+      add(g, CB(0.22, 0.24, 0.06, 0.008), glass, x + dx, 0.92, z + depth * 0.5 + 0.01);
     }
   }
-  // A short timber headframe recalls the town's gold-mining history.
-  add(g, CB(0.14, 2.3, 0.14, 0.02), timber, -3.8, 1.25, 2.4);
-  add(g, CB(0.14, 2.3, 0.14, 0.02), timber, -2.7, 1.25, 2.4);
-  add(g, CB(1.35, 0.14, 0.14, 0.02), timber, -3.25, 2.34, 2.4);
-  add(g, C(0.42, 0.42, 0.42, 12), iron, -3.25, 1.2, 2.4);
+  // Timber gold-mine A-frame headgear + spoked upper sheave wheel + hoist cable
+  for (const dx of [-0.55, 0.55]) {
+    add(g, CB(0.14, 2.3, 0.14, 0.02), timber, -3.25 + dx, 1.25, 2.4);
+    const brace = add(g, CB(0.11, 2.25, 0.11, 0.016), darkWood, -3.25 + dx, 1.18, 1.72);
+    brace.rotation.x = -0.52;
+  }
+  add(g, CB(1.42, 0.15, 0.22, 0.02), timber, -3.25, 2.34, 2.4);
+  const sheaveRim = add(g, new THREE.TorusGeometry(0.36, 0.045, 8, 20), iron, -3.25, 2.02, 2.4);
+  sheaveRim.rotation.y = Math.PI / 2;
+  for (let a = 0; a < 3; a++) {
+    const spoke = add(g, CB(0.032, 0.68, 0.032, 0.006), iron, -3.25, 2.02, 2.4);
+    spoke.rotation.x = (a * Math.PI) / 3;
+  }
+  add(g, C(0.09, 0.09, 0.28, 10).rotateZ(Math.PI / 2), iron, -3.25, 2.02, 2.4);
+  add(g, C(0.016, 0.016, 1.82, 6), iron, -3.25, 1.11, 2.4);
   return g;
 }
 

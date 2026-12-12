@@ -51,7 +51,7 @@ export function GlobeOverlay({
             onClick={onBackToLandmarks}
             aria-label="Back to landmarks"
             title="Back to the landmark diorama"
-            className="h-9 sm:h-10 px-2.5 sm:px-3.5 rounded-full inline-flex items-center gap-1.5 bg-[#121319]/88 backdrop-blur-md border border-white/15 text-[12.5px] sm:text-[13px] font-medium text-[#f3efe6] hover:border-[#e8b04a] hover:text-[#e8b04a] transition-colors cursor-pointer shadow-lg focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#e8b04a]"
+            className="h-9 sm:h-10 px-2.5 sm:px-3.5 rounded-full inline-flex items-center gap-1.5 bg-[#121319]/95 border border-white/15 text-[12.5px] sm:text-[13px] font-medium text-[#f3efe6] hover:border-[#e8b04a] hover:text-[#e8b04a] transition-colors cursor-pointer shadow-lg focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#e8b04a]"
           >
             <ArrowLeft size={16} weight="bold" />
             <span className="hidden sm:inline">Landmarks</span>
@@ -65,7 +65,7 @@ export function GlobeOverlay({
             onClick={onOpenPlaces}
             aria-label="Open 3D Places diorama archipelago"
             title="Explore 3D Geological Places"
-            className="h-9 sm:h-10 px-2.5 sm:px-3.5 rounded-full inline-flex items-center gap-1.5 bg-[#121319]/88 backdrop-blur-md border border-white/15 text-[12.5px] sm:text-[13px] font-medium text-[#f3efe6] hover:border-[#e8b04a] hover:text-[#e8b04a] transition-colors cursor-pointer shadow-lg focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#e8b04a]"
+            className="h-9 sm:h-10 px-2.5 sm:px-3.5 rounded-full inline-flex items-center gap-1.5 bg-[#121319]/95 border border-white/15 text-[12.5px] sm:text-[13px] font-medium text-[#f3efe6] hover:border-[#e8b04a] hover:text-[#e8b04a] transition-colors cursor-pointer shadow-lg focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#e8b04a]"
           >
             <MapTrifold size={16} weight="bold" />
             <span className="hidden sm:inline">Places</span>
@@ -79,7 +79,7 @@ export function GlobeOverlay({
             onClick={onResetView}
             aria-label="Reset globe view"
             title="Reset globe view"
-            className="hidden sm:grid w-10 h-10 rounded-full place-items-center bg-[#121319]/88 backdrop-blur-md border border-white/15 text-[#f3efe6] hover:border-[#e8b04a] hover:text-[#e8b04a] transition-colors cursor-pointer shadow-lg focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#e8b04a]"
+            className="hidden sm:grid w-10 h-10 rounded-full place-items-center bg-[#121319]/95 border border-white/15 text-[#f3efe6] hover:border-[#e8b04a] hover:text-[#e8b04a] transition-colors cursor-pointer shadow-lg focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#e8b04a]"
           >
             <Compass size={18} />
           </m.button>
@@ -91,7 +91,7 @@ export function GlobeOverlay({
             transition={SPRING.snappy}
             onClick={onClose}
             aria-label="Close 3D globe"
-            className="w-9 h-9 sm:w-10 sm:h-10 rounded-full grid place-items-center bg-[#121319]/88 backdrop-blur-md border border-white/15 text-[#f3efe6] hover:border-[#e8b04a] hover:text-[#e8b04a] transition-colors cursor-pointer shadow-lg focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#e8b04a]"
+            className="w-9 h-9 sm:w-10 sm:h-10 rounded-full grid place-items-center bg-[#121319]/95 border border-white/15 text-[#f3efe6] hover:border-[#e8b04a] hover:text-[#e8b04a] transition-colors cursor-pointer shadow-lg focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#e8b04a]"
           >
             <X size={18} />
           </m.button>
@@ -106,7 +106,7 @@ export function GlobeOverlay({
                 whileTap={reducedMotion ? undefined : { scale: PRESS_SCALE }}
                 aria-label="More globe actions"
                 title="More actions"
-                className="sm:hidden w-9 h-9 rounded-full grid place-items-center bg-[#121319]/88 backdrop-blur-md border border-white/15 text-[#f3efe6] hover:border-[#e8b04a] hover:text-[#e8b04a] transition-colors cursor-pointer shadow-lg focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#e8b04a]"
+                className="sm:hidden w-9 h-9 rounded-full grid place-items-center bg-[#121319]/95 border border-white/15 text-[#f3efe6] hover:border-[#e8b04a] hover:text-[#e8b04a] transition-colors cursor-pointer shadow-lg focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#e8b04a]"
               >
                 <DotsThree size={17} weight="bold" />
               </m.button>
@@ -126,7 +126,7 @@ export function GlobeOverlay({
               transition={SPRING.snappy}
               aria-pressed={active}
               onClick={() => onSelectProvince(pv)}
-              className={`province-pill relative shrink-0 whitespace-nowrap rounded-full px-3.5 py-1.5 text-[12.5px] bg-[#121319]/88 backdrop-blur-md border cursor-pointer focus-visible:outline-2 focus-visible:outline-[#e8b04a] ${
+              className={`province-pill relative shrink-0 whitespace-nowrap rounded-full px-3.5 py-1.5 text-[12.5px] bg-[#121319]/95 border cursor-pointer focus-visible:outline-2 focus-visible:outline-[#e8b04a] ${
                 active
                   ? 'border-[#e8b04a] text-[#e8b04a]'
                   : 'border-white/15 text-[#f3efe6] hover:border-[#e8b04a]'
