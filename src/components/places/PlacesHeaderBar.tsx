@@ -9,7 +9,7 @@ import {
 } from '@phosphor-icons/react';
 import { m } from 'motion/react';
 import { PRESS_SCALE, SPRING } from '../../lib/motion';
-import { PLACE_SLICE_SPECS } from '../../three/placesSliceBuilders';
+import { PLACE_SLICE_SPECS } from '../../data/placeSliceSpecs';
 import { Menu, type MenuItem } from '../ui/Menu';
 
 export function PlacesTopHeader({

@@ -8,13 +8,11 @@ import {
   createSliceCloudMaterial,
   createStrataTerrainMaterial,
 } from './placesShaders';
+import { PLACE_SLICE_SPECS, SLICE_HALF, type PlaceSliceSpec } from '../data/placeSliceSpecs';
 import {
   buildPlaceSlice,
   createSliceSharedAssets,
-  PLACE_SLICE_SPECS,
-  SLICE_HALF,
   type BuiltPlaceSlice,
-  type PlaceSliceSpec,
 } from './placesSliceBuilders';
 import { getSoftTexture, WU } from './shaders';
 import { createDissolveDustRig } from './engine/dissolveDust';
@@ -46,7 +44,10 @@ export interface PlacesController {
   camera: THREE.PerspectiveCamera;
   controls: OrbitControls;
   isOpen: boolean;
-  slices: BuiltPlaceSlice[];
+  /** Currently materialized slices held in the LRU cache (kept for compatibility). */
+  readonly slices: BuiltPlaceSlice[];
+  readonly sliceCount: number;
+  getCachedSliceCount: () => number;
   /** Generate and select a diorama slice from an OSM patch; replaces the previous explorer slice. */
   addOsmSlice: (data: OsmPlaceData) => PlacesSelectionInfo;
   removeOsmSlice: () => void;
@@ -263,24 +264,47 @@ export function createPlacesScene(
   // The slice's own geological block is the base: no separate plinth, so the
   // layered cutaway walls run to the bottom exactly like the reference blocks.
 
-  // Build all 24 sculpted isometric geological slices centered at (0, 0, 0); only 1 is visible at a time
-  const slices: BuiltPlaceSlice[] = PLACE_SLICE_SPECS.map((spec, idx) => {
-    const built = buildPlaceSlice(spec, shared, idx);
+  // Build geological slices lazily on demand and retain a 4-slice LRU pool
+  // so initial boot avoids constructing 24 heavy isometric stages up front.
+  const MAX_CACHED_SLICES = 4;
+  interface SliceSlot {
+    spec: PlaceSliceSpec;
+    built: BuiltPlaceSlice | null;
+    lastUsed: number;
+    isOsm?: boolean;
+  }
+  const sliceSlots: SliceSlot[] = PLACE_SLICE_SPECS.map((spec) => ({
+    spec,
+    built: null,
+    lastUsed: 0,
+  }));
+  let lruClock = 0;
+
+  const configureSliceShadows = (built: BuiltPlaceSlice) => {
     built.root.position.set(0, 0, 0);
     built.root.visible = false;
     built.root.traverse((obj) => {
       if (obj instanceof THREE.Mesh && obj !== built.hitBox && obj !== built.ringMesh) {
         const mat = Array.isArray(obj.material) ? obj.material[0] : obj.material;
         const isCloud = obj.parent?.parent === built.cloudGroup;
-        if (!isCloud && mat && !mat.transparent) {
+        if (!isCloud && mat && !mat.transparent && !('isShaderMaterial' in mat)) {
           obj.castShadow = !isSoftwareGl;
           obj.receiveShadow = !isSoftwareGl;
         }
       }
     });
-    group.add(built.root);
-    return built;
-  });
+  };
+
+  const disposeBuiltSlice = (built: BuiltPlaceSlice) => {
+    group.remove(built.root);
+    built.root.traverse((obj) => {
+      if (obj instanceof THREE.Mesh && obj !== built.hitBox && obj !== built.ringMesh) {
+        const mat = Array.isArray(obj.material) ? obj.material[0] : obj.material;
+        if (mat && 'dispose' in mat) mat.dispose();
+      }
+    });
+    built.dispose();
+  };
 
   // Non-intersecting lower base mist halo + GPU localized/stage weather particles
   const volumetricFogLayer = createPlacesVolumetricFogLayer(env);
@@ -348,11 +372,73 @@ export function createPlacesScene(
   const sliceMatchesProvince = (spec: PlaceSliceSpec, prov: string) =>
     prov === 'All' || spec.province === prov;
 
+  const evictOverflowSlices = () => {
+    let cachedCount = 0;
+    for (let i = 0; i < sliceSlots.length; i++) {
+      if (sliceSlots[i].built && !sliceSlots[i].isOsm) cachedCount++;
+    }
+    while (cachedCount > MAX_CACHED_SLICES) {
+      let oldestIdx = -1;
+      let oldestUse = Infinity;
+      for (let i = 0; i < sliceSlots.length; i++) {
+        const slot = sliceSlots[i];
+        if (!slot.built || slot.isOsm) continue;
+        if (i === selectedSliceIndex || i === visibleSliceIndex || i === pendingSliceIndex) {
+          continue;
+        }
+        if (slot.lastUsed < oldestUse) {
+          oldestUse = slot.lastUsed;
+          oldestIdx = i;
+        }
+      }
+      if (oldestIdx < 0) break;
+      const evicted = sliceSlots[oldestIdx].built;
+      sliceSlots[oldestIdx].built = null;
+      if (evicted) disposeBuiltSlice(evicted);
+      cachedCount--;
+    }
+  };
+
+  const ensureSliceBuilt = (idx: number): BuiltPlaceSlice | null => {
+    if (idx < 0 || idx >= sliceSlots.length) return null;
+    const slot = sliceSlots[idx];
+    if (slot.built) {
+      slot.lastUsed = ++lruClock;
+      return slot.built;
+    }
+    const built = buildPlaceSlice(slot.spec, shared, idx);
+    configureSliceShadows(built);
+    group.add(built.root);
+    slot.built = built;
+    slot.lastUsed = ++lruClock;
+    evictOverflowSlices();
+    return built;
+  };
+
+  let lastPrewarmAt = -10;
+  const prewarmNeighborSlice = (elapsed: number) => {
+    if (isSoftwareGl || sliceSlots.length <= 1 || switchPhase !== 0) return;
+    if (elapsed - lastPrewarmAt < 0.8) return;
+    const nextIdx = (selectedSliceIndex + 1) % sliceSlots.length;
+    if (!sliceSlots[nextIdx]?.built && !sliceSlots[nextIdx]?.isOsm) {
+      ensureSliceBuilt(nextIdx);
+      lastPrewarmAt = elapsed;
+      return;
+    }
+    const prevIdx = (selectedSliceIndex - 1 + sliceSlots.length) % sliceSlots.length;
+    if (!sliceSlots[prevIdx]?.built && !sliceSlots[prevIdx]?.isOsm) {
+      ensureSliceBuilt(prevIdx);
+      lastPrewarmAt = elapsed;
+    }
+  };
+
   const applyActiveSlice = (nextIndex: number, animateEntrance: boolean) => {
-    if (nextIndex < 0 || nextIndex >= slices.length) return;
+    if (nextIndex < 0 || nextIndex >= sliceSlots.length) return;
+    ensureSliceBuilt(nextIndex);
     visibleSliceIndex = nextIndex;
-    for (let i = 0; i < slices.length; i++) {
-      const s = slices[i];
+    for (let i = 0; i < sliceSlots.length; i++) {
+      const s = sliceSlots[i].built;
+      if (!s) continue;
       const active = i === nextIndex;
       s.root.visible = active;
       if (active) {
@@ -363,14 +449,13 @@ export function createPlacesScene(
   };
 
   const showActiveSlice = (nextIndex: number, animateEntrance = true) => {
-    if (nextIndex < 0 || nextIndex >= slices.length) return;
+    if (nextIndex < 0 || nextIndex >= sliceSlots.length) return;
     const changed = nextIndex !== selectedSliceIndex || nextIndex !== visibleSliceIndex;
     if (!changed) return;
     selectedSliceIndex = nextIndex;
     env.activeSliceIndex.value = nextIndex;
     hoveredSliceIndex = null;
-    // Reduced motion gets the instant swap; otherwise arm the shared dust wipe
-    // and commit the visible slice when the cut plane reaches its midpoint.
+    // Build immediately or when reduced motion swaps instantly so selection metadata is ready.
     if (lastMotionScale === 0) {
       cancelSliceDissolve();
       applyActiveSlice(nextIndex, animateEntrance);
@@ -419,18 +504,18 @@ export function createPlacesScene(
   };
 
   const getSelectedInfo = (): PlacesSelectionInfo => {
-    const s = slices[selectedSliceIndex] ?? slices[0];
+    const slot = sliceSlots[selectedSliceIndex] ?? sliceSlots[0];
     return {
       sliceIndex: selectedSliceIndex,
-      landmarkIndex: s.spec.landmarkIndex,
-      province: s.spec.province,
-      subtitle: s.spec.subtitle,
+      landmarkIndex: slot.spec.landmarkIndex,
+      province: slot.spec.province,
+      subtitle: slot.spec.subtitle,
       explorer:
-        s.spec.landmarkIndex < 0
+        slot.spec.landmarkIndex < 0
           ? {
               label: 'Coordinate Explorer',
-              detail: s.spec.subtitle,
-              stats: (s.root.userData.osmStats ?? {
+              detail: slot.spec.subtitle,
+              stats: (slot.built?.root.userData.osmStats ?? {
                 buildings: 0,
                 roads: 0,
                 water: 0,
@@ -444,46 +529,34 @@ export function createPlacesScene(
 
   const removeOsmSlice = () => {
     if (osmSliceIndex === null) return;
-    const removed = slices.splice(osmSliceIndex, 1)[0];
-    group.remove(removed.root);
-    removed.root.traverse((obj) => {
-      if (obj instanceof THREE.Mesh && obj !== removed.hitBox && obj !== removed.ringMesh) {
-        const mat = Array.isArray(obj.material) ? obj.material[0] : obj.material;
-        if (mat && 'dispose' in mat) mat.dispose();
-      }
-    });
-    removed.dispose();
-    if (selectedSliceIndex >= slices.length) selectedSliceIndex = slices.length - 1;
-    if (visibleSliceIndex >= slices.length) visibleSliceIndex = slices.length - 1;
-    if (pendingSliceIndex !== null && pendingSliceIndex >= slices.length) {
-      pendingSliceIndex = slices.length - 1;
+    const removed = sliceSlots.splice(osmSliceIndex, 1)[0];
+    if (removed?.built) disposeBuiltSlice(removed.built);
+    if (selectedSliceIndex >= sliceSlots.length) selectedSliceIndex = sliceSlots.length - 1;
+    if (visibleSliceIndex >= sliceSlots.length) visibleSliceIndex = sliceSlots.length - 1;
+    if (pendingSliceIndex !== null && pendingSliceIndex >= sliceSlots.length) {
+      pendingSliceIndex = sliceSlots.length - 1;
     }
     osmSliceIndex = null;
   };
 
   const addOsmSlice = (data: OsmPlaceData): PlacesSelectionInfo => {
     removeOsmSlice();
-    const { built } = createOsmSlice(shared, data, slices.length);
-    built.root.position.set(0, 0, 0);
-    built.root.visible = false;
-    built.root.traverse((obj) => {
-      if (obj instanceof THREE.Mesh && obj !== built.hitBox && obj !== built.ringMesh) {
-        const mat = Array.isArray(obj.material) ? obj.material[0] : obj.material;
-        if (mat && !mat.transparent && !('isShaderMaterial' in mat)) {
-          obj.castShadow = !isSoftwareGl;
-          obj.receiveShadow = !isSoftwareGl;
-        }
-      }
-    });
+    const { built } = createOsmSlice(shared, data, sliceSlots.length);
+    configureSliceShadows(built);
     group.add(built.root);
-    slices.push(built);
-    osmSliceIndex = slices.length - 1;
+    sliceSlots.push({
+      spec: built.spec,
+      built,
+      lastUsed: ++lruClock,
+      isOsm: true,
+    });
+    osmSliceIndex = sliceSlots.length - 1;
     selectSlice(osmSliceIndex, false);
     return getSelectedInfo();
   };
 
   const selectSlice = (sliceIndex: number, focusCamera = true) => {
-    if (sliceIndex < 0 || sliceIndex >= slices.length) return;
+    if (sliceIndex < 0 || sliceIndex >= sliceSlots.length) return;
     const changed = sliceIndex !== selectedSliceIndex;
     showActiveSlice(sliceIndex, changed);
     if (focusCamera) {
@@ -498,11 +571,10 @@ export function createPlacesScene(
       flyGoalCam = HERO_CAM.clone();
       return;
     }
-    const matching = slices.filter((s) => s.spec.province === provinceName);
-    if (matching.length > 0) {
-      if (!sliceMatchesProvince(slices[selectedSliceIndex].spec, provinceName)) {
-        const nextIdx = slices.indexOf(matching[0]);
-        showActiveSlice(nextIdx, true);
+    const matchingIdx = sliceSlots.findIndex((s) => s.spec.province === provinceName);
+    if (matchingIdx >= 0) {
+      if (!sliceMatchesProvince(sliceSlots[selectedSliceIndex].spec, provinceName)) {
+        showActiveSlice(matchingIdx, true);
       }
       flyGoalTarget = HERO_TARGET.clone();
       flyGoalCam = HERO_CAM.clone();
@@ -510,10 +582,10 @@ export function createPlacesScene(
   };
 
   const stepSlice = (dir: 1 | -1, provinceName: string): PlacesSelectionInfo => {
-    const pool = slices
+    const pool = sliceSlots
       .map((s, idx) => ({ s, idx }))
       .filter((entry) => sliceMatchesProvince(entry.s.spec, provinceName));
-    const list = pool.length > 0 ? pool : slices.map((s, idx) => ({ s, idx }));
+    const list = pool.length > 0 ? pool : sliceSlots.map((s, idx) => ({ s, idx }));
     const curPos = list.findIndex((e) => e.idx === selectedSliceIndex);
     const nextPos =
       curPos >= 0 ? (curPos + dir + list.length) % list.length : dir > 0 ? 0 : list.length - 1;
@@ -535,12 +607,15 @@ export function createPlacesScene(
     visitedSet = visited;
 
     if (activeLandmarkIndex !== undefined) {
-      const matchIdx = slices.findIndex((s) => s.spec.landmarkIndex === activeLandmarkIndex);
+      const matchIdx = sliceSlots.findIndex((s) => s.spec.landmarkIndex === activeLandmarkIndex);
       if (matchIdx >= 0) selectedSliceIndex = matchIdx;
     }
 
-    if (province !== 'All' && !sliceMatchesProvince(slices[selectedSliceIndex].spec, province)) {
-      const firstMatch = slices.findIndex((s) => s.spec.province === province);
+    if (
+      province !== 'All' &&
+      !sliceMatchesProvince(sliceSlots[selectedSliceIndex].spec, province)
+    ) {
+      const firstMatch = sliceSlots.findIndex((s) => s.spec.province === province);
       if (firstMatch >= 0) selectedSliceIndex = firstMatch;
     }
 
@@ -606,7 +681,7 @@ export function createPlacesScene(
 
   const hoverAt = (ndcX: number, ndcY: number): number | null => {
     if (!isOpen) return null;
-    const activeSlice = slices[selectedSliceIndex];
+    const activeSlice = sliceSlots[selectedSliceIndex]?.built;
     if (!activeSlice) return null;
     pointerVec.set(ndcX, ndcY);
     raycaster.setFromCamera(pointerVec, camera);
@@ -630,7 +705,7 @@ export function createPlacesScene(
 
   const updatePointerWake = (ndcX: number, ndcY: number): boolean => {
     if (!isOpen) return false;
-    const activeSlice = slices[selectedSliceIndex];
+    const activeSlice = sliceSlots[selectedSliceIndex]?.built;
     if (!activeSlice || activeSlice.waterLevel === undefined) return false;
     pointerVec.set(ndcX, ndcY);
     raycaster.setFromCamera(pointerVec, camera);
@@ -643,7 +718,7 @@ export function createPlacesScene(
 
   const pickAt = (ndcX: number, ndcY: number): PlacesSelectionInfo | null => {
     if (!isOpen) return null;
-    const activeSlice = slices[selectedSliceIndex];
+    const activeSlice = sliceSlots[selectedSliceIndex]?.built;
     if (!activeSlice) return null;
     pointerVec.set(ndcX, ndcY);
     raycaster.setFromCamera(pointerVec, camera);
@@ -790,8 +865,10 @@ export function createPlacesScene(
 
     // Update only the single active visible slice (the logical selection can
     // lead the visible one for a few frames while the wipe runs).
-    const s = slices[visibleSliceIndex];
+    const s = sliceSlots[visibleSliceIndex]?.built ?? ensureSliceBuilt(visibleSliceIndex);
     if (!s) return;
+
+    prewarmNeighborSlice(elapsed);
 
     // The weather field relies on a per-particle GLSL intensity cull. The WebGPU
     // backend cannot run that shader, so every droplet would draw as a white dot
@@ -847,7 +924,10 @@ export function createPlacesScene(
   const dispose = () => {
     controls.removeEventListener('start', onControlsStart);
     controls.dispose();
-    slices.forEach((s) => s.dispose());
+    sliceSlots.forEach((slot) => {
+      if (slot.built) disposeBuiltSlice(slot.built);
+      slot.built = null;
+    });
     volumetricFogLayer.dispose();
     weatherParticles.dispose();
     shared.dispose();
@@ -870,7 +950,19 @@ export function createPlacesScene(
     camera,
     controls,
     isOpen,
-    slices,
+    get slices() {
+      return sliceSlots.map((slot) => slot.built).filter((b): b is BuiltPlaceSlice => b !== null);
+    },
+    get sliceCount() {
+      return sliceSlots.length;
+    },
+    getCachedSliceCount: () => {
+      let n = 0;
+      for (let i = 0; i < sliceSlots.length; i++) {
+        if (sliceSlots[i].built) n++;
+      }
+      return n;
+    },
     addOsmSlice,
     removeOsmSlice,
     open,

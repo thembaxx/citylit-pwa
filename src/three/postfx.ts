@@ -52,6 +52,7 @@ const MiniatureShader = {
     uAlbedoFloorLift: { value: GRADE_GUARDRAILS.shadowFloorLift },
     uWhiteKnee: { value: GRADE_GUARDRAILS.whiteShoulderKnee },
     uWhiteRange: { value: GRADE_GUARDRAILS.whiteShoulderRange },
+    uDither: { value: 0 },
     toneMappingExposure: { value: 1.08 },
   },
   vertexShader: /* glsl */ `
@@ -91,6 +92,7 @@ const MiniatureShader = {
     uniform float uSunVisibility;
     uniform float uGodRayStrength;
     uniform vec3 uRayTint;
+    uniform float uDither;
     varying vec2 vUv;
 
     float linearDepth(vec2 uv) {
@@ -193,6 +195,10 @@ const MiniatureShader = {
         gl_FragColor = vec4(clamp((t * (a * t + bs)) / (t * (c2 * t + d) + m), 0.0, 1.0), gl_FragColor.a);
       }
       #include <colorspace_fragment>
+      if (uDither > 0.5) {
+        float u = fract(sin(dot(vUv, vec2(127.1, 311.7))) * 43758.5453);
+        gl_FragColor.rgb += vec3(u * 0.0078 - 0.0039);
+      }
     }
   `,
 };
@@ -288,6 +294,7 @@ export interface MiniaturePass extends ShaderPass {
   setExposure(exposure: number): void;
   setSunGlow(sunUvX: number, sunUvY: number, visibility: number, strength: number): void;
   setGrade(grade: MiniatureGradeOptions): void;
+  setInlineDither(enabled: boolean): void;
   applyTuning(tuning: Partial<MiniatureTuning>): void;
 }
 
@@ -318,6 +325,27 @@ const DitherShader = {
 /** Ordered-dither pass; runs last on the final sRGB pixels. */
 export function createDitherPass(): ShaderPass {
   return new ShaderPass(DitherShader);
+}
+
+/**
+ * Fuse ordered dithering straight into SMAAPass's final neighborhood blend
+ * stage so we avoid an extra full-screen pass every frame.
+ */
+export function injectDitherIntoSmaaPass(smaaPass: object): boolean {
+  const mat = Reflect.get(smaaPass, '_materialBlend') as THREE.ShaderMaterial | undefined;
+  if (!mat || !mat.fragmentShader) return false;
+  if (mat.fragmentShader.includes('/* citylit-dither */')) return true;
+  const target = 'gl_FragColor = SMAANeighborhoodBlendingPS( vUv, vOffset, tColor, tDiffuse );';
+  if (!mat.fragmentShader.includes(target)) return false;
+  mat.fragmentShader = mat.fragmentShader.replace(
+    target,
+    `${target}
+      /* citylit-dither */
+      float _ditherU = fract(sin(dot(vUv, vec2(127.1, 311.7))) * 43758.5453);
+      gl_FragColor.rgb += vec3(_ditherU * 0.0078 - 0.0039);`
+  );
+  mat.needsUpdate = true;
+  return true;
 }
 
 export function createMiniaturePass(initialTuning: Partial<MiniatureTuning> = {}): MiniaturePass {
@@ -424,6 +452,10 @@ export function createMiniaturePass(initialTuning: Partial<MiniatureTuning> = {}
     }
     if (grade.clarity !== undefined) pass.uniforms.uClarity.value = grade.clarity;
     if (grade.nightFactor !== undefined) pass.uniforms.uNightFactor.value = grade.nightFactor;
+  };
+
+  pass.setInlineDither = (enabled: boolean) => {
+    pass.uniforms.uDither.value = enabled ? 1 : 0;
   };
 
   pass.applyTuning = (tuning: Partial<MiniatureTuning>) => {

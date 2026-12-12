@@ -38,6 +38,7 @@ export interface SurfaceBakeReport {
 
 const bakedClones = new WeakMap<THREE.Material, THREE.Material>();
 const instancedClones = new WeakMap<THREE.Material, THREE.Material>();
+const cavityFieldCache = new WeakMap<THREE.BufferGeometry, Float32Array>();
 
 function bounded(value: number): number {
   return value < 0.25 ? 0.25 : value > 1.35 ? 1.35 : value;
@@ -110,6 +111,10 @@ const RAY_COUNT = 10;
 const HEMI_X = new Float32Array(RAY_COUNT);
 const HEMI_Y = new Float32Array(RAY_COUNT);
 const HEMI_Z = new Float32Array(RAY_COUNT);
+const TRIG_LUT_SIZE = 256;
+const TRIG_LUT_MASK = TRIG_LUT_SIZE - 1;
+const COS_LUT = new Float32Array(TRIG_LUT_SIZE);
+const SIN_LUT = new Float32Array(TRIG_LUT_SIZE);
 (() => {
   const golden = Math.PI * (3 - Math.sqrt(5));
   for (let i = 0; i < RAY_COUNT; i++) {
@@ -120,12 +125,21 @@ const HEMI_Z = new Float32Array(RAY_COUNT);
     HEMI_Y[i] = Math.sin(angle) * radius;
     HEMI_Z[i] = z;
   }
+  const twoPi = Math.PI * 2;
+  for (let i = 0; i < TRIG_LUT_SIZE; i++) {
+    const angle = (i / TRIG_LUT_SIZE) * twoPi;
+    COS_LUT[i] = Math.cos(angle);
+    SIN_LUT[i] = Math.sin(angle);
+  }
 })();
 
-/** Deterministic per-vertex jitter so marching rays never band. */
-function hash01(n: number): number {
-  const x = Math.sin(n * 127.1 + 311.7) * 43758.5453;
-  return x - Math.floor(x);
+/** Deterministic integer-mix hash in [0, 1) without Math.sin overhead. */
+function hash01Int(n: number): number {
+  let h = (n | 0) ^ 0x9e3779b9;
+  h = Math.imul(h ^ (h >>> 16), 0x85ebca6b);
+  h = Math.imul(h ^ (h >>> 13), 0xc2b2ae35);
+  h = h ^ (h >>> 16);
+  return (h >>> 0) / 4294967296;
 }
 
 interface OcclusionGrid {
@@ -242,8 +256,8 @@ function rasterize(meshes: THREE.Mesh[]): OcclusionGrid | null {
       const samples = THREE.MathUtils.clamp(Math.ceil(area * invCellSq), 1, 32);
 
       for (let s = 0; s < samples; s++) {
-        const u = hash01(t * 13.17 + s * 3.71);
-        const v = hash01(t * 7.31 + s * 11.9);
+        const u = hash01Int(Math.imul(t, 73856093) + Math.imul(s, 19349663));
+        const v = hash01Int(Math.imul(t, 83492791) + Math.imul(s, 297121507));
         const r1 = Math.sqrt(u);
         const wa = 1 - r1;
         const wb = r1 * (1 - v);
@@ -251,10 +265,14 @@ function rasterize(meshes: THREE.Mesh[]): OcclusionGrid | null {
         const sx = ax * wa + bx * wb + cx * wc;
         const sy = ay * wa + by * wb + cy * wc;
         const sz = az * wa + bz * wb + cz * wc;
-        const gx = Math.round((sx - minX) * invCell);
-        const gy = Math.round((sy - minY) * invCell);
-        const gz = Math.round((sz - minZ) * invCell);
-        if (gx < 0 || gy < 0 || gz < 0 || gx >= dimX || gy >= dimY || gz >= dimZ) continue;
+        const fx = (sx - minX) * invCell + 0.5;
+        const fy = (sy - minY) * invCell + 0.5;
+        const fz = (sz - minZ) * invCell + 0.5;
+        if (fx < 0 || fy < 0 || fz < 0) continue;
+        const gx = fx | 0;
+        const gy = fy | 0;
+        const gz = fz | 0;
+        if (gx >= dimX || gy >= dimY || gz >= dimZ) continue;
         solid[(gz * dimY + gy) * dimX + gx] = 1;
       }
     }
@@ -319,9 +337,11 @@ function occlusionAtScalar(
     const rx = HEMI_X[r];
     const ry = HEMI_Y[r];
     const rz = HEMI_Z[r];
-    const spin = hash01(seed + r) * 6.283185307179586;
-    const cs = Math.cos(spin);
-    const sn = Math.sin(spin);
+    const lutIdx =
+      ((hash01Int(Math.imul(seed, 2654435761) + Math.imul(r, 2246822519)) * TRIG_LUT_SIZE) | 0) &
+      TRIG_LUT_MASK;
+    const cs = COS_LUT[lutIdx];
+    const sn = SIN_LUT[lutIdx];
     const a = rx * cs - ry * sn;
     const b = rx * sn + ry * cs;
     let dx = ux * a + wx * b + nx * rz;
@@ -333,10 +353,14 @@ function occlusionAtScalar(
     dz /= dLen;
 
     for (let t = tStart; t <= reach; t += step) {
-      const gx = Math.round((px + dx * t - minX) * invCell);
-      const gy = Math.round((py + dy * t - minY) * invCell);
-      const gz = Math.round((pz + dz * t - minZ) * invCell);
-      if (gx < 0 || gy < 0 || gz < 0 || gx >= dimX || gy >= dimY || gz >= dimZ) break;
+      const fx = (px + dx * t - minX) * invCell + 0.5;
+      const fy = (py + dy * t - minY) * invCell + 0.5;
+      const fz = (pz + dz * t - minZ) * invCell + 0.5;
+      if (fx < 0 || fy < 0 || fz < 0) break;
+      const gx = fx | 0;
+      const gy = fy | 0;
+      const gz = fz | 0;
+      if (gx >= dimX || gy >= dimY || gz >= dimZ) break;
       if (solid[(gz * dimY + gy) * dimX + gx]) {
         blocked++;
         break;
@@ -460,25 +484,33 @@ export function bakeGroupSurfaces(
 
   const cavityStart = nowFn();
   const cavityBakedGeos = new Set<THREE.BufferGeometry>();
+  const canCacheCavity = Object.keys(options).length === 0;
 
   for (let m = 0; m < targets.length; m++) {
     const mesh = targets[m];
-    let geometry = mesh.geometry;
+    const sourceGeometry = mesh.geometry;
+    let geometry = sourceGeometry;
     // Never mutate shared static asset geometries across landmarks in-place;
     // unique per-diorama or single-use geometries bake directly once.
     if (geometry.userData.sharedResource) {
       geometry = geometry.clone();
-      geometry.userData = { ...mesh.geometry.userData, sharedResource: false };
+      geometry.userData = { ...sourceGeometry.userData, sharedResource: false };
       mesh.geometry = geometry;
       geoCounts.set(geometry, 1);
     }
 
     if (!cavityBakedGeos.has(geometry)) {
       cavityBakedGeos.add(geometry);
-      const positions = geometry.attributes.position.array as ArrayLike<number>;
-      const normals = geometry.attributes.normal.array as ArrayLike<number>;
-      const index = geometry.index ? (geometry.index.array as ArrayLike<number>) : null;
-      const field = bakeSurface({ positions, normals, indices: index }, options);
+      let field = canCacheCavity ? cavityFieldCache.get(sourceGeometry) : undefined;
+      if (!field) {
+        const positions = geometry.attributes.position.array as ArrayLike<number>;
+        const normals = geometry.attributes.normal.array as ArrayLike<number>;
+        const index = geometry.index ? (geometry.index.array as ArrayLike<number>) : null;
+        field = bakeSurface({ positions, normals, indices: index }, options);
+        if (canCacheCavity && field.length > 0) {
+          cavityFieldCache.set(sourceGeometry, field);
+        }
+      }
       const count = field.length;
       if (count === 0) continue;
 

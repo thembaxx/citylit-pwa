@@ -5,7 +5,7 @@ import { getMonthCondition } from '../data/weatherData';
 import { PRESS_SCALE, SPRING } from '../lib/motion';
 import { resolveExplorerEditorial, resolvePlaceEditorial } from '../lib/placeEditorial';
 import type { PlacesSelectionInfo, PlacesWeatherMode } from '../three/placesScene';
-import { PLACE_SLICE_SPECS } from '../three/placesSliceBuilders';
+import { PLACE_SLICE_SPECS } from '../data/placeSliceSpecs';
 import type { SavedCustomPlace, WeatherDisplayState } from '../types/citylit';
 import type { WeatherIconCondition } from './WeatherIcon';
 import { PlacesExplorerCard } from './places/PlacesExplorerCard';

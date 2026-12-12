@@ -83,11 +83,16 @@ import {
   WetMaterialEntry,
   wetMaterials,
 } from './builders/primitives';
-import { createGlobeScene, type GlobeController } from './globeScene';
-import { createPlacesScene, type PlacesController, type PlacesSelectionInfo } from './placesScene';
+import type { PlacesSelectionInfo } from './placesScene';
 import {
-  createDitherPass,
+  createLazyGlobeController,
+  createLazyPlacesController,
+  type LazyGlobeController,
+  type LazyPlacesController,
+} from './lazyControllers';
+import {
   createMiniaturePass,
+  injectDitherIntoSmaaPass,
   type MiniaturePass,
   type MiniatureTuning,
 } from './postfx';
@@ -141,7 +146,7 @@ import {
 import { detectSoftwareGl as detectSoftwareGlBackend } from './renderer/detectSoftwareGl';
 import { createWebGLRendererSelection, selectRenderer } from './renderer/createRenderer';
 import { createSceneRenderer } from './renderer/SceneRenderer';
-import { setMicroDetailEnabled } from './detailPass';
+import { setMicroDetailEnabled, setMicroDetailQuality } from './detailPass';
 import { bakeGroupSurfaces } from './surfaceBakePass';
 import { auditOpenShells } from '../lib/openShellAudit';
 import {
@@ -320,8 +325,8 @@ export class CitylitEngine {
   readonly weather: WeatherSceneController;
   readonly windParticles: WindParticlesController;
   readonly horizon: HorizonSceneryController;
-  readonly globe: GlobeController;
-  readonly places: PlacesController;
+  readonly globe: LazyGlobeController;
+  readonly places: LazyPlacesController;
   readonly atmosphere: AtmosphereSceneController;
 
   readonly miniatureTuning: MiniatureTuning = {
@@ -345,7 +350,6 @@ export class CitylitEngine {
   private readonly bloomPass: UnrealBloomPass;
   private readonly miniaturePass: MiniaturePass;
   private readonly smaaPass: SMAAPass;
-  private readonly ditherPass: ReturnType<typeof createDitherPass>;
   /** Shared obstruction-beacon mesh for the active landmark. */
   private beaconMesh: THREE.InstancedMesh | null = null;
   /** Per-city night palette (spill, counter accent, sky pollution tint). */
@@ -479,6 +483,8 @@ export class CitylitEngine {
   private exposureReadCounter = 0;
   /** Frame dt accumulated between sampled WebGL exposure readbacks. */
   private exposureDtAccum = 0;
+  private lastExposureKey = '';
+  private exposureStableCount = 0;
   /** Optional WebGL approximation of ThreeRT-style path-traced lighting. */
   private cinematic = false;
   private theme: ResolvedTheme = 'daylight';
@@ -493,6 +499,7 @@ export class CitylitEngine {
   private usingSkyHdr = false;
   private shadowFrameCounter = 0;
   private hasAnimatedShadowScene = false;
+  private hasDayBloomEmitters = false;
   private lastGlowLit = -1;
   private hoveredMarkerIndex = -1;
   private hoveredHero = false;
@@ -509,6 +516,8 @@ export class CitylitEngine {
   private renderScale = 1;
   private appliedRenderScale = -1;
   private bootPrewarmDone = false;
+  private secondaryStagesPrewarmed = false;
+  private idleSimDtAccum = 0;
   private readonly landmarkCache = new Map<
     number,
     {
@@ -901,6 +910,8 @@ export class CitylitEngine {
     };
     this.miniaturePass = createMiniaturePass(this.miniatureTuning);
     this.smaaPass = new SMAAPass();
+    const smaaDithered = injectDitherIntoSmaaPass(this.smaaPass);
+    this.miniaturePass.setInlineDither(!smaaDithered);
 
     this.composer.addPass(this.renderPass);
     this.composer.addPass(this.n8aoPass);
@@ -910,8 +921,6 @@ export class CitylitEngine {
     // linear HDR buffer that the earlier passes operate on.
     this.composer.addPass(this.miniaturePass);
     this.composer.addPass(this.smaaPass);
-    this.ditherPass = createDitherPass();
-    this.composer.addPass(this.ditherPass);
 
     // Plinth & glowing ring
     this.plinthGroup = new THREE.Group();
@@ -1140,14 +1149,14 @@ export class CitylitEngine {
     this.windParticles = createWindParticles(this.scene);
     this.horizon = createHorizonScenery(this.scene);
     this.atmosphere = createAtmosphereScene(this.scene);
-    this.globe = createGlobeScene(
+    this.globe = createLazyGlobeController(
       canvas,
       window.innerWidth / window.innerHeight,
       this.isSoftwareGl,
       this.isSoftwareGl ? 2 : 0
     );
     this.scene.add(this.globe.group);
-    this.places = createPlacesScene(
+    this.places = createLazyPlacesController(
       canvas,
       window.innerWidth / window.innerHeight,
       this.isSoftwareGl
@@ -2812,6 +2821,11 @@ export class CitylitEngine {
     this.activeLods = lods;
     this.activeAnimalLods = animalLods;
     this.hasAnimatedShadowScene = Boolean(this.currentGroup.userData.hasAnimatedShadowMeshes);
+    this.hasDayBloomEmitters =
+      this.isCoastalLandmark(this.currentGroup) ||
+      this.currentDynamic.glow.some((m) => ((m.userData.i as number | undefined) ?? 0) >= 1.05);
+    this.idleSimDtAccum = 0;
+    this.exposureStableCount = 0;
     this.hoveredMarkerIndex = -1;
     this.hoveredHero = false;
     this.lastLodCamPos.set(Infinity, Infinity, Infinity);
@@ -3045,9 +3059,21 @@ export class CitylitEngine {
    */
   private updateAutoExposure(dt: number): void {
     if (this.isSoftwareGl || this.qualityIndex >= 2 || this.visualReview.overdrawActive) return;
+    const camForKey = this.globe.isOpen
+      ? this.globe.camera
+      : this.places.isOpen
+        ? this.places.camera
+        : this.camera;
+    const expKey = `${this.activeIndex}|${this.theme}|${this.globe.isOpen ? 1 : this.places.isOpen ? 2 : 0}|${Math.round(this.weather.current.timeOfDay * 4)}|${Math.round(this.weather.current.cover * 10)}|${Math.round(this.weather.current.rain * 10)}|${Math.round(camForKey.position.length() * 2)}|${Math.round(camForKey.rotation.y * 8)}`;
+    if (expKey !== this.lastExposureKey) {
+      this.lastExposureKey = expKey;
+      this.exposureStableCount = 0;
+    }
+
     if (!this.renderer.supportsReadback) {
       if (!this.renderer.supportsAsyncReadback || this.exposureReadPending) return;
-      if (this.exposureReadCounter++ % 30 !== 0) return;
+      const stride = this.exposureStableCount >= 2 ? 120 : 30;
+      if (this.exposureReadCounter++ % stride !== 0) return;
       this.exposureReadPending = true;
       const W = 64;
       const H = 8;
@@ -3084,6 +3110,11 @@ export class CitylitEngine {
           const avg = n ? sum / n : 0;
           if (!(avg > 0.02) || !Number.isFinite(avg)) return;
           const desired = this.autoExposureValue * (0.58 / avg);
+          if (Math.abs(desired - this.autoExposureValue) < 0.005) {
+            this.exposureStableCount++;
+          } else {
+            this.exposureStableCount = 0;
+          }
           const k = 1 - Math.exp(-0.9);
           this.autoExposureValue += (desired - this.autoExposureValue) * k;
           const darkTheme = this.theme === 'dark';
@@ -3100,12 +3131,12 @@ export class CitylitEngine {
     }
     if (!this.composer) return;
     // A synchronous half-float readback stalls the WebGL pipeline on every
-    // rendered frame. Sample one row every 12th frame instead and let three's
-    // PBO path resolve it off the main thread; accumulate dt so the exposure
-    // lerp still advances by the same total elapsed time.
+    // rendered frame. Sample one row every 12th frame until converged, then slow
+    // down to every 120th frame while view & lighting remain stable.
     if (this.exposureReadPending || this.contextLost) return;
     this.exposureDtAccum += Math.max(dt, 0);
-    if (this.exposureReadCounter++ % 12 !== 0) return;
+    const stride = this.exposureStableCount >= 2 ? 120 : 12;
+    if (this.exposureReadCounter++ % stride !== 0) return;
     const rt = this.composer.readBuffer;
     const W = Math.floor(rt.width);
     const H = Math.floor(rt.height);
@@ -3146,6 +3177,11 @@ export class CitylitEngine {
         if (!(avg > 0.02) || !Number.isFinite(avg)) return;
         const k = 1 - Math.exp(-Math.max(elapsed, 0) * AUTO_EXPOSURE_ADAPT_RATE);
         const desired = this.autoExposureValue * (0.58 / avg);
+        if (Math.abs(desired - this.autoExposureValue) < 0.005) {
+          this.exposureStableCount++;
+        } else {
+          this.exposureStableCount = 0;
+        }
         this.autoExposureValue += (desired - this.autoExposureValue) * k;
         // A black night sky drags the sampled average down and used to drive
         // this to 4x, blowing pale stone and cream strata to flat white (the
@@ -3315,6 +3351,7 @@ export class CitylitEngine {
     this.qualityIndex = idx;
     this.renderer.setPostFXQuality(idx);
     this.globe.setQuality(idx);
+    setMicroDetailQuality(idx);
     this.appliedRenderScale = -1;
     this.applyRenderScale();
     // Regenerate normal maps at half resolution on low-end devices (tier 2).
@@ -3665,6 +3702,8 @@ export class CitylitEngine {
   }
 
   openGlobe(visited: Set<number>): void {
+    this.idleSimDtAccum = 0;
+    this.exposureStableCount = 0;
     this.stopCinematicSweep();
     this.weather.setSkyCloudsEnabled(true);
     this.cursorStrengthTarget = 0;
@@ -3705,6 +3744,8 @@ export class CitylitEngine {
   }
 
   closeGlobe(): void {
+    this.idleSimDtAccum = 0;
+    this.exposureStableCount = 0;
     this.globe.close();
     this.weather.setSkyCloudsEnabled(true);
     this.heroRoot.visible = true;
@@ -3731,6 +3772,8 @@ export class CitylitEngine {
     province = 'All',
     activeLandmarkIndex?: number
   ): PlacesSelectionInfo {
+    this.idleSimDtAccum = 0;
+    this.exposureStableCount = 0;
     this.stopCinematicSweep();
     this.cursorStrengthTarget = 0;
     WU.cursorStrength.value = 0;
@@ -3788,6 +3831,8 @@ export class CitylitEngine {
   }
 
   closePlaces(): void {
+    this.idleSimDtAccum = 0;
+    this.exposureStableCount = 0;
     this.places.close();
     this.weather.setSkyCloudsEnabled(true);
     this.weather.rainLines.position.set(0, 0, 0);
@@ -5100,11 +5145,27 @@ export class CitylitEngine {
     }
     this.scene.add(warmupGroup);
 
+    const scheduleStagePrewarm = () => {
+      if (this.secondaryStagesPrewarmed || this.disposed || this.isSoftwareGl) return;
+      this.secondaryStagesPrewarmed = true;
+      const runPreload = () => {
+        if (this.disposed) return;
+        void this.globe.preload();
+        void this.places.preload();
+      };
+      if (typeof window.requestIdleCallback === 'function') {
+        window.requestIdleCallback(runPreload, { timeout: 2500 });
+      } else {
+        window.setTimeout(runPreload, 1400);
+      }
+    };
+
     const finish = () => {
       this.scene.remove(warmupGroup);
       geo.dispose();
       treeWarmMat.dispose();
       grassWarmMat.dispose();
+      scheduleStagePrewarm();
     };
     // The materials from builders/primitives are cached and shared, so they are
     // deliberately not disposed here. compileAsync uses
@@ -5204,6 +5265,7 @@ export class CitylitEngine {
       const dt = Math.max(0, Math.min(0.05, rawFrameMs / 1000));
       this.lastTick = Math.max(this.lastTick, now);
       this.elapsed += dt;
+      this.idleSimDtAccum += dt;
       // Accumulate scaled time instead of multiplying wall time by the scale, so toggling
       // reduced motion eases into the new rate rather than jumping the shader phase.
       this.shaderTime += dt * this.motionScale;
@@ -5234,21 +5296,6 @@ export class CitylitEngine {
       // stranded when the user switches between hero, globe and places.
       this.updatePropScaleCalibration(dt);
 
-      // Window schedule advances in every camera mode: Places and Globe share the
-      // same facade materials, so a frozen schedule would show the hero's hour.
-      updateWindowLights(
-        this.weather.current.timeOfDay,
-        dt * this.motionScale,
-        this.weather.current.cover
-      );
-      // Sky glow tracks real occupancy: the more rooms are lit, the harder the city
-      // pushes sodium into the air, so it swells at 20:00 and dies back by 03:00.
-      const occupancyPollution =
-        windowLitFraction() * THREE.MathUtils.smoothstep(this.weather.current.night, 0.1, 0.75);
-      WU.pollution.value +=
-        (occupancyPollution - WU.pollution.value) *
-        (this.motionScale === 0 ? 1 : Math.min(1, dt * 1.5));
-
       // Auto quality monitor: drop a tier when clearly off target, then fine-tune
       // resolution so the 60fps budget is met without losing shadows or post FX.
       if (this.qualitySetting === 'auto' && !this.isSoftwareGl && !this.qualityBenchmark) {
@@ -5276,113 +5323,32 @@ export class CitylitEngine {
       }
 
       if (this.globe.isOpen) {
-        this.globe.update(
-          dt,
-          this.elapsed,
-          this.motionScale,
-          this.keyLight,
-          this.weather.current.night
-        );
         // Auto-rotation and fly-to moves the globe camera; only a settled view
-        // drops to the shared 30 fps idle cadence.
+        // drops to the shared idle cadence, skipping redundant updates on skipped frames.
         const globeCamMoving =
           this.globe.camera.position.distanceToSquared(this.prevGlobeCamPos) > 1e-6;
         this.prevGlobeCamPos.copy(this.globe.camera.position);
         const throttleMs = this.stageThrottle(globeCamMoving || this.globe.isTransitioning());
         if (throttleMs === 0 || now - this.lastRenderAt >= throttleMs) {
+          const simDt = Math.min(0.1, this.idleSimDtAccum);
+          this.idleSimDtAccum = 0;
+          this.globe.update(
+            simDt,
+            this.elapsed,
+            this.motionScale,
+            this.keyLight,
+            this.weather.current.night
+          );
           this.renderer.render(this.globe.group, this.globe.camera);
           this.lastRenderAt = now;
-          this.updateAutoExposure(dt);
+          this.updateAutoExposure(simDt);
         }
       } else if (this.places.isOpen) {
-        this.weather.update(dt, this.elapsed, {
-          qualityIndex: this.qualityIndex,
-          motionScale: this.motionScale,
-          lowDetail: this.isSoftwareGl,
-          keyLight: this.keyLight,
-          fillLight: this.fillLight,
-          hemiLight: this.hemiLight,
-          scene: this.scene,
-          renderer: this.renderer,
-          camera: this.camera,
-          onThunder: this.onThunder,
-        });
-        updateRimLight(
-          this.rimLight,
-          this.weather.current.night,
-          WU.sun.value,
-          WU.sunHor.value,
-          dt,
-          this.motionScale,
-          0
-        );
-        this.updateFoliageWindSway(dt);
-        this.weather.clouds.visible = false;
-        this.weather.groundShadow.visible = false;
-        this.weather.rainLines.visible = false;
-        this.weather.stormCurtain.visible = false;
-        const placesEnvLerp = this.motionScale === 0 ? 1 : 1 - Math.exp(-dt * 2.8);
-        if (this.isStudio()) {
-          this.scene.environmentIntensity +=
-            (0.55 - this.scene.environmentIntensity) * placesEnvLerp;
-        } else {
-          const envCeiling = this.usingSkyHdr ? 0.22 : 0.48;
-          const envFloor = this.usingSkyHdr ? 0.07 : 0.16;
-          const targetPlacesEnv =
-            envFloor +
-            (envCeiling - envFloor) *
-              (1 - this.weather.current.night) *
-              (1 - this.weather.current.cover * 0.35);
-          this.scene.environmentIntensity +=
-            (targetPlacesEnv - this.scene.environmentIntensity) * placesEnvLerp;
-        }
-        updateWetSurfaces(
-          Math.max(this.weather.current.rain, this.places.getWeatherMode() === 'rain' ? 0.85 : 0)
-        );
-
-        this.places.update(
-          dt,
-          this.elapsed,
-          this.motionScale,
-          this.keyLight,
-          this.scene.fog,
-          this.weather.current,
-          this.renderer.getPixelRatio()
-        );
-
         const sel = this.places.getSelectedInfo();
         const sliceChanged = sel.sliceIndex !== this.lastPlaceSliceIndex;
         if (sliceChanged) {
           this.lastPlaceSliceIndex = sel.sliceIndex;
         }
-        // Explorer slices have no landmark index; keep the ambient bed of the
-        // current diorama so the Places stage never crashes on a missing entry.
-        const lm = LANDMARKS[sel.landmarkIndex] ?? LANDMARKS[this.activeIndex] ?? LANDMARKS[0];
-        this.places.camera.updateMatrixWorld();
-        audioRight.setFromMatrixColumn(this.places.camera.matrixWorld, 0).normalize();
-        audioForward.setFromMatrixColumn(this.places.camera.matrixWorld, 2).normalize().negate();
-        ambientAudio.setCameraYaw(
-          Math.atan2(
-            this.places.camera.position.x - this.places.controls.target.x,
-            this.places.camera.position.z - this.places.controls.target.z
-          )
-        );
-        setSpatialListener(this.places.camera, audioRight, audioForward);
-        ambientAudio.update(
-          dt,
-          this.elapsed,
-          lm.ambient,
-          lm.biome,
-          this.weather.current.wind,
-          this.weather.current.rain,
-          this.weather.current.night,
-          this.weather.current.storm,
-          this.weather.current.fog,
-          this.weather.current.timeOfDay
-        );
-
-        // Orbit, pan, a fly-to or a slice change keeps Places at full rate; a
-        // settled cutaway joins the same idle cadence as the hero stage.
         const placesCamMoving =
           this.places.camera.position.distanceToSquared(this.prevPlacesCamPos) > 1e-6 ||
           this.places.controls.target.distanceToSquared(this.prevPlacesTarget) > 1e-6;
@@ -5392,25 +5358,120 @@ export class CitylitEngine {
           placesCamMoving || sliceChanged || this.places.isTransitioning()
         );
         if (throttleMs === 0 || now - this.lastRenderAt >= throttleMs) {
+          const simDt = Math.min(0.1, this.idleSimDtAccum);
+          this.idleSimDtAccum = 0;
+
+          updateWindowLights(
+            this.weather.current.timeOfDay,
+            simDt * this.motionScale,
+            this.weather.current.cover
+          );
+          const occupancyPollution =
+            windowLitFraction() * THREE.MathUtils.smoothstep(this.weather.current.night, 0.1, 0.75);
+          WU.pollution.value +=
+            (occupancyPollution - WU.pollution.value) *
+            (this.motionScale === 0 ? 1 : Math.min(1, simDt * 1.5));
+
+          this.weather.update(simDt, this.elapsed, {
+            qualityIndex: this.qualityIndex,
+            motionScale: this.motionScale,
+            lowDetail: this.isSoftwareGl,
+            keyLight: this.keyLight,
+            fillLight: this.fillLight,
+            hemiLight: this.hemiLight,
+            scene: this.scene,
+            renderer: this.renderer,
+            camera: this.camera,
+            onThunder: this.onThunder,
+          });
+          updateRimLight(
+            this.rimLight,
+            this.weather.current.night,
+            WU.sun.value,
+            WU.sunHor.value,
+            simDt,
+            this.motionScale,
+            0
+          );
+          this.updateFoliageWindSway(simDt);
+          this.weather.clouds.visible = false;
+          this.weather.groundShadow.visible = false;
+          this.weather.rainLines.visible = false;
+          this.weather.stormCurtain.visible = false;
+          const placesEnvLerp = this.motionScale === 0 ? 1 : 1 - Math.exp(-simDt * 2.8);
+          if (this.isStudio()) {
+            this.scene.environmentIntensity +=
+              (0.55 - this.scene.environmentIntensity) * placesEnvLerp;
+          } else {
+            const envCeiling = this.usingSkyHdr ? 0.22 : 0.48;
+            const envFloor = this.usingSkyHdr ? 0.07 : 0.16;
+            const targetPlacesEnv =
+              envFloor +
+              (envCeiling - envFloor) *
+                (1 - this.weather.current.night) *
+                (1 - this.weather.current.cover * 0.35);
+            this.scene.environmentIntensity +=
+              (targetPlacesEnv - this.scene.environmentIntensity) * placesEnvLerp;
+          }
+          updateWetSurfaces(
+            Math.max(this.weather.current.rain, this.places.getWeatherMode() === 'rain' ? 0.85 : 0)
+          );
+
+          this.places.update(
+            simDt,
+            this.elapsed,
+            this.motionScale,
+            this.keyLight,
+            this.scene.fog,
+            this.weather.current,
+            this.renderer.getPixelRatio()
+          );
+
+          // Explorer slices have no landmark index; keep the ambient bed of the
+          // current diorama so the Places stage never crashes on a missing entry.
+          const lm = LANDMARKS[sel.landmarkIndex] ?? LANDMARKS[this.activeIndex] ?? LANDMARKS[0];
+          this.places.camera.updateMatrixWorld();
+          audioRight.setFromMatrixColumn(this.places.camera.matrixWorld, 0).normalize();
+          audioForward.setFromMatrixColumn(this.places.camera.matrixWorld, 2).normalize().negate();
+          ambientAudio.setCameraYaw(
+            Math.atan2(
+              this.places.camera.position.x - this.places.controls.target.x,
+              this.places.camera.position.z - this.places.controls.target.z
+            )
+          );
+          setSpatialListener(this.places.camera, audioRight, audioForward);
+          ambientAudio.update(
+            simDt,
+            this.elapsed,
+            lm.ambient,
+            lm.biome,
+            this.weather.current.wind,
+            this.weather.current.rain,
+            this.weather.current.night,
+            this.weather.current.storm,
+            this.weather.current.fog,
+            this.weather.current.timeOfDay
+          );
+
+          const hasAnimatedSlice = Boolean(this.places.slices[0]?.tick);
           if (
             !this.isSoftwareGl &&
             this.qualityIndex < 2 &&
-            (sliceChanged || this.places.isTransitioning() || (this.shadowFrameCounter++ & 1) === 0)
+            (sliceChanged ||
+              this.places.isTransitioning() ||
+              (hasAnimatedSlice && this.motionScale > 0 && (this.shadowFrameCounter++ & 3) === 0))
           ) {
             this.renderer.shadowMap.needsUpdate = true;
           }
           this.renderCurrentPass();
           this.lastRenderAt = now;
-          this.updateAutoExposure(dt);
+          this.updateAutoExposure(simDt);
         }
       } else {
         // Sample drag velocity before the preset overwrites the camera position.
         this.trackOrbitVelocity(dt);
 
         // Camera fly preset, compass heading sweep & fact-pin focus interpolation.
-        // Critically damped spring (analytic step, no allocations): x'' + 2w x'
-        // + w^2 x = 0 with x = progress - 1. Seeded velocity carries a flick or
-        // an in-flight interruption straight into the new preset.
         if (this.camGoal) {
           if (this.motionScale === 0) {
             this.camGoalT = 1;
@@ -5452,8 +5513,6 @@ export class CitylitEngine {
           this.miniaturePass.setFocus(this.camera.position.distanceTo(this.controls.target));
         }
 
-        // Advanced once per frame above, in every camera mode.
-
         // Smooth choreographed switch settle + card drag swipe parallax
         const paraLerp = this.motionScale === 0 ? 1 : Math.min(1, dt * 10);
         this.cardParallaxCurrent += (this.cardParallaxTarget - this.cardParallaxCurrent) * paraLerp;
@@ -5472,368 +5531,6 @@ export class CitylitEngine {
         ) {
           this.prewarmNextLandmark();
         }
-
-        // Publish the shared creature environment once per frame: fields read it
-        // for season/time/weather gating and coarse distance LOD.
-        publishCreatureEnvironment(
-          this.weather.current.timeOfDay,
-          this.weather.current.night,
-          this.weather.current.rain,
-          this.weather.current.wind,
-          this.weather.current.storm,
-          getSeasonMonth() ?? 1,
-          this.motionScale,
-          this.qualityIndex,
-          this.isSoftwareGl,
-          this.camera.position.distanceTo(this.heroRoot.position)
-        );
-
-        // Landmark tick + sway + glowing windows
-        const tickFn = this.currentGroup?.userData.tick as
-          | ((t: number, dt: number) => void)
-          | undefined;
-        if (tickFn) {
-          tickFn(this.elapsed * this.motionScale, dt * this.motionScale);
-        }
-        this.dioramaPhysics.step(dt * this.motionScale);
-        for (let i = 0; i < this.activeAnimalLods.length; i++) {
-          const target = this.activeAnimalLods[i];
-          const setLod = target.userData.updateAnimalLod as (distance: number) => void;
-          target.getWorldPosition(this.tmpAnimalLodPos);
-          setLod(this.camera.position.distanceTo(this.tmpAnimalLodPos));
-        }
-        const litStrength = WU.lit.value;
-        // Detect nighttime hours and toggle window & streetlight emissive materials
-        // across all landmark models, then animate night-mode vehicle light sources,
-        // coastal tides, and daylight bird flocks.
-        this.updateNighttimeEmissives(dt);
-        this.animateVehicleNightLights(dt);
-        this.updateCoastalTide(dt);
-        this.updateDaylightBirds(dt);
-        this.updateAnimalAudio(dt);
-
-        // Fact pin & private User Pin sprite pulse + float + pop-in + hover boost
-        this.markerSprites.forEach((sp, i) => {
-          const isUserNote = sp.userData.pinKind === 'note';
-          if (isUserNote) {
-            const baseY = (sp.userData.baseY as number | undefined) ?? sp.position.y;
-            sp.position.y =
-              baseY + Math.sin(this.elapsed * 2.1 * this.motionScale + i * 1.3) * 0.05;
-            let popMul = 1;
-            const noteId = sp.userData.noteId as string | undefined;
-            if (noteId) {
-              const pop = this.userPinPopTimers.get(noteId);
-              if (pop !== undefined) {
-                const nextPop = Math.max(0, pop - dt * 2.2);
-                if (nextPop <= 0) this.userPinPopTimers.delete(noteId);
-                else this.userPinPopTimers.set(noteId, nextPop);
-                popMul = 1 + Math.sin(nextPop * Math.PI) * 0.42;
-              }
-            }
-            const base = 0.66 + 0.065 * Math.sin(this.elapsed * 2.6 * this.motionScale + i);
-            sp.scale.setScalar((i === this.hoveredMarkerIndex ? base * 1.28 : base) * popMul);
-          } else {
-            const base = 0.56 + 0.08 * Math.sin(this.elapsed * 3 * this.motionScale + i);
-            sp.scale.setScalar(i === this.hoveredMarkerIndex ? base * 1.24 : base);
-          }
-        });
-
-        // Next-landmark soft directional trail & ground pulse (GPU vertex animation)
-        const dirGoal = this.directionActive && !this.globe.isOpen && !this.places.isOpen ? 1 : 0;
-        const dirRate = this.motionScale === 0 ? Math.min(1, dt * 10) : Math.min(1, dt * 5.5);
-        this.directionStrength += (dirGoal - this.directionStrength) * dirRate;
-        if (this.directionStrength > 0.005) {
-          this.directionGroup.visible = true;
-          const yawDiff = Math.atan2(
-            Math.sin(this.directionTargetYaw - this.directionCurrentYaw),
-            Math.cos(this.directionTargetYaw - this.directionCurrentYaw)
-          );
-          this.directionCurrentYaw += yawDiff * Math.min(1, dt * 7);
-          this.directionGroup.rotation.y = this.directionCurrentYaw;
-
-          const dayWarmth = this.theme === 'daylight' || this.isStudio() ? 0.88 : 1.0;
-          this.directionPointsMat.uniforms.uAnimTime.value =
-            this.elapsed * (this.motionScale > 0 ? 0.52 : 0);
-          this.directionPointsMat.uniforms.uDayWarmth.value = dayWarmth;
-          this.directionPointsMat.uniforms.uOpacity.value = 0.92 * this.directionStrength;
-          this.directionPointsMat.uniforms.uPointScale.value = Math.min(
-            260,
-            Math.max(100, window.innerHeight * 0.22)
-          );
-
-          const pulsePhase = this.motionScale > 0 ? (this.elapsed * 0.72) % 1 : 0.35;
-          this.directionChevronMat.opacity =
-            (0.68 + 0.22 * Math.sin(this.elapsed * 2.6 * this.motionScale)) *
-            this.directionStrength;
-          this.directionChevron.scale.setScalar(
-            1 + 0.06 * Math.sin(this.elapsed * 2.6 * this.motionScale)
-          );
-          this.directionPulse.scale.setScalar(0.85 + pulsePhase * 1.65);
-          this.directionPulseMat.opacity = (1 - pulsePhase) * 0.55 * this.directionStrength;
-        } else {
-          this.directionGroup.visible = false;
-        }
-
-        // Architectural cutaway: sweep a section plane through the diorama so the
-        // existing strata/rock reads as a sliced cross-section (damped smoothly).
-        const cutawayGoal = this.cutawayActive && this.dissolvePhase === 0 ? 1 : 0;
-        const cutawayPrev = this.cutawayAmount;
-        if (Math.abs(cutawayGoal - this.cutawayAmount) > 0.0005 && this.cutaway.ready) {
-          this.cutawayAmount =
-            this.motionScale === 0
-              ? cutawayGoal
-              : THREE.MathUtils.damp(this.cutawayAmount, cutawayGoal, 7, dt);
-          this.applyCutawayAmount(this.cutawayAmount);
-          if (!this.isSoftwareGl && Math.abs(this.cutawayAmount - cutawayPrev) > 0.01) {
-            this.renderer.shadowMap.needsUpdate = true;
-          }
-        }
-
-        // Weather simulation
-        this.weather.update(dt, this.elapsed, {
-          qualityIndex: this.qualityIndex,
-          motionScale: this.motionScale,
-          lowDetail: this.isSoftwareGl,
-          keyLight: this.keyLight,
-          fillLight: this.fillLight,
-          hemiLight: this.hemiLight,
-          scene: this.scene,
-          renderer: this.renderer,
-          camera: this.camera,
-          onThunder: this.onThunder,
-        });
-        this.updateFoliageWindSway(dt);
-        const hoverLerp = this.motionScale === 0 ? 1 : Math.min(1, dt * 7);
-        this.hoverRimBoost += ((this.hoveredHero ? 1 : 0) - this.hoverRimBoost) * hoverLerp;
-        this.rackFocusBlend +=
-          ((this.hasCustomFocus ? 1 : 0) - this.rackFocusBlend) * Math.min(1, dt * 5);
-        const nightVal = this.weather.current.night;
-        const visual = this.activeSiteVisual;
-        updateShadowMood(
-          this.keyLight,
-          nightVal,
-          WU.sunHor.value,
-          this.studioWeight,
-          dt,
-          this.motionScale
-        );
-        updateRimLight(
-          this.rimLight,
-          nightVal,
-          WU.sun.value,
-          WU.sunHor.value,
-          dt,
-          this.motionScale,
-          this.hoverRimBoost * 0.32 + (this.theme === 'dark' ? 0.22 : 0),
-          this.studioWeight < 0.5 ? visual.rimColor : undefined,
-          this.studioWeight < 0.5 ? visual.rimBoost : 1
-        );
-        updateBounceLightMood(
-          this.bounceLight,
-          visual.bounceDay,
-          visual.bounceNight,
-          nightVal,
-          this.studioWeight,
-          dt,
-          this.motionScale
-        );
-
-        // Sky-blue fill: peaks at solar noon (low horizon ramp), fades with cloud
-        // cover and vanishes at night. Only affects upward-facing surfaces.
-        {
-          const skyFillGoal = Math.max(
-            0,
-            (1 - WU.sunHor.value * 1.4) * // dims at golden hour
-              (1 - this.weather.current.cover * 0.7) * // dims under cloud
-              (1 - nightVal) * // off at night
-              (1 - this.studioWeight) *
-              0.18 // off in studio
-          );
-          const sfLerp = this.motionScale === 0 ? 1 : Math.min(1, dt * 2.0);
-          this.skyFillLight.intensity += (skyFillGoal - this.skyFillLight.intensity) * sfLerp;
-        }
-
-        // Pooled dual non-shadowing night point lights anchored to each landmark's focal architecture
-        const nightGlowMix =
-          !this.isStudio() && nightVal > 0.15
-            ? THREE.MathUtils.smoothstep(nightVal, 0.15, 0.8) *
-              (0.45 + litStrength * 0.55) *
-              (1 - this.studioWeight)
-            : 0;
-        const ptLerp = this.motionScale === 0 ? 1 : Math.min(1, dt * 3.5);
-        this.nightApronLight.position.lerp(this.nightPrimaryPos, ptLerp);
-        this.nightApronLight.color.lerp(this.nightPrimaryCol, ptLerp);
-        this.nightApronLight.distance +=
-          (this.nightPrimaryDistance - this.nightApronLight.distance) * ptLerp;
-        const primaryGoal = nightGlowMix * this.nightPrimaryIntensity;
-        this.nightApronLight.intensity += (primaryGoal - this.nightApronLight.intensity) * ptLerp;
-
-        this.nightAccentLight.position.lerp(this.nightSecondaryPos, ptLerp);
-        this.nightAccentLight.color.lerp(this.nightSecondaryCol, ptLerp);
-        this.nightAccentLight.distance +=
-          (this.nightSecondaryDistance - this.nightAccentLight.distance) * ptLerp;
-        const secondaryGoal = nightGlowMix * this.nightSecondaryIntensity;
-        this.nightAccentLight.intensity +=
-          (secondaryGoal - this.nightAccentLight.intensity) * ptLerp;
-
-        // Moonlight: only lifts the scene when the disc is actually up and visible.
-        const moonOpacity = (this.weather.moonDisc.material as THREE.MeshBasicMaterial).opacity;
-        const moonGoal = moonOpacity * nightVal * 0.5 * (1 - this.studioWeight);
-        this.moonLight.intensity += (moonGoal - this.moonLight.intensity) * ptLerp;
-        if (this.weather.moonDisc.position.lengthSq() > 0.001) {
-          this.moonLight.position
-            .copy(this.weather.moonDisc.position)
-            .normalize()
-            .multiplyScalar(26);
-          this.moonLight.target.position.set(0, 0.8, 0);
-        }
-
-        // Dynamic night readability lift in MiniaturePass so shaded landmark colors stay luminous at night
-        const targetPostNight = this.isStudio()
-          ? 0
-          : Math.min(1, Math.max(0, (1 - WU.sun.value) * visual.grade.nightLift * 3.2));
-        if (Math.abs(targetPostNight - this.lastPostNightFactor) > 0.01) {
-          this.lastPostNightFactor = targetPostNight;
-          this.miniaturePass.setGrade({ nightFactor: targetPostNight });
-        }
-
-        const themeLerp = this.motionScale === 0 ? 1 : 1 - Math.exp(-dt * 4.5);
-        const envLerp = this.motionScale === 0 ? 1 : 1 - Math.exp(-dt * 2.8);
-        this.studioWeight += ((this.isStudio() ? 1 : 0) - this.studioWeight) * themeLerp;
-        if (!this.isSoftwareGl && this.qualityIndex < 2) {
-          this.bloomPass.enabled = this.studioWeight < 0.99;
-        }
-        this.ringMat.color.lerp(this.targetRingCol, themeLerp);
-        this.ringMat.emissive.lerp(this.targetRingCol, themeLerp);
-        this.ringMat.emissiveIntensity +=
-          (this.targetRingEmissive + this.hoverRimBoost * 0.18 - this.ringMat.emissiveIntensity) *
-          themeLerp;
-        const nightBloomMix = THREE.MathUtils.smoothstep(nightVal, 0.15, 0.8);
-        const horVal = WU.sunHor.value;
-
-        // Screen-space sun glow: High tier, dawn/dusk only. Reuses the beauty
-        // buffer inside MiniaturePass, so no extra program or draw call.
-        if (
-          !this.isSoftwareGl &&
-          this.qualityIndex === 0 &&
-          GOD_RAYS_ENABLED &&
-          this.studioWeight < 0.5
-        ) {
-          const disc = this.weather.sunDisc;
-          this.sunScreenTmp.copy(disc.position).project(this.camera);
-          const onScreen =
-            disc.visible &&
-            this.sunScreenTmp.z < 1 &&
-            Math.abs(this.sunScreenTmp.x) < 1.2 &&
-            Math.abs(this.sunScreenTmp.y) < 1.2;
-          const glow = onScreen ? (disc.material as THREE.MeshBasicMaterial).opacity : 0;
-          this.miniaturePass.setSunGlow(
-            this.sunScreenTmp.x * 0.5 + 0.5,
-            this.sunScreenTmp.y * 0.5 + 0.5,
-            glow,
-            GOD_RAY_STRENGTH * horVal * (1 - nightVal)
-          );
-        } else {
-          this.miniaturePass.setSunGlow(0.5, 0.85, 0, 0);
-        }
-
-        // Analytical time-of-day grade on top of the authored per-site split tone:
-        // warm highlights / cool shadows at dusk, teal-leaning night, neutral noon.
-        const gradeKey = nightVal * 2 + horVal;
-        if (TIME_OF_DAY_GRADE_SHIFT > 0 && Math.abs(gradeKey - this.lastGradeHour) > 0.02) {
-          this.lastGradeHour = gradeKey;
-          const k = TIME_OF_DAY_GRADE_SHIFT;
-          const dusk = horVal * (1 - nightVal) * k;
-          this.gradeShadowNow.copy(this.gradeShadowBase).lerp(this.duskShadowTint, dusk);
-          this.gradeShadowNow.lerp(this.nightShadowTint, nightVal * k);
-          this.gradeHighlightNow.copy(this.gradeHighlightBase).lerp(this.duskHighlightTint, dusk);
-          this.gradeHighlightNow.lerp(this.nightHighlightTint, nightVal * k);
-          (this.miniaturePass.uniforms.uShadowTint.value as THREE.Vector3).copy(
-            this.gradeShadowNow
-          );
-          (this.miniaturePass.uniforms.uHighlightTint.value as THREE.Vector3).copy(
-            this.gradeHighlightNow
-          );
-        }
-
-        // Emitter-gated bloom: the daylight threshold sits above pale sunlit masonry
-        // so only true light sources bloom by day; at night it drops back to let lit
-        // windows and lamps glow as before.
-        const bloomGoalThreshold = this.isStudio()
-          ? 1.15
-          : THREE.MathUtils.lerp(1.22, 0.8, nightBloomMix) - horVal * 0.06;
-        const bloomGoalStrength = this.isStudio()
-          ? 0.14
-          : THREE.MathUtils.lerp(0.16, 0.26, nightBloomMix) + horVal * 0.04;
-        this.bloomPass.threshold += (bloomGoalThreshold - this.bloomPass.threshold) * themeLerp;
-        this.bloomPass.strength += (bloomGoalStrength - this.bloomPass.strength) * themeLerp;
-
-        // Dynamic day / golden-hour / night IBL regime switch (zero per-frame PMREM cost)
-        const desiredSkyProbe =
-          nightVal > 0.55 ? this.nightEnvTex : horVal > 0.35 ? this.goldenEnvTex : this.dayEnvTex;
-        this.envTex = desiredSkyProbe;
-        const desiredEnv = this.studioWeight > 0.5 ? this.roomEnvTex : desiredSkyProbe;
-        if (this.scene.environment !== desiredEnv) {
-          this.scene.environment = desiredEnv;
-        }
-
-        const envCeiling = this.usingSkyHdr && desiredSkyProbe === this.dayEnvTex ? 0.36 : 0.62;
-        const envFloor =
-          desiredSkyProbe === this.nightEnvTex ? 0.34 : this.usingSkyHdr ? 0.18 : 0.3;
-        const rainSpecularBoost = 1 + this.weather.current.rain * 0.28;
-        const skyEnvIntensity =
-          (envFloor +
-            (envCeiling - envFloor) *
-              (1 - this.weather.current.night * 0.85) *
-              (1 - this.weather.current.cover * 0.32)) *
-          rainSpecularBoost;
-        const targetEnvIntensity = skyEnvIntensity + (0.55 - skyEnvIntensity) * this.studioWeight;
-        this.scene.environmentIntensity +=
-          (targetEnvIntensity - this.scene.environmentIntensity) * envLerp;
-        updateWetSurfaces(this.weather.current.rain);
-
-        // Localized atmosphere shell: ridge fog, heat shimmer, valley mist, sea and spray mist
-        const fog = this.scene.fog;
-        const fogColor =
-          fog instanceof THREE.FogExp2 ? fog.color : (this.scene.background as THREE.Color);
-        this.atmosphere.update(dt, this.elapsed, {
-          qualityIndex: this.qualityIndex,
-          motionScale: this.motionScale,
-          night: this.weather.current.night,
-          rain: this.weather.current.rain,
-          fog: this.weather.current.fog,
-          cover: this.weather.current.cover,
-          wind: this.weather.current.wind,
-          fogColor,
-          studioWeight: this.studioWeight,
-        });
-
-        // Wind-driven leaves & grass wisps + distant biome horizon relief
-        this.windParticles.update(dt, this.elapsed, {
-          qualityIndex: this.qualityIndex,
-          motionScale: this.motionScale,
-          wind: this.weather.current.wind,
-          rain: this.weather.current.rain,
-          fog: this.weather.current.fog,
-          storm: this.weather.current.storm,
-          cover: this.weather.current.cover,
-          night: this.weather.current.night,
-          season: WU.season.value,
-          windDir: WU.windDir.value,
-        });
-        if (this.studioWeight >= 0.96) {
-          this.windParticles.points.visible = false;
-        }
-        this.horizon.update(dt, this.motionScale, {
-          fogColor,
-          skyColor: this.weather.skyTopColor,
-          sunGlow: this.weather.sunGlowColor,
-          pollutionTint: this.pollutionTintCol,
-          hor: WU.sunHor.value,
-          night: this.weather.current.night,
-          rain: this.weather.current.rain,
-          studioWeight: this.studioWeight,
-        });
 
         // Gentle gyro tilt offset + responsive viewport framing. When inspecting a fact pin,
         // preserve the custom focus center until reset/reframe.
@@ -5859,36 +5556,9 @@ export class CitylitEngine {
           }
         }
         this.controls.update();
-        this.updateLods(this.camera);
 
-        // Update ambient audio synthesizer and position the listener in the diorama
-        const lm = LANDMARKS[this.activeIndex] ?? LANDMARKS[0];
-        this.camera.updateMatrixWorld();
-        audioRight.setFromMatrixColumn(this.camera.matrixWorld, 0).normalize();
-        audioForward.setFromMatrixColumn(this.camera.matrixWorld, 2).normalize().negate();
-        ambientAudio.setCameraYaw(
-          Math.atan2(
-            this.camera.position.x - this.controls.target.x,
-            this.camera.position.z - this.controls.target.z
-          )
-        );
-        setSpatialListener(this.camera, audioRight, audioForward);
-        ambientAudio.update(
-          dt,
-          this.elapsed,
-          lm.ambient,
-          lm.biome,
-          this.weather.current.wind,
-          this.weather.current.rain,
-          this.weather.current.night,
-          this.weather.current.storm,
-          this.weather.current.fog,
-          this.weather.current.timeOfDay
-        );
-
-        // Adaptive idle frame pacing, now shared with the Places and Globe
-        // stages. Never throttle while orbiting, dissolving, flying, time-lapsing
-        // or within the settle window; simulation still advances every rAF.
+        // Adaptive idle frame pacing: skip heavy CPU/GPU ticks on throttled frames,
+        // folding elapsed dt into `idleSimDtAccum` for continuity.
         const camDeltaSq = this.camera.position.distanceToSquared(this.prevFrameCamPos);
         this.prevFrameCamPos.copy(this.camera.position);
         const heroActive =
@@ -5901,7 +5571,406 @@ export class CitylitEngine {
         const throttleMs = this.stageThrottle(heroActive, WU.cursorStrength.value < 0.01, 1.5);
 
         if (throttleMs === 0 || now - this.lastRenderAt >= throttleMs) {
-          const shadowStride = this.isUserOrbiting ? 3 : 2;
+          const simDt = Math.min(0.1, this.idleSimDtAccum);
+          this.idleSimDtAccum = 0;
+
+          updateWindowLights(
+            this.weather.current.timeOfDay,
+            simDt * this.motionScale,
+            this.weather.current.cover
+          );
+          const occupancyPollution =
+            windowLitFraction() * THREE.MathUtils.smoothstep(this.weather.current.night, 0.1, 0.75);
+          WU.pollution.value +=
+            (occupancyPollution - WU.pollution.value) *
+            (this.motionScale === 0 ? 1 : Math.min(1, simDt * 1.5));
+
+          publishCreatureEnvironment(
+            this.weather.current.timeOfDay,
+            this.weather.current.night,
+            this.weather.current.rain,
+            this.weather.current.wind,
+            this.weather.current.storm,
+            getSeasonMonth() ?? 1,
+            this.motionScale,
+            this.qualityIndex,
+            this.isSoftwareGl,
+            this.camera.position.distanceTo(this.heroRoot.position)
+          );
+
+          const tickFn = this.currentGroup?.userData.tick as
+            | ((t: number, dt: number) => void)
+            | undefined;
+          const physDt = simDt * this.motionScale;
+          if (tickFn) {
+            tickFn(this.elapsed * this.motionScale, physDt);
+          }
+          if (physDt > 0.025) {
+            const halfStep = physDt * 0.5;
+            this.dioramaPhysics.step(halfStep);
+            this.dioramaPhysics.step(halfStep);
+          } else {
+            this.dioramaPhysics.step(physDt);
+          }
+
+          for (let i = 0; i < this.activeAnimalLods.length; i++) {
+            const target = this.activeAnimalLods[i];
+            const setLod = target.userData.updateAnimalLod as (distance: number) => void;
+            target.getWorldPosition(this.tmpAnimalLodPos);
+            setLod(this.camera.position.distanceTo(this.tmpAnimalLodPos));
+          }
+          const litStrength = WU.lit.value;
+          this.updateNighttimeEmissives(simDt);
+          this.animateVehicleNightLights(simDt);
+          this.updateCoastalTide(simDt);
+          this.updateDaylightBirds(simDt);
+          this.updateAnimalAudio(simDt);
+
+          // Fact pin & private User Pin sprite pulse + float + pop-in + hover boost
+          this.markerSprites.forEach((sp, i) => {
+            const isUserNote = sp.userData.pinKind === 'note';
+            if (isUserNote) {
+              const baseY = (sp.userData.baseY as number | undefined) ?? sp.position.y;
+              sp.position.y =
+                baseY + Math.sin(this.elapsed * 2.1 * this.motionScale + i * 1.3) * 0.05;
+              let popMul = 1;
+              const noteId = sp.userData.noteId as string | undefined;
+              if (noteId) {
+                const pop = this.userPinPopTimers.get(noteId);
+                if (pop !== undefined) {
+                  const nextPop = Math.max(0, pop - simDt * 2.2);
+                  if (nextPop <= 0) this.userPinPopTimers.delete(noteId);
+                  else this.userPinPopTimers.set(noteId, nextPop);
+                  popMul = 1 + Math.sin(nextPop * Math.PI) * 0.42;
+                }
+              }
+              const base = 0.66 + 0.065 * Math.sin(this.elapsed * 2.6 * this.motionScale + i);
+              sp.scale.setScalar((i === this.hoveredMarkerIndex ? base * 1.28 : base) * popMul);
+            } else {
+              const base = 0.56 + 0.08 * Math.sin(this.elapsed * 3 * this.motionScale + i);
+              sp.scale.setScalar(i === this.hoveredMarkerIndex ? base * 1.24 : base);
+            }
+          });
+
+          // Next-landmark soft directional trail & ground pulse (GPU vertex animation)
+          const dirGoal = this.directionActive && !this.globe.isOpen && !this.places.isOpen ? 1 : 0;
+          const dirRate =
+            this.motionScale === 0 ? Math.min(1, simDt * 10) : Math.min(1, simDt * 5.5);
+          this.directionStrength += (dirGoal - this.directionStrength) * dirRate;
+          if (this.directionStrength > 0.005) {
+            this.directionGroup.visible = true;
+            const yawDiff = Math.atan2(
+              Math.sin(this.directionTargetYaw - this.directionCurrentYaw),
+              Math.cos(this.directionTargetYaw - this.directionCurrentYaw)
+            );
+            this.directionCurrentYaw += yawDiff * Math.min(1, simDt * 7);
+            this.directionGroup.rotation.y = this.directionCurrentYaw;
+
+            const dayWarmth = this.theme === 'daylight' || this.isStudio() ? 0.88 : 1.0;
+            this.directionPointsMat.uniforms.uAnimTime.value =
+              this.elapsed * (this.motionScale > 0 ? 0.52 : 0);
+            this.directionPointsMat.uniforms.uDayWarmth.value = dayWarmth;
+            this.directionPointsMat.uniforms.uOpacity.value = 0.92 * this.directionStrength;
+            this.directionPointsMat.uniforms.uPointScale.value = Math.min(
+              260,
+              Math.max(100, window.innerHeight * 0.22)
+            );
+
+            const pulsePhase = this.motionScale > 0 ? (this.elapsed * 0.72) % 1 : 0.35;
+            this.directionChevronMat.opacity =
+              (0.68 + 0.22 * Math.sin(this.elapsed * 2.6 * this.motionScale)) *
+              this.directionStrength;
+            this.directionChevron.scale.setScalar(
+              1 + 0.06 * Math.sin(this.elapsed * 2.6 * this.motionScale)
+            );
+            this.directionPulse.scale.setScalar(0.85 + pulsePhase * 1.65);
+            this.directionPulseMat.opacity = (1 - pulsePhase) * 0.55 * this.directionStrength;
+          } else {
+            this.directionGroup.visible = false;
+          }
+
+          // Architectural cutaway: sweep a section plane through the diorama
+          const cutawayGoal = this.cutawayActive && this.dissolvePhase === 0 ? 1 : 0;
+          const cutawayPrev = this.cutawayAmount;
+          if (Math.abs(cutawayGoal - this.cutawayAmount) > 0.0005 && this.cutaway.ready) {
+            this.cutawayAmount =
+              this.motionScale === 0
+                ? cutawayGoal
+                : THREE.MathUtils.damp(this.cutawayAmount, cutawayGoal, 7, simDt);
+            this.applyCutawayAmount(this.cutawayAmount);
+            if (!this.isSoftwareGl && Math.abs(this.cutawayAmount - cutawayPrev) > 0.01) {
+              this.renderer.shadowMap.needsUpdate = true;
+            }
+          }
+
+          // Weather simulation
+          this.weather.update(simDt, this.elapsed, {
+            qualityIndex: this.qualityIndex,
+            motionScale: this.motionScale,
+            lowDetail: this.isSoftwareGl,
+            keyLight: this.keyLight,
+            fillLight: this.fillLight,
+            hemiLight: this.hemiLight,
+            scene: this.scene,
+            renderer: this.renderer,
+            camera: this.camera,
+            onThunder: this.onThunder,
+          });
+          this.updateFoliageWindSway(simDt);
+          const hoverLerp = this.motionScale === 0 ? 1 : Math.min(1, simDt * 7);
+          this.hoverRimBoost += ((this.hoveredHero ? 1 : 0) - this.hoverRimBoost) * hoverLerp;
+          this.rackFocusBlend +=
+            ((this.hasCustomFocus ? 1 : 0) - this.rackFocusBlend) * Math.min(1, simDt * 5);
+          const nightVal = this.weather.current.night;
+          const visual = this.activeSiteVisual;
+          updateShadowMood(
+            this.keyLight,
+            nightVal,
+            WU.sunHor.value,
+            this.studioWeight,
+            simDt,
+            this.motionScale
+          );
+          updateRimLight(
+            this.rimLight,
+            nightVal,
+            WU.sun.value,
+            WU.sunHor.value,
+            simDt,
+            this.motionScale,
+            this.hoverRimBoost * 0.32 + (this.theme === 'dark' ? 0.22 : 0),
+            this.studioWeight < 0.5 ? visual.rimColor : undefined,
+            this.studioWeight < 0.5 ? visual.rimBoost : 1
+          );
+          updateBounceLightMood(
+            this.bounceLight,
+            visual.bounceDay,
+            visual.bounceNight,
+            nightVal,
+            this.studioWeight,
+            simDt,
+            this.motionScale
+          );
+
+          // Sky-blue fill: peaks at solar noon (low horizon ramp), fades with cloud cover and vanishes at night.
+          {
+            const skyFillGoal = Math.max(
+              0,
+              (1 - WU.sunHor.value * 1.4) *
+                (1 - this.weather.current.cover * 0.7) *
+                (1 - nightVal) *
+                (1 - this.studioWeight) *
+                0.18
+            );
+            const sfLerp = this.motionScale === 0 ? 1 : Math.min(1, simDt * 2.0);
+            this.skyFillLight.intensity += (skyFillGoal - this.skyFillLight.intensity) * sfLerp;
+          }
+
+          // Pooled dual non-shadowing night point lights
+          const nightGlowMix =
+            !this.isStudio() && nightVal > 0.15
+              ? THREE.MathUtils.smoothstep(nightVal, 0.15, 0.8) *
+                (0.45 + litStrength * 0.55) *
+                (1 - this.studioWeight)
+              : 0;
+          const ptLerp = this.motionScale === 0 ? 1 : Math.min(1, simDt * 3.5);
+          this.nightApronLight.position.lerp(this.nightPrimaryPos, ptLerp);
+          this.nightApronLight.color.lerp(this.nightPrimaryCol, ptLerp);
+          this.nightApronLight.distance +=
+            (this.nightPrimaryDistance - this.nightApronLight.distance) * ptLerp;
+          const primaryGoal = nightGlowMix * this.nightPrimaryIntensity;
+          this.nightApronLight.intensity += (primaryGoal - this.nightApronLight.intensity) * ptLerp;
+
+          this.nightAccentLight.position.lerp(this.nightSecondaryPos, ptLerp);
+          this.nightAccentLight.color.lerp(this.nightSecondaryCol, ptLerp);
+          this.nightAccentLight.distance +=
+            (this.nightSecondaryDistance - this.nightAccentLight.distance) * ptLerp;
+          const secondaryGoal = nightGlowMix * this.nightSecondaryIntensity;
+          this.nightAccentLight.intensity +=
+            (secondaryGoal - this.nightAccentLight.intensity) * ptLerp;
+
+          // Moonlight
+          const moonOpacity = (this.weather.moonDisc.material as THREE.MeshBasicMaterial).opacity;
+          const moonGoal = moonOpacity * nightVal * 0.5 * (1 - this.studioWeight);
+          this.moonLight.intensity += (moonGoal - this.moonLight.intensity) * ptLerp;
+          if (this.weather.moonDisc.position.lengthSq() > 0.001) {
+            this.moonLight.position
+              .copy(this.weather.moonDisc.position)
+              .normalize()
+              .multiplyScalar(26);
+            this.moonLight.target.position.set(0, 0.8, 0);
+          }
+
+          const targetPostNight = this.isStudio()
+            ? 0
+            : Math.min(1, Math.max(0, (1 - WU.sun.value) * visual.grade.nightLift * 3.2));
+          if (Math.abs(targetPostNight - this.lastPostNightFactor) > 0.01) {
+            this.lastPostNightFactor = targetPostNight;
+            this.miniaturePass.setGrade({ nightFactor: targetPostNight });
+          }
+
+          const themeLerp = this.motionScale === 0 ? 1 : 1 - Math.exp(-simDt * 4.5);
+          const envLerp = this.motionScale === 0 ? 1 : 1 - Math.exp(-simDt * 2.8);
+          this.studioWeight += ((this.isStudio() ? 1 : 0) - this.studioWeight) * themeLerp;
+          this.ringMat.color.lerp(this.targetRingCol, themeLerp);
+          this.ringMat.emissive.lerp(this.targetRingCol, themeLerp);
+          this.ringMat.emissiveIntensity +=
+            (this.targetRingEmissive + this.hoverRimBoost * 0.18 - this.ringMat.emissiveIntensity) *
+            themeLerp;
+          const nightBloomMix = THREE.MathUtils.smoothstep(nightVal, 0.15, 0.8);
+          const horVal = WU.sunHor.value;
+
+          if (!this.isSoftwareGl && this.qualityIndex < 2) {
+            const bloomActive =
+              this.studioWeight < 0.99 &&
+              (nightBloomMix > 0.02 ||
+                horVal > 0.06 ||
+                litStrength > 0.08 ||
+                this.hasDayBloomEmitters);
+            this.bloomPass.enabled = bloomActive;
+          }
+
+          if (
+            !this.isSoftwareGl &&
+            this.qualityIndex === 0 &&
+            GOD_RAYS_ENABLED &&
+            this.studioWeight < 0.5
+          ) {
+            const disc = this.weather.sunDisc;
+            this.sunScreenTmp.copy(disc.position).project(this.camera);
+            const onScreen =
+              disc.visible &&
+              this.sunScreenTmp.z < 1 &&
+              Math.abs(this.sunScreenTmp.x) < 1.2 &&
+              Math.abs(this.sunScreenTmp.y) < 1.2;
+            const glow = onScreen ? (disc.material as THREE.MeshBasicMaterial).opacity : 0;
+            this.miniaturePass.setSunGlow(
+              this.sunScreenTmp.x * 0.5 + 0.5,
+              this.sunScreenTmp.y * 0.5 + 0.5,
+              glow,
+              GOD_RAY_STRENGTH * horVal * (1 - nightVal)
+            );
+          } else {
+            this.miniaturePass.setSunGlow(0.5, 0.85, 0, 0);
+          }
+
+          const gradeKey = nightVal * 2 + horVal;
+          if (TIME_OF_DAY_GRADE_SHIFT > 0 && Math.abs(gradeKey - this.lastGradeHour) > 0.02) {
+            this.lastGradeHour = gradeKey;
+            const k = TIME_OF_DAY_GRADE_SHIFT;
+            const dusk = horVal * (1 - nightVal) * k;
+            this.gradeShadowNow.copy(this.gradeShadowBase).lerp(this.duskShadowTint, dusk);
+            this.gradeShadowNow.lerp(this.nightShadowTint, nightVal * k);
+            this.gradeHighlightNow.copy(this.gradeHighlightBase).lerp(this.duskHighlightTint, dusk);
+            this.gradeHighlightNow.lerp(this.nightHighlightTint, nightVal * k);
+            (this.miniaturePass.uniforms.uShadowTint.value as THREE.Vector3).copy(
+              this.gradeShadowNow
+            );
+            (this.miniaturePass.uniforms.uHighlightTint.value as THREE.Vector3).copy(
+              this.gradeHighlightNow
+            );
+          }
+
+          const bloomGoalThreshold = this.isStudio()
+            ? 1.15
+            : THREE.MathUtils.lerp(1.22, 0.8, nightBloomMix) - horVal * 0.06;
+          const bloomGoalStrength = this.isStudio()
+            ? 0.14
+            : THREE.MathUtils.lerp(0.16, 0.26, nightBloomMix) + horVal * 0.04;
+          this.bloomPass.threshold += (bloomGoalThreshold - this.bloomPass.threshold) * themeLerp;
+          this.bloomPass.strength += (bloomGoalStrength - this.bloomPass.strength) * themeLerp;
+
+          const desiredSkyProbe =
+            nightVal > 0.55 ? this.nightEnvTex : horVal > 0.35 ? this.goldenEnvTex : this.dayEnvTex;
+          this.envTex = desiredSkyProbe;
+          const desiredEnv = this.studioWeight > 0.5 ? this.roomEnvTex : desiredSkyProbe;
+          if (this.scene.environment !== desiredEnv) {
+            this.scene.environment = desiredEnv;
+          }
+
+          const envCeiling = this.usingSkyHdr && desiredSkyProbe === this.dayEnvTex ? 0.36 : 0.62;
+          const envFloor =
+            desiredSkyProbe === this.nightEnvTex ? 0.34 : this.usingSkyHdr ? 0.18 : 0.3;
+          const rainSpecularBoost = 1 + this.weather.current.rain * 0.28;
+          const skyEnvIntensity =
+            (envFloor +
+              (envCeiling - envFloor) *
+                (1 - this.weather.current.night * 0.85) *
+                (1 - this.weather.current.cover * 0.32)) *
+            rainSpecularBoost;
+          const targetEnvIntensity = skyEnvIntensity + (0.55 - skyEnvIntensity) * this.studioWeight;
+          this.scene.environmentIntensity +=
+            (targetEnvIntensity - this.scene.environmentIntensity) * envLerp;
+          updateWetSurfaces(this.weather.current.rain);
+
+          const fog = this.scene.fog;
+          const fogColor =
+            fog instanceof THREE.FogExp2 ? fog.color : (this.scene.background as THREE.Color);
+          this.atmosphere.update(simDt, this.elapsed, {
+            qualityIndex: this.qualityIndex,
+            motionScale: this.motionScale,
+            night: this.weather.current.night,
+            rain: this.weather.current.rain,
+            fog: this.weather.current.fog,
+            cover: this.weather.current.cover,
+            wind: this.weather.current.wind,
+            fogColor,
+            studioWeight: this.studioWeight,
+          });
+
+          this.windParticles.update(simDt, this.elapsed, {
+            qualityIndex: this.qualityIndex,
+            motionScale: this.motionScale,
+            wind: this.weather.current.wind,
+            rain: this.weather.current.rain,
+            fog: this.weather.current.fog,
+            storm: this.weather.current.storm,
+            cover: this.weather.current.cover,
+            night: this.weather.current.night,
+            season: WU.season.value,
+            windDir: WU.windDir.value,
+          });
+          if (this.studioWeight >= 0.96) {
+            this.windParticles.points.visible = false;
+          }
+          this.horizon.update(simDt, this.motionScale, {
+            fogColor,
+            skyColor: this.weather.skyTopColor,
+            sunGlow: this.weather.sunGlowColor,
+            pollutionTint: this.pollutionTintCol,
+            hor: WU.sunHor.value,
+            night: this.weather.current.night,
+            rain: this.weather.current.rain,
+            studioWeight: this.studioWeight,
+          });
+
+          this.updateLods(this.camera);
+
+          const lm = LANDMARKS[this.activeIndex] ?? LANDMARKS[0];
+          this.camera.updateMatrixWorld();
+          audioRight.setFromMatrixColumn(this.camera.matrixWorld, 0).normalize();
+          audioForward.setFromMatrixColumn(this.camera.matrixWorld, 2).normalize().negate();
+          ambientAudio.setCameraYaw(
+            Math.atan2(
+              this.camera.position.x - this.controls.target.x,
+              this.camera.position.z - this.controls.target.z
+            )
+          );
+          setSpatialListener(this.camera, audioRight, audioForward);
+          ambientAudio.update(
+            simDt,
+            this.elapsed,
+            lm.ambient,
+            lm.biome,
+            this.weather.current.wind,
+            this.weather.current.rain,
+            this.weather.current.night,
+            this.weather.current.storm,
+            this.weather.current.fog,
+            this.weather.current.timeOfDay
+          );
+
+          const shadowStride = this.isUserOrbiting ? 4 : 3;
           const keyMoved = this.keyLight.position.distanceToSquared(this.lastShadowKeyPos) > 0.002;
           const animateShadows =
             this.hasAnimatedShadowScene &&
@@ -5927,7 +5996,7 @@ export class CitylitEngine {
             );
           }
           this.lastRenderAt = now;
-          this.updateAutoExposure(dt);
+          this.updateAutoExposure(simDt);
         }
       }
 

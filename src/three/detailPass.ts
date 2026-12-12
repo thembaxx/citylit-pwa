@@ -37,6 +37,10 @@ export function microDetailEnabled(): boolean {
   return enabled;
 }
 
+export function setMicroDetailQuality(tier: number): void {
+  sharedDetailQuality.value = tier <= 0 ? 1 : tier === 1 ? 0.5 : 0.2;
+}
+
 export interface MicroDetailOptions {
   /** World-space frequency of the first octave. */
   scale?: number;
@@ -48,40 +52,82 @@ export interface MicroDetailOptions {
   bump?: number;
 }
 
+const sharedDetailQuality = { value: 1.0 };
+
+function hashLattice2(ix: number, iy: number, seed: number): number {
+  let h = (ix * 374761393 + iy * 668265263 + seed * 1442695041) | 0;
+  h = Math.imul(h ^ (h >>> 13), 1274126177);
+  return ((h ^ (h >>> 16)) >>> 0) / 4294967295;
+}
+
+function samplePeriodicNoise(u: number, v: number, period: number, seed: number): number {
+  const x = u * period;
+  const y = v * period;
+  const x0 = Math.floor(x) % period;
+  const y0 = Math.floor(y) % period;
+  const x1 = (x0 + 1) % period;
+  const y1 = (y0 + 1) % period;
+  const fx = x - Math.floor(x);
+  const fy = y - Math.floor(y);
+  const sx = fx * fx * (3 - 2 * fx);
+  const sy = fy * fy * (3 - 2 * fy);
+  const a = hashLattice2(x0, y0, seed);
+  const b = hashLattice2(x1, y0, seed);
+  const c = hashLattice2(x0, y1, seed);
+  const d = hashLattice2(x1, y1, seed);
+  return (a + (b - a) * sx) * (1 - sy) + (c + (d - c) * sx) * sy;
+}
+
+let detailNoiseTexCache: THREE.DataTexture | null = null;
+
+function getDetailNoiseTexture(): THREE.DataTexture {
+  if (detailNoiseTexCache) return detailNoiseTexCache;
+  const size = 128;
+  const data = new Uint8Array(size * size * 4);
+  for (let y = 0; y < size; y++) {
+    const v = y / size;
+    for (let x = 0; x < size; x++) {
+      const u = x / size;
+      const r = samplePeriodicNoise(u, v, 8, 17);
+      const g = samplePeriodicNoise((u + 0.31) % 1, (v + 0.57) % 1, 16, 53);
+      const b = samplePeriodicNoise((u + 0.67) % 1, (v + 0.19) % 1, 32, 97);
+      const idx = (y * size + x) * 4;
+      data[idx] = Math.round(r * 255);
+      data[idx + 1] = Math.round(g * 255);
+      data[idx + 2] = Math.round(b * 255);
+      data[idx + 3] = Math.round((0.56 * r + 0.29 * g + 0.15 * b) * 255);
+    }
+  }
+  const tex = new THREE.DataTexture(data, size, size, THREE.RGBAFormat);
+  tex.wrapS = THREE.RepeatWrapping;
+  tex.wrapT = THREE.RepeatWrapping;
+  tex.magFilter = THREE.LinearFilter;
+  tex.minFilter = THREE.LinearMipmapLinearFilter;
+  tex.generateMipmaps = true;
+  tex.needsUpdate = true;
+  detailNoiseTexCache = tex;
+  return tex;
+}
+
 const FRAGMENT_HELPERS = `
 varying vec3 vDetailPos;
 varying vec3 vDetailNormal;
+varying float vDetailDist;
+uniform sampler2D uDetailTex;
+uniform float uDetailQuality;
 uniform float uDetailScale;
 uniform float uDetailAlbedo;
 uniform float uDetailRough;
 uniform float uDetailBump;
-float dHash(vec3 p){
-  p = fract(p * 0.3183099 + vec3(0.71, 0.113, 0.419));
-  p *= 17.0;
-  return fract(p.x * p.y * p.z * (p.x + p.y + p.z));
-}
-float dNoise(vec3 x){
-  vec3 i = floor(x);
-  vec3 f = fract(x);
-  f = f * f * (3.0 - 2.0 * f);
-  return mix(
-    mix(mix(dHash(i + vec3(0,0,0)), dHash(i + vec3(1,0,0)), f.x),
-        mix(dHash(i + vec3(0,1,0)), dHash(i + vec3(1,1,0)), f.x), f.y),
-    mix(mix(dHash(i + vec3(0,0,1)), dHash(i + vec3(1,0,1)), f.x),
-        mix(dHash(i + vec3(0,1,1)), dHash(i + vec3(1,1,1)), f.x), f.y), f.z);
-}
 float dFbm(vec3 p){
-  float a = 0.5;
-  float sum = 0.0;
-  for (int i = 0; i < 3; i++) {
-    sum += a * dNoise(p);
-    p = p * 2.11 + vec3(7.3, 13.7, 3.1);
-    a *= 0.5;
-  }
-  return sum;
+  vec2 uv = p.xy * 0.125 + vec2(p.z * 0.047, p.z * 0.083);
+  vec4 s0 = texture2D(uDetailTex, uv);
+  vec4 s1 = texture2D(uDetailTex, uv * 1.97 + vec2(0.37, 0.71) + vec2(p.z * -0.061, p.z * 0.039));
+  return 0.56 * s0.r + 0.29 * s1.g + 0.15 * s1.b;
 }
 float dTriplanar(vec3 p, vec3 n){
-  vec3 w = pow(abs(n), vec3(3.0));
+  vec3 w = abs(n);
+  w = w * w * w;
   w /= max(w.x + w.y + w.z, 1e-4);
   return dFbm(p.zyx) * w.x + dFbm(p.xzy) * w.y + dFbm(p.xyz) * w.z;
 }
@@ -91,18 +137,24 @@ const FRAGMENT_BODY = `
 #include <normal_fragment_maps>
 {
   float d0 = dTriplanar(vDetailPos * uDetailScale, vDetailNormal);
-  float d1 = dTriplanar(vDetailPos * uDetailScale * 0.41 + vec3(3.1, 1.7, 9.3), vDetailNormal);
-  float detail = mix(d0, d1, 0.45);
+  float detail = d0;
+  if (uDetailQuality > 0.75 && vDetailDist < 22.0) {
+    float d1 = dTriplanar(vDetailPos * uDetailScale * 0.41 + vec3(3.1, 1.7, 9.3), vDetailNormal);
+    detail = mix(d0, d1, 0.45);
+  }
   diffuseColor.rgb *= mix(1.0, 0.80 + 0.42 * detail, uDetailAlbedo);
   roughnessFactor = clamp(roughnessFactor * mix(1.0, 0.78 + 0.46 * detail, uDetailRough), 0.03, 1.0);
-  // Derivative bump (no tangents needed) from the same field.
-  vec3 dpdx = dFdx(vDetailPos);
-  vec3 dpdy = dFdy(vDetailPos);
-  float dhx = dFdx(detail);
-  float dhy = dFdy(detail);
-  vec3 flatNormal = normalize(cross(dpdx, dpdy));
-  vec3 bumped = normalize(flatNormal - (dhx * cross(dpdy, flatNormal) + dhy * cross(flatNormal, dpdx)) * 1.6);
-  normal = normalize(normal + (viewMatrix * vec4(bumped - flatNormal, 0.0)).xyz * uDetailBump);
+  if (uDetailQuality > 0.35 && vDetailDist < 19.0) {
+    // Derivative bump (no tangents needed) from the same field, skipped at far range/Low tier.
+    vec3 dpdx = dFdx(vDetailPos);
+    vec3 dpdy = dFdy(vDetailPos);
+    float dhx = dFdx(detail);
+    float dhy = dFdy(detail);
+    vec3 flatNormal = normalize(cross(dpdx, dpdy));
+    vec3 bumped = normalize(flatNormal - (dhx * cross(dpdy, flatNormal) + dhy * cross(flatNormal, dpdx)) * 1.6);
+    float fade = 1.0 - smoothstep(14.0, 19.0, vDetailDist);
+    normal = normalize(normal + (viewMatrix * vec4(bumped - flatNormal, 0.0)).xyz * (uDetailBump * fade));
+  }
 }
 `;
 
@@ -150,6 +202,8 @@ export function applyMicroDetail(
       return;
     }
 
+    shader.uniforms.uDetailTex = { value: getDetailNoiseTexture() };
+    shader.uniforms.uDetailQuality = sharedDetailQuality;
     shader.uniforms.uDetailScale = { value: scale };
     shader.uniforms.uDetailAlbedo = { value: albedo };
     shader.uniforms.uDetailRough = { value: rough };
@@ -158,7 +212,7 @@ export function applyMicroDetail(
     shader.vertexShader = shader.vertexShader
       .replace(
         '#include <common>',
-        '#include <common>\nvarying vec3 vDetailPos;\nvarying vec3 vDetailNormal;'
+        '#include <common>\nvarying vec3 vDetailPos;\nvarying vec3 vDetailNormal;\nvarying float vDetailDist;'
       )
       .replace(
         '#include <begin_vertex>',
@@ -171,7 +225,8 @@ export function applyMicroDetail(
           mat3 dNormalMatrix = mat3(modelMatrix);
         #endif
         vDetailPos = (modelMatrix * vec4(dLocal, 1.0)).xyz;
-        vDetailNormal = normalize(dNormalMatrix * objectNormal);`
+        vDetailNormal = normalize(dNormalMatrix * objectNormal);
+        vDetailDist = length((viewMatrix * vec4(vDetailPos, 1.0)).xyz);`
       );
 
     shader.fragmentShader = shader.fragmentShader
@@ -180,7 +235,7 @@ export function applyMicroDetail(
   };
   standard.customProgramCacheKey = function () {
     const base = prevCacheKey ? prevCacheKey.call(this) : '';
-    return base ? `${base}|microDetail` : 'microDetail';
+    return base ? `${base}|microDetailTex` : 'microDetailTex';
   };
   standard.needsUpdate = true;
   return true;

@@ -1,0 +1,134 @@
+import assert from 'node:assert/strict';
+import test from 'node:test';
+import * as THREE from 'three';
+import { LANDMARKS } from '../data/landmarks.ts';
+import { PLACE_SLICE_SPECS, SLICE_HALF } from '../data/placeSliceSpecs.ts';
+import {
+  applyMicroDetail,
+  microDetailEnabled,
+  setMicroDetailEnabled,
+  setMicroDetailQuality,
+} from './detailPass.ts';
+import { createLazyPlacesController } from './lazyControllers.ts';
+import { createMiniaturePass, injectDitherIntoSmaaPass } from './postfx.ts';
+import { bakeGroupSurfaces } from './surfaceBakePass.ts';
+
+test('detailPass uses tileable DataTexture LUT and switches quality uniform', () => {
+  const prevEnabled = microDetailEnabled();
+  try {
+    setMicroDetailEnabled(true);
+    setMicroDetailQuality(0);
+
+    const stone = new THREE.MeshStandardMaterial({ color: '#b9a484', roughness: 0.85 });
+    assert.equal(applyMicroDetail(stone), true);
+
+    const shader = {
+      uniforms: {} as Record<string, { value: unknown }>,
+      vertexShader: '#include <common>\nvoid main() {\n#include <begin_vertex>\n}',
+      fragmentShader: '#include <common>\nvoid main() {\n#include <normal_fragment_maps>\n}',
+    };
+    stone.onBeforeCompile(shader as never, {} as never);
+
+    const tex = shader.uniforms.uDetailTex?.value as THREE.DataTexture | undefined;
+    assert.ok(tex && tex.isDataTexture, 'expected procedural LUT DataTexture');
+    assert.equal(tex.wrapS, THREE.RepeatWrapping);
+    assert.equal(tex.wrapT, THREE.RepeatWrapping);
+    assert.equal(shader.uniforms.uDetailQuality?.value, 1);
+
+    setMicroDetailQuality(1);
+    assert.equal(shader.uniforms.uDetailQuality?.value, 0.5);
+
+    setMicroDetailQuality(2);
+    assert.equal(shader.uniforms.uDetailQuality?.value, 0.2);
+
+    assert.ok(shader.fragmentShader.includes('texture2D(uDetailTex, uv)'));
+    assert.ok(shader.fragmentShader.includes('uDetailQuality'));
+  } finally {
+    setMicroDetailQuality(0);
+    setMicroDetailEnabled(prevEnabled);
+  }
+});
+
+test('injectDitherIntoSmaaPass fuses ordered dither idempotently and MiniaturePass supports inline fallback', () => {
+  const blendMat = new THREE.ShaderMaterial({
+    fragmentShader:
+      'varying vec2 vUv;\nvoid main() {\n  gl_FragColor = SMAANeighborhoodBlendingPS( vUv, vOffset, tColor, tDiffuse );\n}',
+  });
+
+  assert.equal(injectDitherIntoSmaaPass({ _materialBlend: blendMat }), true);
+  assert.ok(blendMat.fragmentShader.includes('/* citylit-dither */'));
+
+  const once = blendMat.fragmentShader;
+  assert.equal(injectDitherIntoSmaaPass({ _materialBlend: blendMat }), true);
+  assert.equal(blendMat.fragmentShader, once);
+
+  assert.equal(injectDitherIntoSmaaPass({}), false);
+
+  const miniature = createMiniaturePass();
+  assert.equal(miniature.uniforms.uDither.value, 0);
+  miniature.setInlineDither(true);
+  assert.equal(miniature.uniforms.uDither.value, 1);
+  miniature.setInlineDither(false);
+  assert.equal(miniature.uniforms.uDither.value, 0);
+  miniature.dispose();
+});
+
+test('bakeGroupSurfaces caches cavity field across sharedResource clones without mutating source geometry', () => {
+  const sharedGeo = new THREE.BoxGeometry(1, 1.5, 1, 2, 2, 2);
+  sharedGeo.userData.sharedResource = true;
+  const mat = new THREE.MeshStandardMaterial({ color: '#9c8f7a', roughness: 0.82 });
+
+  const group1 = new THREE.Group();
+  const m1 = new THREE.Mesh(sharedGeo, mat);
+  group1.add(m1);
+
+  const group2 = new THREE.Group();
+  const m2 = new THREE.Mesh(sharedGeo, mat);
+  m2.position.set(3, 0, 0);
+  group2.add(m2);
+
+  const r1 = bakeGroupSurfaces(group1);
+  const r2 = bakeGroupSurfaces(group2);
+
+  assert.equal(r1.meshes, 1);
+  assert.equal(r2.meshes, 1);
+  assert.notEqual(m1.geometry, sharedGeo);
+  assert.notEqual(m2.geometry, sharedGeo);
+  assert.equal(sharedGeo.getAttribute('color'), undefined);
+
+  const c1 = Array.from(m1.geometry.getAttribute('color').array as Float32Array);
+  const c2 = Array.from(m2.geometry.getAttribute('color').array as Float32Array);
+  assert.deepEqual(
+    c1,
+    c2,
+    'identical isolated sharedResource clones receive identical baked vertex colors'
+  );
+});
+
+test('PLACE_SLICE_SPECS and createLazyPlacesController expose metadata synchronously without scene bundle', () => {
+  assert.equal(SLICE_HALF, 1.5);
+  assert.equal(PLACE_SLICE_SPECS.length, 24);
+  for (const spec of PLACE_SLICE_SPECS) {
+    assert.ok(
+      spec.landmarkIndex >= 0 && spec.landmarkIndex < LANDMARKS.length,
+      `${spec.landmarkName} should map to a valid landmark`
+    );
+  }
+
+  const dummyDom = {} as HTMLElement;
+  const lazyPlaces = createLazyPlacesController(dummyDom, 16 / 9, false);
+  assert.equal(lazyPlaces.sliceCount, 24);
+  assert.equal(lazyPlaces.getCachedSliceCount(), 0);
+
+  // Immediately queryable selection before dynamic placesScene module finishes loading
+  const first = lazyPlaces.getSelectedInfo();
+  assert.equal(first.sliceIndex, 0);
+  assert.equal(first.landmarkIndex, PLACE_SLICE_SPECS[0].landmarkIndex);
+
+  const next = lazyPlaces.stepSlice(1, 'All');
+  assert.equal(next.sliceIndex, 1);
+  assert.equal(next.landmarkIndex, PLACE_SLICE_SPECS[1].landmarkIndex);
+  assert.equal(lazyPlaces.getSelectedInfo().sliceIndex, 1);
+
+  lazyPlaces.dispose();
+});
