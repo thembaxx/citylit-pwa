@@ -65,7 +65,7 @@
     "@scriptc/runtime-wasm32-wasi": "0.5.2",
     "@scriptc/runtime-win32-x64-msvc": "0.5.2",
     "playwright": "^1.65.1",
-    "puppeteer": "^25.18.1",
+    "puppeteer": "^26.1.0",
     "scriptc": "0.5.2"
   }
 }
