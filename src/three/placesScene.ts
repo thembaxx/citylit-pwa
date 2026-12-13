@@ -198,17 +198,18 @@ export function createPlacesScene(
   compassMesh.userData.cannotReceiveAO = true;
   cartoGroup.add(compassMesh);
 
-  // Multi-part editorial beacons (raycastable orb + vertical pin stem + flush halo ring)
-  const markerGeo = new THREE.SphereGeometry(0.085, 12, 10);
-  const markerStemGeo = new THREE.CylinderGeometry(0.008, 0.008, 0.16, 6);
-  const markerHaloGeo = new THREE.RingGeometry(0.115, 0.148, 22);
+  // Subtle low-profile editorial hotspot reticles (raycastable, hidden stems/beacons at rest
+  // and revealed cleanly on hover so scenic models remain unobstructed)
+  const markerGeo = new THREE.SphereGeometry(0.068, 12, 10);
+  const markerStemGeo = new THREE.CylinderGeometry(0.005, 0.005, 0.14, 6);
+  const markerHaloGeo = new THREE.RingGeometry(0.062, 0.088, 24);
   markerHaloGeo.rotateX(-Math.PI / 2);
   const markerMats = (Object.keys(HIGHLIGHT_COLORS) as Array<keyof typeof HIGHLIGHT_COLORS>).map(
     (category) =>
       new THREE.MeshBasicMaterial({
         color: HIGHLIGHT_COLORS[category],
         transparent: true,
-        opacity: 0.92,
+        opacity: 0.0,
         depthWrite: false,
       })
   );
@@ -219,7 +220,7 @@ export function createPlacesScene(
       new THREE.MeshBasicMaterial({
         color: HIGHLIGHT_COLORS[category],
         transparent: true,
-        opacity: 0.45,
+        opacity: 0.16,
         side: THREE.DoubleSide,
         depthWrite: false,
       })
@@ -897,20 +898,24 @@ export function createPlacesScene(
     rimMat.opacity += (targetOpacity - rimMat.opacity) * ringLerp;
     rimMat.emissiveIntensity += (targetEmissive - rimMat.emissiveIntensity) * ringLerp;
 
-    // Smoothly animate editorial beacon scales & halo pulse
+    // Reveal editorial marker gently only when hovered; keep unobtrusive reticle ring at rest
     const safeDtMarkers = Math.max(0, dt);
     for (let m = 0; m < markerMeshes.length; m++) {
       const hoveredMarker = hoveredHighlightIndex === m;
-      const targetS = hoveredMarker ? 1.38 : 1.0;
+      const targetS = hoveredMarker ? 1.28 : 0.72;
       const sVal =
         motionScale === 0
           ? targetS
           : THREE.MathUtils.damp(markerScales[m], targetS, 12, safeDtMarkers);
       markerScales[m] = sVal;
       markerMeshes[m].scale.setScalar(sVal);
-      const pulse = 1 + 0.08 * Math.sin(animTime * 2.6 + m * 0.9);
+      markerStems[m].scale.setScalar(sVal);
+      const pulse = 1 + 0.06 * Math.sin(animTime * 2.4 + m * 0.9);
       markerHalos[m].scale.setScalar(sVal * pulse);
-      markerHaloMats[m].opacity = hoveredMarker ? 0.85 : 0.42;
+      const mMat = markerMats[m % markerMats.length];
+      mMat.opacity += ((hoveredMarker ? 0.92 : 0.0) - mMat.opacity) * ringLerp;
+      markerHaloMats[m].opacity +=
+        ((hoveredMarker ? 0.85 : 0.14) - markerHaloMats[m].opacity) * ringLerp;
     }
 
     s.tick?.(animTime, litStrength);

@@ -3819,6 +3819,7 @@ export class CitylitEngine {
     if (!this.isSoftwareGl) {
       this.renderer.shadowMap.needsUpdate = true;
     }
+    this.lastRenderAt = 0;
     return info;
   }
 
@@ -3827,6 +3828,7 @@ export class CitylitEngine {
     this.openPlaces(new Set(), 'All');
     const info = this.places.addOsmSlice(data);
     this.lastPlaceSliceIndex = info.sliceIndex;
+    this.lastRenderAt = 0;
     return info;
   }
 

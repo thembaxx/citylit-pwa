@@ -1,0 +1,717 @@
+import * as THREE from 'three';
+import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
+
+export interface KitTrackers {
+  boxGeo: THREE.BufferGeometry;
+  cylinderGeo: THREE.BufferGeometry;
+  coneGeo: THREE.BufferGeometry;
+  sphereGeo: THREE.BufferGeometry;
+  gableRoofGeo: THREE.BufferGeometry;
+  foliageGeo: THREE.BufferGeometry;
+  localGeometries: THREE.BufferGeometry[];
+  localMaterials: THREE.Material[];
+}
+
+function makeCanvas(w: number, h: number): HTMLCanvasElement {
+  const c = document.createElement('canvas');
+  c.width = w;
+  c.height = h;
+  return c;
+}
+
+let waterfallTexCache: THREE.CanvasTexture | null = null;
+/**
+ * Procedural scrolling whitewater cascade texture (vertical streaks + foam froth)
+ * for Augrabies, Tugela Falls, Sani Pass, and Gariep spillway.
+ */
+export function getWaterfallTexture(): THREE.CanvasTexture {
+  if (waterfallTexCache) return waterfallTexCache;
+  const c = makeCanvas(128, 256);
+  const ctx = c.getContext('2d') as CanvasRenderingContext2D;
+  ctx.fillStyle = '#cbeeff';
+  ctx.fillRect(0, 0, 128, 256);
+
+  // Subtle cyan depth ribs
+  for (let i = 0; i < 42; i++) {
+    const x = (i * 37) % 128;
+    const y = (i * 73) % 256;
+    const w = 2 + (i % 5);
+    const h = 28 + (i % 5) * 14;
+    const grad = ctx.createLinearGradient(x, y, x, y + h);
+    grad.addColorStop(0, 'rgba(255,255,255,0)');
+    grad.addColorStop(0.35, i % 3 === 0 ? 'rgba(255,255,255,0.92)' : 'rgba(130,214,236,0.55)');
+    grad.addColorStop(1, 'rgba(255,255,255,0)');
+    ctx.fillStyle = grad;
+    ctx.fillRect(x, y, w, h);
+    if (y + h > 256) ctx.fillRect(x, y - 256, w, h);
+  }
+  // Crest and bottom froth highlights
+  for (let i = 0; i < 64; i++) {
+    const x = (i * 53) % 128;
+    const y = (i * 89) % 256;
+    ctx.fillStyle = 'rgba(255,255,255,0.45)';
+    ctx.beginPath();
+    ctx.ellipse(x, y, 3 + (i % 4), 7 + (i % 6), 0, 0, Math.PI * 2);
+    ctx.fill();
+  }
+
+  // Feather left/right & top/bottom edges cleanly so cascade planes never read as hard stripes
+  ctx.globalCompositeOperation = 'destination-in';
+  const hFade = ctx.createLinearGradient(0, 0, 128, 0);
+  hFade.addColorStop(0, 'rgba(255,255,255,0)');
+  hFade.addColorStop(0.18, 'rgba(255,255,255,0.92)');
+  hFade.addColorStop(0.5, 'rgba(255,255,255,1)');
+  hFade.addColorStop(0.82, 'rgba(255,255,255,0.92)');
+  hFade.addColorStop(1, 'rgba(255,255,255,0)');
+  ctx.fillStyle = hFade;
+  ctx.fillRect(0, 0, 128, 256);
+  ctx.globalCompositeOperation = 'source-over';
+
+  const tex = new THREE.CanvasTexture(c);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  tex.wrapS = THREE.RepeatWrapping;
+  tex.wrapT = THREE.RepeatWrapping;
+  tex.needsUpdate = true;
+  waterfallTexCache = tex;
+  return tex;
+}
+
+/**
+ * Multi-part cottage / coastal building with stone plinth, overhanging eaves roof,
+ * recessed dark daytime windows (warming ONLY at night via nightWindowMat),
+ * paneled timber doorway, and optional brick chimney with pot.
+ */
+export function buildDetailedHouse(
+  kit: KitTrackers,
+  opts: {
+    wallMat: THREE.Material;
+    roofMat: THREE.Material;
+    trimMat: THREE.Material;
+    winMat: THREE.Material;
+    w: number;
+    h: number;
+    d: number;
+    x: number;
+    y: number;
+    z: number;
+    rotY?: number;
+    chimney?: boolean;
+    stoep?: boolean;
+    doorMat?: THREE.Material;
+  }
+): THREE.Group {
+  const {
+    wallMat,
+    roofMat,
+    trimMat,
+    winMat,
+    w,
+    h,
+    d,
+    x,
+    y,
+    z,
+    rotY = 0,
+    chimney,
+    stoep,
+    doorMat,
+  } = opts;
+  const g = new THREE.Group();
+  g.position.set(x, y, z);
+  g.rotation.y = rotY;
+
+  // Low stone foundation plinth anchored into terrain
+  const plinth = new THREE.Mesh(kit.boxGeo, trimMat);
+  plinth.scale.set(w * 1.06, h * 0.22, d * 1.06);
+  plinth.position.y = h * 0.04;
+  plinth.receiveShadow = true;
+  g.add(plinth);
+
+  // Main limewashed/stone wall box
+  const body = new THREE.Mesh(kit.boxGeo, wallMat);
+  body.scale.set(w, h, d);
+  body.position.y = h * 0.54;
+  body.castShadow = true;
+  body.receiveShadow = true;
+  g.add(body);
+
+  // Overhanging pitched gable roof + ridge beam
+  const roof = new THREE.Mesh(kit.gableRoofGeo, roofMat);
+  roof.scale.set(d * 1.14, h * 0.72, w * 1.08);
+  roof.rotation.y = Math.PI * 0.5;
+  roof.position.y = h + h * 0.21;
+  roof.castShadow = true;
+  roof.receiveShadow = true;
+  g.add(roof);
+
+  const ridge = new THREE.Mesh(kit.boxGeo, trimMat);
+  ridge.scale.set(w * 1.14, h * 0.09, d * 0.1);
+  ridge.position.y = h + h * 0.44;
+  g.add(ridge);
+
+  // Recessed multi-pane front & back windows (flush inside small outer frames, NOT piercing boxes!)
+  const winW = w * 0.2;
+  const winH = h * 0.34;
+  const paneD = 0.008;
+  for (const side of [-1, 1] as const) {
+    for (const ox of [-w * 0.28, w * 0.28]) {
+      const frame = new THREE.Mesh(kit.boxGeo, trimMat);
+      frame.scale.set(winW * 1.16, winH * 1.14, paneD);
+      frame.position.set(ox, h * 0.56, side * (d * 0.5 + 0.002));
+      const pane = new THREE.Mesh(kit.boxGeo, winMat);
+      pane.scale.set(winW, winH, paneD);
+      pane.position.set(ox, h * 0.56, side * (d * 0.5 + 0.004));
+      g.add(frame, pane);
+    }
+  }
+
+  // Timber front doorway
+  const door = new THREE.Mesh(kit.boxGeo, doorMat ?? trimMat);
+  door.scale.set(w * 0.16, h * 0.54, paneD);
+  door.position.set(0, h * 0.31, d * 0.5 + 0.003);
+  g.add(door);
+
+  if (stoep) {
+    const veranda = new THREE.Mesh(kit.boxGeo, trimMat);
+    veranda.scale.set(w * 0.96, h * 0.14, d * 0.34);
+    veranda.position.set(0, h * 0.08, d * 0.65);
+    veranda.receiveShadow = true;
+    g.add(veranda);
+  }
+
+  if (chimney) {
+    const ch = new THREE.Mesh(kit.boxGeo, wallMat);
+    ch.scale.set(w * 0.14, h * 0.72, d * 0.16);
+    ch.position.set(w * 0.32, h + h * 0.38, -d * 0.1);
+    ch.castShadow = true;
+    const pot = new THREE.Mesh(kit.cylinderGeo, trimMat);
+    pot.scale.set(w * 0.045, h * 0.16, w * 0.045);
+    pot.position.set(w * 0.32, h + h * 0.78, -d * 0.1);
+    g.add(ch, pot);
+  }
+
+  return g;
+}
+
+/**
+ * Authentic Cape Dutch H-plan manor house for Groot Constantia:
+ * whitewashed plaster wings, dark thatched hipped roofs, stepped-scrolled
+ * Baroque Anton Anreith central gable, front stoep terrace, and dark shuttered panes.
+ */
+export function buildCapeDutchManor(
+  kit: KitTrackers,
+  opts: {
+    wallMat: THREE.Material;
+    thatchMat: THREE.Material;
+    trimMat: THREE.Material;
+    shutterMat: THREE.Material;
+    winMat: THREE.Material;
+    x: number;
+    y: number;
+    z: number;
+    rotY?: number;
+    scale?: number;
+  }
+): THREE.Group {
+  const { wallMat, thatchMat, trimMat, shutterMat, winMat, x, y, z, rotY = 0, scale = 1 } = opts;
+  const g = new THREE.Group();
+  g.position.set(x, y, z);
+  g.rotation.y = rotY;
+  g.scale.setScalar(scale);
+
+  // Raised stone & slate front stoep terrace
+  const stoep = new THREE.Mesh(kit.boxGeo, trimMat);
+  stoep.scale.set(0.56, 0.036, 0.44);
+  stoep.position.set(0, 0.015, 0.04);
+  stoep.receiveShadow = true;
+  g.add(stoep);
+
+  // Central cross-hall + forward/rear H-wings
+  const mainHall = new THREE.Mesh(kit.boxGeo, wallMat);
+  mainHall.scale.set(0.5, 0.145, 0.15);
+  mainHall.position.set(0, 0.095, 0);
+  mainHall.castShadow = true;
+  mainHall.receiveShadow = true;
+  g.add(mainHall);
+
+  const mainRoof = new THREE.Mesh(kit.gableRoofGeo, thatchMat);
+  mainRoof.scale.set(0.165, 0.125, 0.54);
+  mainRoof.rotation.y = Math.PI * 0.5;
+  mainRoof.position.set(0, 0.21, 0);
+  mainRoof.castShadow = true;
+  g.add(mainRoof);
+
+  // Left & right H-wings perpendicular to main facade
+  for (const sx of [-0.19, 0.19]) {
+    const wing = new THREE.Mesh(kit.boxGeo, wallMat);
+    wing.scale.set(0.13, 0.14, 0.34);
+    wing.position.set(sx, 0.093, 0);
+    wing.castShadow = true;
+    const wRoof = new THREE.Mesh(kit.gableRoofGeo, thatchMat);
+    wRoof.scale.set(0.145, 0.115, 0.37);
+    wRoof.position.set(sx, 0.205, 0);
+    wRoof.castShadow = true;
+    g.add(wing, wRoof);
+  }
+
+  // Ornate Cape Dutch holbol central front gable with dark pediment trim & finial urn
+  const gableShape = new THREE.Shape();
+  gableShape.moveTo(-0.088, 0);
+  gableShape.quadraticCurveTo(-0.082, 0.045, -0.052, 0.068);
+  gableShape.quadraticCurveTo(-0.044, 0.115, 0, 0.142);
+  gableShape.quadraticCurveTo(0.044, 0.115, 0.052, 0.068);
+  gableShape.quadraticCurveTo(0.082, 0.045, 0.088, 0);
+  gableShape.closePath();
+  const gableGeo = new THREE.ExtrudeGeometry(gableShape, {
+    depth: 0.024,
+    bevelEnabled: true,
+    bevelSegments: 1,
+    bevelSize: 0.003,
+    bevelThickness: 0.003,
+  });
+  gableGeo.translate(0, 0, -0.012);
+  kit.localGeometries.push(gableGeo);
+
+  const centerGable = new THREE.Mesh(gableGeo, wallMat);
+  centerGable.position.set(0, 0.155, 0.08);
+  centerGable.castShadow = true;
+  const backGable = centerGable.clone();
+  backGable.position.set(0, 0.155, -0.08);
+  g.add(centerGable, backGable);
+
+  // Teak entrance door + transom + flanking dark-shuttered sash windows
+  const door = new THREE.Mesh(kit.boxGeo, shutterMat);
+  door.scale.set(0.036, 0.088, 0.012);
+  door.position.set(0, 0.072, 0.078);
+  g.add(door);
+
+  for (const wx of [-0.075, 0.075, -0.19, 0.19]) {
+    const wz = Math.abs(wx) > 0.12 ? 0.173 : 0.078;
+    const frame = new THREE.Mesh(kit.boxGeo, shutterMat);
+    frame.scale.set(0.042, 0.064, 0.01);
+    frame.position.set(wx, 0.088, wz);
+    const pane = new THREE.Mesh(kit.boxGeo, winMat);
+    pane.scale.set(0.026, 0.052, 0.012);
+    pane.position.set(wx, 0.088, wz + 0.001);
+    g.add(frame, pane);
+  }
+
+  // Twin side chimneys
+  for (const cx of [-0.21, 0.21]) {
+    const ch = new THREE.Mesh(kit.boxGeo, wallMat);
+    ch.scale.set(0.028, 0.13, 0.028);
+    ch.position.set(cx, 0.23, -0.09);
+    g.add(ch);
+  }
+
+  return g;
+}
+
+/**
+ * Xhosa coastal rondavel with painted lower trim waist, recessed wooden door,
+ * arched window, conical overhanging thatched roof, and decorative mud-cap apex.
+ */
+export function buildXhosaRondavel(
+  kit: KitTrackers,
+  opts: {
+    wallMat: THREE.Material;
+    trimBandMat: THREE.Material;
+    thatchMat: THREE.Material;
+    doorMat: THREE.Material;
+    x: number;
+    y: number;
+    z: number;
+    radius?: number;
+    rotY?: number;
+  }
+): THREE.Group {
+  const { wallMat, trimBandMat, thatchMat, doorMat, x, y, z, radius = 0.072, rotY = 0 } = opts;
+  const g = new THREE.Group();
+  g.position.set(x, y, z);
+  g.rotation.y = rotY;
+
+  const base = new THREE.Mesh(kit.cylinderGeo, trimBandMat);
+  base.scale.set(radius * 1.07, radius * 0.36, radius * 1.07);
+  base.position.y = radius * 0.16;
+  g.add(base);
+
+  const wall = new THREE.Mesh(kit.cylinderGeo, wallMat);
+  wall.scale.set(radius, radius * 0.94, radius);
+  wall.position.y = radius * 0.56;
+  wall.castShadow = true;
+  wall.receiveShadow = true;
+  g.add(wall);
+
+  // Thatch roof cone + lower ring eave + mud-plaster apex cap
+  const roof = new THREE.Mesh(kit.coneGeo, thatchMat);
+  roof.scale.set(radius * 1.38, radius * 1.1, radius * 1.38);
+  roof.position.y = radius * 1.44;
+  roof.castShadow = true;
+  g.add(roof);
+
+  const apex = new THREE.Mesh(kit.cylinderGeo, wallMat);
+  apex.scale.set(radius * 0.18, radius * 0.14, radius * 0.18);
+  apex.position.y = radius * 1.98;
+  g.add(apex);
+
+  const door = new THREE.Mesh(kit.boxGeo, doorMat);
+  door.scale.set(radius * 0.42, radius * 0.72, 0.012);
+  door.position.set(0, radius * 0.38, radius * 0.98);
+  g.add(door);
+
+  return g;
+}
+
+/**
+ * Sculpted Nile Crocodile with snout ridge, eyes, lateral splayed limbs,
+ * armored tail, and back scutes (replaces placeholder boxes on iSimangaliso banks).
+ */
+export function buildNileCrocodile(
+  kit: KitTrackers,
+  skinMat: THREE.Material,
+  ridgeMat: THREE.Material,
+  x: number,
+  y: number,
+  z: number,
+  rotY: number,
+  scale = 1
+): THREE.Group {
+  const g = new THREE.Group();
+  g.position.set(x, y, z);
+  g.rotation.y = rotY;
+  g.scale.setScalar(scale);
+
+  // Torso + tapered jaw + sinuous tail
+  const torso = new THREE.Mesh(kit.sphereGeo, skinMat);
+  torso.scale.set(0.02, 0.011, 0.056);
+  torso.position.set(0, 0.012, 0);
+  torso.castShadow = true;
+  g.add(torso);
+
+  const head = new THREE.Mesh(kit.sphereGeo, skinMat);
+  head.scale.set(0.015, 0.01, 0.024);
+  head.position.set(0, 0.012, 0.064);
+  const snout = new THREE.Mesh(kit.cylinderGeo, skinMat);
+  snout.scale.set(0.0085, 0.036, 0.006);
+  snout.rotation.x = Math.PI * 0.5;
+  snout.position.set(0, 0.01, 0.088);
+  g.add(head, snout);
+
+  const tail = new THREE.Mesh(kit.coneGeo, skinMat);
+  tail.scale.set(0.014, 0.085, 0.009);
+  tail.rotation.x = -Math.PI * 0.5;
+  tail.rotation.z = 0.14;
+  tail.position.set(-0.006, 0.01, -0.075);
+  g.add(tail);
+
+  // Armored dorsal scutes along spine
+  for (let i = -2; i <= 2; i++) {
+    const scute = new THREE.Mesh(kit.boxGeo, ridgeMat);
+    scute.scale.set(0.016, 0.005, 0.012);
+    scute.position.set(0, 0.022, i * 0.018);
+    g.add(scute);
+  }
+
+  // Splayed legs
+  for (const lx of [-0.021, 0.021]) {
+    for (const lz of [-0.028, 0.028]) {
+      const leg = new THREE.Mesh(kit.boxGeo, skinMat);
+      leg.scale.set(0.016, 0.008, 0.01);
+      leg.position.set(lx, 0.007, lz);
+      leg.rotation.y = lx > 0 ? -0.35 : 0.35;
+      g.add(leg);
+    }
+  }
+
+  return g;
+}
+
+/**
+ * Iconic swollen fluted Baobab tree (Mapungubwe Hill & Lowveld) with root buttress flares,
+ * crooked splayed crown limbs, and olive-green leaf pads.
+ */
+export function buildBaobabTree(
+  kit: KitTrackers,
+  barkMat: THREE.Material,
+  leafMat: THREE.Material,
+  x: number,
+  y: number,
+  z: number,
+  scale = 1
+): THREE.Group {
+  const g = new THREE.Group();
+  g.position.set(x, y, z);
+  g.scale.setScalar(scale);
+
+  // Root buttresses
+  for (let i = 0; i < 4; i++) {
+    const a = (i / 4) * Math.PI * 2 + 0.3;
+    const rootFlare = new THREE.Mesh(kit.coneGeo, barkMat);
+    rootFlare.scale.set(0.08, 0.18, 0.06);
+    rootFlare.position.set(Math.cos(a) * 0.065, 0.08, Math.sin(a) * 0.065);
+    rootFlare.rotation.y = a;
+    g.add(rootFlare);
+  }
+
+  // Bulging bottle-shaped trunk
+  const trunk = new THREE.Mesh(kit.cylinderGeo, barkMat);
+  trunk.scale.set(0.115, 0.44, 0.115);
+  trunk.position.y = 0.21;
+  trunk.castShadow = true;
+  g.add(trunk);
+
+  const upperTrunk = new THREE.Mesh(kit.cylinderGeo, barkMat);
+  upperTrunk.scale.set(0.088, 0.16, 0.088);
+  upperTrunk.position.y = 0.41;
+  upperTrunk.castShadow = true;
+  g.add(upperTrunk);
+
+  // Gnarled candelabra crown branches + spreading foliage clusters
+  const limbs = [
+    [0, 0.18, 0.35, 0.18],
+    [1.35, 0.2, 0.32, 0.16],
+    [2.6, 0.19, 0.34, 0.19],
+    [4.1, 0.17, 0.3, 0.15],
+    [5.2, 0.19, 0.33, 0.17],
+  ];
+  for (let i = 0; i < limbs.length; i++) {
+    const [ang, reach, limbLen, crownR] = limbs[i];
+    const bx = Math.cos(ang) * reach * 0.55;
+    const bz = Math.sin(ang) * reach * 0.55;
+    const limb = new THREE.Mesh(kit.cylinderGeo, barkMat);
+    limb.scale.set(0.032, limbLen, 0.032);
+    limb.position.set(bx, 0.48 + (i % 2) * 0.04, bz);
+    limb.rotation.set(Math.sin(ang) * 0.65, 0, -Math.cos(ang) * 0.65);
+    limb.castShadow = true;
+    g.add(limb);
+
+    const tuft = new THREE.Mesh(kit.foliageGeo, leafMat);
+    tuft.scale.set(crownR * 1.15, crownR * 0.55, crownR);
+    tuft.position.set(
+      Math.cos(ang) * (reach + 0.04),
+      0.56 + (i % 2) * 0.05,
+      Math.sin(ang) * (reach + 0.04)
+    );
+    tuft.castShadow = true;
+    g.add(tuft);
+  }
+
+  return g;
+}
+
+/**
+ * Storms River Mouth suspension bridge with twin painted red-oxide steel A-frame pylons,
+ * curved catenary main cables, vertical tension hangar rods, timber plank deck & handrails.
+ */
+export function buildSuspensionBridge(
+  kit: KitTrackers,
+  opts: {
+    steelMat: THREE.Material;
+    timberMat: THREE.Material;
+    cableMat: THREE.Material;
+    x: number;
+    y: number;
+    z: number;
+    span?: number;
+    rotY?: number;
+  }
+): THREE.Group {
+  const { steelMat, timberMat, cableMat, x, y, z, span = 1.12, rotY = 0.24 } = opts;
+  const g = new THREE.Group();
+  g.position.set(x, y, z);
+  g.rotation.y = rotY;
+
+  const half = span * 0.5;
+  const pylonX = half * 0.78;
+  const towerH = 0.25;
+  const deckW = 0.076;
+
+  // Planking deck + side curbs
+  const deck = new THREE.Mesh(kit.boxGeo, timberMat);
+  deck.scale.set(span, 0.022, deckW);
+  deck.castShadow = true;
+  deck.receiveShadow = true;
+  g.add(deck);
+
+  for (const sz of [-deckW * 0.48, deckW * 0.48]) {
+    const rail = new THREE.Mesh(kit.boxGeo, steelMat);
+    rail.scale.set(span * 0.96, 0.008, 0.006);
+    rail.position.set(0, 0.036, sz);
+    g.add(rail);
+  }
+
+  // Twin A-frame red-oxide towers + horizontal crossbeam
+  for (const px of [-pylonX, pylonX]) {
+    for (const sz of [-deckW * 0.52, deckW * 0.52]) {
+      const leg = new THREE.Mesh(kit.boxGeo, steelMat);
+      leg.scale.set(0.022, towerH, 0.02);
+      leg.position.set(px, towerH * 0.35, sz);
+      leg.rotation.x = sz > 0 ? 0.08 : -0.08;
+      leg.castShadow = true;
+      g.add(leg);
+    }
+    const cross = new THREE.Mesh(kit.boxGeo, steelMat);
+    cross.scale.set(0.026, 0.02, deckW * 1.12);
+    cross.position.set(px, towerH * 0.78, 0);
+    g.add(cross);
+  }
+
+  // Twin parabolic main catenary cables + vertical hanger rods
+  for (const sz of [-deckW * 0.5, deckW * 0.5]) {
+    const pts: THREE.Vector3[] = [];
+    for (let i = 0; i <= 14; i++) {
+      const t = i / 14;
+      const cx = -half + t * span;
+      let cy: number;
+      if (Math.abs(cx) <= pylonX) {
+        const u = cx / pylonX;
+        cy = 0.048 + u * u * (towerH * 0.78 - 0.048);
+      } else {
+        const tail = (Math.abs(cx) - pylonX) / (half - pylonX);
+        cy = towerH * 0.78 * (1 - tail) + 0.015 * tail;
+      }
+      pts.push(new THREE.Vector3(cx, cy, sz));
+    }
+    const curve = new THREE.CatmullRomCurve3(pts);
+    const tube = new THREE.TubeGeometry(curve, 24, 0.0045, 5, false);
+    kit.localGeometries.push(tube);
+    g.add(new THREE.Mesh(tube, cableMat));
+
+    // Vertical suspension hanger rods across main span
+    for (let h = -3; h <= 3; h++) {
+      const hx = (h / 4) * pylonX;
+      const u = hx / pylonX;
+      const topY = 0.048 + u * u * (towerH * 0.78 - 0.048);
+      const rodH = Math.max(0.02, topY - 0.01);
+      const rod = new THREE.Mesh(kit.cylinderGeo, cableMat);
+      rod.scale.set(0.0022, rodH, 0.0022);
+      rod.position.set(hx, 0.01 + rodH * 0.5, sz);
+      g.add(rod);
+    }
+  }
+
+  return g;
+}
+
+/**
+ * Animated scrolling waterfall ribbon (Augrabies, Drakensberg Tugela, Sani Pass, Gariep spillway).
+ * Automatically marked `isMist = true` so ground raycasts ignore falling water sheets.
+ */
+export function buildAnimatedCascade(
+  kit: KitTrackers,
+  opts: {
+    width: number;
+    height: number;
+    depthBend?: number;
+    tint?: string;
+    opacity?: number;
+    x: number;
+    y: number;
+    z: number;
+    rotY?: number;
+    tiltX?: number;
+  }
+): { mesh: THREE.Mesh; tick: (elapsed: number) => void } {
+  const {
+    width,
+    height,
+    depthBend = 0.09,
+    tint = '#e7f8ff',
+    opacity = 0.9,
+    x,
+    y,
+    z,
+    rotY = 0,
+    tiltX = 0.16,
+  } = opts;
+  const tex = getWaterfallTexture().clone();
+  tex.needsUpdate = true;
+  tex.repeat.set(Math.max(1, width * 4), Math.max(1, height * 2));
+
+  const geo = new THREE.PlaneGeometry(width, height, 4, 10);
+  const pos = geo.attributes.position;
+  for (let i = 0; i < pos.count; i++) {
+    const vy = pos.getY(i);
+    // Curve gently outward at top crest and flare toward plunge pool
+    const normT = 0.5 - vy / height; // 0 top .. 1 bottom
+    const forward = Math.sin(normT * Math.PI * 0.5) * depthBend;
+    pos.setZ(i, forward);
+  }
+  geo.computeVertexNormals();
+  kit.localGeometries.push(geo);
+
+  const mat = new THREE.MeshStandardMaterial({
+    map: tex,
+    emissiveMap: tex,
+    color: tint,
+    emissive: '#8dd4e8',
+    emissiveIntensity: 0.24,
+    roughness: 0.24,
+    transparent: true,
+    opacity,
+    side: THREE.DoubleSide,
+    depthWrite: false,
+  });
+  kit.localMaterials.push(mat);
+
+  const mesh = new THREE.Mesh(geo, mat);
+  mesh.position.set(x, y, z);
+  mesh.rotation.set(tiltX, rotY, 0);
+  mesh.renderOrder = 3;
+  mesh.userData.isMist = true;
+  mesh.userData.noGroundHit = true;
+
+  const tick = (elapsed: number) => {
+    tex.offset.y = (elapsed * 0.95) % 1;
+  };
+  return { mesh, tick };
+}
+
+/**
+ * Watertight merged timber boardwalk pier deck with staggered pier posts and wooden side rails
+ * (replaces bare ribbon paths over Boulders Beach & Augrabies gorge rims).
+ */
+export function buildBoardwalkSection(
+  kit: KitTrackers,
+  timberMat: THREE.Material,
+  x: number,
+  y: number,
+  z: number,
+  length: number,
+  width = 0.1,
+  rotY = 0
+): THREE.Group {
+  const g = new THREE.Group();
+  g.position.set(x, y, z);
+  g.rotation.y = rotY;
+
+  const parts: THREE.BufferGeometry[] = [];
+  const deck = new THREE.BoxGeometry(width, 0.016, length);
+  deck.translate(0, 0.04, 0);
+  parts.push(deck);
+
+  const railSteps = Math.max(2, Math.floor(length / 0.16));
+  for (let i = 0; i <= railSteps; i++) {
+    const rz = -length * 0.46 + (i / railSteps) * length * 0.92;
+    for (const sx of [-width * 0.45, width * 0.45]) {
+      const post = new THREE.BoxGeometry(0.01, 0.088, 0.01);
+      post.translate(sx, 0.044, rz);
+      parts.push(post);
+    }
+  }
+  for (const sx of [-width * 0.45, width * 0.45]) {
+    const topRail = new THREE.BoxGeometry(0.01, 0.01, length * 0.96);
+    topRail.translate(sx, 0.086, 0);
+    parts.push(topRail);
+  }
+  const merged = mergeGeometries(parts, false);
+  parts.forEach((p) => p.dispose());
+  if (merged) {
+    kit.localGeometries.push(merged);
+    const m = new THREE.Mesh(merged, timberMat);
+    m.castShadow = true;
+    m.receiveShadow = true;
+    g.add(m);
+  }
+  return g;
+}
