@@ -790,8 +790,8 @@ export class CitylitEngine {
             const g = isFloat32 ? raw[i + 1] : THREE.DataUtils.fromHalfFloat(raw[i + 1]);
             const b = isFloat32 ? raw[i + 2] : THREE.DataUtils.fromHalfFloat(raw[i + 2]);
             const lum = 0.2126 * r + 0.7152 * g + 0.0722 * b;
-            if (lum > 2.0) {
-              const s = (2.0 + Math.log1p(lum - 2.0) * 0.8) / lum;
+            if (lum > 3.0) {
+              const s = (3.0 + Math.log1p(lum - 3.0) * 0.92) / lum;
               if (isFloat32) {
                 raw[i] = r * s;
                 raw[i + 1] = g * s;
@@ -3481,7 +3481,7 @@ export class CitylitEngine {
             ? mix(uHorizon, uZenith, pow(clamp(up, 0.0, 1.0), 0.58))
             : mix(uHorizon, uGround, pow(clamp(-up, 0.0, 1.0), 0.5));
           float mu = max(0.0, dot(d, uSunDir));
-          col += uSunGlow * (pow(mu, 18.0) * 1.15 + (mu * mu) * (mu * mu) * 0.24) * uSunStrength;
+          col += uSunGlow * (pow(mu, 110.0) * 2.6 + pow(mu, 18.0) * 1.15 + (mu * mu) * (mu * mu) * 0.24) * uSunStrength;
           gl_FragColor = vec4(col, 1.0);
         }
       `,
@@ -5405,13 +5405,15 @@ export class CitylitEngine {
             this.scene.environmentIntensity +=
               (0.55 - this.scene.environmentIntensity) * placesEnvLerp;
           } else {
-            const envCeiling = this.usingSkyHdr ? 0.22 : 0.48;
-            const envFloor = this.usingSkyHdr ? 0.07 : 0.16;
+            const envCeiling = this.usingSkyHdr ? 0.36 : 0.58;
+            const envFloor = this.usingSkyHdr ? 0.12 : 0.22;
+            const placesRainBoost = 1 + this.weather.current.rain * 0.24;
             const targetPlacesEnv =
-              envFloor +
-              (envCeiling - envFloor) *
-                (1 - this.weather.current.night) *
-                (1 - this.weather.current.cover * 0.35);
+              (envFloor +
+                (envCeiling - envFloor) *
+                  (1 - this.weather.current.night) *
+                  (1 - this.weather.current.cover * 0.35)) *
+              placesRainBoost;
             this.scene.environmentIntensity +=
               (targetPlacesEnv - this.scene.environmentIntensity) * placesEnvLerp;
           }
@@ -5890,9 +5892,9 @@ export class CitylitEngine {
             this.scene.environment = desiredEnv;
           }
 
-          const envCeiling = this.usingSkyHdr && desiredSkyProbe === this.dayEnvTex ? 0.36 : 0.62;
+          const envCeiling = this.usingSkyHdr && desiredSkyProbe === this.dayEnvTex ? 0.44 : 0.68;
           const envFloor =
-            desiredSkyProbe === this.nightEnvTex ? 0.34 : this.usingSkyHdr ? 0.18 : 0.3;
+            desiredSkyProbe === this.nightEnvTex ? 0.36 : this.usingSkyHdr ? 0.22 : 0.32;
           const rainSpecularBoost = 1 + this.weather.current.rain * 0.28;
           const skyEnvIntensity =
             (envFloor +

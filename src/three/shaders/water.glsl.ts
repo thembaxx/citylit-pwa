@@ -164,17 +164,30 @@ void main() {
   float reef = smoothstep(0.58, 0.82, wtFbm(q * 3.6 + 13.0));
   body = mix(body, mix(uDeep * 0.66, uShallow * 0.30, 0.38), reef * deepT * 0.52);
 
-  float fresnel = pow(1.0 - max(dot(N, V), 0.0), 3.2) * uFresnel;
-  float specBroad = pow(max(dot(N, H), 0.0), 90.0);
-  float specGlint = pow(max(dot(N, H), 0.0), 330.0);
+  float fresnelSchlick = 0.02 + 0.98 * pow(1.0 - max(dot(N, V), 0.0), 5.0);
+  float fresnel = fresnelSchlick * uFresnel;
+
+  // Physically based reflected sky dome along R = reflect(-V, N)
+  vec3 R = reflect(-V, N);
+  float reflUp = clamp(R.y, 0.0, 1.0);
+  vec3 zenithCol = mix(vec3(0.05, 0.11, 0.24), vec3(0.24, 0.54, 0.88), uSun);
+  vec3 horizonRefl = mix(uSky * 1.08, uSunColor * 0.92 + uSky * 0.35, (1.0 - uSun) * 0.42);
+  vec3 envRefl = mix(horizonRefl, zenithCol, pow(reflUp, 0.52));
+  // Reflected solar column across ripples + subtle trough shadowing below horizon
+  float reflSun = max(dot(normalize(R), L), 0.0);
+  envRefl += uSunColor * (pow(reflSun, 26.0) * 0.65 + pow(reflSun, 140.0) * 1.45) * (0.28 + 0.72 * uSun);
+  envRefl *= smoothstep(-0.14, 0.10, R.y) * 0.75 + 0.25;
+
+  float specBroad = pow(max(dot(N, H), 0.0), 110.0);
+  float specGlint = pow(max(dot(N, H), 0.0), 380.0);
   float sparkle = smoothstep(0.55, 0.95, wtNoise(q * 42.0 + vec2(uTime * 1.4, -uTime * 1.2)));
 
   vec3 col = body * (0.48 + 0.78 * nDotL);
-  col += uSky * (0.08 + fresnel * 0.26) * mix(0.90, 1.15, uSun);
-  col = mix(col, mix(uShallow, uSky, 0.24), fresnel * 0.30);
+  col = mix(col, envRefl, clamp(fresnel * 0.82, 0.0, 0.88));
+  col += uSky * (0.04 + fresnel * 0.12) * mix(0.85, 1.10, uSun);
   // Glints stay sun-driven, so night water reads dark instead of stippled white.
-  col += uSunColor * (specBroad * (0.55 + 0.5 * uSun)
-       + specGlint * (0.25 + sparkle * 1.1) * uSun) * uGlint;
+  col += uSunColor * (specBroad * (0.62 + 0.55 * uSun)
+       + specGlint * (0.30 + sparkle * 1.25) * uSun) * uGlint;
 
   // --- sunlit caustics webbing across the pale sandy bottom ----------------
   float c1 = wtRidge(q * 7.4 + vec2(uTime * 0.22, -uTime * 0.17));
@@ -211,7 +224,8 @@ void main() {
     (surfA + surfB * 0.85 + shoreLip * 1.05 + lacyFoam + whitecaps + rainRipples
       + confFoam + wakeFoam)
       * uFoamStrength,
-    0.0, 1.0
+    0.0,
+    1.0
   );
   float foamAA = max(fwidth(foam), 0.02);
   foam = smoothstep(0.42 - foamAA, 0.74 + foamAA, foam);
@@ -241,6 +255,7 @@ uniform float uTidePeriod;
 uniform float uTidePhase;
 varying vec2 vUv;
 varying vec3 vWorldPos;
+varying vec3 vWorldNorm;
 void main() {
   vUv = uv;
   vec3 pos = position;
@@ -251,6 +266,7 @@ void main() {
   }
   vec4 wp = modelMatrix * vec4(pos, 1.0);
   vWorldPos = wp.xyz;
+  vWorldNorm = normalize(mat3(modelMatrix) * normal);
   gl_Position = projectionMatrix * viewMatrix * wp;
 }
 `;
@@ -271,6 +287,7 @@ uniform vec3 uConfDeep;
 
 varying vec2 vUv;
 varying vec3 vWorldPos;
+varying vec3 vWorldNorm;
 ${PLACES_VOLUMETRIC_FOG_GLSL}
 
 float wwHash(vec2 p) {
@@ -328,6 +345,11 @@ void main() {
     * (1.0 - smoothstep(0.06, 0.16, length(bLocal + vec2(0.0, sin(uTime * 1.4 + bSeed * 20.0) * 0.18))));
   col += vec3(0.85, 0.98, 1.0) * bubble * 0.28;
 
+  // Aquarium glass-block Fresnel reflection along grazing wall angles.
+  vec3 wallV = normalize(cameraPosition - vWorldPos);
+  float wallFres = pow(1.0 - clamp(abs(dot(normalize(vWorldNorm), wallV)), 0.0, 1.0), 3.4);
+  col = mix(col, mix(uSky, vec3(0.84, 0.96, 1.0), 0.35), wallFres * 0.38 * mix(0.45, 1.0, uSun));
+
   // Sandy pale meniscus at the waterline, then deeper blue below.
   float meniscus = smoothstep(0.94, 1.0, vUv.y);
   col = mix(col, mix(uSky, vec3(0.88, 0.98, 1.0), 0.7), meniscus * 0.42);
@@ -335,7 +357,7 @@ void main() {
   col = mix(col, mix(vec3(0.82, 0.76, 0.58), uShallow * 0.5, 0.35), bed * 0.28);
 
   float alpha = mix(0.40, 0.82, depthMix) * (1.12 - uClarity * 0.30);
-  alpha = clamp(max(alpha, meniscus * 0.62), 0.32, 0.86);
+  alpha = clamp(max(alpha, max(meniscus * 0.62, wallFres * 0.22)), 0.32, 0.88);
 
   col = plApplyVolumetricFog(col, vWorldPos);
 

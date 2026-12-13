@@ -145,15 +145,22 @@ const FRAGMENT_BODY = `
   diffuseColor.rgb *= mix(1.0, 0.80 + 0.42 * detail, uDetailAlbedo);
   roughnessFactor = clamp(roughnessFactor * mix(1.0, 0.78 + 0.46 * detail, uDetailRough), 0.03, 1.0);
   if (uDetailQuality > 0.35 && vDetailDist < 19.0) {
-    // Derivative bump (no tangents needed) from the same field, skipped at far range/Low tier.
+    // Mikkelsen screen-space derivative bump (no tangents needed) preserving curved shading.
     vec3 dpdx = dFdx(vDetailPos);
     vec3 dpdy = dFdy(vDetailPos);
     float dhx = dFdx(detail);
     float dhy = dFdy(detail);
-    vec3 flatNormal = normalize(cross(dpdx, dpdy));
-    vec3 bumped = normalize(flatNormal - (dhx * cross(dpdy, flatNormal) + dhy * cross(flatNormal, dpdx)) * 1.6);
-    float fade = 1.0 - smoothstep(14.0, 19.0, vDetailDist);
-    normal = normalize(normal + (viewMatrix * vec4(bumped - flatNormal, 0.0)).xyz * (uDetailBump * fade));
+    vec3 wN = normalize(vDetailNormal);
+    vec3 r1 = cross(dpdy, wN);
+    vec3 r2 = cross(wN, dpdx);
+    float det = dot(dpdx, r1);
+    if (abs(det) > 1e-6) {
+      vec3 surfGrad = sign(det) * (dhx * r1 + dhy * r2) / max(abs(det), 1e-5);
+      float gLen = length(surfGrad);
+      surfGrad = surfGrad / (1.0 + 0.25 * gLen);
+      float fade = 1.0 - smoothstep(14.0, 19.0, vDetailDist);
+      normal = normalize(normal - (viewMatrix * vec4(surfGrad, 0.0)).xyz * (uDetailBump * 0.65 * fade));
+    }
   }
 }
 `;

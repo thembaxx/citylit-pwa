@@ -4,6 +4,7 @@ import { CLOUD_FRAGMENT, CLOUD_VERTEX } from './shaders/cloud.glsl';
 import {
   STRATA_COLOR_FRAGMENT,
   STRATA_FRAG_COMMON,
+  STRATA_NORMAL_FRAGMENT,
   STRATA_ROUGHNESS_FRAGMENT,
   STRATA_VERT_BEGIN,
   STRATA_VERT_COMMON,
@@ -151,6 +152,7 @@ export function createStrataTerrainMaterial(
     vertexColors: true,
     roughness: 0.87,
     metalness: 0.04,
+    envMapIntensity: 0.42,
     fog: false,
   });
 
@@ -179,6 +181,7 @@ export function createStrataTerrainMaterial(
 if (uDY < 90.0 && vPlacePos.y > uDY && dot(vPlacePos.xz, vPlacePos.xz) < 110.0 && vPlacePos.y < 14.0) discard;`
       )
       .replace('#include <color_fragment>', STRATA_COLOR_FRAGMENT)
+      .replace('#include <normal_fragment_maps>', STRATA_NORMAL_FRAGMENT)
       .replace('#include <roughnessmap_fragment>', STRATA_ROUGHNESS_FRAGMENT)
       .replace(
         '#include <tonemapping_fragment>',
@@ -187,7 +190,7 @@ if (uDY < 90.0 && vPlacePos.y > uDY && dot(vPlacePos.xz, vPlacePos.xz) < 110.0 &
       );
   };
 
-  mat.customProgramCacheKey = () => 'places_strata_world_v5_dissolve';
+  mat.customProgramCacheKey = () => 'places_strata_world_v6_normals';
   return mat;
 }
 

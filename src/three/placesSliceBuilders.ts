@@ -27,7 +27,14 @@ import {
   type KitTrackers,
 } from './placesDioramaKit';
 import { applyMicroDetail } from './detailPass';
-import { grassWindy, windy, WU } from './shaders';
+import {
+  getBrushedNormalTexture,
+  getBrushedRoughnessTexture,
+  grassWindy,
+  normalMapsActive,
+  windy,
+  WU,
+} from './shaders';
 import {
   createCutawayWaterTopMaterial,
   createCutawayWaterWallMaterial,
@@ -303,11 +310,18 @@ export function createSliceSharedAssets(
   const flowerGeo = new THREE.DodecahedronGeometry(1, 0);
   const mistPlaneGeo = new THREE.PlaneGeometry(1, 1);
   const { vehBodyGeo, vehGlassGeo, vehTrimGeo, vehRimGeo, boatHullGeo } = createSliceVehicleGeos();
-  const vehGlassMat = new THREE.MeshStandardMaterial({
-    color: '#172330',
-    roughness: 0.12,
-    metalness: 0.45,
+  const vehGlassMat = new THREE.MeshPhysicalMaterial({
+    color: '#152230',
+    roughness: 0.05,
+    metalness: 0.2,
+    ior: 1.52,
+    reflectivity: 0.95,
+    clearcoat: 1.0,
+    clearcoatRoughness: 0.03,
+    envMapIntensity: 1.9,
   });
+  vehGlassMat.userData.noMicroDetail = true;
+  patchPlacesVolumetricFog(vehGlassMat, env);
 
   return {
     env,
@@ -1729,12 +1743,17 @@ export function buildPlaceSlice(
 
   // Dark reflective glazing by day -> warm interior amber glow at dusk/night only
   const warmWindowMat = trackMat(
-    new THREE.MeshStandardMaterial({
-      color: '#182430',
+    new THREE.MeshPhysicalMaterial({
+      color: '#14202c',
       emissive: '#ffab3d',
       emissiveIntensity: 0,
-      roughness: 0.14,
-      metalness: 0.42,
+      roughness: 0.06,
+      metalness: 0.18,
+      ior: 1.52,
+      reflectivity: 0.95,
+      clearcoat: 1.0,
+      clearcoatRoughness: 0.04,
+      envMapIntensity: 1.9,
     })
   );
   warmWindowMat.userData.noMicroDetail = true;
@@ -3729,7 +3748,17 @@ export function buildPlaceSlice(
         localGeometries,
         localMaterials
       );
-      const suvM = trackMat(new THREE.MeshStandardMaterial({ color: '#c44b38', roughness: 0.45 }));
+      const suvM = trackMat(
+        new THREE.MeshPhysicalMaterial({
+          color: '#c44b38',
+          roughness: 0.24,
+          metalness: 0.22,
+          ior: 1.52,
+          clearcoat: 0.92,
+          clearcoatRoughness: 0.08,
+          envMapIntensity: 1.6,
+        })
+      );
       const roofM = trackMat(new THREE.MeshStandardMaterial({ color: '#edeae0', roughness: 0.55 }));
       const tireM = trackMat(new THREE.MeshStandardMaterial({ color: '#1b1d20', roughness: 0.9 }));
       root.add(
@@ -4190,11 +4219,17 @@ export function buildPlaceSlice(
       skyStrut.rotation.y = -0.68;
       skyStrut.rotation.z = 0.42;
       const railGlassM = trackMat(
-        new THREE.MeshStandardMaterial({
+        new THREE.MeshPhysicalMaterial({
           color: '#a8e3ee',
           transparent: true,
           opacity: 0.48,
-          roughness: 0.16,
+          roughness: 0.05,
+          metalness: 0.12,
+          ior: 1.52,
+          reflectivity: 0.95,
+          clearcoat: 1.0,
+          clearcoatRoughness: 0.03,
+          envMapIntensity: 1.85,
         })
       );
       const skyRail = new THREE.Mesh(shared.boxGeo, railGlassM);
@@ -4356,11 +4391,28 @@ export function buildPlaceSlice(
         new THREE.MeshStandardMaterial({ color: '#be5b37', roughness: 0.74 })
       );
       const copperDomeM = trackMat(
-        new THREE.MeshStandardMaterial({ color: '#6b9a84', roughness: 0.44, metalness: 0.38 })
+        new THREE.MeshPhysicalMaterial({
+          color: '#6b9a84',
+          roughness: 0.36,
+          metalness: 0.56,
+          clearcoat: 0.24,
+          clearcoatRoughness: 0.26,
+          envMapIntensity: 1.55,
+        })
       );
       const poolWaterM = trackMat(
-        new THREE.MeshStandardMaterial({ color: '#2b9cb0', roughness: 0.22, metalness: 0.2 })
+        new THREE.MeshPhysicalMaterial({
+          color: '#2b9cb0',
+          roughness: 0.05,
+          metalness: 0.18,
+          ior: 1.333,
+          reflectivity: 0.92,
+          clearcoat: 1.0,
+          clearcoatRoughness: 0.03,
+          envMapIntensity: 1.85,
+        })
       );
+      poolWaterM.userData.noMicroDetail = true;
       const baseZ = -0.58;
       const by = hFn(0, baseZ);
 
@@ -4472,7 +4524,14 @@ export function buildPlaceSlice(
       rostrum.scale.set(0.048, 0.08, 0.048);
       rostrum.position.set(0, rostrumY + 0.04, -0.26);
       const bronzeM = trackMat(
-        new THREE.MeshStandardMaterial({ color: '#5c4632', roughness: 0.36, metalness: 0.72 })
+        new THREE.MeshPhysicalMaterial({
+          color: '#5c4632',
+          roughness: 0.28,
+          metalness: 0.78,
+          clearcoat: 0.28,
+          clearcoatRoughness: 0.22,
+          envMapIntensity: 1.65,
+        })
       );
       const madibaTorso = new THREE.Mesh(shared.cylinderGeo, bronzeM);
       madibaTorso.scale.set(0.014, 0.052, 0.01);
@@ -4854,10 +4913,23 @@ export function buildPlaceSlice(
         new THREE.MeshStandardMaterial({ color: '#453526', roughness: 0.86 })
       );
       const domeM = trackMat(
-        new THREE.MeshStandardMaterial({ color: '#8ac9c9', roughness: 0.4, metalness: 0.35 })
+        new THREE.MeshPhysicalMaterial({
+          color: '#8ac9c9',
+          roughness: 0.34,
+          metalness: 0.52,
+          clearcoat: 0.25,
+          clearcoatRoughness: 0.24,
+          envMapIntensity: 1.55,
+        })
       );
       const slideM = trackMat(
-        new THREE.MeshStandardMaterial({ color: '#ebae28', roughness: 0.36 })
+        new THREE.MeshPhysicalMaterial({
+          color: '#ebae28',
+          roughness: 0.22,
+          clearcoat: 0.85,
+          clearcoatRoughness: 0.12,
+          envMapIntensity: 1.4,
+        })
       );
       const goldM = trackGlowMat('#ffd56b', '#e8a82e', 0.45);
       const ivoryM = trackMat(
@@ -5337,10 +5409,24 @@ export function buildPlaceSlice(
         new THREE.MeshStandardMaterial({ color: '#3b3e44', roughness: 0.5, metalness: 0.65 })
       );
       const carRedM = trackMat(
-        new THREE.MeshStandardMaterial({ color: '#d64536', roughness: 0.45 })
+        new THREE.MeshPhysicalMaterial({
+          color: '#d64536',
+          roughness: 0.22,
+          metalness: 0.2,
+          clearcoat: 0.9,
+          clearcoatRoughness: 0.08,
+          envMapIntensity: 1.55,
+        })
       );
       const carBlueM = trackMat(
-        new THREE.MeshStandardMaterial({ color: '#2b6cb0', roughness: 0.45 })
+        new THREE.MeshPhysicalMaterial({
+          color: '#2b6cb0',
+          roughness: 0.22,
+          metalness: 0.2,
+          clearcoat: 0.9,
+          clearcoatRoughness: 0.08,
+          envMapIntensity: 1.55,
+        })
       );
 
       // Upright sculpted sandstone buttress ribs embedded cleanly into the front cliffs (clear of cableway)
@@ -5393,12 +5479,20 @@ export function buildPlaceSlice(
       const damWall = new THREE.Mesh(shared.cylinderGeo, cairnM);
       damWall.scale.set(0.16, 0.025, 0.16);
       damWall.position.set(0.18, hFn(0.18, -0.45) + 0.012, -0.45);
-      const damTarn = new THREE.Mesh(
-        shared.cylinderGeo,
-        trackMat(
-          new THREE.MeshStandardMaterial({ color: '#2b7a94', roughness: 0.22, metalness: 0.18 })
-        )
+      const damTarnMat = trackMat(
+        new THREE.MeshPhysicalMaterial({
+          color: '#2b7a94',
+          roughness: 0.05,
+          metalness: 0.18,
+          ior: 1.333,
+          reflectivity: 0.92,
+          clearcoat: 1.0,
+          clearcoatRoughness: 0.03,
+          envMapIntensity: 1.85,
+        })
       );
+      damTarnMat.userData.noMicroDetail = true;
+      const damTarn = new THREE.Mesh(shared.cylinderGeo, damTarnMat);
       damTarn.scale.set(0.14, 0.028, 0.14);
       damTarn.position.set(0.18, hFn(0.18, -0.45) + 0.014, -0.45);
       root.add(cairnBase, cairnCap, damWall, damTarn);
@@ -6088,6 +6182,28 @@ export function buildPlaceSlice(
     const mat = localMaterials[i];
     if (mat instanceof THREE.MeshStandardMaterial) {
       patchPlacesVolumetricFog(mat, shared.env);
+
+      // Calibrate IBL reflections & subtle brushed normals by physical material class
+      // so glass/metal catch vivid sky reflections while matte stone keeps deep contrast.
+      const isMatte = mat.roughness >= 0.7 && mat.metalness <= 0.15;
+      const isMetal = mat.metalness >= 0.36;
+      if (!mat.userData?.noMicroDetail) {
+        if (isMetal) {
+          mat.envMapIntensity = Math.max(mat.envMapIntensity, 1.55);
+          if (!mat.map && !mat.normalMap && mat.roughness >= 0.22 && normalMapsActive()) {
+            mat.roughnessMap = getBrushedRoughnessTexture();
+            mat.normalMap = getBrushedNormalTexture();
+            mat.normalScale = new THREE.Vector2(0.55, 0.55);
+          }
+        } else if (mat.roughness < 0.3) {
+          mat.envMapIntensity = Math.max(mat.envMapIntensity, 1.45);
+        } else if (isMatte) {
+          mat.envMapIntensity = Math.min(mat.envMapIntensity, 0.42);
+        } else {
+          mat.envMapIntensity = Math.max(mat.envMapIntensity, 0.72);
+        }
+      }
+
       if (
         !mat.userData?.noMicroDetail &&
         !mat.userData?.windy &&
@@ -6095,7 +6211,11 @@ export function buildPlaceSlice(
         mat.opacity >= 1 &&
         !mat.map
       ) {
-        applyMicroDetail(mat, { scale: 4.2, albedo: 0.22, roughness: 0.38, bump: 0.14 });
+        if (isMatte) {
+          applyMicroDetail(mat, { scale: 4.4, albedo: 0.24, roughness: 0.44, bump: 0.18 });
+        } else {
+          applyMicroDetail(mat, { scale: 4.0, albedo: 0.16, roughness: 0.32, bump: 0.12 });
+        }
       }
     }
   }

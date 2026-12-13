@@ -288,16 +288,16 @@ export function MSteel(
   const colHex = tmpColor.set(c).getHexString();
   const key = `steel_${colHex}_${r.toFixed(2)}_${m.toFixed(2)}`;
   if (matCache[key]) return matCache[key];
-  // Stronger specular than the earlier pass: steel reads as a true polished
-  // metal, with tangent-space normals for the swept strokes.
-  const mat = new THREE.MeshStandardMaterial({
+  // Anisotropic brushed metal with crisp physical reflections & fine normal grain.
+  const mat = new THREE.MeshPhysicalMaterial({
     color: c,
     roughness: r,
     metalness: m,
-    envMapIntensity: 1.35,
+    anisotropy: 0.62,
+    envMapIntensity: 1.65,
     roughnessMap: getBrushedRoughnessTexture(),
     normalMap: getBrushedNormalTexture(),
-    normalScale: new THREE.Vector2(2.5, 2.5),
+    normalScale: new THREE.Vector2(1.25, 1.25),
   });
   return cacheMat(key, mat);
 }
@@ -336,19 +336,20 @@ export function MGlass(
   const bodyColor = new THREE.Color(c).multiplyScalar(0.72);
   const mat = new THREE.MeshPhysicalMaterial({
     color: bodyColor,
-    roughness: Math.min(r, 0.09),
+    roughness: Math.min(r, 0.08),
     metalness: m,
-    envMapIntensity: 1.7,
+    envMapIntensity: 1.85,
     // Transmission handles the see-through look; plain alpha blending would
     // sort badly against the miniature plinth and the rain/dissolve layers.
     transparent: !refractive,
     opacity: refractive ? 1 : opacity,
     depthWrite: true,
     transmission: refractive ? THREE.MathUtils.clamp(0.55 + (1 - opacity) * 0.5, 0, 0.95) : 0,
-    ior: 1.46,
+    ior: 1.52,
+    reflectivity: 0.95,
     thickness: 0.18,
-    clearcoat: 0.85,
-    clearcoatRoughness: 0.04,
+    clearcoat: 1.0,
+    clearcoatRoughness: 0.03,
   });
   return cacheMat(key, mat) as THREE.MeshPhysicalMaterial;
 }
@@ -453,14 +454,18 @@ export function windowPaneMaterial(
     seed: 4001 + v,
     chance: 0.45,
   });
-  const mat = new THREE.MeshStandardMaterial({
+  const mat = new THREE.MeshPhysicalMaterial({
     map: facade.map,
     emissive: '#ffffff',
     emissiveMap: facade.emissiveMap,
     emissiveIntensity: 0.45,
-    roughness: 0.32,
-    metalness: 0.2,
-    envMapIntensity: 1.6,
+    roughness: 0.18,
+    metalness: 0.22,
+    ior: 1.52,
+    reflectivity: 0.92,
+    clearcoat: 0.92,
+    clearcoatRoughness: 0.04,
+    envMapIntensity: 1.85,
   });
   // Softer than a full tower facade: a single pane should read as a warm room,
   // not a beacon competing with the streetlamps.
@@ -518,14 +523,33 @@ export function boostBuiltVibrancy(root: THREE.Object3D): void {
 }
 
 export function MPatina(c: THREE.ColorRepresentation): THREE.MeshStandardMaterial {
-  return M(c, 0.58, 0.42);
+  const surface = conditionSurfaceColour(c);
+  const colHex = tmpColor.set(surface).getHexString();
+  const key = `patina_${colHex}`;
+  if (matCache[key]) return matCache[key];
+  const mat = new THREE.MeshPhysicalMaterial({
+    color: surface,
+    roughness: 0.46,
+    metalness: 0.56,
+    clearcoat: 0.18,
+    clearcoatRoughness: 0.3,
+    envMapIntensity: 1.48,
+    ...surfaceDetail('stone', 0.015),
+  });
+  return cacheMat(key, mat);
 }
 
 export function M(c: THREE.ColorRepresentation, r = 0.7, m = 0): THREE.MeshStandardMaterial {
   const colHex = tmpColor.set(c).getHexString();
   const key = `m_${colHex}_${r.toFixed(2)}_${m.toFixed(2)}`;
   if (matCache[key]) return matCache[key];
-  const mat = new THREE.MeshStandardMaterial({ color: c, roughness: r, metalness: m });
+  const envMapIntensity = m > 0.4 ? 1.55 : r < 0.35 ? 1.15 : 0.45;
+  const mat = new THREE.MeshStandardMaterial({
+    color: c,
+    roughness: r,
+    metalness: m,
+    envMapIntensity,
+  });
   const finalMat = r <= 0.16 && m >= 0.1 ? waterize(mat) : mat;
   return cacheMat(key, finalMat);
 }
@@ -661,6 +685,7 @@ export function MWater(
     color: c,
     roughness: r,
     metalness: m,
+    envMapIntensity: 1.6,
     transparent: opacity < 1,
     opacity,
   });
@@ -739,9 +764,9 @@ export function G(c: THREE.ColorRepresentation, intensity = 1): THREE.MeshStanda
     color: new THREE.Color(c).multiplyScalar(0.78),
     emissive: c,
     emissiveIntensity: 0.15,
-    roughness: 0.3,
-    metalness: 0.12,
-    envMapIntensity: 1.45,
+    roughness: 0.24,
+    metalness: 0.14,
+    envMapIntensity: 1.6,
   });
   mat.userData.i = intensity;
   mat.userData.sharedResource = true;

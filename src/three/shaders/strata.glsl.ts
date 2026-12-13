@@ -36,6 +36,34 @@ uniform float uWT;
 ${SEASON_UNIFORMS_GLSL}
 ${SEASON_MORPH_GLSL}
 ${NOISE_GLSL}
+
+float plStrataRelief(float horizCoord, float posY, float topY, float span, vec2 xz) {
+  float depthBelow = max(0.0, topY - posY);
+  float layerT = clamp(depthBelow / span, 0.0, 1.0);
+  float warp = (clNoise2(vec2(horizCoord * 1.4, posY * 1.6)) - 0.5) * 0.20
+             + (clNoise2(vec2(xz.x * 0.5 + xz.y * 0.35, posY * 0.7)) - 0.5) * 0.10;
+  float layer = clamp(layerT + warp, 0.0, 1.0);
+  // Sedimentary shelves + recessed horizon contact seams + vertical cleavage fissures.
+  float lamination = sin(
+    layer * 148.0 + horizCoord * 2.4
+    + clNoise2(vec2(horizCoord * 2.6, posY * 3.4)) * 3.4
+  ) * 0.042;
+  float shelfStep = smoothstep(0.40, 0.47, layer) * 0.06
+                  + smoothstep(0.63, 0.70, layer) * 0.055;
+  float contact = (1.0 - smoothstep(0.0, 0.020, abs(layer - 0.175)))
+                + (1.0 - smoothstep(0.0, 0.020, abs(layer - 0.44)))
+                + (1.0 - smoothstep(0.0, 0.020, abs(layer - 0.66)));
+  float fissure = smoothstep(0.88, 0.99, clNoise2(vec2(horizCoord * 6.4 + posY * 1.4, posY * 2.5)));
+  float pebbles = smoothstep(0.66, 0.90, clNoise2(vec2(horizCoord * 16.0, posY * 20.0)));
+  return lamination + shelfStep - contact * 0.075 - fissure * 0.11 + pebbles * 0.035;
+}
+
+float plTopRelief(vec2 xz) {
+  float broad = clNoise2(xz * 3.8);
+  float fine = clNoise2(xz * 18.5);
+  float micro = clNoise2(xz * 44.0);
+  return broad * 0.14 + fine * 0.042 + micro * 0.014;
+}
 `;
 
 /**
@@ -163,6 +191,45 @@ export const STRATA_COLOR_FRAGMENT = /* glsl */ `
 }
 `;
 
+export const STRATA_NORMAL_FRAGMENT = /* glsl */ `
+#include <normal_fragment_maps>
+{
+  float verticalFace = 1.0 - abs(vPlaceNorm.y);
+  float atSliceEdge = step(1.42, max(abs(vPlacePos.x), abs(vPlacePos.z)));
+  float isCutWall = smoothstep(0.45, 0.82, verticalFace) * atSliceEdge;
+
+  if (isCutWall > 0.5) {
+    vec3 horizAxis = abs(vPlaceNorm.x) > abs(vPlaceNorm.z) ? vec3(0.0, 0.0, 1.0) : vec3(1.0, 0.0, 0.0);
+    float horizCoord = abs(vPlaceNorm.x) > abs(vPlaceNorm.z) ? vPlacePos.z : vPlacePos.x;
+    float baseY = -0.55;
+    float span = max(0.5, vTopY - baseY);
+    float eps = 0.008;
+
+    float h0 = plStrataRelief(horizCoord, vPlacePos.y, vTopY, span, vPlacePos.xz);
+    float hx = plStrataRelief(horizCoord + eps, vPlacePos.y, vTopY, span, vPlacePos.xz + horizAxis.xz * eps);
+    float hy = plStrataRelief(horizCoord, vPlacePos.y + eps, vTopY, span, vPlacePos.xz);
+
+    vec3 worldGrad = horizAxis * ((hx - h0) / eps) + vec3(0.0, (hy - h0) / eps, 0.0);
+    float gLen = length(worldGrad);
+    worldGrad = worldGrad / (1.0 + 0.35 * gLen);
+    normal = normalize(normal - (viewMatrix * vec4(worldGrad, 0.0)).xyz * 0.068);
+  } else {
+    float eps = 0.012;
+    float h0 = plTopRelief(vPlacePos.xz);
+    float hx = plTopRelief(vPlacePos.xz + vec2(eps, 0.0));
+    float hz = plTopRelief(vPlacePos.xz + vec2(0.0, eps));
+    float puddle = smoothstep(0.46, 0.72, clNoise2(vPlacePos.xz * 3.2))
+                 * smoothstep(0.85, 0.98, vPlaceNorm.y);
+    // Rainwater puddles pond flat, flattening soil grain to mirror-like reflection planes.
+    float reliefWeight = 0.055 * (1.0 - clamp(uRN * (0.45 + 0.55 * puddle), 0.0, 0.94));
+    vec3 worldGrad = vec3((hx - h0) / eps, 0.0, (hz - h0) / eps);
+    float gLen = length(worldGrad);
+    worldGrad = worldGrad / (1.0 + 0.25 * gLen);
+    normal = normalize(normal - (viewMatrix * vec4(worldGrad, 0.0)).xyz * reliefWeight);
+  }
+}
+`;
+
 export const STRATA_ROUGHNESS_FRAGMENT = /* glsl */ `
 #include <roughnessmap_fragment>
 {
@@ -171,11 +238,25 @@ export const STRATA_ROUGHNESS_FRAGMENT = /* glsl */ `
   float isCutWall = smoothstep(0.45, 0.82, verticalFace) * atSliceEdge;
 
   if (isCutWall > 0.5) {
-    roughnessFactor = mix(roughnessFactor, 0.94, 0.55);
+    float horizCoord = abs(vPlaceNorm.x) > abs(vPlaceNorm.z) ? vPlacePos.z : vPlacePos.x;
+    float span = max(0.5, vTopY + 0.55);
+    float depthBelow = max(0.0, vTopY - vPlacePos.y);
+    float layerT = clamp(depthBelow / span, 0.0, 1.0);
+    float warp = (clNoise2(vec2(horizCoord * 1.4, vPlacePos.y * 1.6)) - 0.5) * 0.20;
+    float layer = clamp(layerT + warp, 0.0, 1.0);
+    float quartz = smoothstep(0.90, 0.99, 0.5 + 0.5 * sin(
+      layer * 90.0 + clNoise2(vec2(horizCoord * 3.0, vPlacePos.y * 2.5)) * 3.4
+    ));
+    // Compact lower bedrock & damp shale read slightly satin; upper sand stays chalk-matte.
+    float baseRough = mix(0.95, 0.78, smoothstep(0.55, 0.92, layer));
+    float mineralRough = mix(baseRough, 0.44, quartz * 0.65);
+    roughnessFactor = mix(roughnessFactor, mineralRough, 0.72);
   } else {
+    float grain = clNoise2(vPlacePos.xz * 18.5);
     float puddle = smoothstep(0.46, 0.72, clNoise2(vPlacePos.xz * 3.2))
                  * smoothstep(0.85, 0.98, vPlaceNorm.y);
-    roughnessFactor = mix(roughnessFactor, 0.20, uRN * (0.45 + 0.55 * puddle));
+    float dryVar = clamp(roughnessFactor * (0.90 + 0.16 * grain), 0.62, 0.98);
+    roughnessFactor = mix(dryVar, 0.06, clamp(uRN * (0.45 + 0.55 * puddle), 0.0, 0.94));
   }
 }
 `;

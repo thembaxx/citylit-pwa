@@ -692,17 +692,26 @@ return h;
 vec2 q=vW.xz;float t=uWT;float e=.075;
 float h=wHeight(q,t),hx=wHeight(q+vec2(e,0.),t),hy=wHeight(q+vec2(0.,e),t);
 float rSplash=uRN>0.05?wRainRing(q,t)*uRN*0.14:0.0;
-vec3 dev=vec3(-(hx-h)/e+rSplash,0.,-(hy-h)/e+rSplash)*.07;
+vec3 dev=vec3(-(hx-h)/e+rSplash,0.,-(hy-h)/e+rSplash)*.082;
 normal=normalize(normal+(viewMatrix*vec4(dev,0.)).xyz);
 }`
       )
       .replace(
         '#include <opaque_fragment>',
         `{
-vec2 q=vW.xz;float t=uWT;float h=wHeight(q,t);
-float fr=pow(1.-max(dot(normalize(vViewPosition),normal),0.),3.2);
-vec3 skyWash=mix(uSky*1.1,vec3(1.,.68,.38),uHorW*.48);
-outgoingLight=mix(outgoingLight,skyWash,fr*.62);
+vec2 q=vW.xz;float t=uWT;float h=wHeight(q,t);float e=.075;
+float hx=wHeight(q+vec2(e,0.),t),hy=wHeight(q+vec2(0.,e),t);
+float rSplash=uRN>0.05?wRainRing(q,t)*uRN*0.14:0.0;
+vec3 wWaterN=normalize(vec3(-(hx-h)/e*0.115+rSplash*0.09,1.0,-(hy-h)/e*0.115+rSplash*0.09));
+vec3 wV=normalize(cameraPosition-vW);
+vec3 wR=reflect(-wV,wWaterN);
+float nDotV=clamp(dot(normalize(vViewPosition),normal),0.,1.);
+float fr=0.02+0.98*pow(1.-nDotV,5.0);
+vec3 zenithWash=mix(vec3(.04,.09,.22),vec3(.24,.54,.88),uSI);
+vec3 horWash=mix(uSky*1.12,vec3(1.,.66,.34),uHorW*.62);
+vec3 skyWash=mix(horWash,zenithWash,pow(clamp(wR.y,0.,1.),.52));
+skyWash*=smoothstep(-.12,.10,wR.y)*.76+.24;
+outgoingLight=mix(outgoingLight,skyWash,clamp(fr*.78,0.,.88));
 // Subsurface dual-layer sunlit caustics strongest in turquoise shallows near shore
 float rEdge=max(abs(vW.x),abs(vW.z));
 float shallowMask=smoothstep(0.14,0.48,diffuseColor.g)*smoothstep(7.4,2.4,rEdge);
@@ -723,7 +732,7 @@ if(uRN>0.05){
 }
 float glint=pow(wNoise(q*7.+vec2(t*1.4,-t*1.1)),16.);
 vec3 glintCol=mix(vec3(1.,.96,.84),vec3(1.,.74,.36),uHorW*.72);
-outgoingLight+=glintCol*glint*(.85+.45*uHorW)*uSI;
+outgoingLight+=glintCol*glint*(.88+.52*uHorW)*uSI;
 // Night moonlight silver sparkle across gentle wave crests
 float moonVis=smoothstep(0.38,0.04,uSI)*(1.0-uRN*0.7);
 if(moonVis>0.01){
@@ -735,7 +744,7 @@ if(moonVis>0.01){
       );
     applyDissolveToShader(shader);
   };
-  mat.customProgramCacheKey = () => `water_v8_${flowXG}_${flowZG}_${flowSpeedG}`;
+  mat.customProgramCacheKey = () => `water_v9_${flowXG}_${flowZG}_${flowSpeedG}`;
   return mat;
 }
 
@@ -1016,11 +1025,19 @@ float wpMask(vec2 p,float r){
 }`
       )
       .replace(
+        '#include <normal_fragment_maps>',
+        `#include <normal_fragment_maps>
+{
+  float pd=wpMask(vWD.xz,uPuddleRain)*step(0.08,vWD.y);
+  normal=normalize(mix(normal,nonPerturbedNormal,pd*0.92));
+}`
+      )
+      .replace(
         '#include <roughnessmap_fragment>',
         `#include <roughnessmap_fragment>
 {
   float pd=wpMask(vWD.xz,uPuddleRain)*step(0.08,vWD.y);
-  roughnessFactor=mix(roughnessFactor,0.045,pd*0.92);
+  roughnessFactor=mix(roughnessFactor,0.035,pd*0.95);
 }`
       )
       .replace(
@@ -1028,12 +1045,12 @@ float wpMask(vec2 p,float r){
         `#include <color_fragment>
 {
   float pd=wpMask(vWD.xz,uPuddleRain)*step(0.08,vWD.y);
-  diffuseColor.rgb*=1.0-0.22*pd;
+  diffuseColor.rgb*=1.0-0.25*pd;
 }`
       );
     applyDissolveToShader(shader, mat);
   };
-  mat.customProgramCacheKey = () => 'wet_puddle_v1';
+  mat.customProgramCacheKey = () => 'wet_puddle_v2';
   return mat;
 }
 

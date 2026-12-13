@@ -80,11 +80,12 @@ function getVehiclePaintMat(col: string): THREE.MeshPhysicalMaterial {
   if (!mat) {
     mat = new THREE.MeshPhysicalMaterial({
       color: col,
-      roughness: 0.28,
-      metalness: 0.24,
-      clearcoat: 0.85,
-      clearcoatRoughness: 0.12,
-      envMapIntensity: 1.35,
+      roughness: 0.22,
+      metalness: 0.26,
+      ior: 1.52,
+      clearcoat: 0.92,
+      clearcoatRoughness: 0.08,
+      envMapIntensity: 1.65,
     });
     mat.userData.sharedResource = true;
     vehiclePaintCache.set(col, mat);
@@ -97,11 +98,13 @@ function getVehicleGlassMat(): THREE.MeshPhysicalMaterial {
   if (!sharedVehicleGlassMat) {
     sharedVehicleGlassMat = new THREE.MeshPhysicalMaterial({
       color: '#16202c',
-      roughness: 0.08,
-      metalness: 0.42,
-      clearcoat: 0.9,
-      clearcoatRoughness: 0.06,
-      envMapIntensity: 1.6,
+      roughness: 0.05,
+      metalness: 0.22,
+      ior: 1.52,
+      reflectivity: 0.95,
+      clearcoat: 1.0,
+      clearcoatRoughness: 0.03,
+      envMapIntensity: 1.9,
     });
     sharedVehicleGlassMat.userData.sharedResource = true;
   }
