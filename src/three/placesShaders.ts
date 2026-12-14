@@ -41,6 +41,7 @@ export interface PlacesShaderEnvironment {
   windStrength: { value: number };
   pixelRatio: { value: number };
   activeSliceIndex: { value: number };
+  waterLevel: { value: number };
 }
 
 export function createPlacesShaderEnv(): PlacesShaderEnvironment {
@@ -60,6 +61,7 @@ export function createPlacesShaderEnv(): PlacesShaderEnvironment {
     windStrength: { value: 0.65 },
     pixelRatio: { value: 1.0 },
     activeSliceIndex: { value: 0 },
+    waterLevel: { value: -10.0 },
   };
 }
 
@@ -91,49 +93,58 @@ export function patchPlacesVolumetricFog<T extends THREE.Material>(
   if ('fog' in matWithFog) {
     matWithFog.fog = false;
   }
+  const prevCompile = Object.hasOwn(mat, 'onBeforeCompile') ? mat.onBeforeCompile : undefined;
   const prevKey = mat.customProgramCacheKey?.() ?? 'std';
-  mat.customProgramCacheKey = () => `${prevKey}_places_vfog_v2_dissolve`;
-  mat.onBeforeCompile = (shader) => {
+  mat.customProgramCacheKey = () => `${prevKey}_places_vfog_v3_chain`;
+  mat.onBeforeCompile = function (shader, renderer) {
+    if (prevCompile) {
+      prevCompile.call(this, shader, renderer);
+    }
     bindVolumetricFogUniforms(shader.uniforms, env);
     // Places materials bypass the prototype dissolve hook, so bind the shared
     // cut plane here to get the same model-switch wipe as the landmark stage.
     shader.uniforms.uDY = WU.dy;
 
-    shader.vertexShader = shader.vertexShader
-      .replace(
-        '#include <common>',
-        `#include <common>
+    if (!shader.vertexShader.includes('vVolFogWPos')) {
+      shader.vertexShader = shader.vertexShader
+        .replace(
+          '#include <common>',
+          `#include <common>
 varying vec3 vVolFogWPos;`
-      )
-      .replace(
-        '#include <project_vertex>',
-        `#include <project_vertex>
+        )
+        .replace(
+          '#include <project_vertex>',
+          `#include <project_vertex>
 vec4 plFogWp = vec4(transformed, 1.0);
 #ifdef USE_INSTANCING
   plFogWp = instanceMatrix * plFogWp;
 #endif
 plFogWp = modelMatrix * plFogWp;
 vVolFogWPos = plFogWp.xyz;`
-      );
+        );
+    }
 
-    shader.fragmentShader = shader.fragmentShader
-      .replace(
-        '#include <common>',
-        `#include <common>
+    const hasDYUniform = /\buDY\b/.test(shader.fragmentShader);
+    const hasDYDiscard = shader.fragmentShader.includes('vWD.y>uDY');
+    shader.fragmentShader = shader.fragmentShader.replace(
+      '#include <common>',
+      `#include <common>
 varying vec3 vVolFogWPos;
-uniform float uDY;
+${hasDYUniform ? '' : 'uniform float uDY;'}
 ${PLACES_VOLUMETRIC_FOG_GLSL}`
-      )
-      .replace(
+    );
+    if (!hasDYDiscard) {
+      shader.fragmentShader = shader.fragmentShader.replace(
         '#include <alphatest_fragment>',
         `#include <alphatest_fragment>
 if (uDY < 90.0 && vVolFogWPos.y > uDY && dot(vVolFogWPos.xz, vVolFogWPos.xz) < 110.0 && vVolFogWPos.y < 14.0) discard;`
-      )
-      .replace(
-        '#include <tonemapping_fragment>',
-        `gl_FragColor.rgb = plApplyVolumetricFog(gl_FragColor.rgb, vVolFogWPos);
-#include <tonemapping_fragment>`
       );
+    }
+    shader.fragmentShader = shader.fragmentShader.replace(
+      '#include <tonemapping_fragment>',
+      `gl_FragColor.rgb = plApplyVolumetricFog(gl_FragColor.rgb, vVolFogWPos);
+#include <tonemapping_fragment>`
+    );
   };
   return mat;
 }
@@ -160,6 +171,7 @@ export function createStrataTerrainMaterial(
     shader.uniforms.uRN = WU.rain;
     shader.uniforms.uWT = WU.t;
     shader.uniforms.uDY = WU.dy;
+    shader.uniforms.uWaterY = env.waterLevel;
     shader.uniforms.uSeasonF = WU.season;
     shader.uniforms.uSeasonAutumn = WU.seasonAutumn;
     shader.uniforms.uSeasonSpring = WU.seasonSpring;
@@ -190,7 +202,7 @@ if (uDY < 90.0 && vPlacePos.y > uDY && dot(vPlacePos.xz, vPlacePos.xz) < 110.0 &
       );
   };
 
-  mat.customProgramCacheKey = () => 'places_strata_world_v6_normals';
+  mat.customProgramCacheKey = () => 'places_strata_world_v7_cliff_shore';
   return mat;
 }
 

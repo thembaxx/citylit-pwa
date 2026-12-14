@@ -30,6 +30,11 @@ import { applyMicroDetail } from './detailPass';
 import {
   getBrushedNormalTexture,
   getBrushedRoughnessTexture,
+  getStoneBumpTexture,
+  getStoneNormalTexture,
+  getSurfaceRoughnessTexture,
+  getWoodBumpTexture,
+  getWoodNormalTexture,
   grassWindy,
   normalMapsActive,
   windy,
@@ -809,7 +814,15 @@ function addInstancedTrees(
   matsToDispose: THREE.Material[]
 ): THREE.InstancedMesh | null {
   if (trees.length === 0) return null;
-  const barkMat = new THREE.MeshStandardMaterial({ color: '#6b533e', roughness: 0.92 });
+  const barkNormal = normalMapsActive() ? getWoodNormalTexture() : null;
+  const barkMat = new THREE.MeshStandardMaterial({
+    color: '#6b533e',
+    roughness: 0.9,
+    bumpMap: getWoodBumpTexture(),
+    bumpScale: 0.028,
+    roughnessMap: getSurfaceRoughnessTexture('wood'),
+    ...(barkNormal ? { normalMap: barkNormal, normalScale: new THREE.Vector2(0.58, 0.58) } : {}),
+  });
   const leafMat = windy(
     new THREE.MeshStandardMaterial({ roughness: 0.78, metalness: 0.0, vertexColors: true }),
     'places_foliage',
@@ -1054,7 +1067,15 @@ function addInstancedRocks(
 ): void {
   if (rocks.length === 0) return;
   const normalAt = terrainNormalSink;
-  const mat = new THREE.MeshStandardMaterial({ roughness: 0.85, metalness: 0.04 });
+  const rockNormal = normalMapsActive() ? getStoneNormalTexture() : null;
+  const mat = new THREE.MeshStandardMaterial({
+    roughness: 0.84,
+    metalness: 0.04,
+    bumpMap: getStoneBumpTexture(),
+    bumpScale: 0.025,
+    roughnessMap: getSurfaceRoughnessTexture('stone'),
+    ...(rockNormal ? { normalMap: rockNormal, normalScale: new THREE.Vector2(0.55, 0.55) } : {}),
+  });
   matsToDispose.push(mat);
   const mesh = new THREE.InstancedMesh(shared.rockGeo, mat, rocks.length);
   const dummy = new THREE.Object3D();

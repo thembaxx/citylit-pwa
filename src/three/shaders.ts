@@ -290,7 +290,7 @@ function heightToRoughnessTexture(
         const i = (y * w + x) * 4;
         const height = srcData[i] / 255;
         const variation = (hash2d(x * 0.37, y * 0.53) - 0.5) * 7;
-        const v = Math.max(204, Math.min(250, Math.round(232 + (height - 0.5) * 36 + variation)));
+        const v = Math.max(190, Math.min(248, Math.round(224 + (height - 0.5) * 44 + variation)));
         dst[i] = v;
         dst[i + 1] = v;
         dst[i + 2] = v;
@@ -320,19 +320,19 @@ export function getSurfaceRoughnessTexture(kind: RoughnessKind): THREE.CanvasTex
 }
 
 export function getStoneNormalTexture(): THREE.CanvasTexture | null {
-  return heightToNormalTexture('stone', getStoneBumpTexture(), 3.4);
+  return heightToNormalTexture('stone', getStoneBumpTexture(), 3.8);
 }
 export function getPlasterNormalTexture(): THREE.CanvasTexture | null {
-  return heightToNormalTexture('plaster', getPlasterBumpTexture(), 3.0);
+  return heightToNormalTexture('plaster', getPlasterBumpTexture(), 3.2);
 }
 export function getRoofNormalTexture(): THREE.CanvasTexture | null {
-  return heightToNormalTexture('roof', getRoofBumpTexture(), 4.6);
+  return heightToNormalTexture('roof', getRoofBumpTexture(), 4.9);
 }
 export function getCanvasNormalTexture(): THREE.CanvasTexture | null {
-  return heightToNormalTexture('canvas', getCanvasBumpTexture(), 3.8);
+  return heightToNormalTexture('canvas', getCanvasBumpTexture(), 4.0);
 }
 export function getWoodNormalTexture(): THREE.CanvasTexture | null {
-  return heightToNormalTexture('wood', getWoodBumpTexture(), 3.2);
+  return heightToNormalTexture('wood', getWoodBumpTexture(), 3.6);
 }
 
 let softTextureCache: THREE.CanvasTexture | null = null;
@@ -679,7 +679,8 @@ vec2 windDrift=uWdDir*(t*(0.12+windN*0.24));
 vec2 riverDrift=RIVER_DIR*(t*RIVER_SPEED*(0.12+windN*0.10))*RIVER_ACTIVE;
 float alignWave=sin(dot(p,uWdDir)*2.75-wt*1.9)*(0.18+windN*0.16);
 float riverWave=sin(dot(p,RIVER_DIR)*2.15-t*RIVER_SPEED*1.45)*0.17*RIVER_ACTIVE;
-float h=(sin(p.x*1.9+wt*1.25)*.5+sin(p.y*1.45-wt*.95)*.42+sin((p.x+p.y)*2.6+wt*1.7)*.2+alignWave+riverWave)*chop;
+float ripple2=sin(p.x*5.8-p.y*6.3+wt*2.35)*0.075;
+float h=(sin(p.x*1.9+wt*1.25)*.5+sin(p.y*1.45-wt*.95)*.42+sin((p.x+p.y)*2.6+wt*1.7)*.2+alignWave+riverWave+ripple2)*chop;
 h+=(wFbm(p*2.1+windDrift+riverDrift+vec2(wt*.14,-wt*.10))-.5)*(.42+windN*.12);
 h+=uRN*.18*sin((p.x*11.+p.y*9.)+t*9.)*sin((p.x*5.-p.y*13.)-t*7.);
 return h;
@@ -692,7 +693,7 @@ return h;
 vec2 q=vW.xz;float t=uWT;float e=.075;
 float h=wHeight(q,t),hx=wHeight(q+vec2(e,0.),t),hy=wHeight(q+vec2(0.,e),t);
 float rSplash=uRN>0.05?wRainRing(q,t)*uRN*0.14:0.0;
-vec3 dev=vec3(-(hx-h)/e+rSplash,0.,-(hy-h)/e+rSplash)*.082;
+vec3 dev=vec3(-(hx-h)/e+rSplash,0.,-(hy-h)/e+rSplash)*.088;
 normal=normalize(normal+(viewMatrix*vec4(dev,0.)).xyz);
 }`
       )
@@ -702,16 +703,24 @@ normal=normalize(normal+(viewMatrix*vec4(dev,0.)).xyz);
 vec2 q=vW.xz;float t=uWT;float h=wHeight(q,t);float e=.075;
 float hx=wHeight(q+vec2(e,0.),t),hy=wHeight(q+vec2(0.,e),t);
 float rSplash=uRN>0.05?wRainRing(q,t)*uRN*0.14:0.0;
-vec3 wWaterN=normalize(vec3(-(hx-h)/e*0.115+rSplash*0.09,1.0,-(hy-h)/e*0.115+rSplash*0.09));
+vec3 wWaterN=normalize(vec3(-(hx-h)/e*0.125+rSplash*0.09,1.0,-(hy-h)/e*0.125+rSplash*0.09));
 vec3 wV=normalize(cameraPosition-vW);
 vec3 wR=reflect(-wV,wWaterN);
 float nDotV=clamp(dot(normalize(vViewPosition),normal),0.,1.);
 float fr=0.036+0.964*pow(1.-nDotV,3.7);
+float wReflUp=clamp(wR.y,0.,1.);
 vec3 zenithWash=mix(vec3(.04,.10,.26),vec3(.24,.56,.90),uSI);
 vec3 horWash=mix(uSky*1.16,vec3(1.,.68,.36),uHorW*.68);
-vec3 skyWash=mix(horWash,zenithWash,pow(clamp(wR.y,0.,1.),.52));
+vec3 skyWash=mix(horWash,zenithWash,pow(wReflUp,.52));
+float wReflCloud=smoothstep(0.50,0.84,wNoise(wR.xz/(wReflUp+0.25)*1.35+vec2(t*0.015,0.0)));
+skyWash=mix(skyWash,mix(horWash,vec3(0.98,0.99,1.0),0.42),wReflCloud*smoothstep(0.05,0.34,wReflUp)*0.24*uSI);
 skyWash*=smoothstep(-.12,.10,wR.y)*.76+.24;
 outgoingLight=mix(outgoingLight,skyWash,clamp(fr*.86,0.,.90));
+// Wave-crest subsurface turquoise scatter when backlit by sunlight
+vec3 wSunDir=normalize(vec3(0.45,mix(0.28,0.82,uSI),0.42));
+float wWaveCrest=smoothstep(-0.15,0.55,h);
+float wSss=pow(clamp(dot(wV,-wSunDir+wWaterN*0.45),0.,1.),3.0);
+outgoingLight+=mix(vec3(0.16,0.78,0.76),diffuseColor.rgb*vec3(0.45,1.15,1.05),0.5)*wSss*(0.28+0.72*wWaveCrest)*uSI*0.24;
 // Subsurface dual-layer sunlit caustics strongest in turquoise shallows near shore
 float rEdge=max(abs(vW.x),abs(vW.z));
 float shallowMask=smoothstep(0.14,0.48,diffuseColor.g)*smoothstep(7.4,2.4,rEdge);
@@ -744,7 +753,7 @@ if(moonVis>0.01){
       );
     applyDissolveToShader(shader);
   };
-  mat.customProgramCacheKey = () => `water_v9_${flowXG}_${flowZG}_${flowSpeedG}`;
+  mat.customProgramCacheKey = () => `water_v10_${flowXG}_${flowZG}_${flowSpeedG}`;
   return mat;
 }
 
@@ -784,16 +793,45 @@ export function cascadeize(mat: THREE.MeshStandardMaterial): THREE.MeshStandardM
     shader.fragmentShader = shader.fragmentShader
       .replace(
         '#include <common>',
-        '#include <common>\nvarying vec2 vWU;varying vec3 vWN;uniform float uWT;'
+        `#include <common>
+varying vec2 vWU;varying vec3 vWN;uniform float uWT;
+float cNoise(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);float a=fract(sin(dot(i,vec2(127.1,311.7)))*43758.5453),b=fract(sin(dot(i+vec2(1.,0.),vec2(127.1,311.7)))*43758.5453),c=fract(sin(dot(i+vec2(0.,1.),vec2(127.1,311.7)))*43758.5453),d=fract(sin(dot(i+vec2(1.,1.),vec2(127.1,311.7)))*43758.5453);return mix(mix(a,b,f.x),mix(c,d,f.x),f.y);}`
+      )
+      .replace(
+        '#include <normal_fragment_maps>',
+        `#include <normal_fragment_maps>
+{
+  float nx=sin(vWU.x*52.0+cNoise(vec2(vWU.x*8.0,vWU.y*12.0+uWT*4.2))*3.1);
+  float ny=cos(vWU.y*34.0+uWT*11.0+sin(vWU.x*22.0)*1.8);
+  normal=normalize(normal+vec3(nx*0.14,ny*0.09,0.0));
+}`
+      )
+      .replace(
+        '#include <roughnessmap_fragment>',
+        `#include <roughnessmap_fragment>
+{
+  float foamMask=smoothstep(0.42,0.88,cNoise(vec2(vWU.x*14.0,vWU.y*8.0+uWT*3.4)));
+  roughnessFactor=mix(0.10,0.34,foamMask);
+}`
       )
       .replace(
         '#include <opaque_fragment>',
-        `{float streak=sin(vWU.x*38.)*.5+.5;float flow=sin(vWU.y*24.+uWT*9.+streak*3.)*.5+.5;float mist=smoothstep(0.,.25,vWU.y)*smoothstep(1.,.72,vWU.y);outgoingLight=mix(outgoingLight,vec3(.92,.95,.96),flow*.5+.2*streak);outgoingLight+=vec3(.08,.1,.11)*(1.-mist);}
+        `{
+  float streakA=sin(vWU.x*38.0+cNoise(vec2(vWU.x*6.0,vWU.y*10.0+uWT*2.4))*2.6)*.5+.5;
+  float streakB=sin(vWU.x*76.0-uWT*1.5)*.5+.5;
+  float flow=sin(vWU.y*24.0+uWT*9.5+streakA*3.2)*.5+.5;
+  float froth=clamp(flow*0.52+streakA*0.26+streakB*0.14,0.0,1.0);
+  float crestLip=smoothstep(0.76,0.98,vWU.y);
+  float plungeMist=1.0-smoothstep(0.0,0.28,vWU.y);
+  float midCore=smoothstep(0.02,0.18,vWU.y)*smoothstep(0.98,0.82,vWU.y);
+  outgoingLight=mix(outgoingLight,vec3(0.93,0.97,1.0),froth*0.58+crestLip*0.26);
+  outgoingLight+=vec3(0.14,0.18,0.20)*plungeMist+vec3(0.06,0.08,0.09)*(1.0-midCore);
+}
 #include <opaque_fragment>`
       );
     applyDissolveToShader(shader);
   };
-  mat.customProgramCacheKey = () => 'cascade_v2';
+  mat.customProgramCacheKey = () => 'cascade_v3';
   return mat;
 }
 
@@ -819,6 +857,7 @@ export function windy(
   cacheKey = 'wind',
   opts: WindyShaderOptions = {}
 ): THREE.MeshStandardMaterial {
+  mat.userData.windy = true;
   const heightScale = (opts.heightScale ?? 1.5).toFixed(3);
   const swayScale = (opts.swayScale ?? 1.0).toFixed(3);
   const flutterScale = (opts.flutterScale ?? 1.0).toFixed(3);
@@ -826,7 +865,7 @@ export function windy(
   const trunkBase = (opts.trunkBase ?? 0.14).toFixed(3);
   const wakeScale = (opts.wakeScale ?? 0.16).toFixed(3);
   const foliageSss = opts.foliageSss ? 1 : 0;
-  const fullKey = `${cacheKey}_v5_${heightScale}_${swayScale}_${flutterScale}_${rainDroop}_${trunkBase}_${wakeScale}_${foliageSss}`;
+  const fullKey = `${cacheKey}_v6_${heightScale}_${swayScale}_${flutterScale}_${rainDroop}_${trunkBase}_${wakeScale}_${foliageSss}`;
 
   mat.onBeforeCompile = (shader) => {
     shader.uniforms.uWT = WU.t;
@@ -846,7 +885,7 @@ export function windy(
     shader.vertexShader = shader.vertexShader
       .replace(
         '#include <common>',
-        '#include <common>\nuniform float uWT,uWd,uRain,uCursorStr;uniform vec2 uWindDir;uniform vec3 uCursor;'
+        '#include <common>\nuniform float uWT,uWd,uRain,uCursorStr;uniform vec2 uWindDir;uniform vec3 uCursor;\nvarying vec3 vFolPos;'
       )
       .replace(
         '#include <begin_vertex>',
@@ -892,20 +931,45 @@ transformed.x+=wakeDir.x*cWake;
 transformed.z+=wakeDir.y*cWake;
 // Canopy & grass blade droop under rain weight.
 transformed.y-=rainFac*.042*k*${rainDroop};
+vFolPos=wp;
 }`
       );
 
     // Morph the foliage's own colour (material/vertex/instance tint) with the
-    // selected month before any lighting/SSS is applied in opaque_fragment.
+    // selected month and add subtle leaf-cluster relief + waxy roughness variation.
     shader.fragmentShader = shader.fragmentShader
       .replace(
         '#include <common>',
-        `#include <common>\n${SEASON_UNIFORMS_GLSL}\n${SEASON_MORPH_GLSL}`
+        `#include <common>\nvarying vec3 vFolPos;\nuniform float uRain;\n${SEASON_UNIFORMS_GLSL}\n${SEASON_MORPH_GLSL}`
       )
       .replace(
         '#include <color_fragment>',
         `#include <color_fragment>\n diffuseColor.rgb = clSeasonMorph(diffuseColor.rgb, 1.0);`
       );
+
+    if (shader.fragmentShader.includes('#include <normal_fragment_maps>')) {
+      shader.fragmentShader = shader.fragmentShader.replace(
+        '#include <normal_fragment_maps>',
+        `#include <normal_fragment_maps>
+{
+  vec3 lCell=vFolPos*26.0;
+  vec3 leafPerturb=vec3(sin(lCell.x+lCell.y*1.7),cos(lCell.y*1.9-lCell.z*1.3),sin(lCell.z*2.1+lCell.x*1.1));
+  normal=normalize(normal+leafPerturb*0.095);
+}`
+      );
+    }
+
+    if (shader.fragmentShader.includes('#include <roughnessmap_fragment>')) {
+      shader.fragmentShader = shader.fragmentShader.replace(
+        '#include <roughnessmap_fragment>',
+        `#include <roughnessmap_fragment>
+{
+  float leafSheen=0.5+0.5*sin(vFolPos.x*19.0+vFolPos.z*23.0+vFolPos.y*13.0);
+  float rainWetF=clamp(uRain,0.0,1.0);
+  roughnessFactor=mix(clamp(roughnessFactor*(0.84+0.28*leafSheen),0.38,0.96),0.24,rainWetF*0.65);
+}`
+      );
+    }
 
     if (
       foliageSss &&
@@ -918,10 +982,11 @@ transformed.y-=rainFac*.042*k*${rainDroop};
           '#include <opaque_fragment>',
           `{
 vec3 fView=normalize(vViewPosition);
-float backScatter=pow(clamp(-dot(fView,normal)*.5+.5,0.,1.),2.2);
-vec3 sssTint=mix(vec3(.65,.95,.42),vec3(1.0,.82,.38),uHorF*.75);
+float backScatter=pow(clamp(-dot(fView,normal)*.5+.5,0.,1.),2.0);
+float rimScatter=pow(1.0-max(dot(fView,normal),0.0),2.4);
+vec3 sssTint=mix(vec3(.62,.96,.38),vec3(1.0,.82,.38),uHorF*.75);
 outgoingLight*=mix(vec3(.96,1.0,.94),vec3(1.05,.97,.89),uSeasonF);
-outgoingLight+=sssTint*backScatter*(.08*uSunF+.18*uHorF);
+outgoingLight+=sssTint*(backScatter*0.11+rimScatter*0.08)*(uSunF+1.65*uHorF);
 }
 #include <opaque_fragment>`
         );
@@ -1071,6 +1136,9 @@ export function interiorParallaxShader(
     shader.uniforms.uWinGrid = { value: new THREE.Vector2(cVal, rVal) };
     shader.uniforms.uWinLit = WU.lit;
     shader.uniforms.uWinRamp = ramp ?? { value: 1 };
+    shader.uniforms.uWinSun = WU.sun;
+    shader.uniforms.uWinHor = WU.sunHor;
+    shader.uniforms.uWinSky = WU.sky;
     shader.vertexShader = shader.vertexShader
       .replace(
         '#include <common>',
@@ -1088,20 +1156,54 @@ vWinWorldPos=(modelMatrix*vec4(transformed,1.)).xyz;
 vWinWorldNorm=normalize(mat3(modelMatrix)*objectNormal);
 #endif`
       );
-    shader.fragmentShader = shader.fragmentShader
-      .replace(
-        '#include <common>',
-        `#include <common>
+    shader.fragmentShader = shader.fragmentShader.replace(
+      '#include <common>',
+      `#include <common>
 varying vec2 vWinUv;
 varying vec3 vWinWorldPos;
 varying vec3 vWinWorldNorm;
 uniform vec2 uWinGrid;
 uniform float uWinLit;
-uniform float uWinRamp;`
-      )
-      .replace(
-        '#include <emissivemap_fragment>',
-        `#include <emissivemap_fragment>
+uniform float uWinRamp;
+uniform float uWinSun;
+uniform float uWinHor;
+uniform vec3 uWinSky;`
+    );
+
+    if (shader.fragmentShader.includes('#include <normal_fragment_maps>')) {
+      shader.fragmentShader = shader.fragmentShader.replace(
+        '#include <normal_fragment_maps>',
+        `#include <normal_fragment_maps>
+{
+  vec2 cUv=fract(vWinUv*uWinGrid)-0.5;
+  float pMask=smoothstep(0.36,0.31,abs(cUv.x))*smoothstep(0.39,0.34,abs(cUv.y));
+  normal=normalize(mix(normal,nonPerturbedNormal,pMask*0.86));
+  float bx=smoothstep(0.28,0.37,abs(cUv.x))*smoothstep(0.45,0.35,abs(cUv.x))*sign(cUv.x);
+  float by=smoothstep(0.31,0.40,abs(cUv.y))*smoothstep(0.47,0.38,abs(cUv.y))*sign(cUv.y);
+  vec3 upA=abs(vWinWorldNorm.y)>0.92?vec3(0.,0.,1.):vec3(0.,1.,0.);
+  vec3 rA=normalize(cross(upA,normalize(vWinWorldNorm)));
+  vec3 uA=normalize(cross(normalize(vWinWorldNorm),rA));
+  vec3 sashWorld=rA*bx+uA*by;
+  normal=normalize(normal+(viewMatrix*vec4(sashWorld,0.)).xyz*0.18);
+}`
+      );
+    }
+
+    if (shader.fragmentShader.includes('#include <roughnessmap_fragment>')) {
+      shader.fragmentShader = shader.fragmentShader.replace(
+        '#include <roughnessmap_fragment>',
+        `#include <roughnessmap_fragment>
+{
+  vec2 cUv=fract(vWinUv*uWinGrid)-0.5;
+  float pMask=smoothstep(0.36,0.31,abs(cUv.x))*smoothstep(0.39,0.34,abs(cUv.y));
+  roughnessFactor=mix(roughnessFactor,0.055,pMask);
+}`
+      );
+    }
+
+    shader.fragmentShader = shader.fragmentShader.replace(
+      '#include <emissivemap_fragment>',
+      `#include <emissivemap_fragment>
 {
   vec2 cellUv=fract(vWinUv*uWinGrid);
   vec2 cellIdx=floor(vWinUv*uWinGrid);
@@ -1126,9 +1228,33 @@ uniform float uWinRamp;`
     totalEmissiveRadiance*=depthMod*uWinRamp;
   }
 }`
+    );
+
+    if (
+      shader.fragmentShader.includes('#include <opaque_fragment>') &&
+      shader.fragmentShader.includes('#include <normal_fragment_begin>')
+    ) {
+      shader.fragmentShader = shader.fragmentShader.replace(
+        '#include <opaque_fragment>',
+        `{
+  vec2 cUv=fract(vWinUv*uWinGrid)-0.5;
+  float pMask=smoothstep(0.36,0.31,abs(cUv.x))*smoothstep(0.39,0.34,abs(cUv.y));
+  if(pMask>0.02){
+    vec3 gView=normalize(vViewPosition);
+    vec3 wN=normalize(vWinWorldNorm);
+    vec3 wV=normalize(cameraPosition-vWinWorldPos);
+    vec3 wR=reflect(-wV,wN);
+    float gFr=0.04+0.96*pow(1.0-max(dot(gView,normal),0.0),4.0);
+    vec3 skyPaneRefl=mix(mix(uWinSky*1.12,vec3(1.0,0.72,0.38),uWinHor*0.72),vec3(0.22,0.52,0.88),clamp(wR.y,0.0,1.0)*uWinSun);
+    float nightDim=1.0-clamp(uWinLit,0.0,1.0)*0.68;
+    outgoingLight=mix(outgoingLight,skyPaneRefl,clamp(gFr*0.62*pMask*nightDim,0.0,0.65));
+  }
+}
+#include <opaque_fragment>`
       );
+    }
     applyDissolveToShader(shader, mat);
   };
-  mat.customProgramCacheKey = () => `win_parallax_v1_${cVal}x${rVal}`;
+  mat.customProgramCacheKey = () => `win_parallax_v2_${cVal}x${rVal}`;
   return mat;
 }

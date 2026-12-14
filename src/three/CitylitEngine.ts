@@ -3474,14 +3474,50 @@ export class CitylitEngine {
         uniform vec3 uZenith, uHorizon, uSunGlow, uGround, uSunDir;
         uniform float uSunStrength;
         varying vec3 vDir;
+        float skyHash(vec2 p) {
+          return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453123);
+        }
+        float skyNoise(vec2 p) {
+          vec2 i = floor(p);
+          vec2 f = fract(p);
+          f = f * f * (3.0 - 2.0 * f);
+          return mix(
+            mix(skyHash(i), skyHash(i + vec2(1.0, 0.0)), f.x),
+            mix(skyHash(i + vec2(0.0, 1.0)), skyHash(i + vec2(1.0, 1.0)), f.x),
+            f.y
+          );
+        }
+        float skyFbm(vec2 p) {
+          float s = 0.0;
+          float a = 0.5;
+          for (int i = 0; i < 3; i++) {
+            s += a * skyNoise(p);
+            p = p * 2.04 + vec2(7.3, 4.1);
+            a *= 0.5;
+          }
+          return s;
+        }
         void main() {
           vec3 d = normalize(vDir);
           float up = d.y;
-          vec3 col = up >= 0.0
-            ? mix(uHorizon, uZenith, pow(clamp(up, 0.0, 1.0), 0.58))
-            : mix(uHorizon, uGround, pow(clamp(-up, 0.0, 1.0), 0.5));
           float mu = max(0.0, dot(d, uSunDir));
-          col += uSunGlow * (pow(mu, 110.0) * 2.6 + pow(mu, 18.0) * 1.15 + (mu * mu) * (mu * mu) * 0.24) * uSunStrength;
+          vec3 skyCol = mix(uHorizon, uZenith, pow(clamp(up, 0.0, 1.0), 0.54));
+          // Atmospheric horizon scatter + soft procedural cloud wisps baked into PMREM
+          float horBelt = exp(-abs(up) * 7.5);
+          skyCol += mix(uHorizon, uSunGlow, 0.42 + 0.58 * mu) * horBelt * 0.22 * uSunStrength;
+          if (up > 0.03) {
+            vec2 cp = d.xz / (up + 0.22);
+            float wisps = smoothstep(0.42, 0.82, skyFbm(cp * 0.88 + vec2(1.4, -0.7)));
+            vec3 cloudCol = mix(uHorizon * 1.18, uSunGlow * 1.12, 0.35 + 0.45 * pow(mu, 2.0));
+            skyCol = mix(skyCol, cloudCol, wisps * smoothstep(0.03, 0.24, up) * 0.34);
+          }
+          // Ground hemisphere carries warmer bounce facing sun azimuth vs cooler shadow opposite
+          float groundSunBias = 0.5 + 0.5 * dot(normalize(d.xz + vec2(1e-4)), normalize(uSunDir.xz + vec2(1e-4)));
+          vec3 bounceGround = mix(uGround * 0.82, uGround * 1.24 + uSunGlow * 0.10, groundSunBias * 0.65);
+          vec3 col = up >= 0.0
+            ? skyCol
+            : mix(uHorizon, bounceGround, pow(clamp(-up, 0.0, 1.0), 0.46));
+          col += uSunGlow * (pow(mu, 420.0) * 3.4 + pow(mu, 100.0) * 2.25 + pow(mu, 16.0) * 1.05 + pow(mu, 4.0) * 0.22) * uSunStrength;
           gl_FragColor = vec4(col, 1.0);
         }
       `,

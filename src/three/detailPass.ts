@@ -138,13 +138,13 @@ const FRAGMENT_BODY = `
 {
   float d0 = dTriplanar(vDetailPos * uDetailScale, vDetailNormal);
   float detail = d0;
-  if (uDetailQuality > 0.75 && vDetailDist < 22.0) {
+  if (uDetailQuality > 0.75 && vDetailDist < 26.0) {
     float d1 = dTriplanar(vDetailPos * uDetailScale * 0.41 + vec3(3.1, 1.7, 9.3), vDetailNormal);
     detail = mix(d0, d1, 0.45);
   }
-  diffuseColor.rgb *= mix(1.0, 0.80 + 0.42 * detail, uDetailAlbedo);
-  roughnessFactor = clamp(roughnessFactor * mix(1.0, 0.78 + 0.46 * detail, uDetailRough), 0.03, 1.0);
-  if (uDetailQuality > 0.35 && vDetailDist < 19.0) {
+  diffuseColor.rgb *= mix(1.0, 0.78 + 0.46 * detail, uDetailAlbedo);
+  roughnessFactor = clamp(roughnessFactor * mix(1.0, 0.76 + 0.50 * detail, uDetailRough), 0.03, 1.0);
+  if (uDetailQuality > 0.35 && vDetailDist < 26.0) {
     // Mikkelsen screen-space derivative bump (no tangents needed) preserving curved shading.
     vec3 dpdx = dFdx(vDetailPos);
     vec3 dpdy = dFdy(vDetailPos);
@@ -158,8 +158,8 @@ const FRAGMENT_BODY = `
       vec3 surfGrad = sign(det) * (dhx * r1 + dhy * r2) / max(abs(det), 1e-5);
       float gLen = length(surfGrad);
       surfGrad = surfGrad / (1.0 + 0.25 * gLen);
-      float fade = 1.0 - smoothstep(14.0, 19.0, vDetailDist);
-      normal = normalize(normal - (viewMatrix * vec4(surfGrad, 0.0)).xyz * (uDetailBump * 0.65 * fade));
+      float fade = 1.0 - smoothstep(18.0, 26.0, vDetailDist);
+      normal = normalize(normal - (viewMatrix * vec4(surfGrad, 0.0)).xyz * (uDetailBump * 0.72 * fade));
     }
   }
 }

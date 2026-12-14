@@ -130,11 +130,13 @@ void main() {
   vec3 N = normalize(vec3(-(h - hx) / eps * tilt, 1.0, -(h - hz) / eps * tilt));
 
   vec2 rp = q * 24.0 + vec2(uTime * 0.85, -uTime * 0.68);
+  vec2 rp2 = q * 31.0 - vec2(uTime * 0.52, uTime * 0.74);
   float r0 = wtNoise(rp);
+  float r1 = wtNoise(rp2);
   N = normalize(N + vec3(
-    (r0 - wtNoise(rp + vec2(0.42, 0.0))) * 0.62 * uTurbulence,
+    ((r0 - wtNoise(rp + vec2(0.42, 0.0))) * 0.56 + (r1 - wtNoise(rp2 + vec2(0.36, 0.0))) * 0.34) * uTurbulence,
     0.0,
-    (r0 - wtNoise(rp + vec2(0.0, 0.42))) * 0.62 * uTurbulence
+    ((r0 - wtNoise(rp + vec2(0.0, 0.42))) * 0.56 + (r1 - wtNoise(rp2 + vec2(0.0, 0.36))) * 0.34) * uTurbulence
   ));
   if (wakeEnv > 0.001) {
     // Radial gradient of the ripple tilts the surface normal towards the cursor.
@@ -164,6 +166,11 @@ void main() {
   float reef = smoothstep(0.58, 0.82, wtFbm(q * 3.6 + 13.0));
   body = mix(body, mix(uDeep * 0.66, uShallow * 0.30, 0.38), reef * deepT * 0.52);
 
+  // Wave-crest subsurface turquoise transmission when backlit by low/high sun
+  float waveCrest = smoothstep(-0.1, 0.55, h);
+  float sssForward = pow(clamp(dot(V, -L + N * 0.45), 0.0, 1.0), 3.0);
+  body += mix(uShallow, vec3(0.34, 0.92, 0.88), 0.35) * sssForward * (0.28 + 0.72 * waveCrest) * (1.0 - deepT * 0.55) * uSun * 0.38;
+
   float fresnelSchlick = 0.036 + 0.964 * pow(1.0 - max(dot(N, V), 0.0), 3.7);
   float fresnel = fresnelSchlick * uFresnel;
 
@@ -173,9 +180,11 @@ void main() {
   vec3 zenithCol = mix(vec3(0.05, 0.12, 0.28), vec3(0.24, 0.56, 0.90), uSun);
   vec3 horizonRefl = mix(uSky * 1.14, uSunColor * 0.96 + uSky * 0.38, (1.0 - uSun) * 0.48);
   vec3 envRefl = mix(horizonRefl, zenithCol, pow(reflUp, 0.52));
-  // Reflected solar column across ripples + subtle trough shadowing below horizon
+  // Subtle reflected cloud wisps & solar column across ripple facets
+  float reflCloud = smoothstep(0.48, 0.82, wtNoise(R.xz / (reflUp + 0.24) * 1.4 + vec2(uTime * 0.015, 0.0)));
+  envRefl = mix(envRefl, mix(horizonRefl, vec3(0.98, 0.99, 1.0), 0.45), reflCloud * smoothstep(0.04, 0.32, reflUp) * 0.24 * uSun);
   float reflSun = max(dot(normalize(R), L), 0.0);
-  envRefl += uSunColor * (pow(reflSun, 24.0) * 0.72 + pow(reflSun, 130.0) * 1.65) * (0.32 + 0.68 * uSun);
+  envRefl += uSunColor * (pow(reflSun, 24.0) * 0.72 + pow(reflSun, 140.0) * 1.75) * (0.32 + 0.68 * uSun);
   envRefl *= smoothstep(-0.14, 0.10, R.y) * 0.76 + 0.24;
 
   float specBroad = pow(max(dot(N, H), 0.0), 100.0);
@@ -345,14 +354,18 @@ void main() {
     * (1.0 - smoothstep(0.06, 0.16, length(bLocal + vec2(0.0, sin(uTime * 1.4 + bSeed * 20.0) * 0.18))));
   col += vec3(0.85, 0.98, 1.0) * bubble * 0.28;
 
-  // Aquarium glass-block Fresnel reflection along grazing wall angles.
+  // Aquarium glass-block Fresnel + directional specular sheen along cut water walls.
+  vec3 wallN = normalize(vWorldNorm);
   vec3 wallV = normalize(cameraPosition - vWorldPos);
-  float wallFres = pow(1.0 - clamp(abs(dot(normalize(vWorldNorm), wallV)), 0.0, 1.0), 3.4);
-  col = mix(col, mix(uSky, vec3(0.84, 0.96, 1.0), 0.35), wallFres * 0.38 * mix(0.45, 1.0, uSun));
+  float wallFres = pow(1.0 - clamp(abs(dot(wallN, wallV)), 0.0, 1.0), 3.2);
+  vec3 wallH = normalize(normalize(uVolSunDir) + wallV);
+  float wallSpec = pow(max(dot(wallN, wallH), 0.0), 96.0);
+  col = mix(col, mix(uSky, vec3(0.86, 0.97, 1.0), 0.38), wallFres * 0.40 * mix(0.45, 1.0, uSun));
+  col += uVolSunColor * wallSpec * 0.28 * (0.3 + 0.7 * uSun);
 
   // Sandy pale meniscus at the waterline, then deeper blue below.
   float meniscus = smoothstep(0.94, 1.0, vUv.y);
-  col = mix(col, mix(uSky, vec3(0.88, 0.98, 1.0), 0.7), meniscus * 0.42);
+  col = mix(col, mix(uSky, vec3(0.88, 0.98, 1.0), 0.7), meniscus * 0.44);
   float bed = (1.0 - smoothstep(0.0, 0.16, vUv.y));
   col = mix(col, mix(vec3(0.82, 0.76, 0.58), uShallow * 0.5, 0.35), bed * 0.28);
 

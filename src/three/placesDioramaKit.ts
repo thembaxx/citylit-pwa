@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
+import { WU } from './shaders';
 
 export interface KitTrackers {
   boxGeo: THREE.BufferGeometry;
@@ -646,12 +647,60 @@ export function buildAnimatedCascade(
     color: tint,
     emissive: '#8dd4e8',
     emissiveIntensity: 0.24,
-    roughness: 0.24,
+    roughness: 0.2,
+    envMapIntensity: 1.35,
     transparent: true,
     opacity,
     side: THREE.DoubleSide,
     depthWrite: false,
   });
+  mat.userData.noMicroDetail = true;
+  mat.customProgramCacheKey = () => 'places_cascade_v1';
+  mat.onBeforeCompile = (shader) => {
+    shader.uniforms.uCasTime = WU.t;
+    shader.uniforms.uCasSun = WU.sun;
+    shader.vertexShader = shader.vertexShader
+      .replace('#include <common>', '#include <common>\nvarying vec2 vCasUv;')
+      .replace('#include <begin_vertex>', '#include <begin_vertex>\nvCasUv = uv;');
+    shader.fragmentShader = shader.fragmentShader
+      .replace(
+        '#include <common>',
+        `#include <common>
+varying vec2 vCasUv;
+uniform float uCasTime;
+uniform float uCasSun;
+float pcNoise(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);float a=fract(sin(dot(i,vec2(127.1,311.7)))*43758.5453),b=fract(sin(dot(i+vec2(1.,0.),vec2(127.1,311.7)))*43758.5453),c=fract(sin(dot(i+vec2(0.,1.),vec2(127.1,311.7)))*43758.5453),d=fract(sin(dot(i+vec2(1.,1.),vec2(127.1,311.7)))*43758.5453);return mix(mix(a,b,f.x),mix(c,d,f.x),f.y);}`
+      )
+      .replace(
+        '#include <normal_fragment_maps>',
+        `#include <normal_fragment_maps>
+{
+  float rX = sin(vCasUv.x * 46.0 + pcNoise(vec2(vCasUv.x * 9.0, vCasUv.y * 14.0 + uCasTime * 3.8)) * 3.2);
+  float rY = cos(vCasUv.y * 32.0 + uCasTime * 10.5 + sin(vCasUv.x * 18.0) * 1.6);
+  normal = normalize(normal + vec3(rX * 0.13, rY * 0.09, 0.0));
+}`
+      )
+      .replace(
+        '#include <roughnessmap_fragment>',
+        `#include <roughnessmap_fragment>
+{
+  float froth = smoothstep(0.42, 0.88, pcNoise(vec2(vCasUv.x * 14.0, vCasUv.y * 9.0 + uCasTime * 3.2)));
+  roughnessFactor = mix(0.11, 0.34, froth);
+}`
+      )
+      .replace(
+        '#include <opaque_fragment>',
+        `{
+  float sA = 0.5 + 0.5 * sin(vCasUv.x * 38.0 + pcNoise(vec2(vCasUv.x * 6.0, vCasUv.y * 10.0 + uCasTime * 2.4)) * 2.6);
+  float flow = 0.5 + 0.5 * sin(vCasUv.y * 24.0 + uCasTime * 9.5 + sA * 3.0);
+  float crest = smoothstep(0.78, 0.98, vCasUv.y);
+  float plunge = 1.0 - smoothstep(0.0, 0.28, vCasUv.y);
+  outgoingLight = mix(outgoingLight, vec3(0.94, 0.98, 1.0), (flow * 0.38 + crest * 0.28) * mix(0.45, 1.0, uCasSun));
+  outgoingLight += vec3(0.12, 0.16, 0.18) * plunge * mix(0.40, 1.0, uCasSun);
+}
+#include <opaque_fragment>`
+      );
+  };
   kit.localMaterials.push(mat);
 
   const mesh = new THREE.Mesh(geo, mat);

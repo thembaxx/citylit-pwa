@@ -101,7 +101,7 @@ test('bakeGroupSurfaces bakes proximity AO into InstancedMesh instanceColor and 
   assert.deepEqual(Array.from(pillars.instanceColor.array as Float32Array), snapshot);
 });
 
-test('strata, water, and wet-puddle shaders wire physical reflections and micro-normals', () => {
+test('strata, water, sky, botanical, cascade, and window shaders wire PBR normals and reflections', () => {
   const placesShadersSrc = readFileSync(new URL('./placesShaders.ts', import.meta.url), 'utf8');
   assert.ok(
     placesShadersSrc.includes("replace('#include <normal_fragment_maps>', STRATA_NORMAL_FRAGMENT)")
@@ -111,9 +111,14 @@ test('strata, water, and wet-puddle shaders wire physical reflections and micro-
       "replace('#include <roughnessmap_fragment>', STRATA_ROUGHNESS_FRAGMENT)"
     )
   );
+  assert.ok(placesShadersSrc.includes('uWaterY = env.waterLevel'));
+  assert.ok(placesShadersSrc.includes("Object.hasOwn(mat, 'onBeforeCompile')"));
+
   const strataSrc = readFileSync(new URL('./shaders/strata.glsl.ts', import.meta.url), 'utf8');
   assert.ok(strataSrc.includes('plStrataRelief'));
   assert.ok(strataSrc.includes('plTopRelief'));
+  assert.ok(strataSrc.includes('plCliffRelief'));
+  assert.ok(strataSrc.includes('plShoreWetness'));
   assert.ok(strataSrc.includes('STRATA_NORMAL_FRAGMENT'));
   assert.ok(strataSrc.includes('mineralRough'));
   assert.ok(strataSrc.includes('#include <normal_fragment_maps>'));
@@ -122,10 +127,24 @@ test('strata, water, and wet-puddle shaders wire physical reflections and micro-
   const waterSrc = readFileSync(new URL('./shaders/water.glsl.ts', import.meta.url), 'utf8');
   assert.ok(waterSrc.includes('fresnelSchlick'));
   assert.ok(waterSrc.includes('reflect(-V, N)'));
+  assert.ok(waterSrc.includes('sssForward'));
+  assert.ok(waterSrc.includes('wallSpec'));
   assert.ok(waterSrc.includes('vWorldNorm'));
 
   const shadersSrc = readFileSync(new URL('./shaders.ts', import.meta.url), 'utf8');
   assert.ok(shadersSrc.includes('reflect(-wV,wWaterN)'));
+  assert.ok(shadersSrc.includes('wReflCloud'));
+  assert.ok(shadersSrc.includes('wSss'));
+  assert.ok(shadersSrc.includes('leafPerturb'));
+  assert.ok(shadersSrc.includes('skyPaneRefl'));
   assert.ok(shadersSrc.includes('nonPerturbedNormal'));
   assert.ok(shadersSrc.includes('roughnessFactor=mix(roughnessFactor,0.035'));
+
+  const engineSrc = readFileSync(new URL('./CitylitEngine.ts', import.meta.url), 'utf8');
+  assert.ok(engineSrc.includes('skyFbm'));
+  assert.ok(engineSrc.includes('groundSunBias'));
+
+  const webgpuSrc = readFileSync(new URL('./renderer/webgpuCompat.ts', import.meta.url), 'utf8');
+  assert.ok(webgpuSrc.includes('skyClouds'));
+  assert.ok(webgpuSrc.includes('horBelt'));
 });

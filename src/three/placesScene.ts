@@ -868,6 +868,7 @@ export function createPlacesScene(
     // lead the visible one for a few frames while the wipe runs).
     const s = sliceSlots[visibleSliceIndex]?.built ?? ensureSliceBuilt(visibleSliceIndex);
     if (!s) return;
+    env.waterLevel.value = s.waterLevel ?? -10.0;
 
     prewarmNeighborSlice(elapsed);
 

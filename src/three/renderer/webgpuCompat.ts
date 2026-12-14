@@ -256,12 +256,40 @@ export function createWebGPUCompat(webgpu: WebGPUModule, tsl: TSLModule): WebGPU
 
     const dir = tsl.normalize(tsl.positionLocal);
     const up = dir.y;
-    const upper = tsl.mix(horizon, zenith, tsl.pow(tsl.max(up, 0), 0.58));
-    const lower = tsl.mix(horizon, ground, tsl.pow(tsl.max(up.mul(-1), 0), 0.5));
-    const base = tsl.mix(lower, upper, tsl.smoothstep(-0.01, 0.01, up));
     const mu = tsl.max(tsl.dot(dir, sunDir), 0);
+    const upperBase = tsl.mix(horizon, zenith, tsl.pow(tsl.max(up, 0), 0.54));
+    const horBelt = tsl.exp(tsl.abs(up).mul(-7.5));
+    const upperHor = upperBase.add(
+      tsl.mix(horizon, glowColor, mu.mul(0.58).add(0.42)).mul(horBelt).mul(0.22).mul(strength)
+    );
+    const skyClouds = envSky
+      ? tsl
+          .mx_fractal_noise_float(dir.div(tsl.max(up, 0.05).add(0.22)).mul(0.95), 3, 2.04, 0.5)
+          .add(0.5)
+      : tsl.float(0);
+    const wispMask = envSky
+      ? tsl
+          .smoothstep(0.42, 0.82, skyClouds)
+          .mul(tsl.smoothstep(0.03, 0.24, up))
+          .mul(0.32)
+      : tsl.float(0);
+    const cloudColor = tsl.mix(
+      horizon.mul(1.18),
+      glowColor.mul(1.12),
+      tsl.pow(mu, 2).mul(0.45).add(0.35)
+    );
+    const upper = tsl.mix(upperHor, cloudColor, wispMask);
+    const lower = tsl.mix(horizon, ground, tsl.pow(tsl.max(up.mul(-1), 0), 0.46));
+    const base = tsl.mix(lower, upper, tsl.smoothstep(-0.01, 0.01, up));
     const glow = glowColor
-      .mul(tsl.pow(mu, 110).mul(2.6).add(tsl.pow(mu, 18).mul(1.15)).add(tsl.pow(mu, 4).mul(0.24)))
+      .mul(
+        tsl
+          .pow(mu, 420)
+          .mul(3.4)
+          .add(tsl.pow(mu, 100).mul(2.25))
+          .add(tsl.pow(mu, 16).mul(1.05))
+          .add(tsl.pow(mu, 4).mul(0.22))
+      )
       .mul(strength);
 
     const material = new webgpu.MeshBasicNodeMaterial();
