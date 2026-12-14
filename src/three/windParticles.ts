@@ -183,7 +183,7 @@ export function createWindParticles(scene: THREE.Scene): WindParticlesController
         vMix = aMeta.z;
 
         vec4 mvPosition = modelViewMatrix * vec4(wp, 1.0);
-        gl_PointSize = clamp((aMeta.x * (0.13 + 0.04 * clamp(uWind, 0.0, 2.5)) * uPointScale) / max(1.2, -mvPosition.z), 3.0, 22.0);
+        gl_PointSize = clamp((aMeta.x * (0.11 + 0.032 * clamp(uWind, 0.0, 2.5)) * uPointScale) / max(1.4, -mvPosition.z), 2.5, 14.5);
         gl_Position = projectionMatrix * mvPosition;
       }
     `,

@@ -372,13 +372,17 @@ export function createWebGPUCompat(webgpu: WebGPUModule, tsl: TSLModule): WebGPU
 
     const worldY = tsl.positionWorld.y;
     const heightMix = tsl.smoothstep(-1.4, 0.7, worldY);
-    const color = tsl
-      .mix(base, horizon, heightMix.mul(0.65).add(0.2))
-      .add(glow.mul(golden).mul(0.18))
+    const haze = u.uHaze ? uniformNumber(src, u.uHaze, 0.2) : tsl.float(0.2);
+    const valleyMist = tsl.float(1).sub(tsl.smoothstep(0, 0.48, topMask)).mul(0.42);
+    const baseBlend = tsl.mix(horizon.mul(0.92), base, heightMix.mul(0.75).add(0.15));
+    const litRidge = baseBlend
+      .add(glow.mul(golden).mul(0.22))
       .add(tsl.vec3(0.12, 0.18, 0.3).mul(night).mul(heightMix).mul(0.18));
+    const color = tsl.mix(litRidge, horizon, tsl.clamp(haze.mul(0.8).add(valleyMist), 0, 0.92));
     const opacity = alpha
-      .mul(tsl.smoothstep(-1.45, -0.35, worldY))
-      .mul(tsl.float(1).sub(tsl.smoothstep(0.35, 1.1, worldY)));
+      .mul(tsl.smoothstep(-1.42, -0.78, worldY))
+      .mul(tsl.float(1).sub(tsl.smoothstep(0.62, 1.08, worldY)))
+      .mul(profile.mul(0.35).add(0.65));
 
     const material = new webgpu.MeshBasicNodeMaterial();
     material.positionNode = displaced;
@@ -386,6 +390,63 @@ export function createWebGPUCompat(webgpu: WebGPUModule, tsl: TSLModule): WebGPU
     material.opacityNode = opacity;
     material.transparent = src.transparent;
     material.depthWrite = src.depthWrite;
+    material.side = src.side;
+    material.toneMapped = src.toneMapped;
+    return material;
+  }
+
+  /** TSL parity for Hero volumetric-feel instanced clouds (`weatherScene.ts`). */
+  function tryHeroClouds(src: THREE.ShaderMaterial): THREE.Material | null {
+    if (src.userData.citylitCompat !== 'heroClouds') return null;
+    const u = src.uniforms;
+    const opacity = uniformNumber(src, u.uOpacity, 0.3);
+    const tint = uniformColor(src, u.uTint, '#ffffff');
+    const sky = uniformColor(src, u.uSky, '#476b94');
+    const sunColor = uniformColor(src, u.uSunColor, '#fff5dd');
+    const sun = uniformNumber(src, u.uSun, 1);
+    const night = uniformNumber(src, u.uNight, 0);
+    const sunUniform = u.uSunDir;
+    const sunInit =
+      sunUniform?.value instanceof THREE.Vector3
+        ? sunUniform.value.clone()
+        : new THREE.Vector3(0.5, 0.8, 0.3).normalize();
+    const sunDir = tsl.uniform(sunInit);
+    if (sunUniform) addLink(src, sunUniform, sunDir);
+
+    const nWorld = tsl.normalize(tsl.normalWorld);
+    const ndl = tsl.clamp(tsl.dot(nWorld, tsl.normalize(sunDir)).mul(0.5).add(0.5), 0, 1);
+    const topness = tsl.clamp(nWorld.y.mul(0.5).add(0.5), 0, 1);
+    const shadeLow = tsl.mix(tsl.vec3(0.56, 0.63, 0.75), sky, 0.38);
+    const shadeTop = tsl.mix(tint, sunColor, sun.mul(0.24));
+    const lit = tsl.mix(shadeLow, shadeTop, tsl.smoothstep(0.18, 0.9, topness.mul(0.55).add(ndl.mul(0.45))));
+    const facing = tsl.abs(tsl.dot(tsl.normalView, tsl.positionViewDirection));
+    const edge = tsl.smoothstep(0.1, 0.68, facing);
+
+    const material = new webgpu.MeshBasicNodeMaterial();
+    material.colorNode = tsl.mix(lit, lit.mul(tsl.vec3(0.45, 0.54, 0.76)), night.mul(0.72));
+    material.opacityNode = edge.mul(opacity);
+    material.transparent = true;
+    material.depthWrite = false;
+    material.side = src.side;
+    material.toneMapped = src.toneMapped;
+    return material;
+  }
+
+  /** TSL parity for golden-hour volumetric sun shaft cones (`weatherScene.ts`). */
+  function trySunShafts(src: THREE.ShaderMaterial): THREE.Material | null {
+    if (src.userData.citylitCompat !== 'sunShafts') return null;
+    const u = src.uniforms;
+    const color = uniformColor(src, u.uColor, '#ffd49c');
+    const opacity = uniformNumber(src, u.uOpacity, 0);
+    const facing = tsl.pow(tsl.abs(tsl.dot(tsl.normalView, tsl.positionViewDirection)), 1.45);
+    const vert = tsl.pow(tsl.max(tsl.sin(tsl.uv().y.mul(3.14159265)), 0), 1.35);
+
+    const material = new webgpu.MeshBasicNodeMaterial();
+    material.colorNode = color;
+    material.opacityNode = opacity.mul(facing).mul(vert);
+    material.transparent = true;
+    material.depthWrite = false;
+    material.blending = THREE.AdditiveBlending;
     material.side = src.side;
     material.toneMapped = src.toneMapped;
     return material;
@@ -610,6 +671,8 @@ export function createWebGPUCompat(webgpu: WebGPUModule, tsl: TSLModule): WebGPU
       tryGlobeOcean(src) ??
       tryGlobeAtmosphere(src) ??
       trySkyMaterial(src) ??
+      tryHeroClouds(src) ??
+      trySunShafts(src) ??
       tryPlacesMist(src) ??
       tryHorizonRing(src) ??
       tryGroundSheen(src) ??

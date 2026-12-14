@@ -54,8 +54,8 @@ function createHorizonRing(
   seed: number,
   layerAlpha: number
 ): { mesh: THREE.Mesh; mat: THREE.ShaderMaterial } {
-  const radialSegs = 112;
-  const geo = new THREE.CylinderGeometry(radius, radius, height, radialSegs, 2, true);
+  const radialSegs = 144;
+  const geo = new THREE.CylinderGeometry(radius, radius, height, radialSegs, 3, true);
   geo.translate(0, height * 0.5 - 1.4, 0);
 
   const mat = new THREE.ShaderMaterial({
@@ -82,30 +82,45 @@ function createHorizonRing(
       uniform float uSeed;
       varying float vElev;
       varying float vAngle;
+      varying float vCrest;
       varying vec3 vWorldPos;
+
+      float hWave(float a, float f, float p) {
+        return sin(a * f + uSeed * p) * 0.5 + 0.5;
+      }
 
       void main() {
         vec3 pos = position;
         float ang = atan(pos.z, pos.x);
-        float topMask = smoothstep(-1.3, 0.2, pos.y);
+        float topMask = smoothstep(-1.34, 0.25, pos.y);
 
-        // Mountain & escarpment ridges
-        float mtn = (sin(ang * 3.0 + uSeed) * 0.5 + 0.5) * 0.52
-                  + (sin(ang * 7.0 - uSeed * 1.4) * 0.5 + 0.5) * 0.30
-                  + (sin(ang * 13.0 + uSeed * 2.1) * 0.5 + 0.5) * 0.18;
+        // Escarpment & Drakensberg mountain ridges with serrated spur peaks
+        float mtnBroad = hWave(ang, 3.0, 1.0) * 0.44 + hWave(ang, 7.0, -1.4) * 0.28;
+        float mtnSpurs = pow(abs(sin(ang * 13.0 + uSeed * 2.1)), 1.35) * 0.18
+                       + hWave(ang, 23.0, 3.3) * 0.10;
+        float mtn = mtnBroad + mtnSpurs;
 
-        // Rolling Kalahari dunes / savannah mesas
-        float dune = pow(sin(ang * 2.0 + uSeed * 0.7) * 0.5 + 0.5, 1.4) * 0.52
-                   + (sin(ang * 5.0 - uSeed * 0.9) * 0.5 + 0.5) * 0.18;
+        // Rolling Kalahari dunes / savannah mesas with flat-topped koppie accents
+        float duneWave = pow(hWave(ang, 2.0, 0.7), 1.45) * 0.48 + hWave(ang, 5.0, -0.9) * 0.18;
+        float koppie = smoothstep(0.65, 0.88, hWave(ang, 6.0, 2.3)) * 0.22;
+        float dune = duneWave + koppie;
 
-        // Coastal ocean horizon with gentle distant headland
-        float coast = pow(max(0.0, sin(ang * 2.0 + uSeed * 1.7)), 6.0) * 0.58 + 0.08;
+        // Coastal ocean horizon with gentle asymmetric headland silhouettes
+        float headland = pow(max(0.0, sin(ang * 2.0 + uSeed * 1.7)), 5.0) * 0.44
+                       + pow(max(0.0, cos(ang * 3.0 - uSeed * 1.1)), 7.0) * 0.26;
+        float coast = headland + 0.05;
 
-        float profile = mtn * uWeights.x + dune * uWeights.y + coast * uWeights.z;
-        float lift = (0.35 + profile * 4.6) * topMask;
+        // Stepped urban skyline cluster silhouettes
+        float cell = floor((ang + 3.14159265) / 0.15);
+        float blockHash = fract(sin(cell + uSeed * 11.0) * 43758.5453);
+        float urban = step(0.42, blockHash) * (0.20 + blockHash * 0.48);
+
+        float profile = mtn * uWeights.x + dune * uWeights.y + coast * uWeights.z + urban * uWeights.w;
+        float lift = (0.30 + profile * 4.4) * topMask;
         pos.y = mix(-1.4, -1.4 + lift, topMask);
 
-        vElev = topMask * clamp(profile, 0.0, 1.0);
+        vElev = topMask;
+        vCrest = clamp(profile, 0.0, 1.0);
         vAngle = ang;
         vec4 wp = modelMatrix * vec4(pos, 1.0);
         vWorldPos = wp.xyz;
@@ -128,23 +143,29 @@ function createHorizonRing(
       uniform vec3 uPolCol;
       varying float vElev;
       varying float vAngle;
+      varying float vCrest;
       varying vec3 vWorldPos;
 
       void main() {
-        vec3 base = mix(uBaseCol, uSiteHor * 0.55, 0.22);
-        vec3 horC = mix(uHorizonCol, uSiteHor, 0.26);
-        vec3 col = mix(base, horC, 0.32 + vElev * 0.56);
+        vec3 base = mix(uBaseCol, uSiteHor * 0.52, 0.24);
+        vec3 horC = mix(uHorizonCol, uSiteHor, 0.28);
+
+        // Stratified valley-to-ridge vertical gradient + subtle horizontal escarpment ribs
+        float ridgeBand = 0.5 + 0.5 * sin(vWorldPos.y * 5.2 + sin(vAngle * 6.0 + uSeed) * 1.4);
+        float verticalT = clamp(vElev * 0.65 + vCrest * 0.35, 0.0, 1.0);
+        vec3 col = mix(horC * 0.92, base, smoothstep(0.08, 0.72, verticalT));
+        col *= mix(0.95, 1.04, ridgeBand * (1.0 - uHaze * 0.65));
 
         // Soft upper-crest rim glow (golden dusk & silver moonlight catchlight)
-        float crestRim = smoothstep(0.45, 0.92, vElev);
-        col += uGlowCol * uHor * (0.24 + 0.32 * crestRim);
-        col += vec3(0.42, 0.58, 0.88) * uNight * crestRim * 0.12;
+        float crestRim = smoothstep(0.58, 0.98, vElev) * smoothstep(0.22, 0.85, vCrest);
+        col += uGlowCol * uHor * (0.18 + 0.34 * crestRim);
+        col += vec3(0.42, 0.58, 0.88) * uNight * crestRim * 0.14;
 
-        // Distant coastal sea horizon shimmer + urban harbour sky-glow catching twilight / moonlight
+        // Distant coastal sea horizon shimmer + urban harbour sky-glow
         if (uWeights.z > 0.2) {
-          float seaBelt = (1.0 - smoothstep(0.02, 0.22, vElev)) * smoothstep(-1.35, -0.7, vWorldPos.y);
+          float seaBelt = (1.0 - smoothstep(0.04, 0.26, vElev)) * smoothstep(-1.35, -0.7, vWorldPos.y);
           float shimmer = 0.5 + 0.5 * sin(vAngle * 24.0 + uTime * 1.1 + uSeed);
-          col += mix(uGlowCol, vec3(0.74, 0.89, 1.0), uNight * 0.72) * seaBelt * shimmer * uWeights.z * (0.14 + uHor * 0.26 + uNight * 0.14);
+          col += mix(uGlowCol, vec3(0.74, 0.89, 1.0), uNight * 0.72) * seaBelt * shimmer * uWeights.z * (0.12 + uHor * 0.24 + uNight * 0.12);
         }
         if (uNight > 0.12 && (uWeights.w > 0.15 || uWeights.z > 0.35)) {
           float belt = smoothstep(-1.35, -0.5, vWorldPos.y) * (1.0 - smoothstep(0.05, 0.42, vElev));
@@ -152,17 +173,13 @@ function createHorizonRing(
           col += glowTint * belt * uNight * 0.18;
         }
 
-        // Faint southern starlight catching the far crest. Uses only existing
-        // night/haze/studio uniforms, stays behind the horizon fade and is far
-        // too low-contrast to compete with the landmark hero.
+        // Faint southern starlight catching the far crest.
         if (uNight > 0.2 && uHaze > 0.1) {
-          float starCrest = smoothstep(0.5, 0.94, vElev)
-                          * (0.5 + 0.5 * sin(vAngle * 19.0 + uSeed * 2.0));
+          float starCrest = crestRim * (0.5 + 0.5 * sin(vAngle * 19.0 + uSeed * 2.0));
           col += vec3(0.20, 0.28, 0.46) * starCrest * uNight * (1.0 - uHaze) * 0.045;
         }
 
-        // Sodium light-pollution dome over inhabited biomes at night, scaled by
-        // how many rooms are actually lit so the sky tracks the city, not the clock.
+        // Sodium light-pollution dome over inhabited biomes at night.
         if (uNight > 0.05) {
           float dome = (1.0 - smoothstep(0.02, 0.62, vElev)) * smoothstep(-1.5, -0.45, vWorldPos.y);
           vec3 sodium = mix(vec3(0.34, 0.42, 0.62), uPolCol, uWeights.w);
@@ -170,14 +187,17 @@ function createHorizonRing(
           col += sodium * dome * uNight * occupancy * (0.05 + uWeights.w * 0.2 + uWeights.z * 0.07);
         }
 
-        // Aerial perspective: distant layers desaturate and dissolve toward the
-        // horizon colour instead of reading as flat cut-out silhouettes.
-        float lum = dot(col, vec3(0.2126, 0.7152, 0.0722));
-        vec3 hazed = mix(uHorizonCol, vec3(lum) * 0.9 + uHorizonCol * 0.4, 0.5);
-        col = mix(col, hazed, uHaze * (0.6 + 0.4 * (1.0 - vElev)));
+        // Aerial perspective: lower valley pockets dissolve smoothly into uHorizonCol so the
+        // ridge belt never reads as a cut-out floating ribbon above the horizon line.
+        float valleyMist = (1.0 - smoothstep(0.0, 0.48, vElev)) * 0.78;
+        float distFade = clamp(uHaze * 0.85 + valleyMist * 0.45, 0.0, 0.94);
+        col = mix(col, horC, distFade);
 
-        // Vertical atmospheric fade: soft at the top ridge crest and solid near horizon bottom.
-        float alpha = uAlpha * (1.0 - smoothstep(0.68, 1.0, vElev)) * smoothstep(-1.45, -0.35, vWorldPos.y);
+        // Grounded skirt + feathered upper silhouette edge.
+        float baseFade = smoothstep(-1.42, -0.78, vWorldPos.y);
+        float topFeather = 1.0 - smoothstep(0.84, 1.0, vElev);
+        float alpha = uAlpha * baseFade * topFeather * (0.65 + 0.35 * vCrest);
+        if (alpha < 0.008) discard;
         gl_FragColor = vec4(col, alpha);
       }
     `,

@@ -234,15 +234,49 @@ export function createWeatherScene(scene: THREE.Scene): WeatherSceneController {
   root.add(skyDome);
 
   // Subtle golden-hour atmospheric sun-shaft cones during dawn/dusk/misty hours.
-  const sunShaftMat = new THREE.MeshBasicMaterial({
-    color: '#ffd49c',
+  const sunShaftMat = new THREE.ShaderMaterial({
     transparent: true,
-    opacity: 0,
     depthWrite: false,
     blending: THREE.AdditiveBlending,
     side: THREE.DoubleSide,
+    uniforms: {
+      uColor: { value: new THREE.Color('#ffd49c') },
+      uOpacity: { value: 0 },
+      uTime: { value: 0 },
+    },
+    vertexShader: /* glsl */ `
+      varying vec2 vUv;
+      varying vec3 vWorldPos;
+      varying vec3 vWorldNormal;
+      void main() {
+        vUv = uv;
+        vec4 wp = modelMatrix * vec4(position, 1.0);
+        vWorldPos = wp.xyz;
+        vWorldNormal = normalize(mat3(modelMatrix) * normal);
+        gl_Position = projectionMatrix * viewMatrix * wp;
+      }
+    `,
+    fragmentShader: /* glsl */ `
+      uniform vec3 uColor;
+      uniform float uOpacity;
+      uniform float uTime;
+      varying vec2 vUv;
+      varying vec3 vWorldPos;
+      varying vec3 vWorldNormal;
+      void main() {
+        vec3 N = normalize(vWorldNormal);
+        vec3 V = normalize(cameraPosition - vWorldPos);
+        float edge = pow(abs(dot(N, V)), 1.45);
+        float vert = sin(vUv.y * 3.14159265);
+        float shimmer = 0.86 + 0.14 * sin(vUv.x * 18.8495 + uTime * 0.45);
+        float a = uOpacity * edge * pow(max(0.0, vert), 1.35) * shimmer;
+        if (a < 0.002) discard;
+        gl_FragColor = vec4(uColor, a);
+      }
+    `,
   });
   sunShaftMat.userData.noDissolve = true;
+  sunShaftMat.userData.citylitCompat = 'sunShafts';
   const sunShaftGroup = new THREE.Group();
   const shaftSpecs = [
     { x: -1.8, z: -0.6, rTop: 0.45, rBot: 3.1, h: 16, tilt: 0.08 },
@@ -475,13 +509,111 @@ export function createWeatherScene(scene: THREE.Scene): WeatherSceneController {
   snowPoints.visible = false;
   root.add(snowPoints);
 
-  const cloudMat = new THREE.MeshStandardMaterial({
-    color: '#ffffff',
-    roughness: 1,
+  const cloudMat = new THREE.ShaderMaterial({
     transparent: true,
-    opacity: 0.85,
+    depthWrite: false,
+    uniforms: {
+      uTime: { value: 0 },
+      uOpacity: { value: 0 },
+      uTint: { value: new THREE.Color('#ffffff') },
+      uSky: { value: new THREE.Color('#476b94') },
+      uFogCol: { value: new THREE.Color('#97a5b7') },
+      uSunDir: { value: new THREE.Vector3(0.5, 0.8, 0.3) },
+      uSunColor: { value: new THREE.Color('#fff5dd') },
+      uSun: { value: 1 },
+      uNight: { value: 0 },
+      uStorm: { value: 0 },
+    },
+    vertexShader: /* glsl */ `
+      uniform float uTime;
+      varying vec3 vWorldPos;
+      varying vec3 vWorldNormal;
+      varying vec3 vLocalPos;
+      varying vec3 vViewDir;
+      varying float vSeed;
+      void main() {
+        vec3 instOrigin = vec3(instanceMatrix[3].xyz);
+        float seed = fract(abs(instOrigin.x) * 0.173 + abs(instOrigin.y) * 0.317 + abs(instOrigin.z) * 0.593);
+        vSeed = seed;
+        vec3 localP = position;
+        // Soft billowing crown + flattened base silhouette so puffs read as cumulus, not oval beads.
+        float flatBase = mix(0.62, 1.12, smoothstep(-0.7, 0.7, localP.y));
+        localP.y *= flatBase;
+        localP.y += sin(uTime * 0.35 + seed * 6.2831) * 0.03;
+        vec4 inst = instanceMatrix * vec4(localP, 1.0);
+        vec4 wp = modelMatrix * inst;
+        vLocalPos = localP;
+        vWorldPos = wp.xyz;
+        vWorldNormal = normalize(mat3(modelMatrix) * mat3(instanceMatrix) * normal);
+        vViewDir = normalize(cameraPosition - wp.xyz);
+        gl_Position = projectionMatrix * viewMatrix * wp;
+      }
+    `,
+    fragmentShader: /* glsl */ `
+      uniform float uTime;
+      uniform float uOpacity;
+      uniform vec3 uTint;
+      uniform vec3 uSky;
+      uniform vec3 uFogCol;
+      uniform vec3 uSunDir;
+      uniform vec3 uSunColor;
+      uniform float uSun;
+      uniform float uNight;
+      uniform float uStorm;
+      varying vec3 vWorldPos;
+      varying vec3 vWorldNormal;
+      varying vec3 vLocalPos;
+      varying vec3 vViewDir;
+      varying float vSeed;
+      ${SKY_NOISE_GLSL}
+      void main() {
+        vec3 N = normalize(vWorldNormal);
+        vec3 V = normalize(vViewDir);
+        vec3 L = normalize(uSunDir);
+
+        // Cauliflower lobe normal breakup in world space so adjacent puffs knit together.
+        float n1 = fbm(vWorldPos.xz * 0.42 + vec2(uTime * 0.02 + vSeed * 5.0, vWorldPos.y * 0.35));
+        float n2 = fbm(vWorldPos.xy * 0.56 + vec2(-vSeed * 4.0, vWorldPos.z * 0.48));
+        float n3 = fbm(vWorldPos.zy * 0.51 + vec2(vSeed * 3.0, -uTime * 0.015));
+        vec3 lobe = vec3(n1 - 0.5, n2 - 0.5, n3 - 0.5);
+        vec3 Np = normalize(N + lobe * 0.62);
+
+        float ndl = clamp(dot(Np, L) * 0.5 + 0.5, 0.0, 1.0);
+        float topness = clamp(Np.y * 0.5 + 0.5, 0.0, 1.0);
+
+        vec3 stormShade = mix(vec3(0.56, 0.63, 0.75), vec3(0.26, 0.30, 0.39), uStorm * 0.85);
+        vec3 shadeLow = mix(stormShade, uSky, 0.38);
+        vec3 shadeMid = mix(uTint, uSky * 1.15, 0.22);
+        vec3 shadeTop = mix(uTint, uSunColor, 0.24 * uSun);
+
+        vec3 col = mix(shadeLow, shadeMid, smoothstep(0.12, 0.62, topness * 0.58 + ndl * 0.48));
+        col = mix(col, shadeTop * mix(0.96, 1.12, uSun), smoothstep(0.54, 0.96, ndl * 0.62 + topness * 0.44));
+
+        // Mie forward-scattered silver-lining glow around backlit cloud rims.
+        float facing = max(dot(N, V), 0.0);
+        float forwardScatter = pow(max(dot(-V, L), 0.0), 4.0) * (1.0 - facing * 0.72);
+        col += mix(uSky, uSunColor, 0.75) * forwardScatter * (0.28 + 0.42 * uSun) * (1.0 - uNight * 0.75);
+
+        // Night clouds shift cool slate-blue under moonlight.
+        col = mix(col, col * vec3(0.45, 0.54, 0.76), uNight * 0.72);
+
+        // Soft noise-eroded silhouette eliminates translucent overlapping oval rings.
+        float cauli = fbm(vWorldPos.xz * 0.68 + vec2(vWorldPos.y * 0.55, uTime * 0.018)) - 0.5;
+        float distFade = 1.0 - smoothstep(24.0, 42.0, length(vWorldPos.xz));
+        float edgeAlpha = smoothstep(0.08, 0.68, facing + cauli * 0.36);
+        float alpha = edgeAlpha * uOpacity * (0.45 + 0.55 * distFade);
+        if (alpha < 0.015) discard;
+
+        // Subtle atmospheric blend toward horizon fog so distant cloud undersides settle softly.
+        col = mix(col, uFogCol, (1.0 - distFade) * 0.38);
+        gl_FragColor = vec4(col, alpha);
+        #include <tonemapping_fragment>
+        #include <colorspace_fragment>
+      }
+    `,
   });
   cloudMat.userData.noDissolve = true;
+  cloudMat.userData.citylitCompat = 'heroClouds';
 
   interface CloudSpec {
     a: number;
@@ -500,18 +632,18 @@ export function createWeatherScene(scene: THREE.Scene): WeatherSceneController {
     for (let j = 0; j < k; j++) {
       const pu = 1 + ((i + j) % 3) * 0.4;
       puffs.push({
-        ox: (j - 1) * 1.1,
-        oy: (j % 2) * 0.25,
-        oz: (((i * j) % 3) - 1) * 0.4,
-        sx: 1.5 * pu,
-        sy: 0.55 * pu,
-        sz: 1.1 * pu,
+        ox: (j - 1) * 1.15,
+        oy: (j % 2) * 0.28,
+        oz: (((i * j) % 3) - 1) * 0.45,
+        sx: 1.65 * pu,
+        sy: 0.68 * pu,
+        sz: 1.25 * pu,
       });
     }
     totalCloudPuffs += k;
-    cloudSpecs.push({ a, r: rad, y: 11 + (i % 4) * 2.2, s: 0.015 + (i % 3) * 0.01, puffs });
+    cloudSpecs.push({ a, r: rad, y: 11.4 + (i % 4) * 2.2, s: 0.015 + (i % 3) * 0.01, puffs });
   }
-  const cloudPuffGeo = new THREE.SphereGeometry(1, 10, 8);
+  const cloudPuffGeo = new THREE.SphereGeometry(1, 14, 10);
   const clouds = new THREE.InstancedMesh(cloudPuffGeo, cloudMat, totalCloudPuffs);
   clouds.castShadow = false;
   clouds.receiveShadow = false;
@@ -1014,11 +1146,12 @@ export function createWeatherScene(scene: THREE.Scene): WeatherSceneController {
       (1 - current.storm * 0.85) *
       (1 - current.cover * 0.55) *
       (1 - wStudio);
-    sunShaftMat.opacity += (shaftOpacity - sunShaftMat.opacity) * skyLerp;
-    sunShaftGroup.visible = wStudio < 0.98 && sunShaftMat.opacity > 0.003;
+    sunShaftMat.uniforms.uOpacity.value += (shaftOpacity - sunShaftMat.uniforms.uOpacity.value) * skyLerp;
+    sunShaftMat.uniforms.uTime.value = animTime;
+    sunShaftGroup.visible = wStudio < 0.98 && sunShaftMat.uniforms.uOpacity.value > 0.003;
     if (sunShaftGroup.visible) {
       sunShaftTargetCol.copy(sunGlowTmp).lerp(dayColTmp, 0.38);
-      sunShaftMat.color.lerp(sunShaftTargetCol, skyLerp);
+      sunShaftMat.uniforms.uColor.value.lerp(sunShaftTargetCol, skyLerp);
       sunShaftGroup.rotation.y = Math.atan2(sunX, sunZ);
       sunShaftGroup.rotation.x = THREE.MathUtils.clamp((1 - alt) * 0.35, 0.08, 0.42);
     }
@@ -1114,11 +1247,19 @@ export function createWeatherScene(scene: THREE.Scene): WeatherSceneController {
       .set('#ffffff')
       .lerp(sunGlowTmp, hor * (0.45 + 0.25 * seasonCurrent.warmth))
       .lerp(fogNightTmp, 1 - day);
-    cloudMat.color.lerp(cloudTargetCol, skyLerp);
-    const cloudTargetOpacity = current.cover * 0.85 * (1 - wStudio);
-    cloudMat.opacity += (cloudTargetOpacity - cloudMat.opacity) * skyLerp;
-    clouds.visible = wStudio < 0.995 && cloudMat.opacity > 0.025;
-    const showShadows = cloudMat.opacity > 0.04 && day > 0.12;
+    cloudMat.uniforms.uTint.value.lerp(cloudTargetCol, skyLerp);
+    cloudMat.uniforms.uSky.value.copy(skyMat.uniforms.top.value);
+    cloudMat.uniforms.uFogCol.value.copy(skyMat.uniforms.bot.value);
+    cloudMat.uniforms.uSunDir.value.copy(skyMat.uniforms.sunDir.value);
+    cloudMat.uniforms.uSunColor.value.copy(sunGlowTmp).lerp(dayColTmp, 0.45);
+    cloudMat.uniforms.uSun.value = day * (1 - current.cover * 0.5);
+    cloudMat.uniforms.uNight.value = 1 - day;
+    cloudMat.uniforms.uStorm.value = current.storm;
+    cloudMat.uniforms.uTime.value = animTime;
+    const cloudTargetOpacity = current.cover * 0.86 * (1 - wStudio);
+    cloudMat.uniforms.uOpacity.value += (cloudTargetOpacity - cloudMat.uniforms.uOpacity.value) * skyLerp;
+    clouds.visible = wStudio < 0.995 && cloudMat.uniforms.uOpacity.value > 0.025;
+    const showShadows = cloudMat.uniforms.uOpacity.value > 0.04 && day > 0.12;
     groundShadow.visible = wStudio < 0.995 && showShadows;
     const cloudShadowTargetOpacity = Math.min(0.18, current.cover * 0.16 * day) * (1 - wStudio);
     cloudShadowMat.opacity += (cloudShadowTargetOpacity - cloudShadowMat.opacity) * skyLerp;

@@ -78,13 +78,13 @@ void main() {
   float topness = up * 0.5 + 0.5;
 
   // Soft blue-grey shaded underside, bright warm-white sunlit crown.
-  vec3 shadeLow = mix(vec3(0.60, 0.66, 0.77), uSky, 0.36);
-  vec3 shadeMid = mix(uTint * vTint, vec3(0.90, 0.93, 0.98), 0.34);
-  vec3 shadeTop = mix(uTint * vTint, uSunColor, 0.18);
+  vec3 shadeLow = mix(vec3(0.58, 0.65, 0.77), uSky, 0.40);
+  vec3 shadeMid = mix(uTint * vTint, vec3(0.91, 0.94, 0.99), 0.36);
+  vec3 shadeTop = mix(uTint * vTint, uSunColor, 0.20);
 
-  vec3 col = mix(shadeLow * 0.98, shadeMid, smoothstep(0.10, 0.60, topness * 0.55 + litSun * 0.54));
-  col = mix(col, shadeTop * 1.10, smoothstep(0.56, 0.98, litSun * 0.62 + topness * 0.48));
-  col *= mix(0.95, 1.05, uSun);
+  vec3 col = mix(shadeLow * 0.96, shadeMid, smoothstep(0.10, 0.60, topness * 0.55 + litSun * 0.54));
+  col = mix(col, shadeTop * 1.12, smoothstep(0.56, 0.98, litSun * 0.62 + topness * 0.48));
+  col *= mix(0.95, 1.06, uSun);
   // Night clouds become cool, dim moonlit masses instead of day-white puffs.
   col *= 1.0 - uLit * 0.55;
   col = mix(col, col * vec3(0.74, 0.82, 1.0), uLit);
@@ -92,15 +92,17 @@ void main() {
   // Gentle self-shadow creeping up from the flat base of the cumulus.
   col *= mix(0.84, 1.02, smoothstep(-0.9, 0.25, up));
 
-  // Cool rim separates the puff from the sky, warm rim catches the sun.
-  float rim = pow(1.0 - max(dot(N, V), 0.0), 2.1);
+  // Cool rim separates the puff from the sky, warm forward-scattered silver lining catches the sun.
+  float facing = max(dot(N, V), 0.0);
+  float rim = pow(1.0 - facing, 2.1);
+  float silverLining = pow(max(dot(-V, L), 0.0), 4.0) * (1.0 - facing * 0.70);
   col += mix(uSky, uSunColor, 0.42) * rim * 0.16;
+  col += mix(uSunColor, vec3(1.0, 0.98, 0.94), 0.35) * silverLining * (0.24 + 0.48 * uSun) * (1.0 - uLit * 0.72);
 
   // Noise-broken silhouette gives ragged cauliflower edges instead of discs.
   // Horizontal noise keeps the edge ragged without vertical streaks.
-  float facing = max(dot(N, V), 0.0);
   float cauli = clFbm3(vec3(vWorldPos.xz * 7.5, vWorldPos.y * 3.0) + vec3(0.0, uTime * 0.05, 0.0)) - 0.5;
-  float alpha = smoothstep(0.05, 0.62, facing + cauli * 0.32);
+  float alpha = smoothstep(0.06, 0.64, facing + cauli * 0.32);
   alpha *= 0.98;
   if (alpha < 0.02) discard;
 
