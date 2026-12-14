@@ -212,7 +212,7 @@ export const STRATA_NORMAL_FRAGMENT = /* glsl */ `
     vec3 worldGrad = horizAxis * ((hx - h0) / eps) + vec3(0.0, (hy - h0) / eps, 0.0);
     float gLen = length(worldGrad);
     worldGrad = worldGrad / (1.0 + 0.35 * gLen);
-    normal = normalize(normal - (viewMatrix * vec4(worldGrad, 0.0)).xyz * 0.068);
+    normal = normalize(normal - (viewMatrix * vec4(worldGrad, 0.0)).xyz * 0.080);
   } else {
     float eps = 0.012;
     float h0 = plTopRelief(vPlacePos.xz);
@@ -221,7 +221,7 @@ export const STRATA_NORMAL_FRAGMENT = /* glsl */ `
     float puddle = smoothstep(0.46, 0.72, clNoise2(vPlacePos.xz * 3.2))
                  * smoothstep(0.85, 0.98, vPlaceNorm.y);
     // Rainwater puddles pond flat, flattening soil grain to mirror-like reflection planes.
-    float reliefWeight = 0.055 * (1.0 - clamp(uRN * (0.45 + 0.55 * puddle), 0.0, 0.94));
+    float reliefWeight = 0.078 * (1.0 - clamp(uRN * (0.45 + 0.55 * puddle), 0.0, 0.95));
     vec3 worldGrad = vec3((hx - h0) / eps, 0.0, (hz - h0) / eps);
     float gLen = length(worldGrad);
     worldGrad = worldGrad / (1.0 + 0.25 * gLen);

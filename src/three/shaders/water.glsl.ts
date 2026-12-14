@@ -164,30 +164,30 @@ void main() {
   float reef = smoothstep(0.58, 0.82, wtFbm(q * 3.6 + 13.0));
   body = mix(body, mix(uDeep * 0.66, uShallow * 0.30, 0.38), reef * deepT * 0.52);
 
-  float fresnelSchlick = 0.02 + 0.98 * pow(1.0 - max(dot(N, V), 0.0), 5.0);
+  float fresnelSchlick = 0.036 + 0.964 * pow(1.0 - max(dot(N, V), 0.0), 3.7);
   float fresnel = fresnelSchlick * uFresnel;
 
   // Physically based reflected sky dome along R = reflect(-V, N)
   vec3 R = reflect(-V, N);
   float reflUp = clamp(R.y, 0.0, 1.0);
-  vec3 zenithCol = mix(vec3(0.05, 0.11, 0.24), vec3(0.24, 0.54, 0.88), uSun);
-  vec3 horizonRefl = mix(uSky * 1.08, uSunColor * 0.92 + uSky * 0.35, (1.0 - uSun) * 0.42);
+  vec3 zenithCol = mix(vec3(0.05, 0.12, 0.28), vec3(0.24, 0.56, 0.90), uSun);
+  vec3 horizonRefl = mix(uSky * 1.14, uSunColor * 0.96 + uSky * 0.38, (1.0 - uSun) * 0.48);
   vec3 envRefl = mix(horizonRefl, zenithCol, pow(reflUp, 0.52));
   // Reflected solar column across ripples + subtle trough shadowing below horizon
   float reflSun = max(dot(normalize(R), L), 0.0);
-  envRefl += uSunColor * (pow(reflSun, 26.0) * 0.65 + pow(reflSun, 140.0) * 1.45) * (0.28 + 0.72 * uSun);
-  envRefl *= smoothstep(-0.14, 0.10, R.y) * 0.75 + 0.25;
+  envRefl += uSunColor * (pow(reflSun, 24.0) * 0.72 + pow(reflSun, 130.0) * 1.65) * (0.32 + 0.68 * uSun);
+  envRefl *= smoothstep(-0.14, 0.10, R.y) * 0.76 + 0.24;
 
-  float specBroad = pow(max(dot(N, H), 0.0), 110.0);
-  float specGlint = pow(max(dot(N, H), 0.0), 380.0);
-  float sparkle = smoothstep(0.55, 0.95, wtNoise(q * 42.0 + vec2(uTime * 1.4, -uTime * 1.2)));
+  float specBroad = pow(max(dot(N, H), 0.0), 100.0);
+  float specGlint = pow(max(dot(N, H), 0.0), 360.0);
+  float sparkle = smoothstep(0.54, 0.95, wtNoise(q * 42.0 + vec2(uTime * 1.4, -uTime * 1.2)));
 
   vec3 col = body * (0.48 + 0.78 * nDotL);
-  col = mix(col, envRefl, clamp(fresnel * 0.82, 0.0, 0.88));
-  col += uSky * (0.04 + fresnel * 0.12) * mix(0.85, 1.10, uSun);
+  col = mix(col, envRefl, clamp(fresnel * 0.88, 0.0, 0.90));
+  col += uSky * (0.04 + fresnel * 0.14) * mix(0.85, 1.12, uSun);
   // Glints stay sun-driven, so night water reads dark instead of stippled white.
-  col += uSunColor * (specBroad * (0.62 + 0.55 * uSun)
-       + specGlint * (0.30 + sparkle * 1.25) * uSun) * uGlint;
+  col += uSunColor * (specBroad * (0.68 + 0.58 * uSun)
+       + specGlint * (0.32 + sparkle * 1.35) * uSun) * uGlint;
 
   // --- sunlit caustics webbing across the pale sandy bottom ----------------
   float c1 = wtRidge(q * 7.4 + vec2(uTime * 0.22, -uTime * 0.17));

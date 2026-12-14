@@ -5402,16 +5402,31 @@ export class CitylitEngine {
           this.weather.stormCurtain.visible = false;
           const placesEnvLerp = this.motionScale === 0 ? 1 : 1 - Math.exp(-simDt * 2.8);
           if (this.isStudio()) {
+            if (this.scene.environment !== this.roomEnvTex) {
+              this.scene.environment = this.roomEnvTex;
+            }
             this.scene.environmentIntensity +=
               (0.55 - this.scene.environmentIntensity) * placesEnvLerp;
           } else {
-            const envCeiling = this.usingSkyHdr ? 0.36 : 0.58;
-            const envFloor = this.usingSkyHdr ? 0.12 : 0.22;
+            const desiredPlacesProbe =
+              this.weather.current.night > 0.55
+                ? this.nightEnvTex
+                : WU.sunHor.value > 0.35
+                  ? this.goldenEnvTex
+                  : this.dayEnvTex;
+            this.envTex = desiredPlacesProbe;
+            if (this.scene.environment !== desiredPlacesProbe) {
+              this.scene.environment = desiredPlacesProbe;
+            }
+            const envCeiling =
+              this.usingSkyHdr && desiredPlacesProbe === this.dayEnvTex ? 0.38 : 0.62;
+            const envFloor =
+              desiredPlacesProbe === this.nightEnvTex ? 0.28 : this.usingSkyHdr ? 0.14 : 0.24;
             const placesRainBoost = 1 + this.weather.current.rain * 0.24;
             const targetPlacesEnv =
               (envFloor +
                 (envCeiling - envFloor) *
-                  (1 - this.weather.current.night) *
+                  (1 - this.weather.current.night * 0.85) *
                   (1 - this.weather.current.cover * 0.35)) *
               placesRainBoost;
             this.scene.environmentIntensity +=

@@ -261,13 +261,7 @@ export function createWebGPUCompat(webgpu: WebGPUModule, tsl: TSLModule): WebGPU
     const base = tsl.mix(lower, upper, tsl.smoothstep(-0.01, 0.01, up));
     const mu = tsl.max(tsl.dot(dir, sunDir), 0);
     const glow = glowColor
-      .mul(
-        tsl
-          .pow(mu, 110)
-          .mul(2.6)
-          .add(tsl.pow(mu, 18).mul(1.15))
-          .add(tsl.pow(mu, 4).mul(0.24))
-      )
+      .mul(tsl.pow(mu, 110).mul(2.6).add(tsl.pow(mu, 18).mul(1.15)).add(tsl.pow(mu, 4).mul(0.24)))
       .mul(strength);
 
     const material = new webgpu.MeshBasicNodeMaterial();

@@ -1,5 +1,6 @@
 import {
   cloneElement,
+  useCallback,
   useEffect,
   useId,
   useMemo,
@@ -53,7 +54,7 @@ export function Menu({
   className = '',
 }: MenuProps) {
   const isPhone = useIsPhone();
-  const tokens = useMemo(readDropdownTokens, []);
+  const tokens = useMemo(() => readDropdownTokens(), []);
   const menuId = useId();
   const [open, setOpen] = useState(false);
   const [activeIndex, setActiveIndex] = useState(0);
@@ -65,16 +66,28 @@ export function Menu({
   const returnTo = useRef<HTMLElement | null>(null);
 
   const enabledIndices = items.flatMap((item, i) => (item.disabled ? [] : [i]));
-  const close = () => setOpen(false);
+  const focusStateRef = useRef({ activeIndex, enabledIndices });
+  useEffect(() => {
+    focusStateRef.current = { activeIndex, enabledIndices };
+  }, [activeIndex, enabledIndices]);
+
+  const close = useCallback(() => setOpen(false), []);
 
   // Focus the first enabled item on open, return focus to the trigger on close.
   useEffect(() => {
     if (!open) return undefined;
+    if (!anchorRef.current) {
+      anchorRef.current = document.querySelector<HTMLElement>(
+        `[data-menu-anchor="${menuId.replace(/"/g, '\\"')}"]`
+      );
+    }
     returnTo.current = document.activeElement as HTMLElement | null;
     const id = window.setTimeout(
       () => {
         const buttons = menuRef.current?.querySelectorAll<HTMLElement>('[role="menuitem"]');
-        const first = enabledIndices.includes(activeIndex) ? activeIndex : enabledIndices[0];
+        const { activeIndex: currentActive, enabledIndices: currentEnabled } =
+          focusStateRef.current;
+        const first = currentEnabled.includes(currentActive) ? currentActive : currentEnabled[0];
         if (first !== undefined) buttons?.[first]?.focus({ preventScroll: true });
         else menuRef.current?.focus({ preventScroll: true });
       },
@@ -84,19 +97,15 @@ export function Menu({
       window.clearTimeout(id);
       (returnTo.current ?? anchorRef.current)?.focus({ preventScroll: true });
     };
-    // enabledIndices is derived from items; re-running on every item identity
-    // would steal focus while the menu is open.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [open, reducedMotion]);
+  }, [open, reducedMotion, menuId]);
 
   // Anchor the desktop popover to the trigger button.
   useEffect(() => {
-    if (!open || isPhone) {
-      setAnchorPos(null);
-      return undefined;
-    }
+    if (!open || isPhone) return undefined;
     const place = () => {
-      const anchor = anchorRef.current;
+      const anchor =
+        anchorRef.current ??
+        document.querySelector<HTMLElement>(`[data-menu-anchor="${menuId.replace(/"/g, '\\"')}"]`);
       if (!anchor) return;
       const rect = anchor.getBoundingClientRect();
       const width = Math.max(210, Math.min(280, rect.width));
@@ -113,7 +122,7 @@ export function Menu({
       window.removeEventListener('scroll', place, true);
       window.removeEventListener('resize', place);
     };
-  }, [open, isPhone, align, items.length]);
+  }, [open, isPhone, align, items.length, menuId]);
 
   // Outside press / Escape (document level also covers the scrim).
   useEffect(() => {
@@ -135,7 +144,7 @@ export function Menu({
       document.removeEventListener('pointerdown', onPointerDown);
       document.removeEventListener('keydown', onKeyCapture, true);
     };
-  }, [open]);
+  }, [open, close]);
 
   const move = (delta: number) => {
     if (!enabledIndices.length) return;
@@ -188,28 +197,30 @@ export function Menu({
     | ((event: KeyboardEvent<HTMLElement>) => void)
     | undefined;
 
-  const triggerElement = cloneElement(trigger, {
-    onClick: (event: MouseEvent<HTMLElement>) => {
-      previousOnClick?.(event);
-      if (event.defaultPrevented) return;
+  const onTriggerClick = (event: MouseEvent<HTMLElement>) => {
+    previousOnClick?.(event);
+    if (event.defaultPrevented) return;
+    setActiveIndex(enabledIndices[0] ?? 0);
+    setOpen((value) => !value);
+  };
+
+  const onTriggerKeyDown = (event: KeyboardEvent<HTMLElement>) => {
+    previousOnKeyDown?.(event);
+    if (event.defaultPrevented) return;
+    if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
+      event.preventDefault();
       setActiveIndex(enabledIndices[0] ?? 0);
-      setOpen((value) => !value);
-    },
-    onKeyDown: (event: KeyboardEvent<HTMLElement>) => {
-      previousOnKeyDown?.(event);
-      if (event.defaultPrevented) return;
-      if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
-        event.preventDefault();
-        setActiveIndex(enabledIndices[0] ?? 0);
-        setOpen(true);
-      }
-    },
+      setOpen(true);
+    }
+  };
+
+  const triggerElement = cloneElement(trigger, {
+    onClick: onTriggerClick,
+    onKeyDown: onTriggerKeyDown,
     'aria-haspopup': 'menu',
     'aria-expanded': open,
     'aria-controls': open ? menuId : undefined,
-    ref: (node: HTMLElement | null) => {
-      anchorRef.current = node;
-    },
+    'data-menu-anchor': menuId,
   });
 
   return (
@@ -237,7 +248,7 @@ export function Menu({
               ariaLabel={ariaLabel}
               isPhone={isPhone}
               align={align}
-              anchorPos={anchorPos}
+              anchorPos={open && !isPhone ? anchorPos : null}
               className={className}
               reducedMotion={reducedMotion}
               tokens={tokens}

@@ -706,12 +706,12 @@ vec3 wWaterN=normalize(vec3(-(hx-h)/e*0.115+rSplash*0.09,1.0,-(hy-h)/e*0.115+rSp
 vec3 wV=normalize(cameraPosition-vW);
 vec3 wR=reflect(-wV,wWaterN);
 float nDotV=clamp(dot(normalize(vViewPosition),normal),0.,1.);
-float fr=0.02+0.98*pow(1.-nDotV,5.0);
-vec3 zenithWash=mix(vec3(.04,.09,.22),vec3(.24,.54,.88),uSI);
-vec3 horWash=mix(uSky*1.12,vec3(1.,.66,.34),uHorW*.62);
+float fr=0.036+0.964*pow(1.-nDotV,3.7);
+vec3 zenithWash=mix(vec3(.04,.10,.26),vec3(.24,.56,.90),uSI);
+vec3 horWash=mix(uSky*1.16,vec3(1.,.68,.36),uHorW*.68);
 vec3 skyWash=mix(horWash,zenithWash,pow(clamp(wR.y,0.,1.),.52));
 skyWash*=smoothstep(-.12,.10,wR.y)*.76+.24;
-outgoingLight=mix(outgoingLight,skyWash,clamp(fr*.78,0.,.88));
+outgoingLight=mix(outgoingLight,skyWash,clamp(fr*.86,0.,.90));
 // Subsurface dual-layer sunlit caustics strongest in turquoise shallows near shore
 float rEdge=max(abs(vW.x),abs(vW.z));
 float shallowMask=smoothstep(0.14,0.48,diffuseColor.g)*smoothstep(7.4,2.4,rEdge);
