@@ -4,11 +4,13 @@ import { DIAL_CENTER, DIAL_TICKS } from './compassMath';
 export function CompassDialSvg({
   hoverMarkerRef,
   nextBearingRef,
+  roseRef,
   needleRef,
   showNextBearing,
 }: {
   hoverMarkerRef: RefObject<SVGGElement | null>;
   nextBearingRef: RefObject<SVGGElement | null>;
+  roseRef: RefObject<SVGGElement | null>;
   needleRef: RefObject<SVGGElement | null>;
   showNextBearing: boolean;
 }) {
@@ -24,7 +26,35 @@ export function CompassDialSvg({
         strokeWidth="0.9"
         strokeDasharray="2 2.4"
       />
-      <circle cx={C} cy={C} r="13" stroke="rgba(232,176,74,0.14)" strokeWidth="0.8" />
+      <circle cx={C} cy={C} r="13" stroke="rgba(232,176,74,0.16)" strokeWidth="0.8" />
+
+      <g ref={roseRef} transform={`rotate(0 ${C} ${C})`}>
+        <circle
+          cx={C}
+          cy={C}
+          r="11.2"
+          stroke="rgba(232,176,74,0.22)"
+          strokeWidth="0.7"
+          strokeDasharray="1.2 2.8"
+        />
+        {[0, 45, 90, 135, 180, 225, 270, 315].map((deg) => {
+          const rad = ((deg - 90) * Math.PI) / 180;
+          const r1 = deg % 90 === 0 ? 10.0 : 10.6;
+          const r2 = 12.6;
+          return (
+            <line
+              key={deg}
+              x1={C + Math.cos(rad) * r1}
+              y1={C + Math.sin(rad) * r1}
+              x2={C + Math.cos(rad) * r2}
+              y2={C + Math.sin(rad) * r2}
+              stroke={deg === 0 ? 'rgba(246,199,104,0.9)' : 'rgba(255,255,255,0.24)'}
+              strokeWidth={deg === 0 ? 1.2 : 0.75}
+              strokeLinecap="round"
+            />
+          );
+        })}
+      </g>
 
       {DIAL_TICKS.map((t, i) => (
         <line

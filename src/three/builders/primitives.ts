@@ -1442,20 +1442,26 @@ export function scatterRocks(
   c2: string
 ): void {
   if (!organicBoulderGeo) {
-    const ge = new THREE.IcosahedronGeometry(0.45, 1);
+    const ge = new THREE.IcosahedronGeometry(0.45, 2);
     const p = ge.attributes.position;
     const colors = new Float32Array(p.count * 3);
     for (let i = 0; i < p.count; i++) {
       const X = p.getX(i);
       const Y = p.getY(i);
       const Z = p.getZ(i);
-      const d = 0.92 + 0.22 * Math.sin(X * 5.2 + Z * 3.1) + 0.12 * Math.cos(Y * 6.5 - X * 2.7);
-      p.setXYZ(i, X * d, Y * (Y < 0 ? 0.68 : 0.92), Z * d);
-      // Gentle per-facet value variation improves the low-poly rock silhouette.
-      const facet = 0.88 + 0.1 * Math.max(0, Y) + 0.035 * Math.sin(X * 13 + Z * 9 + Y * 7);
-      colors[i * 3] = facet;
-      colors[i * 3 + 1] = facet;
-      colors[i * 3 + 2] = facet;
+      // Natural granite exfoliation dome: broad lobes, subtle horizontal bedding, and settled base.
+      const broad = 0.94 + 0.17 * Math.sin(X * 4.8 + Z * 2.9) + 0.09 * Math.cos(Y * 6.1 - X * 2.5);
+      const crevice = Math.pow(Math.max(0, Math.sin(X * 8.4 - Z * 7.2 + Y * 2.4)), 6) * 0.09;
+      const d = broad - crevice;
+      const yScale = Y < 0 ? 0.58 : 0.94;
+      p.setXYZ(i, X * d, Y * yScale * (0.96 + 0.08 * Math.cos(X * 5.2 + Z * 4.4)), Z * d);
+      // Warm sun-crown lift vs shaded underside + fracture seam darkening.
+      const crown = Math.max(0, Y / 0.45);
+      const shade =
+        0.72 + 0.24 * crown - crevice * 1.45 + 0.025 * Math.sin(X * 14 + Z * 11 + Y * 9);
+      colors[i * 3] = shade;
+      colors[i * 3 + 1] = shade;
+      colors[i * 3 + 2] = shade * 0.98;
     }
     p.needsUpdate = true;
     ge.setAttribute('color', new THREE.BufferAttribute(colors, 3));
@@ -1484,16 +1490,15 @@ export function scatterRocks(
     const wetColor = dryColor.clone().multiplyScalar(0.68);
     const mat = new THREE.MeshPhysicalMaterial({
       vertexColors: true,
-      flatShading: true,
-      roughness: 0.93,
+      roughness: 0.91,
       metalness: 0.02,
-      clearcoat: 0.02,
+      clearcoat: 0.03,
       clearcoatRoughness: 0.26,
-      ...surfaceDetail('stone', 0.025),
+      ...surfaceDetail('stone', 0.032),
     });
     mat.userData.sharedResource = true;
     mat.userData.naturalSurface = true;
-    entry = { mat, dryColor, wetColor, rDry: 0.93, rWet: 0.24 };
+    entry = { mat, dryColor, wetColor, rDry: 0.91, rWet: 0.22 };
     scatterMatCache.set(key, entry);
   }
   if (!wetMaterials.includes(entry)) wetMaterials.push(entry);

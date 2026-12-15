@@ -51,10 +51,13 @@ const undersidePanelMat = new THREE.MeshStandardMaterial({
   metalness: 0.18,
   side: THREE.DoubleSide,
 });
-const undersideFrameMat = new THREE.MeshStandardMaterial({
-  color: '#9b8056',
-  roughness: 0.58,
-  metalness: 0.42,
+const undersideFrameMat = new THREE.MeshPhysicalMaterial({
+  color: '#a3875b',
+  roughness: 0.34,
+  metalness: 0.78,
+  anisotropy: 0.55,
+  clearcoat: 0.12,
+  clearcoatRoughness: 0.28,
   side: THREE.DoubleSide,
 });
 undersidePanelMat.userData.sharedResource = true;
@@ -272,7 +275,28 @@ uniform float uRN, uWT, uBaseY, uWaterY, uSeasonStr;
 uniform vec3 uHumus, uSubsoil, uUpperRock, uCoreRock, uBasement, uSeamLight, uSeamDark;
 ${SEASON_UNIFORMS_GLSL}
 ${SEASON_MORPH_GLSL}
-${NOISE_GLSL}`
+${NOISE_GLSL}
+float heroStrataRelief(float horizCoord, float posY, float topY, float span, vec2 xz) {
+  float depthBelow = max(0.0, topY - posY);
+  float layerT = clamp(depthBelow / span, 0.0, 1.0);
+  float warp = (clNoise2(vec2(horizCoord * 0.65, posY * 1.45)) - 0.5) * 0.14
+             + (clNoise2(vec2(xz.x * 0.32 + xz.y * 0.22, posY * 0.65)) - 0.5) * 0.07;
+  float layer = clamp(layerT + warp, 0.0, 1.0);
+  float lam = sin(layer * 115.0 + horizCoord * 1.4 + clNoise2(vec2(horizCoord * 1.6, posY * 3.0)) * 2.8) * 0.04;
+  float shelf = smoothstep(0.36, 0.44, layer) * 0.055 + smoothstep(0.64, 0.72, layer) * 0.05;
+  float contact = (1.0 - smoothstep(0.0, 0.022, abs(layer - 0.36)))
+                + (1.0 - smoothstep(0.0, 0.022, abs(layer - 0.65)));
+  float fissure = smoothstep(0.88, 0.99, clNoise2(vec2(horizCoord * 3.4 + posY * 0.9, posY * 2.1)));
+  float pebbles = smoothstep(0.68, 0.92, clNoise2(vec2(horizCoord * 8.5, posY * 11.0)));
+  return lam + shelf - contact * 0.07 - fissure * 0.10 + pebbles * 0.032;
+}
+float heroSandRipple(vec3 wp, float waterY) {
+  float terrainTex = clNoise2(wp.xz * 2.6) * 0.055 + clNoise2(wp.xz * 8.4) * 0.024;
+  if (waterY < -5.0) return terrainTex;
+  float shoreMask = 1.0 - smoothstep(0.05, 0.55, max(0.0, wp.y - waterY));
+  float ripple = sin(wp.x * 9.5 + wp.z * 6.5 + clNoise2(wp.xz * 2.2) * 2.4) * 0.022 * shoreMask;
+  return terrainTex + ripple;
+}`
       )
       .replace(
         '#include <color_fragment>',
@@ -326,9 +350,10 @@ ${NOISE_GLSL}`
       strataCol *= mix(0.76, 0.88, wetSeep);
     }
 
-    // Subtle museum base AO
+    // Subtle museum base AO & cool ambient shadow at cut block base
     float baseAO = smoothstep(uBaseY, uBaseY + 0.55, vHeroPos.y);
     strataCol *= 0.78 + 0.22 * baseAO;
+    strataCol = mix(strataCol, strataCol * vec3(0.86, 0.90, 0.98), (1.0 - baseAO) * 0.28);
     diffuseColor.rgb = strataCol;
   } else {
     // Ground top relief: organic broad soil/sand/litter mottling + fine mineral grain
@@ -356,11 +381,45 @@ ${NOISE_GLSL}`
 }`
       )
       .replace(
+        '#include <normal_fragment_maps>',
+        `#include <normal_fragment_maps>
+{
+  if (vIsWall > 0.5) {
+    vec3 horizAxis = abs(vHeroNorm.x) > abs(vHeroNorm.z) ? vec3(0.0, 0.0, 1.0) : vec3(1.0, 0.0, 0.0);
+    float horizCoord = abs(vHeroNorm.x) > abs(vHeroNorm.z) ? vHeroPos.z : vHeroPos.x;
+    float span = max(0.55, vTopY - uBaseY);
+    float eps = 0.014;
+    float h0 = heroStrataRelief(horizCoord, vHeroPos.y, vTopY, span, vHeroPos.xz);
+    float hx = heroStrataRelief(horizCoord + eps, vHeroPos.y, vTopY, span, vHeroPos.xz + horizAxis.xz * eps);
+    float hy = heroStrataRelief(horizCoord, vHeroPos.y + eps, vTopY, span, vHeroPos.xz);
+    vec3 worldGrad = horizAxis * ((hx - h0) / eps) + vec3(0.0, (hy - h0) / eps, 0.0);
+    float gLen = length(worldGrad);
+    worldGrad = worldGrad / (1.0 + 0.35 * gLen);
+    normal = normalize(normal - (viewMatrix * vec4(worldGrad, 0.0)).xyz * 0.075);
+  } else {
+    float eps = 0.025;
+    float r0 = heroSandRipple(vHeroPos, uWaterY);
+    float rx = heroSandRipple(vHeroPos + vec3(eps, 0.0, 0.0), uWaterY);
+    float rz = heroSandRipple(vHeroPos + vec3(0.0, 0.0, eps), uWaterY);
+    float wetFlat = uWaterY > -5.0 ? (1.0 - smoothstep(0.0, 0.10, abs(vHeroPos.y - uWaterY))) * 0.65 : 0.0;
+    vec3 worldGrad = vec3((rx - r0) / eps, 0.0, (rz - r0) / eps);
+    float gLen = length(worldGrad);
+    worldGrad = worldGrad / (1.0 + 0.25 * gLen);
+    normal = normalize(normal - (viewMatrix * vec4(worldGrad, 0.0)).xyz * (0.065 * (1.0 - max(wetFlat, uRN * 0.7))));
+  }
+}`
+      )
+      .replace(
         '#include <roughnessmap_fragment>',
         `#include <roughnessmap_fragment>
 {
   if (vIsWall > 0.5) {
-    roughnessFactor = mix(roughnessFactor, 0.94, 0.65);
+    float horizCoord = abs(vHeroNorm.x) > abs(vHeroNorm.z) ? vHeroPos.z : vHeroPos.x;
+    float span = max(0.55, vTopY - uBaseY);
+    float layer = clamp((vTopY - vHeroPos.y) / span, 0.0, 1.0);
+    float quartz = 1.0 - smoothstep(0.0, 0.026, abs(layer - 0.36));
+    float wallRough = mix(0.94, 0.52, quartz * 0.68);
+    roughnessFactor = mix(roughnessFactor, wallRough, 0.68);
   } else {
     float wetShore = uWaterY > -5.0
       ? (1.0 - smoothstep(0.0, 0.12, abs(vHeroPos.y - uWaterY)))
@@ -377,7 +436,7 @@ ${NOISE_GLSL}`
     applyDissolveToShader(shader);
   };
 
-  mat.customProgramCacheKey = () => 'hero_strata_relief_v1';
+  mat.customProgramCacheKey = () => 'hero_strata_relief_v2';
   return mat;
 }
 
@@ -498,16 +557,30 @@ void main() {
   float kelpShadow = smoothstep(0.58, 0.84, hwFbm(q * 0.85 + 7.2));
   body = mix(body, mix(uDeep * 0.62, uShallow * 0.28, 0.35), kelpShadow * deepT * 0.44);
 
-  float fresnel = pow(1.0 - max(dot(N, V), 0.0), 3.1);
+  // Backlit turquoise wave-crest subsurface scattering + physical Fresnel sky dome reflection
+  float sssForward = pow(clamp(dot(V, -L + N * 0.45), 0.0, 1.0), 3.0);
+  body += mix(uShallow, vec3(0.34, 0.92, 0.88), 0.35) * sssForward * smoothstep(-0.1, 0.55, h) * (1.0 - deepT * 0.55) * uSun * 0.34;
+
+  float fresnel = 0.036 + 0.964 * pow(1.0 - max(dot(N, V), 0.0), 3.6);
+  vec3 R = reflect(-V, N);
+  float reflUp = clamp(R.y, 0.0, 1.0);
+  vec3 zenithCol = mix(vec3(0.05, 0.12, 0.28), vec3(0.24, 0.56, 0.90), uSun);
   vec3 sunTint = mix(vec3(1.0, 0.95, 0.85), vec3(1.0, 0.72, 0.38), uHor * 0.72);
-  float specBroad = pow(max(dot(N, H), 0.0), 75.0);
-  float specGlint = pow(max(dot(N, H), 0.0), 260.0);
+  vec3 horRefl = mix(uSky * 1.12, sunTint * 0.95 + uSky * 0.38, (1.0 - uSun) * 0.42 + uHor * 0.32);
+  vec3 envRefl = mix(horRefl, zenithCol, pow(reflUp, 0.54));
+  float reflCloud = smoothstep(0.48, 0.82, hwNoise(R.xz / (reflUp + 0.24) * 1.4 + vec2(uTime * 0.015, 0.0)));
+  envRefl = mix(envRefl, mix(horRefl, vec3(0.98, 0.99, 1.0), 0.45), reflCloud * smoothstep(0.04, 0.32, reflUp) * 0.22 * uSun);
+  float reflSun = max(dot(normalize(R), L), 0.0);
+  envRefl += sunTint * (pow(reflSun, 24.0) * 0.65 + pow(reflSun, 130.0) * 1.5) * (0.3 + 0.7 * uSun);
+
+  float specBroad = pow(max(dot(N, H), 0.0), 85.0);
+  float specGlint = pow(max(dot(N, H), 0.0), 280.0);
   float sparkle = smoothstep(0.56, 0.95, hwNoise(q * 11.0 + vec2(uTime * 1.3, -uTime * 1.1)));
 
-  vec3 col = body * (0.48 + 0.72 * nDotL);
-  col += uSky * (0.08 + fresnel * 0.34) * mix(0.85, 1.15, uSun);
-  col = mix(col, mix(uShallow, uSky, 0.28), fresnel * 0.34);
-  col += sunTint * (specBroad * (0.48 + 0.5 * uSun) + specGlint * (0.24 + sparkle * 1.0) * uSun) * uGlint;
+  vec3 col = body * (0.48 + 0.74 * nDotL);
+  col = mix(col, envRefl, clamp(fresnel * 0.82, 0.0, 0.88));
+  col += uSky * (0.04 + fresnel * 0.14) * mix(0.85, 1.12, uSun);
+  col += sunTint * (specBroad * (0.52 + 0.52 * uSun) + specGlint * (0.26 + sparkle * 1.1) * uSun) * uGlint;
 
   // Sunlit caustics glowing across the shallow sandy bed
   float c1 = hwRidge(q * 2.1 + vec2(uTime * 0.24, -uTime * 0.18));
@@ -572,6 +645,7 @@ function createHeroWaterWallMaterial(spec: PlinthSiteSpec): THREE.ShaderMaterial
 uniform float uTide;
 varying vec2 vUv;
 varying vec3 vWorldPos;
+varying vec3 vWorldNorm;
 void main() {
   vUv = uv;
   vec3 pos = position;
@@ -580,6 +654,7 @@ void main() {
   }
   vec4 wp = modelMatrix * vec4(pos, 1.0);
   vWorldPos = wp.xyz;
+  vWorldNorm = normalize(mat3(modelMatrix) * normal);
   vec4 mvPosition = viewMatrix * wp;
   gl_Position = projectionMatrix * mvPosition;
   #include <clipping_planes_vertex>
@@ -590,6 +665,7 @@ uniform float uTime, uSun, uClarity, uDY;
 uniform vec3 uSky, uShallow, uDeep;
 varying vec2 vUv;
 varying vec3 vWorldPos;
+varying vec3 vWorldNorm;
 
 float hwwHash(vec2 p){return fract(sin(dot(p,vec2(127.1,311.7)))*43758.5453123);}
 float hwwNoise(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);return mix(mix(hwwHash(i),hwwHash(i+vec2(1.,0.)),f.x),mix(hwwHash(i+vec2(0.,1.)),hwwHash(i+vec2(1.,1.)),f.x),f.y);}
@@ -622,6 +698,12 @@ void main() {
   float bubble = step(0.80, bSeed) * (1.0 - smoothstep(0.08, 0.22, length(bLocal)));
   col += vec3(0.84, 0.96, 1.0) * bubble * 0.30;
 
+  // Aquarium glass-block Fresnel edge sheen along cut water walls
+  vec3 wallN = normalize(vWorldNorm);
+  vec3 wallV = normalize(cameraPosition - vWorldPos);
+  float wallFres = pow(1.0 - clamp(abs(dot(wallN, wallV)), 0.0, 1.0), 3.1);
+  col = mix(col, mix(uSky, vec3(0.86, 0.97, 1.0), 0.38), wallFres * 0.38 * mix(0.45, 1.0, uSun));
+
   // Bright glass waterline meniscus and subtle pale sandy bed seam
   float meniscus = smoothstep(0.92, 1.0, vUv.y);
   col = mix(col, mix(uSky, vec3(0.86, 0.96, 0.98), 0.7), meniscus * 0.48);
@@ -629,7 +711,7 @@ void main() {
   col = mix(col, mix(vec3(0.78, 0.72, 0.56), uShallow * 0.5, 0.35), bed * 0.26);
 
   float alpha = mix(0.38, 0.78, depthMix) * (1.10 - uClarity * 0.32);
-  alpha = clamp(max(alpha, meniscus * 0.66), 0.30, 0.84);
+  alpha = clamp(max(alpha, max(meniscus * 0.66, wallFres * 0.24)), 0.30, 0.84);
 
   gl_FragColor = vec4(col, alpha);
   #include <tonemapping_fragment>
@@ -683,15 +765,18 @@ function buildNameplateMesh(spec: PlinthSiteSpec, meta: LandmarkMeta): THREE.Gro
   const tex = prepareCanvasTexture(new THREE.CanvasTexture(canvas));
   tex.colorSpace = THREE.SRGBColorSpace;
 
-  const backingMat = new THREE.MeshStandardMaterial({
+  const backingMat = new THREE.MeshPhysicalMaterial({
     color: spec.strata.plateFrameColor,
-    roughness: 0.42,
-    metalness: 0.55,
+    roughness: 0.34,
+    metalness: 0.78,
+    anisotropy: 0.55,
+    clearcoat: 0.12,
+    clearcoatRoughness: 0.28,
   });
   const faceMat = new THREE.MeshStandardMaterial({
     map: tex,
-    roughness: 0.46,
-    metalness: 0.22,
+    roughness: 0.42,
+    metalness: 0.28,
   });
 
   const backing = new THREE.Mesh(new THREE.BoxGeometry(2.68, 0.64, 0.08), backingMat);

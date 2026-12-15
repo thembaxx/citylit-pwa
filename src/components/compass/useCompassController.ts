@@ -1,16 +1,22 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useMotionValue, useSpring } from 'motion/react';
 import { ambientAudio } from '../../audio/ambientAudio';
-import { SPRING, useSpringFor } from '../../lib/motion';
+import { noBounce, SPRING } from '../../lib/motion';
 import type { CitylitEngine } from '../../three/CitylitEngine';
 import type { CompassState } from '../../types/citylit';
-import { CARDINAL_TARGETS, DIAL_CENTER, formatBearing, pointerToDialInfo } from './compassMath';
+import {
+  CARDINAL_TARGETS,
+  DIAL_CENTER,
+  formatBearing,
+  pointerToDialInfo,
+  shortestWrappedAngle,
+} from './compassMath';
 
 const NOOP = () => {};
 
 function setRotateAttr(el: SVGGElement | null, deg: number) {
   if (!el) return;
-  const wanted = `rotate(${deg.toFixed(1)} ${DIAL_CENTER} ${DIAL_CENTER})`;
+  const wanted = `rotate(${deg.toFixed(2)} ${DIAL_CENTER} ${DIAL_CENTER})`;
   if (el.getAttribute('transform') !== wanted) el.setAttribute('transform', wanted);
 }
 
@@ -29,6 +35,7 @@ export function useCompassController({
 }) {
   const rootRef = useRef<HTMLDivElement>(null);
   const dialRef = useRef<HTMLButtonElement>(null);
+  const roseRef = useRef<SVGGElement>(null);
   const needleRef = useRef<SVGGElement>(null);
   const nextBearingRef = useRef<SVGGElement>(null);
   const hoverMarkerRef = useRef<SVGGElement>(null);
@@ -65,14 +72,24 @@ export function useCompassController({
     moved: boolean;
   } | null>(null);
 
+  const compassSpring = useMemo(
+    () => (reduce ? noBounce(SPRING.compass) : SPRING.compass),
+    [reduce]
+  );
+  const hoverSpring = useMemo(() => (reduce ? noBounce(SPRING.snappy) : SPRING.snappy), [reduce]);
+
   const heading = useMotionValue(0);
-  const angle = useSpring(heading, useSpringFor(reduce, SPRING.snappy));
+  const angle = useSpring(heading, compassSpring);
+  const hoverHeading = useMotionValue(0);
+  const hoverAngle = useSpring(hoverHeading, hoverSpring);
   const latestNextOffsetRef = useRef<number | null>(null);
   const didInitNeedleRef = useRef(false);
+  const didInitHoverRef = useRef(false);
 
   useEffect(() => {
     return angle.on('change', (deg) => {
       setRotateAttr(needleRef.current, deg);
+      setRotateAttr(roseRef.current, deg);
       if (latestNextOffsetRef.current !== null) {
         setRotateAttr(nextBearingRef.current, deg + latestNextOffsetRef.current);
       }
@@ -80,7 +97,17 @@ export function useCompassController({
   }, [angle]);
 
   useEffect(() => {
-    if (!visible) return NOOP;
+    return hoverAngle.on('change', (deg) => {
+      setRotateAttr(hoverMarkerRef.current, deg);
+    });
+  }, [hoverAngle]);
+
+  useEffect(() => {
+    if (!visible) {
+      didInitNeedleRef.current = false;
+      didInitHoverRef.current = false;
+      return NOOP;
+    }
     let raf = 0;
     let lastTelemetryPush = 0;
 
@@ -123,12 +150,13 @@ export function useCompassController({
         const state = e.getCompassState();
         latestNextOffsetRef.current = state.nextBearingDeg;
         const current = heading.get();
-        const target = state.needleDeg + Math.round((current - state.needleDeg) / 360) * 360;
+        const target = shortestWrappedAngle(current, state.needleDeg);
         if (!didInitNeedleRef.current) {
           didInitNeedleRef.current = true;
           heading.jump(target);
           angle.jump(target);
           setRotateAttr(needleRef.current, target);
+          setRotateAttr(roseRef.current, target);
         } else {
           heading.set(target);
         }
@@ -182,27 +210,42 @@ export function useCompassController({
     onResetCamera?.();
   }, [getEngine, onResetCamera]);
 
-  const updateHoverMarker = useCallback((bearing: number | null) => {
-    const marker = hoverMarkerRef.current;
-    if (marker) {
-      if (bearing === null) marker.style.opacity = '0';
-      else {
-        setRotateAttr(marker, bearing);
-        marker.style.opacity = '1';
+  const updateHoverMarker = useCallback(
+    (bearing: number | null) => {
+      const marker = hoverMarkerRef.current;
+      if (marker) {
+        if (bearing === null) {
+          marker.style.opacity = '0';
+          didInitHoverRef.current = false;
+        } else {
+          const targetHover = didInitHoverRef.current
+            ? shortestWrappedAngle(hoverHeading.get(), bearing)
+            : bearing;
+          if (!didInitHoverRef.current) {
+            didInitHoverRef.current = true;
+            hoverHeading.jump(targetHover);
+            hoverAngle.jump(targetHover);
+            setRotateAttr(marker, targetHover);
+          } else {
+            hoverHeading.set(targetHover);
+          }
+          marker.style.opacity = '1';
+        }
       }
-    }
-    const hint = faceHintRef.current;
-    if (hint) {
-      if (bearing === null) {
-        hint.textContent = '';
-        hint.classList.add('hidden');
-      } else {
-        const { padded, cardinal } = formatBearing(bearing);
-        hint.textContent = `Face ${padded}° ${cardinal}`;
-        hint.classList.remove('hidden');
+      const hint = faceHintRef.current;
+      if (hint) {
+        if (bearing === null) {
+          hint.textContent = '';
+          hint.classList.add('hidden');
+        } else {
+          const { padded, cardinal } = formatBearing(bearing);
+          hint.textContent = `Face ${padded}° ${cardinal}`;
+          hint.classList.remove('hidden');
+        }
       }
-    }
-  }, []);
+    },
+    [hoverHeading, hoverAngle]
+  );
 
   const handlePointerDown = (e: React.PointerEvent<HTMLButtonElement>) => {
     const info = pointerToDialInfo(dialRef.current, e.clientX, e.clientY);
@@ -274,13 +317,16 @@ export function useCompassController({
     if (!engine) return;
     if (e.key === 'ArrowLeft' || e.key === 'ArrowRight') {
       e.preventDefault();
+      e.stopPropagation();
       ambientAudio.playUi('tick');
       engine.rotateCameraAzimuth((e.key === 'ArrowRight' ? 1 : -1) * (Math.PI / 12));
     } else if (e.key === 'Enter' || e.key === ' ' || e.key.toLowerCase() === 'r') {
       e.preventDefault();
+      e.stopPropagation();
       resetCameraOrientation();
     } else if (e.key.toLowerCase() === 'n') {
       e.preventDefault();
+      e.stopPropagation();
       snapToHeading(0);
     }
   };
@@ -288,6 +334,7 @@ export function useCompassController({
   return {
     rootRef,
     dialRef,
+    roseRef,
     needleRef,
     nextBearingRef,
     hoverMarkerRef,

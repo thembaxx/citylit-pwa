@@ -46,6 +46,7 @@ export function Compass({
   const {
     rootRef,
     dialRef,
+    roseRef,
     needleRef,
     nextBearingRef,
     hoverMarkerRef,
@@ -122,6 +123,7 @@ export function Compass({
           <CompassDialSvg
             hoverMarkerRef={hoverMarkerRef}
             nextBearingRef={nextBearingRef}
+            roseRef={roseRef}
             needleRef={needleRef}
             showNextBearing={directionActive && ctrl.mode === 'diorama'}
           />

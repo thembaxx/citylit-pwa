@@ -75,6 +75,8 @@ export const SPRING = {
   morph: springFromResponse(0.45, 0.95),
   /** A little life for celebratory details. */
   pop: springFromResponse(0.4, 0.62),
+  /** Fluid-damped magnetic needle feel for compass bearing tracking. */
+  compass: springFromResponse(0.38, 0.7),
 } as const;
 
 export const useSpringFor = (reduce: boolean, spring: ReturnType<typeof springFromResponse>) =>

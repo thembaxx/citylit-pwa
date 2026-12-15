@@ -147,4 +147,15 @@ test('strata, water, sky, botanical, cascade, and window shaders wire PBR normal
   const webgpuSrc = readFileSync(new URL('./renderer/webgpuCompat.ts', import.meta.url), 'utf8');
   assert.ok(webgpuSrc.includes('skyClouds'));
   assert.ok(webgpuSrc.includes('horBelt'));
+  assert.ok(webgpuSrc.includes('tryHeroClouds'));
+
+  const plinthSrc = readFileSync(new URL('./builders/plinthKit.ts', import.meta.url), 'utf8');
+  assert.ok(plinthSrc.includes('heroStrataRelief'));
+  assert.ok(plinthSrc.includes('reflect(-V, N)'));
+
+  const cloudSrc = readFileSync(new URL('./shaders/cloud.glsl.ts', import.meta.url), 'utf8');
+  assert.ok(cloudSrc.includes('silverLining'));
+
+  const postfxSrc = readFileSync(new URL('./postfx.ts', import.meta.url), 'utf8');
+  assert.ok(postfxSrc.includes('rayJitter'));
 });

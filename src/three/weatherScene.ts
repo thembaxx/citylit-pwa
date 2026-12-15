@@ -544,7 +544,16 @@ export function createWeatherScene(scene: THREE.Scene): WeatherSceneController {
         vec4 wp = modelMatrix * inst;
         vLocalPos = localP;
         vWorldPos = wp.xyz;
-        vWorldNormal = normalize(mat3(modelMatrix) * mat3(instanceMatrix) * normal);
+        vec3 col0 = instanceMatrix[0].xyz;
+        vec3 col1 = instanceMatrix[1].xyz;
+        vec3 col2 = instanceMatrix[2].xyz;
+        vec3 invS2 = vec3(
+          1.0 / max(dot(col0, col0), 1e-4),
+          1.0 / max(dot(col1, col1), 1e-4),
+          1.0 / max(dot(col2, col2), 1e-4)
+        );
+        vec3 instNormal = col0 * (normal.x * invS2.x) + col1 * (normal.y * invS2.y) + col2 * (normal.z * invS2.z);
+        vWorldNormal = normalize(mat3(modelMatrix) * instNormal);
         vViewDir = normalize(cameraPosition - wp.xyz);
         gl_Position = projectionMatrix * viewMatrix * wp;
       }
@@ -600,7 +609,8 @@ export function createWeatherScene(scene: THREE.Scene): WeatherSceneController {
         // Soft noise-eroded silhouette eliminates translucent overlapping oval rings.
         float cauli = fbm(vWorldPos.xz * 0.68 + vec2(vWorldPos.y * 0.55, uTime * 0.018)) - 0.5;
         float distFade = 1.0 - smoothstep(24.0, 42.0, length(vWorldPos.xz));
-        float edgeAlpha = smoothstep(0.08, 0.68, facing + cauli * 0.36);
+        float softFacing = pow(facing, 1.38);
+        float edgeAlpha = smoothstep(0.14, 0.80, softFacing + cauli * 0.42);
         float alpha = edgeAlpha * uOpacity * (0.45 + 0.55 * distFade);
         if (alpha < 0.015) discard;
 
@@ -1146,7 +1156,8 @@ export function createWeatherScene(scene: THREE.Scene): WeatherSceneController {
       (1 - current.storm * 0.85) *
       (1 - current.cover * 0.55) *
       (1 - wStudio);
-    sunShaftMat.uniforms.uOpacity.value += (shaftOpacity - sunShaftMat.uniforms.uOpacity.value) * skyLerp;
+    sunShaftMat.uniforms.uOpacity.value +=
+      (shaftOpacity - sunShaftMat.uniforms.uOpacity.value) * skyLerp;
     sunShaftMat.uniforms.uTime.value = animTime;
     sunShaftGroup.visible = wStudio < 0.98 && sunShaftMat.uniforms.uOpacity.value > 0.003;
     if (sunShaftGroup.visible) {
@@ -1257,7 +1268,8 @@ export function createWeatherScene(scene: THREE.Scene): WeatherSceneController {
     cloudMat.uniforms.uStorm.value = current.storm;
     cloudMat.uniforms.uTime.value = animTime;
     const cloudTargetOpacity = current.cover * 0.86 * (1 - wStudio);
-    cloudMat.uniforms.uOpacity.value += (cloudTargetOpacity - cloudMat.uniforms.uOpacity.value) * skyLerp;
+    cloudMat.uniforms.uOpacity.value +=
+      (cloudTargetOpacity - cloudMat.uniforms.uOpacity.value) * skyLerp;
     clouds.visible = wStudio < 0.995 && cloudMat.uniforms.uOpacity.value > 0.025;
     const showShadows = cloudMat.uniforms.uOpacity.value > 0.04 && day > 0.12;
     groundShadow.visible = wStudio < 0.995 && showShadows;

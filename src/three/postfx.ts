@@ -128,7 +128,8 @@ const MiniatureShader = {
       if (uGodRayStrength > 0.001 && uSunVisibility > 0.001) {
         vec2 toSun = uSunUv - vUv;
         vec2 stepUv = toSun * (0.16 / 12.0);
-        vec2 rayUv = vUv;
+        float rayJitter = fract(sin(dot(vUv * uResolution, vec2(12.9898, 78.233))) * 43758.5453);
+        vec2 rayUv = vUv + stepUv * rayJitter;
         float shafts = 0.0;
         for (int i = 0; i < 12; i++) {
           rayUv += stepUv;

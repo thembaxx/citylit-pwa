@@ -121,10 +121,13 @@ function createSculptedRockGeo(): THREE.BufferGeometry {
     const y = pos.getY(i);
     const z = pos.getZ(i);
     const facet =
-      0.86 + 0.16 * Math.sin(x * 3.4 + y * 4.1 + z * 2.8) + 0.08 * Math.cos(x * 7.2 - z * 6.5);
+      0.86 +
+      0.16 * Math.sin(x * 3.4 + y * 4.1 + z * 2.8) +
+      0.08 * Math.cos(x * 7.2 - z * 6.5) -
+      Math.pow(Math.max(0, Math.sin(x * 6.5 - z * 5.8 + y * 2.1)), 6) * 0.07;
     // Horizontal geological bedding terraces + broad flat base so rocks seat cleanly
-    const strata = 1 + 0.05 * Math.sin(y * 12.0);
-    const ySquash = y < -0.15 ? 0.62 : facet;
+    const strata = 1 + 0.055 * Math.sin(y * 12.0 + x * 1.8);
+    const ySquash = y < -0.15 ? 0.58 : facet;
     pos.setXYZ(i, x * facet * strata, y * ySquash, z * facet * strata);
   }
   g.computeVertexNormals();
@@ -1068,13 +1071,15 @@ function addInstancedRocks(
   if (rocks.length === 0) return;
   const normalAt = terrainNormalSink;
   const rockNormal = normalMapsActive() ? getStoneNormalTexture() : null;
-  const mat = new THREE.MeshStandardMaterial({
-    roughness: 0.84,
-    metalness: 0.04,
+  const mat = new THREE.MeshPhysicalMaterial({
+    roughness: 0.85,
+    metalness: 0.03,
+    clearcoat: 0.03,
+    clearcoatRoughness: 0.28,
     bumpMap: getStoneBumpTexture(),
-    bumpScale: 0.025,
+    bumpScale: 0.028,
     roughnessMap: getSurfaceRoughnessTexture('stone'),
-    ...(rockNormal ? { normalMap: rockNormal, normalScale: new THREE.Vector2(0.55, 0.55) } : {}),
+    ...(rockNormal ? { normalMap: rockNormal, normalScale: new THREE.Vector2(0.65, 0.65) } : {}),
   });
   matsToDispose.push(mat);
   const mesh = new THREE.InstancedMesh(shared.rockGeo, mat, rocks.length);
@@ -1096,6 +1101,11 @@ function addInstancedRocks(
     dummy.updateMatrix();
     mesh.setMatrixAt(i, dummy.matrix);
     c.set(r.color);
+    c.offsetHSL(
+      (hashSeed(i, 3) - 0.5) * 0.02,
+      (hashSeed(i, 7) - 0.5) * 0.04,
+      (hashSeed(i, 11) - 0.5) * 0.09
+    );
     mesh.setColorAt(i, c);
   });
   mesh.instanceMatrix.needsUpdate = true;

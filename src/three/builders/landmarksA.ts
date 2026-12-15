@@ -4084,14 +4084,14 @@ export function boulders(): THREE.Group {
       });
     }
   });
-  scatterRocks(g, wetRingT, '#474540', '#53514b');
-  scatterRocks(g, boulderT, '#858379', '#aba193');
+  scatterRocks(g, wetRingT, '#3d3c37', '#4b4942');
+  scatterRocks(g, boulderT, '#6e6960', '#948b7c');
 
-  const lumpA = lump(g, 1.18, clusterA[0], clusterA[1], 1.35, 0.76, '#7e7b73', '#a39a8c');
+  const lumpA = lump(g, 1.18, clusterA[0], clusterA[1], 1.35, 0.76, '#6a655d', '#8f8678');
   lumpA.position.y = bouldersGroundHeight(clusterA[0], clusterA[1]) + 0.22;
-  const lumpB = lump(g, 1.04, clusterB[0], clusterB[1], 1.3, 0.72, '#7e7b73', '#a39a8c');
+  const lumpB = lump(g, 1.04, clusterB[0], clusterB[1], 1.3, 0.72, '#6a655d', '#8f8678');
   lumpB.position.y = bouldersGroundHeight(clusterB[0], clusterB[1]) + 0.22;
-  const lumpC = lump(g, 0.9, clusterC[0], clusterC[1], 1.24, 0.68, '#7e7b73', '#a39a8c');
+  const lumpC = lump(g, 0.9, clusterC[0], clusterC[1], 1.24, 0.68, '#6a655d', '#8f8678');
   lumpC.position.y = bouldersGroundHeight(clusterC[0], clusterC[1]) + 0.22;
 
   // Granitic pebbles & submerged seabed cobbles visible through the glass bay cutaway
@@ -4129,33 +4129,47 @@ export function boulders(): THREE.Group {
       sz: 0.26 + R(i * 7 + 9) * 0.28,
     });
   }
-  scatterRocks(g, pebbleT, '#7e7b73', '#a39a8c');
-  scatterRocks(g, seabedCobbleT, '#525049', '#6e6a60');
+  scatterRocks(g, pebbleT, '#6b665d', '#8e8577');
+  scatterRocks(g, seabedCobbleT, '#46443e', '#605b52');
 
-  // Submerged swaying Cape kelp fronds anchored on the rocky False Bay seabed
+  // Submerged swaying Cape kelp fronds anchored safely beneath the False Bay waterline
   const kelpT: InstanceTransform[] = [];
   for (let i = 0; i < 16; i++) {
     const kx = 2.8 + R(i * 13 + 410) * 4.2;
     const kz = -0.2 + R(i * 19 + 430) * 6.8;
     const ky = bouldersGroundHeight(kx, kz);
-    if (ky > -0.18) continue;
-    const heightMax = Math.max(0.18, Math.min(0.62, 0.08 - ky));
+    if (ky > -0.2) continue;
+    const heightMax = Math.max(0.14, Math.min(0.42, 0.01 - ky));
     kelpT.push({
       x: kx,
       y: ky,
       z: kz,
       ry: R(i * 7) * 6.28,
-      sx: 0.9,
+      sx: 0.95,
       sy: heightMax / 0.34,
-      sz: 0.9,
+      sz: 0.95,
     });
   }
   if (kelpT.length > 0) {
-    const kelpBlade = new THREE.ConeGeometry(0.06, 0.34, 4)
-      .scale(1.2, 1, 0.22)
-      .translate(0, 0.17, 0);
+    const kelpBlade = new THREE.PlaneGeometry(0.055, 0.34, 2, 6);
+    const kp = kelpBlade.attributes.position;
+    for (let i = 0; i < kp.count; i++) {
+      const px = kp.getX(i);
+      const py = kp.getY(i) + 0.17; // 0..0.34
+      const t = py / 0.34;
+      const taper = (1 - t * 0.85) * Math.sin(Math.min(1, t * 1.15) * Math.PI * 0.85 + 0.2);
+      const swayBend = Math.sin(t * Math.PI * 1.35) * 0.045;
+      const ruffle = Math.sin(t * Math.PI * 4.0) * 0.008;
+      kp.setXYZ(i, px * (0.35 + 0.85 * taper) + ruffle, py, swayBend);
+    }
+    kp.needsUpdate = true;
+    kelpBlade.computeVertexNormals();
     const kelpMat = grassWindy(
-      new THREE.MeshStandardMaterial({ color: '#4d6033', roughness: 0.72 }),
+      new THREE.MeshStandardMaterial({
+        color: '#3c4b27',
+        roughness: 0.78,
+        side: THREE.DoubleSide,
+      }),
       'kelp_sway'
     );
     instancedMeshes(g, kelpBlade, kelpMat, kelpT);

@@ -150,6 +150,12 @@ export function buildDetailedHouse(
   ridge.position.y = h + h * 0.44;
   g.add(ridge);
 
+  // Subtle eaves cornice band separating roof overhang from limewash facade
+  const eaveBand = new THREE.Mesh(kit.boxGeo, trimMat);
+  eaveBand.scale.set(w * 1.03, h * 0.06, d * 1.03);
+  eaveBand.position.y = h * 0.99;
+  g.add(eaveBand);
+
   // Recessed multi-pane front & back windows (flush inside small outer frames, NOT piercing boxes!)
   const winW = w * 0.2;
   const winH = h * 0.34;
@@ -159,10 +165,13 @@ export function buildDetailedHouse(
       const frame = new THREE.Mesh(kit.boxGeo, trimMat);
       frame.scale.set(winW * 1.16, winH * 1.14, paneD);
       frame.position.set(ox, h * 0.56, side * (d * 0.5 + 0.002));
+      const sill = new THREE.Mesh(kit.boxGeo, trimMat);
+      sill.scale.set(winW * 1.24, h * 0.045, paneD * 2.2);
+      sill.position.set(ox, h * 0.56 - winH * 0.58, side * (d * 0.5 + 0.006));
       const pane = new THREE.Mesh(kit.boxGeo, winMat);
       pane.scale.set(winW, winH, paneD);
       pane.position.set(ox, h * 0.56, side * (d * 0.5 + 0.004));
-      g.add(frame, pane);
+      g.add(frame, sill, pane);
     }
   }
 
@@ -276,9 +285,14 @@ export function buildCapeDutchManor(
   const centerGable = new THREE.Mesh(gableGeo, wallMat);
   centerGable.position.set(0, 0.155, 0.08);
   centerGable.castShadow = true;
+  const finial = new THREE.Mesh(kit.sphereGeo, trimMat);
+  finial.scale.setScalar(0.011);
+  finial.position.set(0, 0.303, 0.08);
   const backGable = centerGable.clone();
   backGable.position.set(0, 0.155, -0.08);
-  g.add(centerGable, backGable);
+  const backFinial = finial.clone();
+  backFinial.position.set(0, 0.303, -0.08);
+  g.add(centerGable, finial, backGable, backFinial);
 
   // Teak entrance door + transom + flanking dark-shuttered sash windows
   const door = new THREE.Mesh(kit.boxGeo, shutterMat);

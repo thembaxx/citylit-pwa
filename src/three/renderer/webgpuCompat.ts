@@ -373,7 +373,10 @@ export function createWebGPUCompat(webgpu: WebGPUModule, tsl: TSLModule): WebGPU
     const worldY = tsl.positionWorld.y;
     const heightMix = tsl.smoothstep(-1.4, 0.7, worldY);
     const haze = u.uHaze ? uniformNumber(src, u.uHaze, 0.2) : tsl.float(0.2);
-    const valleyMist = tsl.float(1).sub(tsl.smoothstep(0, 0.48, topMask)).mul(0.42);
+    const valleyMist = tsl
+      .float(1)
+      .sub(tsl.smoothstep(0, 0.48, topMask))
+      .mul(0.42);
     const baseBlend = tsl.mix(horizon.mul(0.92), base, heightMix.mul(0.75).add(0.15));
     const litRidge = baseBlend
       .add(glow.mul(golden).mul(0.22))
@@ -418,7 +421,11 @@ export function createWebGPUCompat(webgpu: WebGPUModule, tsl: TSLModule): WebGPU
     const topness = tsl.clamp(nWorld.y.mul(0.5).add(0.5), 0, 1);
     const shadeLow = tsl.mix(tsl.vec3(0.56, 0.63, 0.75), sky, 0.38);
     const shadeTop = tsl.mix(tint, sunColor, sun.mul(0.24));
-    const lit = tsl.mix(shadeLow, shadeTop, tsl.smoothstep(0.18, 0.9, topness.mul(0.55).add(ndl.mul(0.45))));
+    const lit = tsl.mix(
+      shadeLow,
+      shadeTop,
+      tsl.smoothstep(0.18, 0.9, topness.mul(0.55).add(ndl.mul(0.45)))
+    );
     const facing = tsl.abs(tsl.dot(tsl.normalView, tsl.positionViewDirection));
     const edge = tsl.smoothstep(0.1, 0.68, facing);
 

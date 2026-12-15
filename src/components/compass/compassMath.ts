@@ -31,6 +31,15 @@ export function formatBearing(deg: number): { padded: string; cardinal: string }
   };
 }
 
+/**
+ * Wrap `targetDeg` into the equivalent angle closest to `currentDeg` so a
+ * spring-driven dial rotates along the shortest arc across the 0°/360° seam.
+ */
+export function shortestWrappedAngle(currentDeg: number, targetDeg: number): number {
+  const delta = ((((targetDeg - currentDeg) % 360) + 540) % 360) - 180;
+  return currentDeg + delta;
+}
+
 export function pointerToDialInfo(
   el: HTMLElement | null,
   clientX: number,
