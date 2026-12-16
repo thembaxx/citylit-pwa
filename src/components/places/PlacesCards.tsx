@@ -1,5 +1,6 @@
 import { ArrowUpRight, CaretLeft, CaretRight, CheckCircle, Stack } from '@phosphor-icons/react';
 import { AnimatePresence, m } from 'motion/react';
+import { ambientAudio } from '../../audio/ambientAudio';
 import { LANDMARKS } from '../../data/landmarks';
 import { DURATION, EASE_SMOOTH_OUT, PRESS_SCALE, SPRING } from '../../lib/motion';
 import type { PlaceEditorial } from '../../lib/placeEditorial';
@@ -99,7 +100,10 @@ export function PlacesSliceCard({
                 type="button"
                 whileTap={reducedMotion ? undefined : { scale: PRESS_SCALE }}
                 transition={SPRING.snappy}
-                onClick={() => onStepSlice(-1)}
+                onClick={() => {
+                  ambientAudio.playUi('backward');
+                  onStepSlice(-1);
+                }}
                 aria-label="Previous slice"
                 className="hud-lift w-8 h-8 rounded-full grid place-items-center bg-white/[0.06] border border-white/15 text-[#f3efe6] hover:border-[#e8b04a] hover:text-[#e8b04a] cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#e8b04a]"
               >
@@ -112,7 +116,10 @@ export function PlacesSliceCard({
                 type="button"
                 whileTap={reducedMotion ? undefined : { scale: PRESS_SCALE }}
                 transition={SPRING.snappy}
-                onClick={() => onStepSlice(1)}
+                onClick={() => {
+                  ambientAudio.playUi('forward');
+                  onStepSlice(1);
+                }}
                 aria-label="Next slice"
                 className="hud-lift w-8 h-8 rounded-full grid place-items-center bg-white/[0.06] border border-white/15 text-[#f3efe6] hover:border-[#e8b04a] hover:text-[#e8b04a] cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#e8b04a]"
               >
@@ -125,7 +132,10 @@ export function PlacesSliceCard({
                 type="button"
                 whileTap={reducedMotion ? undefined : { scale: PRESS_SCALE }}
                 transition={SPRING.snappy}
-                onClick={onToggleSection}
+                onClick={() => {
+                  ambientAudio.playUi('toggle');
+                  onToggleSection();
+                }}
                 aria-pressed={sectionActive}
                 aria-label="Section view of the cutaway layers"
                 title="Section view of the cutaway layers"
@@ -142,7 +152,10 @@ export function PlacesSliceCard({
                 type="button"
                 whileTap={reducedMotion ? undefined : { scale: PRESS_SCALE }}
                 transition={SPRING.snappy}
-                onClick={() => onOpenLandmark(selectedPlace.landmarkIndex)}
+                onClick={() => {
+                  ambientAudio.playUi('confirm');
+                  onOpenLandmark(selectedPlace.landmarkIndex);
+                }}
                 className="hud-lift h-8 px-3.5 rounded-full inline-flex items-center gap-1.5 bg-[#e8b04a] text-[#1a1405] text-[12px] font-semibold hover:bg-[#f2be5d] cursor-pointer shadow-[0_4px_14px_rgba(232,176,74,0.25)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#e8b04a]"
               >
                 <span>Open diorama</span>

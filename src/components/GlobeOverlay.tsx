@@ -1,5 +1,6 @@
 import { ArrowLeft, Compass, DotsThree, MapTrifold, X } from '@phosphor-icons/react';
 import { m } from 'motion/react';
+import { ambientAudio } from '../audio/ambientAudio';
 import { LANDMARKS, PROVINCES } from '../data/landmarks';
 import { PRESS_SCALE, SPRING } from '../lib/motion';
 import { Menu, type MenuItem } from './ui/Menu';
@@ -76,7 +77,10 @@ export function GlobeOverlay({
             whileHover={reducedMotion ? undefined : { y: -1, scale: 1.04 }}
             whileTap={reducedMotion ? undefined : { scale: PRESS_SCALE }}
             transition={SPRING.snappy}
-            onClick={onResetView}
+            onClick={() => {
+              ambientAudio.playUi('tap', { intensity: 0.72 });
+              onResetView();
+            }}
             aria-label="Reset globe view"
             title="Reset globe view"
             className="hidden sm:grid w-10 h-10 rounded-full place-items-center bg-[#121319]/95 border border-white/15 text-[#f3efe6] hover:border-[#e8b04a] hover:text-[#e8b04a] transition-colors cursor-pointer shadow-lg focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#e8b04a]"
@@ -125,7 +129,10 @@ export function GlobeOverlay({
               whileTap={reducedMotion ? undefined : { scale: 0.97 }}
               transition={SPRING.snappy}
               aria-pressed={active}
-              onClick={() => onSelectProvince(pv)}
+              onClick={() => {
+                ambientAudio.playUi('tab');
+                onSelectProvince(pv);
+              }}
               className={`province-pill relative shrink-0 whitespace-nowrap rounded-full px-3.5 py-1.5 text-[12.5px] bg-[#121319]/95 border cursor-pointer focus-visible:outline-2 focus-visible:outline-[#e8b04a] ${
                 active
                   ? 'border-[#e8b04a] text-[#e8b04a]'

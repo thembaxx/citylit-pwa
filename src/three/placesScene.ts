@@ -323,14 +323,22 @@ export function createPlacesScene(
   let weatherMode: PlacesWeatherMode = 'auto';
   let sectionActive = false;
 
-  let flyGoalCam: THREE.Vector3 | null = null;
-  let flyGoalTarget: THREE.Vector3 | null = null;
+  const flyGoalCamVec = new THREE.Vector3();
+  const flyGoalTargetVec = new THREE.Vector3();
+  let hasFlyGoal = false;
+  const zoomOffsetTmp = new THREE.Vector3();
   const raycaster = new THREE.Raycaster();
   const pointerVec = new THREE.Vector2();
+  let lastRayNdcX = Number.NaN;
+  let lastRayNdcY = Number.NaN;
+  let lastRayCamVersion = -1;
+  let camPoseVersion = 0;
   const wakePlane = new THREE.Plane(new THREE.Vector3(0, 1, 0), 0);
   const wakeHit = new THREE.Vector3();
+  const cloudBaseCol = new THREE.Color('#f8fbff');
   const cloudNightTmp = new THREE.Color('#28344d');
   const cloudWarmTmp = new THREE.Color('#ffd3a6');
+  const fogBaseCol = new THREE.Color('#243044');
   const fogBaseTmp = new THREE.Color('#243044');
   const fogDeepTmp = new THREE.Color('#131b2b');
   const fogMistTintTmp = new THREE.Color('#42556d');
@@ -338,10 +346,25 @@ export function createPlacesScene(
   const fogRainTintTmp = new THREE.Color('#2c3a4c');
   const fogNightTintTmp = new THREE.Color('#0c1322');
   const dustSkyTmp = new THREE.Color('#dce9f2');
+  const rimColHover = new THREE.Color('#ffd784');
+  const rimColVisited = new THREE.Color('#7dffb0');
+  const rimColDefault = new THREE.Color('#e8b04a');
+  let lastRimState = -1;
 
   const dustColorTmp = new THREE.Color('#243044');
   const dust = createDissolveDustRig(140, 0.7, dustColorTmp);
   group.add(dust.points);
+
+  const syncRaycaster = (ndcX: number, ndcY: number) => {
+    if (ndcX === lastRayNdcX && ndcY === lastRayNdcY && lastRayCamVersion === camPoseVersion) {
+      return;
+    }
+    lastRayNdcX = ndcX;
+    lastRayNdcY = ndcY;
+    lastRayCamVersion = camPoseVersion;
+    pointerVec.set(ndcX, ndcY);
+    raycaster.setFromCamera(pointerVec, camera);
+  };
 
   // Place slices are much shorter than the hero diorama, so the cut plane has
   // to sweep a smaller height band to stay visible for the whole transition.
@@ -365,8 +388,7 @@ export function createPlacesScene(
   };
 
   const onControlsStart = () => {
-    flyGoalCam = null;
-    flyGoalTarget = null;
+    hasFlyGoal = false;
   };
   controls.addEventListener('start', onControlsStart);
 
@@ -561,15 +583,17 @@ export function createPlacesScene(
     const changed = sliceIndex !== selectedSliceIndex;
     showActiveSlice(sliceIndex, changed);
     if (focusCamera) {
-      flyGoalTarget = HERO_TARGET.clone();
-      flyGoalCam = HERO_CAM.clone();
+      flyGoalTargetVec.copy(HERO_TARGET);
+      flyGoalCamVec.copy(HERO_CAM);
+      hasFlyGoal = true;
     }
   };
 
   const flyToProvince = (provinceName: string) => {
     if (provinceName === 'All') {
-      flyGoalTarget = HERO_TARGET.clone();
-      flyGoalCam = HERO_CAM.clone();
+      flyGoalTargetVec.copy(HERO_TARGET);
+      flyGoalCamVec.copy(HERO_CAM);
+      hasFlyGoal = true;
       return;
     }
     const matchingIdx = sliceSlots.findIndex((s) => s.spec.province === provinceName);
@@ -577,8 +601,9 @@ export function createPlacesScene(
       if (!sliceMatchesProvince(sliceSlots[selectedSliceIndex].spec, provinceName)) {
         showActiveSlice(matchingIdx, true);
       }
-      flyGoalTarget = HERO_TARGET.clone();
-      flyGoalCam = HERO_CAM.clone();
+      flyGoalTargetVec.copy(HERO_TARGET);
+      flyGoalCamVec.copy(HERO_CAM);
+      hasFlyGoal = true;
     }
   };
 
@@ -625,9 +650,9 @@ export function createPlacesScene(
     applyActiveSlice(selectedSliceIndex, false);
     camera.position.copy(HERO_CAM);
     controls.target.copy(HERO_TARGET);
-    flyGoalCam = null;
-    flyGoalTarget = null;
+    hasFlyGoal = false;
     controls.update();
+    camPoseVersion++;
   };
 
   const close = () => {
@@ -642,13 +667,13 @@ export function createPlacesScene(
     sectionActive = false;
     hoveredSliceIndex = null;
     hoveredHighlightIndex = null;
-    flyGoalCam = null;
-    flyGoalTarget = null;
+    hasFlyGoal = false;
   };
 
   const resetOverview = () => {
-    flyGoalTarget = HERO_TARGET.clone();
-    flyGoalCam = HERO_CAM.clone();
+    flyGoalTargetVec.copy(HERO_TARGET);
+    flyGoalCamVec.copy(HERO_CAM);
+    hasFlyGoal = true;
   };
 
   const focusHighlight = (index: number) => {
@@ -657,16 +682,18 @@ export function createPlacesScene(
     sectionActive = false;
     // Keep the offset just beyond OrbitControls.minDistance so the damping
     // pass never fights the fly goal.
-    flyGoalTarget = new THREE.Vector3(focus[0], focus[1], focus[2]);
-    flyGoalCam = new THREE.Vector3(focus[0] + 1.8, focus[1] + 1.05, focus[2] + 2.7);
+    flyGoalTargetVec.set(focus[0], focus[1], focus[2]);
+    flyGoalCamVec.set(focus[0] + 1.8, focus[1] + 1.05, focus[2] + 2.7);
+    hasFlyGoal = true;
   };
 
   const setSectionView = (active: boolean) => {
     if (!isOpen) return;
     sectionActive = active;
     if (active) {
-      flyGoalTarget = new THREE.Vector3(0, 0.72, 0);
-      flyGoalCam = new THREE.Vector3(0.6, 1.15, 5.3);
+      flyGoalTargetVec.set(0, 0.72, 0);
+      flyGoalCamVec.set(0.6, 1.15, 5.3);
+      hasFlyGoal = true;
     } else {
       resetOverview();
     }
@@ -684,8 +711,7 @@ export function createPlacesScene(
     if (!isOpen) return null;
     const activeSlice = sliceSlots[selectedSliceIndex]?.built;
     if (!activeSlice) return null;
-    pointerVec.set(ndcX, ndcY);
-    raycaster.setFromCamera(pointerVec, camera);
+    syncRaycaster(ndcX, ndcY);
     // Markers are tiny spheres and act as their own tap proxies; check them
     // before the coarse island hit-box so a marker tap always wins.
     const markerHits = raycaster.intersectObjects(markerMeshes, false);
@@ -708,8 +734,7 @@ export function createPlacesScene(
     if (!isOpen) return false;
     const activeSlice = sliceSlots[selectedSliceIndex]?.built;
     if (!activeSlice || activeSlice.waterLevel === undefined) return false;
-    pointerVec.set(ndcX, ndcY);
-    raycaster.setFromCamera(pointerVec, camera);
+    syncRaycaster(ndcX, ndcY);
     wakePlane.constant = -activeSlice.waterLevel;
     if (!raycaster.ray.intersectPlane(wakePlane, wakeHit)) return false;
     WU.wake.value.copy(wakeHit);
@@ -721,8 +746,7 @@ export function createPlacesScene(
     if (!isOpen) return null;
     const activeSlice = sliceSlots[selectedSliceIndex]?.built;
     if (!activeSlice) return null;
-    pointerVec.set(ndcX, ndcY);
-    raycaster.setFromCamera(pointerVec, camera);
+    syncRaycaster(ndcX, ndcY);
     const markerHits = raycaster.intersectObjects(markerMeshes, false);
     if (markerHits.length > 0) {
       return {
@@ -737,16 +761,16 @@ export function createPlacesScene(
 
   const zoomBy = (factor: number) => {
     if (!isOpen) return;
-    flyGoalCam = null;
-    flyGoalTarget = null;
-    const offset = camera.position.clone().sub(controls.target);
+    hasFlyGoal = false;
+    zoomOffsetTmp.copy(camera.position).sub(controls.target);
     const nextLen = Math.max(
       controls.minDistance,
-      Math.min(controls.maxDistance, offset.length() * factor)
+      Math.min(controls.maxDistance, zoomOffsetTmp.length() * factor)
     );
-    offset.setLength(nextLen);
-    camera.position.copy(controls.target).add(offset);
+    zoomOffsetTmp.setLength(nextLen);
+    camera.position.copy(controls.target).add(zoomOffsetTmp);
     controls.update();
+    camPoseVersion++;
   };
 
   const update: PlacesController['update'] = (
@@ -763,16 +787,15 @@ export function createPlacesScene(
     stepSliceDissolve(dt, elapsed);
 
     // Smooth camera reset / focus fly interpolation
-    if (flyGoalCam && flyGoalTarget) {
+    if (hasFlyGoal) {
       const k = motionScale === 0 ? 1 : 1 - Math.exp(-dt * 5.0);
-      camera.position.lerp(flyGoalCam, k);
-      controls.target.lerp(flyGoalTarget, k);
+      camera.position.lerp(flyGoalCamVec, k);
+      controls.target.lerp(flyGoalTargetVec, k);
       if (
-        camera.position.distanceTo(flyGoalCam) < 0.03 &&
-        controls.target.distanceTo(flyGoalTarget) < 0.03
+        camera.position.distanceTo(flyGoalCamVec) < 0.03 &&
+        controls.target.distanceTo(flyGoalTargetVec) < 0.03
       ) {
-        flyGoalCam = null;
-        flyGoalTarget = null;
+        hasFlyGoal = false;
       }
     }
 
@@ -781,6 +804,7 @@ export function createPlacesScene(
     controls.target.z = Math.max(-1.8, Math.min(1.8, controls.target.z));
     controls.target.y = Math.max(0.2, Math.min(2.0, controls.target.y));
     controls.update();
+    camPoseVersion++;
 
     // Update volumetric fog lens & weather particle intensities
     const camDist = camera.position.distanceTo(controls.target);
@@ -838,7 +862,7 @@ export function createPlacesScene(
       fogBaseTmp.copy(fog.color);
       env.fogDensity.value = 0.009;
     } else {
-      fogBaseTmp.set('#243044');
+      fogBaseTmp.copy(fogBaseCol);
       env.fogDensity.value = 0.009;
     }
 
@@ -860,7 +884,7 @@ export function createPlacesScene(
     const litStrength = WU.lit.value;
     const cloudTint = cloudMat.uniforms.uTint.value as THREE.Color;
     cloudTint
-      .set('#f8fbff')
+      .copy(cloudBaseCol)
       .lerp(cloudWarmTmp, (1 - WU.sun.value) * 0.45)
       .lerp(cloudNightTmp, Math.max(0, litStrength - 0.15) * 0.72);
 
@@ -883,40 +907,56 @@ export function createPlacesScene(
 
     const animTime = elapsed * motionScale;
     const scaleK = motionScale === 0 ? 1 : 1 - Math.exp(-dt * 12.0);
-    const nextScale = s.root.scale.x + (1.0 - s.root.scale.x) * scaleK;
-    s.root.scale.setScalar(nextScale);
+    if (Math.abs(1.0 - s.root.scale.x) > 1e-4) {
+      s.root.scale.setScalar(s.root.scale.x + (1.0 - s.root.scale.x) * scaleK);
+    }
 
     const isVisited = visitedSet.has(s.spec.landmarkIndex);
     const isHovered = hoveredSliceIndex === selectedSliceIndex;
     const rimMat = s.ringMesh.material as THREE.MeshStandardMaterial;
     s.ringMesh.visible = true;
-    const targetHex = isHovered ? '#ffd784' : isVisited ? '#7dffb0' : '#e8b04a';
+    const rimState = isHovered ? 2 : isVisited ? 1 : 0;
+    if (rimState !== lastRimState) {
+      lastRimState = rimState;
+      const rimCol = rimState === 2 ? rimColHover : rimState === 1 ? rimColVisited : rimColDefault;
+      rimMat.color.copy(rimCol);
+      rimMat.emissive.copy(rimCol);
+    }
     const targetOpacity = isHovered ? 0.72 : isVisited ? 0.45 : 0.55;
     const targetEmissive = isHovered ? 0.62 : isVisited ? 0.36 : 0.45;
-    rimMat.color.set(targetHex);
-    rimMat.emissive.set(targetHex);
     const ringLerp = motionScale === 0 ? 1 : 1 - Math.exp(-dt * 10.0);
-    rimMat.opacity += (targetOpacity - rimMat.opacity) * ringLerp;
-    rimMat.emissiveIntensity += (targetEmissive - rimMat.emissiveIntensity) * ringLerp;
+    if (Math.abs(targetOpacity - rimMat.opacity) > 2e-4) {
+      rimMat.opacity += (targetOpacity - rimMat.opacity) * ringLerp;
+    }
+    if (Math.abs(targetEmissive - rimMat.emissiveIntensity) > 2e-4) {
+      rimMat.emissiveIntensity += (targetEmissive - rimMat.emissiveIntensity) * ringLerp;
+    }
 
     // Reveal editorial marker gently only when hovered; keep unobtrusive reticle ring at rest
     const safeDtMarkers = Math.max(0, dt);
     for (let m = 0; m < markerMeshes.length; m++) {
       const hoveredMarker = hoveredHighlightIndex === m;
       const targetS = hoveredMarker ? 1.28 : 0.72;
+      const prevS = markerScales[m];
       const sVal =
-        motionScale === 0
-          ? targetS
-          : THREE.MathUtils.damp(markerScales[m], targetS, 12, safeDtMarkers);
+        motionScale === 0 ? targetS : THREE.MathUtils.damp(prevS, targetS, 12, safeDtMarkers);
       markerScales[m] = sVal;
-      markerMeshes[m].scale.setScalar(sVal);
-      markerStems[m].scale.setScalar(sVal);
-      const pulse = 1 + 0.06 * Math.sin(animTime * 2.4 + m * 0.9);
+      if (Math.abs(sVal - prevS) > 2e-4 || Math.abs(targetS - sVal) > 2e-4) {
+        markerMeshes[m].scale.setScalar(sVal);
+        markerStems[m].scale.setScalar(sVal);
+      }
+      const pulse = motionScale === 0 ? 1 : 1 + 0.06 * Math.sin(animTime * 2.4 + m * 0.9);
       markerHalos[m].scale.setScalar(sVal * pulse);
       const mMat = markerMats[m % markerMats.length];
-      mMat.opacity += ((hoveredMarker ? 0.92 : 0.0) - mMat.opacity) * ringLerp;
-      markerHaloMats[m].opacity +=
-        ((hoveredMarker ? 0.85 : 0.14) - markerHaloMats[m].opacity) * ringLerp;
+      const targetMatOp = hoveredMarker ? 0.92 : 0.0;
+      if (Math.abs(targetMatOp - mMat.opacity) > 2e-4) {
+        mMat.opacity += (targetMatOp - mMat.opacity) * ringLerp;
+      }
+      const haloMat = markerHaloMats[m];
+      const targetHaloOp = hoveredMarker ? 0.85 : 0.14;
+      if (Math.abs(targetHaloOp - haloMat.opacity) > 2e-4) {
+        haloMat.opacity += (targetHaloOp - haloMat.opacity) * ringLerp;
+      }
     }
 
     s.tick?.(animTime, litStrength);

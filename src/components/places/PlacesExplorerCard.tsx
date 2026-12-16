@@ -1,5 +1,6 @@
 import { BookmarkSimple } from '@phosphor-icons/react';
 import { AnimatePresence, m } from 'motion/react';
+import { ambientAudio } from '../../audio/ambientAudio';
 import type { PlaceEditorial } from '../../lib/placeEditorial';
 import type { PlacesSelectionInfo } from '../../three/placesScene';
 import { EditorialMarkers, EditorialSources } from './editorialBits';
@@ -81,7 +82,10 @@ export function PlacesExplorerCard({
               )}
               <button
                 type="button"
-                onClick={() => void navigator.clipboard?.writeText(window.location.href)}
+                onClick={() => {
+                  ambientAudio.playUi('confirm');
+                  void navigator.clipboard?.writeText(window.location.href);
+                }}
                 className="h-8 px-3.5 rounded-full inline-flex items-center gap-1.5 border border-white/15 bg-white/[0.06] text-[12px] text-[#f3efe6] hover:border-[#e8b04a] hover:text-[#e8b04a] cursor-pointer"
               >
                 Copy link

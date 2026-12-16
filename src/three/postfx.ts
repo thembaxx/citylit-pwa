@@ -209,7 +209,7 @@ const MiniatureShader = {
  * depth focus mask so the full-resolution composite can pick its sample without
  * re-deriving the mask (or reading depth) a second time.
  */
-const MiniatureBlurShader = {
+export const MiniatureBlurShader = {
   uniforms: {
     tDiffuse: { value: null },
     tDepth: { value: fallbackDepth as THREE.Texture },
@@ -261,19 +261,28 @@ const MiniatureBlurShader = {
       }
       float blurAmt = max(bandBlur * 0.9, depthBlur) * uMaxBlur * uAperture;
 
+      // Skip all 10 extra golden-angle bokeh taps inside the crisp focal band.
+      if (blurAmt < 0.015) {
+        gl_FragColor = vec4(texture2D(tDiffuse, vUv).rgb, blurAmt);
+        return;
+      }
+
       // uResolution stays at full composer resolution: the texel step is a
       // screen-space radius, not a half-res one, so the bokeh size is unchanged.
+      // Precomputed golden-angle spiral offsets eliminate runtime cos/sin/sqrt.
       vec2 px = (1.0 / max(uResolution, vec2(1.0))) * blurAmt;
       vec3 col = texture2D(tDiffuse, vUv).rgb * 0.16;
-      float total = 0.16;
-      for (int i = 0; i < 10; i++) {
-        float a = float(i) * 2.399963 + 0.35;
-        float r = sqrt((float(i) + 0.5) / 10.0);
-        vec2 off = vec2(cos(a), sin(a)) * r * px;
-        col += texture2D(tDiffuse, clamp(vUv + off, 0.001, 0.999)).rgb * 0.084;
-        total += 0.084;
-      }
-      gl_FragColor = vec4(col / total, blurAmt);
+      col += texture2D(tDiffuse, clamp(vUv + vec2( 0.20996,  0.07667) * px, 0.001, 0.999)).rgb * 0.084;
+      col += texture2D(tDiffuse, clamp(vUv + vec2(-0.35797,  0.14772) * px, 0.001, 0.999)).rgb * 0.084;
+      col += texture2D(tDiffuse, clamp(vUv + vec2( 0.21163, -0.45300) * px, 0.001, 0.999)).rgb * 0.084;
+      col += texture2D(tDiffuse, clamp(vUv + vec2( 0.17538,  0.56501) * px, 0.001, 0.999)).rgb * 0.084;
+      col += texture2D(tDiffuse, clamp(vUv + vec2(-0.57900, -0.33857) * px, 0.001, 0.999)).rgb * 0.084;
+      col += texture2D(tDiffuse, clamp(vUv + vec2( 0.72245, -0.16750) * px, 0.001, 0.999)).rgb * 0.084;
+      col += texture2D(tDiffuse, clamp(vUv + vec2(-0.46489,  0.65867) * px, 0.001, 0.999)).rgb * 0.084;
+      col += texture2D(tDiffuse, clamp(vUv + vec2(-0.11126, -0.85885) * px, 0.001, 0.999)).rgb * 0.084;
+      col += texture2D(tDiffuse, clamp(vUv + vec2( 0.70371,  0.59557) * px, 0.001, 0.999)).rgb * 0.084;
+      col += texture2D(tDiffuse, clamp(vUv + vec2(-0.97396,  0.03727) * px, 0.001, 0.999)).rgb * 0.084;
+      gl_FragColor = vec4(col, blurAmt);
     }
   `,
 };

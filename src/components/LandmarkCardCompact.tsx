@@ -1,5 +1,6 @@
 import { Camera, CaretLeft, CaretRight, CaretUp, Heart, Images, Info } from '@phosphor-icons/react';
 import { AnimatePresence, m } from 'motion/react';
+import { ambientAudio } from '../audio/ambientAudio';
 import { LANDMARKS } from '../data/landmarks';
 import { smallButtonClass } from '../lib/landmarkCardModel';
 import { DURATION, EASE_SMOOTH_OUT, PRESS_SCALE, SPRING } from '../lib/motion';
@@ -148,7 +149,10 @@ export function LandmarkCardCompact({
               whileHover={reducedMotion ? undefined : { scale: 1.05 }}
               whileTap={reducedMotion ? undefined : { scale: PRESS_SCALE }}
               transition={SPRING.snappy}
-              onClick={onPrev}
+              onClick={() => {
+                ambientAudio.playUi('backward');
+                onPrev();
+              }}
               aria-label="Previous landmark"
               className={`${smallButtonClass} w-8 h-8`}
             >
@@ -170,7 +174,10 @@ export function LandmarkCardCompact({
               whileHover={reducedMotion ? undefined : { scale: 1.05 }}
               whileTap={reducedMotion ? undefined : { scale: PRESS_SCALE }}
               transition={SPRING.snappy}
-              onClick={onNext}
+              onClick={() => {
+                ambientAudio.playUi('forward');
+                onNext();
+              }}
               aria-label="Next landmark"
               className={`${smallButtonClass} w-8 h-8`}
             >

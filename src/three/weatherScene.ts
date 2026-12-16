@@ -833,7 +833,9 @@ export function createWeatherScene(scene: THREE.Scene): WeatherSceneController {
   // Wind direction from the live observation, in degrees (the direction it comes FROM).
   const windDirTmp = new THREE.Vector2(1, 0);
   const sunDirTargetTmp = new THREE.Vector3(0.5, 0.8, 0.3);
-  const cloudTargetCol = new THREE.Color('#ffffff');
+  const cloudTargetCol = new THREE.Color(1, 1, 1);
+  let cloudMatricesDirty = true;
+  let groundShadowMatricesDirty = true;
   const dayKeyPosTmp = new THREE.Vector3(12, 18, 10);
   const keyPosTarget = new THREE.Vector3(12, 18, 10);
   const keyColorTarget = new THREE.Color('#fff5dd');
@@ -1255,7 +1257,7 @@ export function createWeatherScene(scene: THREE.Scene): WeatherSceneController {
     if (cometGroup.visible) cometGroup.rotation.y = elapsed * 0.003 * motionScale;
 
     cloudTargetCol
-      .set('#ffffff')
+      .setRGB(1, 1, 1)
       .lerp(sunGlowTmp, hor * (0.45 + 0.25 * seasonCurrent.warmth))
       .lerp(fogNightTmp, 1 - day);
     cloudMat.uniforms.uTint.value.lerp(cloudTargetCol, skyLerp);
@@ -1275,30 +1277,41 @@ export function createWeatherScene(scene: THREE.Scene): WeatherSceneController {
     groundShadow.visible = wStudio < 0.995 && showShadows;
     const cloudShadowTargetOpacity = Math.min(0.18, current.cover * 0.16 * day) * (1 - wStudio);
     cloudShadowMat.opacity += (cloudShadowTargetOpacity - cloudShadowMat.opacity) * skyLerp;
-    let puffIdx = 0;
-    const updateClouds = clouds.visible;
-    for (let i = 0; i < cloudSpecs.length; i++) {
-      const c = cloudSpecs[i];
-      c.a += safeDt * c.s * current.wind * motionScale;
-      const cx = Math.cos(c.a) * c.r;
-      const cz = Math.sin(c.a) * c.r;
-      if (updateClouds) {
-        for (let j = 0; j < c.puffs.length; j++) {
-          const p = c.puffs[j];
-          csPos.set(cx + p.ox, c.y + p.oy, cz + p.oz);
-          csScale.set(p.sx, p.sy, p.sz);
+    const driftStep = safeDt * current.wind * motionScale;
+    const cloudsMoved = driftStep > 0;
+    const updateClouds = clouds.visible && (cloudsMoved || cloudMatricesDirty);
+    const updateShadows = showShadows && (cloudsMoved || groundShadowMatricesDirty);
+    if (updateClouds || updateShadows) {
+      let puffIdx = 0;
+      for (let i = 0; i < cloudSpecs.length; i++) {
+        const c = cloudSpecs[i];
+        c.a += driftStep * c.s;
+        const cx = Math.cos(c.a) * c.r;
+        const cz = Math.sin(c.a) * c.r;
+        if (updateClouds) {
+          for (let j = 0; j < c.puffs.length; j++) {
+            const p = c.puffs[j];
+            csPos.set(cx + p.ox, c.y + p.oy, cz + p.oz);
+            csScale.set(p.sx, p.sy, p.sz);
+            csMatrix.compose(csPos, csQuat, csScale);
+            clouds.setMatrixAt(puffIdx++, csMatrix);
+          }
+        }
+        if (updateShadows && i < cloudShadowCount) {
+          const sc = 3.8 + (i % 3) * 1.15;
+          csPos.set(cx * 0.34 - sx * 0.02, 0.045, cz * 0.34 - sz * 0.02);
+          csScale.set(sc * 1.15, 1, sc * 0.85);
           csMatrix.compose(csPos, csQuat, csScale);
-          clouds.setMatrixAt(puffIdx++, csMatrix);
-          clouds.instanceMatrix.needsUpdate = true;
+          groundShadow.setMatrixAt(i, csMatrix);
         }
       }
-      if (showShadows && i < cloudShadowCount) {
-        const sc = 3.8 + (i % 3) * 1.15;
-        csPos.set(cx * 0.34 - sx * 0.02, 0.045, cz * 0.34 - sz * 0.02);
-        csScale.set(sc * 1.15, 1, sc * 0.85);
-        csMatrix.compose(csPos, csQuat, csScale);
-        groundShadow.setMatrixAt(i, csMatrix);
+      if (updateClouds) {
+        clouds.instanceMatrix.needsUpdate = true;
+        cloudMatricesDirty = false;
+      }
+      if (updateShadows) {
         groundShadow.instanceMatrix.needsUpdate = true;
+        groundShadowMatricesDirty = false;
       }
     }
 

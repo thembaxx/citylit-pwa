@@ -22,6 +22,7 @@ import {
   Z,
 } from './lib/motion';
 import { adjacentRouteStop } from './lib/routeNavigation';
+import { retryImport } from './lib/retryImport';
 import { referenceDisplayFactor } from './lib/scale';
 import { syncThemeColor } from './lib/themeColor';
 import {
@@ -103,12 +104,12 @@ import {
   WEATHER_CONDITIONS,
 } from './data/weatherData';
 import { useOnlineStatus, usePWARegistration } from './hooks/usePWAInstall';
+import { useChromeCallbacks } from './hooks/useChromeCallbacks';
 import { formatCoordinates, loadOsmPlace, type LatLon } from './services/osmService';
 import type { CitylitEngine } from './three/CitylitEngine';
 import { loadCachedThumbnails, saveCachedThumbnails } from './three/thumbnailCache';
 import type { PlacesSelectionInfo, PlacesWeatherMode } from './three/placesScene';
 import type {
-  CameraPreset,
   CitylitSettings,
   ForecastSlot,
   LandmarkNote,
@@ -123,6 +124,8 @@ import type {
   WeatherDisplayState,
   WeatherMoment,
 } from './types/citylit';
+
+const EMPTY_NOTES: readonly LandmarkNote[] = [];
 
 function readInitialLandmarkIndex(): number {
   const hash = window.location.hash.slice(1).toLowerCase();
@@ -157,7 +160,7 @@ const INITIAL_SHARED_COLLECTION =
 
 // The passport's discovery charts are only needed after the user opens it.
 const PassportModal = lazy(() =>
-  import('./components/PassportModal').then(({ PassportModal: component }) => ({
+  retryImport(() => import('./components/PassportModal')).then(({ PassportModal: component }) => ({
     default: component,
   }))
 );
@@ -265,6 +268,7 @@ export function App() {
   }, []);
 
   const handleToggleFullscreen = useCallback(() => {
+    ambientAudio.playUi(fullscreen ? 'collapse' : 'expand');
     if (fullscreen) exitFullscreen();
     else enterFullscreen();
   }, [fullscreen, enterFullscreen, exitFullscreen]);
@@ -597,7 +601,7 @@ export function App() {
     };
     document.addEventListener('visibilitychange', onVisibility);
 
-    void import('./three/CitylitEngine')
+    void retryImport(() => import('./three/CitylitEngine'))
       .then(async ({ CitylitEngine: Engine }) => {
         if (unmounted) return;
 
@@ -1603,6 +1607,7 @@ export function App() {
       setPlacesOpen(false);
       setGlobeOpen(false);
     } else {
+      ambientAudio.playUi('open');
       setSearchOpen(false);
       setInfoOpen(false);
       setWeatherExpanded(false);
@@ -1618,6 +1623,7 @@ export function App() {
 
   const openPlaces = useCallback(() => {
     if (!engineRef.current) return;
+    ambientAudio.playUi('open');
     setSearchOpen(false);
     setInfoOpen(false);
     setWeatherExpanded(false);
@@ -1813,6 +1819,36 @@ export function App() {
     setUrlForLandmark(slugifyLandmark(LANDMARKS[index].k), activeRouteIdRef.current);
   }, [index]);
 
+  const { topBarCallbacks, cardCallbacks } = useChromeCallbacks({
+    displayIndex,
+    engineRef,
+    setSettings,
+    setTodOpen,
+    setInstantOpen,
+    setSearchOpen,
+    setMyCitylitTab,
+    setMyCitylitOpen,
+    setCompact,
+    setShowDirection,
+    setCutawayActive,
+    setPinDropMode,
+    setPendingDropPos,
+    setInfoOpen,
+    setGalleryOpen,
+    showToast,
+    selectLandmark,
+    toggleFavorite,
+    handleStepPin,
+    stepRouteStop,
+    handleSelectRoute,
+    handleAddNote,
+    handleUpdateNote,
+    handleDeleteNote,
+    handleFocusNote,
+    handleOpenPostcard,
+    shareCurrentLandmark,
+  });
+
   const forecast = useMemo(
     () => liveForecast ?? getForecastSlots(index, month),
     [liveForecast, index, month]
@@ -1858,24 +1894,9 @@ export function App() {
           theme={effectiveTheme}
           scaleMode={settings.scaleMode ?? false}
           reducedMotion={reducedMotion}
-          onToggleScale={() => {
-            ambientAudio.playUi('toggle');
-            setSettings((prev) => ({ ...prev, scaleMode: !prev.scaleMode }));
-          }}
           onToggleSound={handleToggleSound}
-          onToggleTod={() => {
-            ambientAudio.playUi(todOpen ? 'close' : 'open');
-            setTodOpen((v) => !v);
-          }}
           onToggleFullscreen={handleToggleFullscreen}
-          onOpenSearch={() => {
-            setInstantOpen(false);
-            setSearchOpen(true);
-          }}
-          onOpenMyCitylit={() => {
-            setMyCitylitTab('plan');
-            setMyCitylitOpen(true);
-          }}
+          {...topBarCallbacks}
         />
 
         {/* Scale-mode badge */}
@@ -2013,72 +2034,21 @@ export function App() {
           index={displayIndex}
           isFavorite={favorites.has(displayIndex)}
           compact={compact}
-          onToggleCompact={() => {
-            ambientAudio.playUi('toggle');
-            const next = !compact;
-            setCompact(next);
-            try {
-              window.localStorage.setItem('cl-compact', next ? '1' : '0');
-            } catch {
-              // Ignore storage failures.
-            }
-          }}
           directionActive={showDirection}
           cutawayActive={cutawayActive}
           cutawaySupported={cutawaySupported}
           pinDropMode={pinDropMode}
           pendingDropPos={pendingDropPos}
           activeRoute={activeRoute}
-          notes={notesByLandmark[displayIndex] ?? []}
+          notes={notesByLandmark[displayIndex] ?? EMPTY_NOTES}
           activeNoteId={
             activeNoteCallout?.landmarkIndex === displayIndex ? activeNoteCallout.noteId : null
           }
           visible={!fullscreen && !globeOpen && !placesOpen}
           reducedMotion={reducedMotion}
-          onPrev={() => selectLandmark(displayIndex - 1)}
-          onNext={() => selectLandmark(displayIndex + 1)}
-          onToggleFavorite={() => toggleFavorite(displayIndex)}
-          onToggleDirection={() => {
-            ambientAudio.playUi('toggle');
-            setShowDirection((v) => !v);
-          }}
-          onToggleCutaway={() => {
-            ambientAudio.playUi('toggle');
-            setCutawayActive((v) => !v);
-          }}
-          onTogglePinDrop={() => {
-            const next = !pinDropMode;
-            setPinDropMode(next);
-            engineRef.current?.setPinDropMode(next);
-            ambientAudio.playUi('toggle');
-            if (next) showToast('Tap anywhere on the 3D landmark to anchor pin');
-          }}
-          onClearPendingDrop={() => setPendingDropPos(null)}
-          onApplyCameraPreset={(preset: CameraPreset) => {
-            ambientAudio.playUi('tap', { intensity: 0.7 });
-            engineRef.current?.applyCameraPreset(preset);
-          }}
-          onStepPin={(dir) => handleStepPin(dir, displayIndex)}
-          onNextRouteStop={() => stepRouteStop(1, displayIndex)}
-          onPreviousRouteStop={() => stepRouteStop(-1, displayIndex)}
-          onClearRoute={() => handleSelectRoute(null)}
-          onAddNote={(text, category, position) =>
-            handleAddNote(text, category, position, displayIndex)
-          }
-          onUpdateNote={(noteId, text) => handleUpdateNote(noteId, text, displayIndex)}
-          onDeleteNote={(noteId) => handleDeleteNote(noteId, displayIndex)}
-          onFocusNote={(noteId) => handleFocusNote(noteId, displayIndex)}
-          onOpenInfo={() => setInfoOpen(true)}
-          onOpenGallery={() => setGalleryOpen(true)}
-          onOpenPostcard={() => handleOpenPostcard(displayIndex)}
           onOpenGlobe={toggleGlobe}
-          onShare={() => shareCurrentLandmark(displayIndex)}
-          onVibrate={() => {
-            ambientAudio.playUi('expand');
-            ambientAudio.vibrate(18);
-          }}
-          onDragParallax={(dx) => engineRef.current?.setCardDragParallax(dx)}
           weather={weatherState}
+          {...cardCallbacks}
         />
 
         {/* Desktop Orbit Hint */}
@@ -2553,7 +2523,6 @@ export function App() {
           onRequestTilt={() => engineRef.current?.requestTiltPermission() ?? Promise.resolve(false)}
           onClose={() => setSettingsOpen(false)}
         />
-
         <PostcardModal
           open={postcardOpen}
           dataUrl={postcardUrl}
@@ -2567,7 +2536,6 @@ export function App() {
           onDownload={handleDownloadPostcard}
           onClose={() => setPostcardOpen(false)}
         />
-
         <MyCitylitSheet
           open={myCitylitOpen}
           initialTab={myCitylitTab}

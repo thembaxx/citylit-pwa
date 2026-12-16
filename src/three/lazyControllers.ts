@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import type { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
 import { PLACE_SLICE_SPECS, type PlaceSliceSpec } from '../data/placeSliceSpecs.ts';
+import { retryImport } from '../lib/retryImport.ts';
 import type { OsmPlaceData } from '../services/osmService';
 import type { QualityIndex } from '../types/citylit';
 import type { GlobeController } from './globeScene';
@@ -59,11 +60,15 @@ export function createLazyGlobeController(
   let pendingFlyLandmark: { idx: number; zoom?: number } | null = null;
   let pendingFlyCoords: { lat: number; lon: number; zoom?: number } | null = null;
 
-  const ensureLoaded = (): Promise<GlobeController | null> => {
+  let globeLoadSilent = false;
+
+  const ensureLoaded = (silent = false): Promise<GlobeController | null> => {
     if (real) return Promise.resolve(real);
     if (disposed) return Promise.resolve(null);
+    if (!silent) globeLoadSilent = false;
     if (!loadPromise) {
-      loadPromise = import('./globeScene')
+      globeLoadSilent = silent;
+      loadPromise = retryImport(() => import('./globeScene'))
         .then(({ createGlobeScene }) => {
           if (disposed) return null;
           const ctrl = createGlobeScene(rendererDom, aspect, isSoftwareGl, quality);
@@ -89,7 +94,9 @@ export function createLazyGlobeController(
         })
         .catch((err) => {
           loadPromise = null;
-          console.error('[citylit] failed to load globe stage', err);
+          if (!globeLoadSilent || desiredOpen) {
+            console.error('[citylit] failed to load globe stage', err);
+          }
           return null;
         });
     }
@@ -115,7 +122,7 @@ export function createLazyGlobeController(
       if (real) real.isOpen = val;
     },
     preload: async () => {
-      await ensureLoaded();
+      await ensureLoaded(true);
     },
     isTransitioning: () => (real ? real.isTransitioning() : false),
     open: (visited, province) => {
@@ -282,11 +289,15 @@ export function createLazyPlacesController(
     };
   };
 
-  const ensureLoaded = (): Promise<PlacesController | null> => {
+  let placesLoadSilent = false;
+
+  const ensureLoaded = (silent = false): Promise<PlacesController | null> => {
     if (real) return Promise.resolve(real);
     if (disposed) return Promise.resolve(null);
+    if (!silent) placesLoadSilent = false;
     if (!loadPromise) {
-      loadPromise = import('./placesScene')
+      placesLoadSilent = silent;
+      loadPromise = retryImport(() => import('./placesScene'))
         .then(({ createPlacesScene }) => {
           if (disposed) return null;
           const ctrl = createPlacesScene(rendererDom, aspect, isSoftwareGl);
@@ -315,7 +326,9 @@ export function createLazyPlacesController(
         })
         .catch((err) => {
           loadPromise = null;
-          console.error('[citylit] failed to load places stage', err);
+          if (!placesLoadSilent || desiredOpen) {
+            console.error('[citylit] failed to load places stage', err);
+          }
           return null;
         });
     }
@@ -345,7 +358,7 @@ export function createLazyPlacesController(
     },
     getCachedSliceCount: () => (real ? real.getCachedSliceCount() : 0),
     preload: async () => {
-      await ensureLoaded();
+      await ensureLoaded(true);
     },
     addOsmSlice: (data) => {
       if (real) {

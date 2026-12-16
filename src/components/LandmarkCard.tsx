@@ -16,8 +16,9 @@ import {
   Stack,
   Tag,
 } from '@phosphor-icons/react';
-import { useEffect, useRef, useState } from 'react';
+import { memo, useEffect, useMemo, useRef, useState } from 'react';
 import { AnimatePresence, m, useMotionValue } from 'motion/react';
+import { ambientAudio } from '../audio/ambientAudio';
 import { LANDMARKS } from '../data/landmarks';
 import {
   airQualityInsight,
@@ -95,7 +96,7 @@ interface LandmarkCardProps {
   weather?: WeatherDisplayState;
 }
 
-export function LandmarkCard({
+export const LandmarkCard = memo(function LandmarkCard({
   index,
   isFavorite,
   compact,
@@ -135,7 +136,7 @@ export function LandmarkCard({
   onDragParallax,
   weather,
 }: LandmarkCardProps) {
-  const editorial = resolvePlaceEditorial(index);
+  const editorial = useMemo(() => resolvePlaceEditorial(index), [index]);
   const [radialPos, setRadialPos] = useState<{ x: number; y: number } | null>(null);
   const [activePreset, setActivePreset] = useState<CameraPreset>('default');
   const [notesOpen, setNotesOpen] = useState(false);
@@ -377,7 +378,10 @@ export function LandmarkCard({
     {
       label: 'Share',
       icon: ShareNetwork,
-      onClick: onShare,
+      onClick: () => {
+        ambientAudio.playUi('confirm');
+        onShare();
+      },
       posClass: '-translate-x-[86px] -translate-y-[66px]',
     },
   ];
@@ -564,7 +568,12 @@ export function LandmarkCard({
                   <m.button
                     type="button"
                     whileTap={reducedMotion ? undefined : { scale: PRESS_SCALE }}
-                    onClick={() => setNotesOpen((v) => !v)}
+                    onClick={() =>
+                      setNotesOpen((v) => {
+                        ambientAudio.playUi(v ? 'collapse' : 'expand');
+                        return !v;
+                      })
+                    }
                     aria-expanded={notesOpen}
                     aria-label={
                       notes.length > 0
@@ -609,7 +618,10 @@ export function LandmarkCard({
                       type="button"
                       whileTap={reducedMotion ? undefined : { scale: PRESS_SCALE }}
                       onClick={() => {
-                        setWeatherInsightOpen((v) => !v);
+                        setWeatherInsightOpen((v) => {
+                          ambientAudio.playUi(v ? 'collapse' : 'expand');
+                          return !v;
+                        });
                       }}
                       aria-expanded={weatherInsightOpen}
                       aria-label="Local weather insight: temperature, humidity and air quality"
@@ -788,7 +800,10 @@ export function LandmarkCard({
                   whileHover={reducedMotion ? undefined : { scale: 1.05 }}
                   whileTap={reducedMotion ? undefined : { scale: PRESS_SCALE }}
                   transition={SPRING.snappy}
-                  onClick={onPrev}
+                  onClick={() => {
+                    ambientAudio.playUi('backward');
+                    onPrev();
+                  }}
                   aria-label="Previous landmark"
                   className={smallButtonClass}
                 >
@@ -810,7 +825,10 @@ export function LandmarkCard({
                   whileHover={reducedMotion ? undefined : { scale: 1.05 }}
                   whileTap={reducedMotion ? undefined : { scale: PRESS_SCALE }}
                   transition={SPRING.snappy}
-                  onClick={onNext}
+                  onClick={() => {
+                    ambientAudio.playUi('forward');
+                    onNext();
+                  }}
                   aria-label="Next landmark"
                   className={smallButtonClass}
                 >
@@ -887,4 +905,4 @@ export function LandmarkCard({
       </AnimatePresence>
     </AnimatePresence>
   );
-}
+});

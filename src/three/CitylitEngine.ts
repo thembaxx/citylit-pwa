@@ -509,6 +509,7 @@ export class CitylitEngine {
   private readonly hoverHits: THREE.Intersection[] = [];
   private activeHoverMeshes: THREE.Object3D[] = [];
   private readonly hoverBoundsSphere = new THREE.Sphere();
+  private viewportHeight = typeof window !== 'undefined' ? Math.max(1, window.innerHeight) : 720;
   private autoScaleTimer = 0;
   private autoScaleSamples = 0;
   private autoScaleAcc = 0;
@@ -2591,7 +2592,7 @@ export class CitylitEngine {
     this.lastLodQuality = this.qualityIndex;
     const lodBias =
       (this.qualityIndex === 2 ? 1.45 : this.qualityIndex === 1 ? 1.18 : 1.0) *
-      lodShortViewportBias(window.innerHeight);
+      lodShortViewportBias(this.viewportHeight);
     if (lodBias === 1) {
       for (let i = 0; i < this.activeLods.length; i++) {
         this.activeLods[i].update(cam);
@@ -4790,6 +4791,7 @@ export class CitylitEngine {
       this.lastInteractAt = this.elapsed;
       const w = window.innerWidth;
       const h = window.innerHeight;
+      this.viewportHeight = Math.max(1, h);
       this.camera.aspect = w / h;
       this.camera.updateProjectionMatrix();
       this.globe.setAspect(w / h);
@@ -4987,7 +4989,8 @@ export class CitylitEngine {
           }
           return;
         }
-        raycaster.setFromCamera(new THREE.Vector2(ndcX, ndcY), this.camera);
+        this.hoverNdc.set(ndcX, ndcY);
+        raycaster.setFromCamera(this.hoverNdc, this.camera);
 
         if (this.pinDropMode && this.currentGroup) {
           this.hoverHits.length = 0;
@@ -5728,7 +5731,7 @@ export class CitylitEngine {
             this.directionPointsMat.uniforms.uOpacity.value = 0.92 * this.directionStrength;
             this.directionPointsMat.uniforms.uPointScale.value = Math.min(
               260,
-              Math.max(100, window.innerHeight * 0.22)
+              Math.max(100, this.viewportHeight * 0.22)
             );
 
             const pulsePhase = this.motionScale > 0 ? (this.elapsed * 0.72) % 1 : 0.35;

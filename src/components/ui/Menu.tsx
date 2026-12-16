@@ -12,6 +12,7 @@ import {
 } from 'react';
 import { createPortal } from 'react-dom';
 import { AnimatePresence, m } from 'motion/react';
+import { ambientAudio } from '../../audio/ambientAudio';
 import { COMPACT_BREAKPOINT_PX, Z } from '../../lib/motion';
 import { MenuPopover, readDropdownTokens, type MenuItem } from './menuParts';
 
@@ -64,6 +65,13 @@ export function Menu({
   const anchorRef = useRef<HTMLElement | null>(null);
   const menuRef = useRef<HTMLDivElement>(null);
   const returnTo = useRef<HTMLElement | null>(null);
+  const wasOpenRef = useRef(false);
+
+  useEffect(() => {
+    if (open && !wasOpenRef.current) ambientAudio.playUi('open', { intensity: 0.72 });
+    else if (!open && wasOpenRef.current) ambientAudio.playUi('close', { intensity: 0.72 });
+    wasOpenRef.current = open;
+  }, [open]);
 
   const enabledIndices = items.flatMap((item, i) => (item.disabled ? [] : [i]));
   const focusStateRef = useRef({ activeIndex, enabledIndices });
@@ -153,6 +161,7 @@ export function Menu({
       position === -1 ? 0 : (position + delta + enabledIndices.length) % enabledIndices.length;
     const index = enabledIndices[next];
     setActiveIndex(index);
+    ambientAudio.playUi('subtle', { intensity: 0.55 });
     const buttons = menuRef.current?.querySelectorAll<HTMLElement>('[role="menuitem"]');
     buttons?.[index]?.focus({ preventScroll: true });
   };
@@ -186,6 +195,7 @@ export function Menu({
 
   const select = (item: MenuItem) => {
     if (item.disabled) return;
+    ambientAudio.playUi('tap', { intensity: 0.75 });
     close();
     item.onSelect();
   };

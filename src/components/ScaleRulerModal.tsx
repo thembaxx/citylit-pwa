@@ -2,6 +2,7 @@ import { CaretDown, CaretUp, Ruler, X } from '@phosphor-icons/react';
 import { useMemo, useState } from 'react';
 import { m } from 'motion/react';
 import { formatMetres, REFERENCE_HEIGHTS, SCALE_FACTS } from '../data/scaleFacts';
+import { ambientAudio } from '../audio/ambientAudio';
 import { LANDMARKS } from '../data/landmarks';
 import { DURATION, EASE_SMOOTH_OUT, PRESS_SCALE, SPRING } from '../lib/motion';
 import type { ScaleReferenceKind } from '../types/citylit';
@@ -53,8 +54,7 @@ interface RulerRow {
 
 function barWidth(magnitudeM: number, min: number, max: number, scale: RulerScale): number {
   if (scale === 'linear') {
-    // The Vredefort diameter is three orders of magnitude beyond every other
-    // entry; clipping it keeps the rest of the ruler readable.
+    // Vredefort exceeds every other entry by 3 orders of magnitude; clip so bars stay readable.
     const chartMax = Math.min(max, 2000);
     return Math.max(0.015, Math.min(1, magnitudeM / chartMax));
   }
@@ -112,6 +112,11 @@ export function ScaleRulerModal({
   }, [sort, scale, visited]);
 
   const refHeight = REFERENCE_HEIGHTS[reference];
+  const toggleExpanded = () =>
+    setExpanded((value) => {
+      ambientAudio.playUi(value ? 'collapse' : 'expand');
+      return !value;
+    });
 
   const content = (
     <div
@@ -136,7 +141,7 @@ export function ScaleRulerModal({
             <m.button
               type="button"
               whileTap={reducedMotion ? undefined : { scale: PRESS_SCALE }}
-              onClick={() => setExpanded((value) => !value)}
+              onClick={toggleExpanded}
               aria-label={expanded ? 'Collapse ruler' : 'Expand ruler'}
               aria-expanded={expanded}
               title={expanded ? 'Collapse ruler' : 'Drag up or tap to expand'}
@@ -222,7 +227,10 @@ export function ScaleRulerModal({
             >
               <button
                 type="button"
-                onClick={() => onSelectLandmark(row.index)}
+                onClick={() => {
+                  ambientAudio.playUi('confirm');
+                  onSelectLandmark(row.index);
+                }}
                 className="w-full text-left bg-transparent border-0 p-0 cursor-pointer group"
                 aria-label={`${row.name}, ${formatMetres(row.magnitudeM)}, ${row.label}${row.visited ? ', visited' : ''}`}
               >

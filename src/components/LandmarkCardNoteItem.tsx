@@ -1,4 +1,5 @@
 import { Camera, Check, Clock, MapPin, PencilSimple, Trash, X } from '@phosphor-icons/react';
+import { ambientAudio } from '../audio/ambientAudio';
 import { getCategoryMeta } from '../lib/landmarkCardModel';
 import type { LandmarkNote } from '../types/citylit';
 
@@ -76,7 +77,10 @@ export function LandmarkCardNoteItem({
           </button>
           <button
             type="button"
-            onClick={onCancelEdit}
+            onClick={() => {
+              ambientAudio.playUi('tap', { intensity: 0.6 });
+              onCancelEdit();
+            }}
             aria-label="Cancel edit"
             className="w-7 h-7 rounded-lg grid place-items-center bg-white/[0.06] text-[#a9a69e] hover:text-[#f3efe6] cursor-pointer"
           >
@@ -87,7 +91,10 @@ export function LandmarkCardNoteItem({
         <div className="flex items-start gap-2">
           <button
             type="button"
-            onClick={() => onFocusNote(note.id)}
+            onClick={() => {
+              ambientAudio.playUi('tap', { intensity: 0.6 });
+              onFocusNote(note.id);
+            }}
             className="flex-1 min-w-0 text-left flex items-start gap-2 cursor-pointer group"
             title="Focus camera on 3D User Pin"
           >
@@ -118,7 +125,10 @@ export function LandmarkCardNoteItem({
           <div className="flex items-center gap-1 shrink-0">
             <button
               type="button"
-              onClick={() => onBeginEdit(note)}
+              onClick={() => {
+                ambientAudio.playUi('subtle', { intensity: 0.65 });
+                onBeginEdit(note);
+              }}
               aria-label="Edit private note"
               title="Edit"
               className="w-6 h-6 rounded-md grid place-items-center text-[#a9a69e] hover:text-[#f3efe6] hover:bg-white/[0.08] cursor-pointer"

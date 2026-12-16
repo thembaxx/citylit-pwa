@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import { m } from 'motion/react';
+import { ambientAudio } from '../audio/ambientAudio';
 import { LANDMARKS, PROVINCES } from '../data/landmarks';
 import { getMonthCondition } from '../data/weatherData';
 import { PRESS_SCALE, SPRING } from '../lib/motion';
@@ -196,7 +197,10 @@ export function PlacesOverlay({
               whileTap={reducedMotion ? undefined : { scale: PRESS_SCALE }}
               transition={SPRING.snappy}
               aria-pressed={active}
-              onClick={() => onSelectProvince(pv)}
+              onClick={() => {
+                ambientAudio.playUi('tab');
+                onSelectProvince(pv);
+              }}
               className={`province-pill relative shrink-0 whitespace-nowrap rounded-full px-3.5 py-1.5 text-[12.5px] bg-[#121319]/95 border cursor-pointer focus-visible:outline-2 focus-visible:outline-[#e8b04a] ${
                 active
                   ? 'border-[#e8b04a] text-[#e8b04a]'

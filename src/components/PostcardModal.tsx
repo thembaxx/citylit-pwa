@@ -1,5 +1,6 @@
 import { DownloadSimple, MapPin, ShareNetwork, X } from '@phosphor-icons/react';
 import { m } from 'motion/react';
+import { ambientAudio } from '../audio/ambientAudio';
 import { PRESS_SCALE, SPRING } from '../lib/motion';
 import type { LandmarkNote } from '../types/citylit';
 import { AdaptiveDialog } from './ui/AdaptiveDialog';
@@ -83,7 +84,10 @@ export function PostcardModal({
                   <button
                     key={preset.label}
                     type="button"
-                    onClick={() => onRegeneratePostcard({ hour: preset.hour })}
+                    onClick={() => {
+                      ambientAudio.playUi('tab');
+                      onRegeneratePostcard({ hour: preset.hour });
+                    }}
                     className={`px-2.5 py-0.5 rounded-full text-[11px] transition-colors cursor-pointer ${
                       active
                         ? 'bg-[#e8b04a] text-[#1a1405] font-semibold'
@@ -105,7 +109,10 @@ export function PostcardModal({
               <div className="flex flex-wrap gap-1.5">
                 <button
                   type="button"
-                  onClick={() => onRegeneratePostcard({ noteId: null })}
+                  onClick={() => {
+                    ambientAudio.playUi('tab');
+                    onRegeneratePostcard({ noteId: null });
+                  }}
                   className={`h-6 px-2.5 rounded-full text-[11px] border transition-colors cursor-pointer ${
                     selectedNoteId === null
                       ? 'bg-[#e8b04a]/20 border-[#e8b04a] text-[#e8b04a]'
@@ -121,7 +128,10 @@ export function PostcardModal({
                     <button
                       key={n.id}
                       type="button"
-                      onClick={() => onRegeneratePostcard({ noteId: n.id })}
+                      onClick={() => {
+                        ambientAudio.playUi('tab');
+                        onRegeneratePostcard({ noteId: n.id });
+                      }}
                       className={`h-6 px-2.5 rounded-full inline-flex items-center gap-1 text-[11px] border transition-colors cursor-pointer ${
                         active
                           ? 'bg-[#38c793]/20 border-[#5cd6a9] text-[#7de3bc]'
@@ -148,7 +158,10 @@ export function PostcardModal({
             key={label}
             type="button"
             whileTap={reducedMotion ? undefined : { scale: PRESS_SCALE }}
-            onClick={onClick}
+            onClick={() => {
+              ambientAudio.playUi('confirm');
+              onClick();
+            }}
             className={`flex-1 inline-flex items-center justify-center gap-1.5 py-2.5 rounded-full text-[13px] cursor-pointer ${
               accent
                 ? 'bg-[#e8b04a] text-[#1a1405] font-semibold'

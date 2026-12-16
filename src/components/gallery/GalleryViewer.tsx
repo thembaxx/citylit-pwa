@@ -1,6 +1,7 @@
 import { CaretLeft, CaretRight, ShareNetwork, X } from '@phosphor-icons/react';
 import { useRef } from 'react';
 import { m, useMotionValue } from 'motion/react';
+import { ambientAudio } from '../../audio/ambientAudio';
 import { applyRubberBand, animate, PRESS_SCALE, project, SPRING } from '../../lib/motion';
 import { useDrag } from '../../lib/useDrag';
 import type { MediaItem } from '../../types/citylit';
@@ -67,7 +68,10 @@ export function GalleryViewer({
           <m.button
             type="button"
             whileTap={reducedMotion ? undefined : { scale: PRESS_SCALE }}
-            onClick={onShare}
+            onClick={() => {
+              ambientAudio.playUi('confirm');
+              onShare();
+            }}
             aria-label="Share landmark"
             className="w-10 h-10 rounded-full grid place-items-center bg-[#181a22] border border-white/15 text-[#f3efe6] hover:border-[#e8b04a] cursor-pointer"
           >

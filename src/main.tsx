@@ -2,6 +2,7 @@ import { StrictMode } from 'react';
 import { createRoot } from 'react-dom/client';
 import { LazyMotion } from 'motion/react';
 import { App } from './App';
+import { retryImport } from './lib/retryImport';
 import './index.css';
 
 const root = document.getElementById('root')!;
@@ -10,11 +11,16 @@ const lab = new URLSearchParams(window.location.search).get('lab');
 // Dev-only creature Lab. The dynamic import keeps it out of the production
 // bundle entirely; the app's normal boot is untouched.
 if (import.meta.env.DEV && lab === 'creatures') {
-  void import('./lab/creaturesLab').then((module) => module.mountCreaturesLab(root));
+  void retryImport(() => import('./lab/creaturesLab')).then((module) =>
+    module.mountCreaturesLab(root)
+  );
 } else {
   createRoot(root).render(
     <StrictMode>
-      <LazyMotion features={() => import('./lib/motionFeatures').then((m) => m.default)} strict>
+      <LazyMotion
+        features={() => retryImport(() => import('./lib/motionFeatures')).then((m) => m.default)}
+        strict
+      >
         <App />
       </LazyMotion>
     </StrictMode>

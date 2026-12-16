@@ -331,13 +331,14 @@ class AmbientAudioController {
     q?: number;
     dur: number;
     peak: number;
+    delay?: number;
     attack?: number;
     endGain?: number;
     target?: AudioNode | number;
   }): void {
     const ctx = this.ctx;
     if (!ctx || !this.masterGain || !opts.buf) return;
-    const now = ctx.currentTime;
+    const now = ctx.currentTime + (opts.delay ?? 0);
     const src = ctx.createBufferSource();
     src.buffer = opts.buf;
     const fl = ctx.createBiquadFilter();
@@ -836,7 +837,15 @@ class AmbientAudioController {
    * and volume remain the single source of truth. `uiSounds` can silence
    * just these cues without touching the environmental bed.
    */
-  playUi(kind: UiCueKind, opts: { intensity?: number; vibrate?: number | number[] } = {}): void {
+  playUi(
+    kind: UiCueKind,
+    opts: {
+      intensity?: number;
+      vibrate?: number | number[];
+      pan?: number;
+      pitchScale?: number;
+    } = {}
+  ): void {
     if (!this.uiSounds || !this.uiCategories[UI_CUE_CATEGORY[kind]] || !this.enabled) return;
     this.ensureContext();
     const ctx = this.ctx;
@@ -850,8 +859,21 @@ class AmbientAudioController {
       const last = this.uiLastPlayed.get(kind) ?? -Infinity;
       if (now - last < gap) return;
       this.uiLastPlayed.set(kind, now);
+    } else {
+      const last = this.uiLastPlayed.get(kind) ?? -Infinity;
+      if (now - last < 0.018) return;
+      this.uiLastPlayed.set(kind, now);
     }
     const intensity = Math.max(0.2, Math.min(1.3, opts.intensity ?? 1));
+    const pitchScale = Math.max(0.75, Math.min(1.35, opts.pitchScale ?? 1));
+    const pan =
+      opts.pan !== undefined
+        ? Math.max(-0.9, Math.min(0.9, opts.pan))
+        : kind === 'forward'
+          ? 0.22
+          : kind === 'backward'
+            ? -0.22
+            : undefined;
 
     const tone = (
       f0: number,
@@ -860,7 +882,16 @@ class AmbientAudioController {
       delay = 0,
       type: OscillatorType = 'sine',
       f1?: number
-    ) => this.playToneNode({ type, f0, f1, dur, delay, peak: gain * intensity });
+    ) =>
+      this.playToneNode({
+        type,
+        f0: f0 * pitchScale,
+        f1: f1 !== undefined ? f1 * pitchScale : undefined,
+        dur,
+        delay,
+        peak: gain * intensity,
+        target: pan,
+      });
 
     const click = (
       f0: number,
@@ -868,62 +899,79 @@ class AmbientAudioController {
       dur: number,
       gain: number,
       q = 1,
-      filterType: BiquadFilterType = 'bandpass'
+      filterType: BiquadFilterType = 'bandpass',
+      delay = 0
     ) =>
       this.playNoiseNode({
         buf: this.whiteBuf,
         filterType,
-        f0,
-        f1,
+        f0: f0 * pitchScale,
+        f1: f1 * pitchScale,
         q,
         dur,
+        delay,
         peak: gain * intensity,
         attack: Math.min(0.008, dur * 0.3),
         endGain: 0.0008,
+        target: pan,
       });
 
     switch (kind) {
       case 'tap':
-        click(3600, 2600, 0.028, 0.045, 1.1);
-        tone(720, 0.03, 0.018);
+        // Tactile mechanical button press: crisp filtered transient + warm body thump
+        click(3400, 2200, 0.026, 0.046, 1.2);
+        tone(580, 0.032, 0.022, 0, 'triangle', 340);
+        tone(920, 0.024, 0.012, 0.004, 'sine');
         break;
       case 'subtle':
-        click(3800, 3400, 0.018, 0.028, 2.2);
+        click(4100, 3500, 0.016, 0.026, 2.2);
+        tone(840, 0.018, 0.011, 0, 'sine');
         break;
       case 'tick':
         click(4200, 3800, 0.012, 0.024, 2.6);
         break;
       case 'toggle':
-        tone(700, 0.05, 0.04, 0, 'sine', 480);
+        click(3200, 2400, 0.016, 0.022, 1.8, 'highpass');
+        tone(760, 0.048, 0.036, 0, 'sine', 510);
+        tone(380, 0.034, 0.016, 0, 'triangle', 290);
         break;
       case 'confirm':
-        click(5200, 4200, 0.022, 0.05, 1.4);
-        tone(1040, 0.035, 0.022, 0.006);
+        click(5400, 3800, 0.02, 0.046, 1.5);
+        tone(980, 0.045, 0.024, 0.004, 'sine');
+        tone(1470, 0.065, 0.015, 0.014, 'sine');
         break;
       case 'open':
-        tone(420, 0.19, 0.032, 0, 'sine', 620);
-        tone(630, 0.16, 0.016, 0.035, 'sine', 880);
+        // Layered modal/overlay reveal: rising warm fifth bloom over soft silk breath
+        click(540, 2100, 0.175, 0.015, 0.75, 'bandpass', 0.008);
+        tone(392, 0.21, 0.032, 0, 'sine', 588);
+        tone(588, 0.175, 0.018, 0.032, 'sine', 880);
+        tone(1176, 0.13, 0.008, 0.058, 'triangle');
         break;
       case 'close':
-        tone(660, 0.18, 0.03, 0, 'sine', 440);
-        tone(880, 0.15, 0.015, 0.03, 'sine', 600);
+        // Settling modal/overlay dismissal: resolving fifth over soft downward breath
+        click(1900, 520, 0.155, 0.013, 0.8, 'bandpass');
+        tone(660, 0.185, 0.03, 0, 'sine', 420);
+        tone(880, 0.15, 0.015, 0.026, 'sine', 588);
         break;
       case 'expand':
-        tone(500, 0.12, 0.026, 0, 'sine', 720);
+        click(900, 2200, 0.09, 0.012, 0.9);
+        tone(480, 0.13, 0.028, 0, 'sine', 760);
         break;
       case 'collapse':
-        tone(720, 0.12, 0.026, 0, 'sine', 500);
+        click(2000, 750, 0.09, 0.011, 0.9);
+        tone(760, 0.12, 0.026, 0, 'sine', 460);
         break;
       case 'forward':
         tone(420, 0.14, 0.03, 0, 'sine', 760);
-        click(1800, 3200, 0.1, 0.012, 0.8);
+        click(1800, 3200, 0.1, 0.013, 0.85);
         break;
       case 'backward':
         tone(760, 0.14, 0.03, 0, 'sine', 420);
-        click(3200, 1800, 0.1, 0.012, 0.8);
+        click(3200, 1800, 0.1, 0.013, 0.85);
         break;
       case 'tab':
-        tone(560, 0.045, 0.03, 0, 'sine', 680);
+        click(4600, 3200, 0.014, 0.018, 1.8);
+        tone(580, 0.046, 0.028, 0, 'sine', 720);
         break;
       case 'info':
         tone(720, 0.22, 0.03);

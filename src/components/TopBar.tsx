@@ -8,8 +8,9 @@ import {
   SpeakerSlash,
   SunHorizon,
 } from '@phosphor-icons/react';
-import type { ComponentType } from 'react';
+import { memo, type ComponentType } from 'react';
 import { AnimatePresence, m } from 'motion/react';
+import { ambientAudio } from '../audio/ambientAudio';
 import { DURATION, EASE_SMOOTH_OUT, PRESS_SCALE, SPRING, swapTransition } from '../lib/motion';
 import { resolveTheme } from '../lib/theme';
 import type { ThemeSetting } from '../types/citylit';
@@ -131,7 +132,10 @@ function TopBarHeader({
             label: 'Open My Citylit: itinerary and journal',
             title: 'My Citylit',
             icon: BookOpenText,
-            onClick: onOpenMyCitylit,
+            onClick: () => {
+              ambientAudio.playUi('tap', { intensity: 0.6 });
+              onOpenMyCitylit();
+            },
           },
         ]
       : []),
@@ -140,7 +144,10 @@ function TopBarHeader({
       title: 'Browse landmarks (/)',
       icon: MagnifyingGlass,
       accent: true,
-      onClick: onOpenSearch,
+      onClick: () => {
+        ambientAudio.playUi('tap', { intensity: 0.6 });
+        onOpenSearch();
+      },
     },
   ];
 
@@ -175,7 +182,7 @@ function TopBarHeader({
   );
 }
 
-export function TopBar({
+export const TopBar = memo(function TopBar({
   soundOn,
   todOpen,
   fullscreen,
@@ -228,4 +235,4 @@ export function TopBar({
       onOpenMyCitylit={onOpenMyCitylit}
     />
   );
-}
+});

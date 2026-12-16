@@ -1,6 +1,7 @@
 import { Clock, DotsThree, GearSix, MapPin, Ruler, Stamp, X } from '@phosphor-icons/react';
 import { useEffect, useRef, useState } from 'react';
 import { AnimatePresence, m } from 'motion/react';
+import { ambientAudio } from '../audio/ambientAudio';
 import { LANDMARK_TAGS, LANDMARKS } from '../data/landmarks';
 import { usePWAInstall } from '../hooks/usePWAInstall';
 import { countLandmarksByTag, filterLandmarks, parseSearch } from '../lib/landmarkSearch';
@@ -100,6 +101,7 @@ export function SearchSheet({
 
   const switchView = (next: 'grid' | 'eras') => {
     if (next === view) return;
+    ambientAudio.playUi('tab');
     setView(next);
     if (resultsRef.current) resultsRef.current.scrollTop = 0;
   };
@@ -201,7 +203,10 @@ export function SearchSheet({
             {query && (
               <m.button
                 type="button"
-                onClick={() => setQuery('')}
+                onClick={() => {
+                  ambientAudio.playUi('subtle', { intensity: 0.65 });
+                  setQuery('');
+                }}
                 aria-label="Clear search"
                 initial={
                   reducedMotion ? { opacity: 0 } : { opacity: 0, scale: 0.94, filter: 'blur(2px)' }

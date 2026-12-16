@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useEffectEvent, useRef, useState } from 'react';
 import { AnimatePresence, m, useMotionValue } from 'motion/react';
+import { ambientAudio } from '../audio/ambientAudio';
 import { LANDMARKS } from '../data/landmarks';
 import { animate, EASE_SMOOTH_OUT, project, SPRING } from '../lib/motion';
 import { useDrag } from '../lib/useDrag';
@@ -75,19 +76,38 @@ function GalleryDialog({
     };
   }, [index, captureFallbackShots]);
 
+  useEffect(() => {
+    ambientAudio.playUi('open');
+    return () => ambientAudio.playUi('close');
+  }, []);
+
   const clampCur = useCallback(
-    (next: number) => setCur(clampIndex(next, items.length)),
+    (next: number) => {
+      const clamped = clampIndex(next, items.length);
+      setCur((prev) => {
+        if (clamped !== prev) ambientAudio.playUi(clamped > prev ? 'forward' : 'backward');
+        return clamped;
+      });
+    },
     [items.length]
   );
   const clampView = useCallback(
-    (next: number) => setViewIndex(clampIndex(next, items.length)),
+    (next: number) => {
+      const clamped = clampIndex(next, items.length);
+      setViewIndex((prev) => {
+        if (clamped !== prev) ambientAudio.playUi(clamped > prev ? 'forward' : 'backward');
+        return clamped;
+      });
+    },
     [items.length]
   );
 
   const onGlobalKey = useEffectEvent((e: KeyboardEvent) => {
     if (e.key === 'Escape') {
-      if (viewerOpen) setViewerOpen(false);
-      else onClose();
+      if (viewerOpen) {
+        ambientAudio.playUi('collapse');
+        setViewerOpen(false);
+      } else onClose();
       return;
     }
     const delta = e.key === 'ArrowRight' ? 1 : e.key === 'ArrowLeft' ? -1 : 0;
@@ -148,6 +168,7 @@ function GalleryDialog({
         stageX={stageX}
         onSelect={clampCur}
         onEnlarge={(idx) => {
+          ambientAudio.playUi('expand');
           setViewIndex(idx);
           setViewerOpen(true);
         }}
@@ -159,7 +180,7 @@ function GalleryDialog({
           cur={cur}
           reducedMotion={reducedMotion}
           onStep={clampCur}
-          onSelect={setCur}
+          onSelect={clampCur}
         />
       )}
 
@@ -172,7 +193,10 @@ function GalleryDialog({
             viewIndex={viewIndex}
             reducedMotion={reducedMotion}
             onNavigate={clampView}
-            onClose={() => setViewerOpen(false)}
+            onClose={() => {
+              ambientAudio.playUi('collapse');
+              setViewerOpen(false);
+            }}
             onShare={onShare}
           />
         )}

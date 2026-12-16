@@ -10,7 +10,7 @@ import {
   setMicroDetailQuality,
 } from './detailPass.ts';
 import { createLazyPlacesController } from './lazyControllers.ts';
-import { createMiniaturePass, injectDitherIntoSmaaPass } from './postfx.ts';
+import { createMiniaturePass, injectDitherIntoSmaaPass, MiniatureBlurShader } from './postfx.ts';
 import { bakeGroupSurfaces } from './surfaceBakePass.ts';
 
 test('detailPass uses tileable DataTexture LUT and switches quality uniform', () => {
@@ -71,6 +71,12 @@ test('injectDitherIntoSmaaPass fuses ordered dither idempotently and MiniaturePa
   miniature.setInlineDither(false);
   assert.equal(miniature.uniforms.uDither.value, 0);
   miniature.dispose();
+});
+
+test('MiniatureBlurShader skips bokeh taps in sharp focal plane and uses precomputed offsets', () => {
+  const frag = MiniatureBlurShader.fragmentShader;
+  assert.ok(frag.includes('if (blurAmt < 0.015)'));
+  assert.equal(/\bcos\s*\(|\bsin\s*\(|\bsqrt\s*\(/.test(frag), false);
 });
 
 test('bakeGroupSurfaces caches cavity field across sharedResource clones without mutating source geometry', () => {

@@ -8,6 +8,7 @@ import {
   X,
 } from '@phosphor-icons/react';
 import { m } from 'motion/react';
+import { ambientAudio } from '../../audio/ambientAudio';
 import { PRESS_SCALE, SPRING } from '../../lib/motion';
 import { PLACE_SLICE_SPECS } from '../../data/placeSliceSpecs';
 import { Menu, type MenuItem } from '../ui/Menu';
@@ -78,7 +79,10 @@ export function PlacesTopHeader({
           type="button"
           whileTap={reducedMotion ? undefined : { scale: PRESS_SCALE }}
           transition={SPRING.snappy}
-          onClick={onResetView}
+          onClick={() => {
+            ambientAudio.playUi('tap', { intensity: 0.72 });
+            onResetView();
+          }}
           aria-label="Reset camera view"
           title="Reset camera view"
           className="hud-lift hidden sm:grid w-10 h-10 rounded-full place-items-center bg-[#121319]/95 border border-white/15 text-[#f3efe6] hover:border-[#e8b04a] hover:text-[#e8b04a] cursor-pointer shadow-lg focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#e8b04a]"

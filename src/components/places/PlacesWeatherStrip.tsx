@@ -9,6 +9,7 @@ import {
   type Icon,
 } from '@phosphor-icons/react';
 import { m } from 'motion/react';
+import { ambientAudio } from '../../audio/ambientAudio';
 import { PRESS_SCALE, SPRING } from '../../lib/motion';
 import { TIME_PRESETS } from '../../lib/timePresets';
 import type { PlacesWeatherMode } from '../../three/placesScene';
@@ -107,7 +108,10 @@ export function PlacesWeatherStrip({
                 type="button"
                 whileTap={reducedMotion ? undefined : { scale: PRESS_SCALE }}
                 aria-pressed={active}
-                onClick={() => onSelectTimePreset(preset.hour)}
+                onClick={() => {
+                  ambientAudio.playUi('tab');
+                  onSelectTimePreset(preset.hour);
+                }}
                 className={`relative px-2.5 py-0.5 rounded-full text-[11px] transition-colors cursor-pointer focus-visible:outline-2 focus-visible:outline-[#e8b04a] ${
                   active ? 'text-[#1a1405] font-semibold' : 'text-[#a9a69e] hover:text-[#f3efe6]'
                 }`}
@@ -141,7 +145,10 @@ export function PlacesWeatherStrip({
                 type="button"
                 whileTap={reducedMotion ? undefined : { scale: PRESS_SCALE }}
                 aria-pressed={active}
-                onClick={() => onSelectWeatherMode(wm.id)}
+                onClick={() => {
+                  ambientAudio.playUi('tab');
+                  onSelectWeatherMode(wm.id);
+                }}
                 className={`relative px-2.5 py-0.5 rounded-full text-[11px] transition-colors cursor-pointer focus-visible:outline-2 focus-visible:outline-[#e8b04a] ${
                   active ? 'text-[#1a1405] font-semibold' : 'text-[#a9a69e] hover:text-[#f3efe6]'
                 }`}
@@ -172,7 +179,10 @@ export function PlacesWeatherStrip({
             >
               <button
                 type="button"
-                onClick={() => onOpenSavedPlace(sp)}
+                onClick={() => {
+                  ambientAudio.playUi('tap', { intensity: 0.72 });
+                  onOpenSavedPlace(sp);
+                }}
                 className="inline-flex items-center gap-1 pl-2.5 pr-1.5 py-1 text-[11px] text-[#d9f7eb] hover:text-[#5cd6a9] cursor-pointer"
               >
                 <MapPin size={11} weight="fill" className="text-[#5cd6a9]" />

@@ -16,7 +16,8 @@ const VISUAL_FIELDS = [
 test('every curated landmark has a bespoke model, context profile and valid site palette', async () => {
   const vite = await createServer({
     configFile: 'vite.config.ts',
-    server: { middlewareMode: true },
+    optimizeDeps: { noDiscovery: true, include: [], entries: [] },
+    server: { middlewareMode: true, hmr: false },
     appType: 'custom',
     logLevel: 'error',
   });

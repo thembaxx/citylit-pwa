@@ -1,5 +1,6 @@
 import { Camera, CaretDown, CaretLeft, Drop, Gauge, MapPin, Path, X } from '@phosphor-icons/react';
 import { AnimatePresence, m } from 'motion/react';
+import { ambientAudio } from '../audio/ambientAudio';
 import { CAMERA_PRESETS, cardContentVariants, type SlideCustom } from '../lib/landmarkCardModel';
 import { EASE_SMOOTH_OUT } from '../lib/motion';
 import type { CameraPreset, HeritageRoute, WeatherDisplayState } from '../types/citylit';
@@ -47,7 +48,10 @@ export function LandmarkCardRouteBanner({
           {onPreviousRouteStop && (
             <button
               type="button"
-              onClick={onPreviousRouteStop}
+              onClick={() => {
+                ambientAudio.playUi('backward');
+                onPreviousRouteStop();
+              }}
               aria-label="Previous route stop"
               title="Previous stop"
               className="h-6 w-6 rounded-full grid place-items-center text-[#e8b04a] hover:bg-[#e8b04a]/18 transition-colors cursor-pointer"
@@ -58,7 +62,10 @@ export function LandmarkCardRouteBanner({
           {onNextRouteStop && (
             <button
               type="button"
-              onClick={onNextRouteStop}
+              onClick={() => {
+                ambientAudio.playUi('forward');
+                onNextRouteStop();
+              }}
               aria-label="Next route stop"
               title="Next stop"
               className="h-6 px-2 rounded-full bg-[#e8b04a]/18 border border-[#e8b04a]/60 text-[10.5px] font-medium text-[#e8b04a] hover:bg-[#e8b04a]/28 transition-colors cursor-pointer whitespace-nowrap"
@@ -69,7 +76,10 @@ export function LandmarkCardRouteBanner({
           {onClearRoute && (
             <button
               type="button"
-              onClick={onClearRoute}
+              onClick={() => {
+                ambientAudio.playUi('close');
+                onClearRoute();
+              }}
               aria-label="Exit heritage route"
               title="Exit route"
               className="w-6 h-6 rounded-full grid place-items-center text-[#a9a69e] hover:text-[#f3efe6] hover:bg-white/[0.08] cursor-pointer"
@@ -264,7 +274,10 @@ export function LandmarkCardCameraRow({
           {onStepPin && totalInteractivePins > 0 && (
             <button
               type="button"
-              onClick={() => onStepPin(1)}
+              onClick={() => {
+                ambientAudio.playUi('tab');
+                onStepPin(1);
+              }}
               title="Cycle through 3D fact pins & personal notes (Shortcut: P)"
               aria-label={`Cycle 3D pins (${totalInteractivePins} available)`}
               className="h-6 px-2.5 rounded-full inline-flex items-center gap-1 bg-white/[0.04] border border-white/10 text-[10.5px] font-mono tabular-nums text-[#d6d1c6] hover:border-[#5cd6a9]/60 hover:text-[#5cd6a9] transition-colors cursor-pointer ml-auto focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#5cd6a9]"

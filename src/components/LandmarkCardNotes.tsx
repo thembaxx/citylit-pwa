@@ -1,6 +1,7 @@
 import { Crosshair, X } from '@phosphor-icons/react';
 import { m } from 'motion/react';
 import type { RefObject } from 'react';
+import { ambientAudio } from '../audio/ambientAudio';
 import { NOTE_CATEGORIES } from '../lib/landmarkCardModel';
 import { DURATION, EASE_SMOOTH_OUT } from '../lib/motion';
 import type { LandmarkNote, NoteCategory } from '../types/citylit';
@@ -63,6 +64,7 @@ export function LandmarkCardNotes({
   onDeleteNote,
 }: LandmarkCardNotesProps) {
   const closeComposer = () => {
+    ambientAudio.playUi('collapse');
     onDraftNoteChange('');
     onClearPendingDrop?.();
     onCloseNotes();
@@ -104,7 +106,10 @@ export function LandmarkCardNotes({
                     type="button"
                     role="radio"
                     aria-checked={active}
-                    onClick={() => onNoteCategoryChange(cat.id)}
+                    onClick={() => {
+                      ambientAudio.playUi('tab');
+                      onNoteCategoryChange(cat.id);
+                    }}
                     className={`h-6 px-2 rounded-full inline-flex items-center gap-1 text-[11px] border transition-colors cursor-pointer ${
                       active
                         ? cat.activeClass
@@ -155,7 +160,10 @@ export function LandmarkCardNotes({
               {onClearPendingDrop && (
                 <button
                   type="button"
-                  onClick={onClearPendingDrop}
+                  onClick={() => {
+                    ambientAudio.playUi('tap', { intensity: 0.65 });
+                    onClearPendingDrop();
+                  }}
                   aria-label="Clear custom 3D pin position"
                   className="text-[#a9a69e] hover:text-[#f3efe6] cursor-pointer"
                 >
