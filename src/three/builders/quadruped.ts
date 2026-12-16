@@ -528,7 +528,7 @@ function buildHead(
   });
   add(head, headGeo, coatMat);
 
-  // Subtle glossy dark nose tip + nostrils
+  // Subtle glossy dark nose tip + chin/muzzle rim
   put(head, sphere(0.031 * h, 10, 8), accent, {
     x: 0.32 * h,
     y: -0.049 * h,
@@ -536,6 +536,14 @@ function buildHead(
     sx: 0.88,
     sy: 0.78,
     sz: 0.94,
+  });
+  put(head, sphere(0.022 * h, 8, 6), belly, {
+    x: 0.292 * h,
+    y: -0.068 * h,
+    z: 0,
+    sx: 1.05,
+    sy: 0.52,
+    sz: 0.84,
   });
 
   // Inset eyes + catchlights + subtle brow
@@ -761,7 +769,15 @@ function buildArticulatedLimb(
   });
   add(knee, lowerGeo, coatMat);
 
-  // Hoof planted flush at animal local y = 0 (offset from kneeY = 0.30/0.31)
+  // Fetlock joint articulation above pastern + hoof planted flush at animal local y = 0
+  put(knee, sphere(0.028, 7, 5), coatMat, {
+    x: -0.013,
+    y: -kneeY + 0.072,
+    z: 0,
+    sx: 0.95,
+    sy: 0.92,
+    sz: 0.95,
+  });
   tube(
     knee,
     hoofMat,
@@ -958,13 +974,21 @@ export function buildQuadruped(
     0.01,
     { radial: 6, tubular: 5 }
   );
-  put(tail, sphere(0.034, 8, 6), accent, {
+  put(tail, sphere(0.036, 8, 6), accent, {
     x: -0.08,
-    y: -0.33,
+    y: -0.328,
     z: 0.01,
-    sx: 0.78,
-    sy: 1.65,
-    sz: 0.78,
+    sx: 0.84,
+    sy: 1.72,
+    sz: 0.84,
+  });
+  put(tail, sphere(0.024, 7, 5), accent, {
+    x: -0.085,
+    y: -0.375,
+    z: 0.011,
+    sx: 0.68,
+    sy: 1.35,
+    sz: 0.68,
   });
 
   const headRestX = head.rotation.x;

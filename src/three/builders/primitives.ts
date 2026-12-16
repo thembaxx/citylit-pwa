@@ -2076,22 +2076,43 @@ export function rondavel(
   const rd = new THREE.Group();
   rd.position.set(x, y, z);
   rd.scale.setScalar(sc);
-  add(rd, C(0.42, 0.46, 0.06, 20), MStone('#685d50', 0.94), 0, 0.03, 0);
-  add(rd, C(0.36, 0.37, 0.44, 24), MPlaster(wallCol, 0.82), 0, 0.26, 0);
+  const stonePlinth = MStone('#685d50', 0.94);
+  const wallMat = MPlaster(wallCol, 0.82);
+  const timber = MWood('#4d321c', 0.82);
+  add(rd, C(0.42, 0.46, 0.06, 20), stonePlinth, 0, 0.03, 0);
+  add(rd, C(0.36, 0.37, 0.44, 24), wallMat, 0, 0.26, 0);
   add(rd, C(0.375, 0.375, 0.07, 24), MPlaster('#a34a36', 0.86), 0, 0.08, 0);
-  // Layered thatch courses give the cone a fibrous, banded silhouette.
+  // Stone doorstep threshold
+  add(rd, CB(0.2, 0.055, 0.1, 0.01), stonePlinth, 0, 0.028, 0.4);
+  // Layered thatch courses + exposed timber eave rafter tails + woven apex crown binder
   const thatch = MBark(roofCol, 0.94, 0.038);
+  const darkThatch = MBark('#4e3824', 0.9);
   for (let i = 0; i < 5; i++) {
     const r = 0.47 - i * 0.088;
     add(rd, C(r, r, 0.04, 24, 1, true), thatch, 0, 0.5 + i * 0.072, 0);
   }
   add(rd, new THREE.ConeGeometry(0.46, 0.36, 24), thatch, 0, 0.64, 0);
-  add(rd, C(0.03, 0.04, 0.08, 8), MBark('#4e3824', 0.9), 0, 0.84, 0);
-  // Recessed doorway and a small shuttered window.
+  add(rd, C(0.03, 0.04, 0.08, 8), darkThatch, 0, 0.84, 0);
+  const apexRing = add(rd, new THREE.TorusGeometry(0.115, 0.015, 6, 16), darkThatch, 0, 0.77, 0);
+  apexRing.rotation.x = Math.PI / 2;
+  const rafterGeo = C(0.012, 0.012, 0.095, 5);
+  for (let i = 0; i < 10; i++) {
+    const a = (i / 10) * Math.PI * 2 + 0.18;
+    const raf = add(rd, rafterGeo, timber, Math.cos(a) * 0.4, 0.465, Math.sin(a) * 0.4);
+    raf.rotation.set(Math.sin(a) * 1.15, 0, -Math.cos(a) * 1.15);
+  }
+  // Recessed doorway + timber plank door + framed window with cross mullions & sill
   add(rd, CB(0.14, 0.29, 0.03, 0.008), MPlaster('#e4dccb', 0.8), 0, 0.17, 0.365);
-  add(rd, CB(0.11, 0.26, 0.04, 0.01), MWood('#4d321c', 0.8), 0, 0.17, 0.385);
-  const win = add(rd, CB(0.09, 0.09, 0.02, 0.005), M('#d7c9a8', 0.5), 0.24, 0.33, 0.26);
-  win.rotation.y = -0.62;
+  add(rd, CB(0.11, 0.26, 0.04, 0.01), timber, 0, 0.17, 0.385);
+  const wx = 0.24;
+  const wz = 0.26;
+  const wry = -0.62;
+  const winFrame = add(rd, CB(0.11, 0.11, 0.024, 0.006), timber, wx, 0.33, wz);
+  winFrame.rotation.y = wry;
+  const winPane = add(rd, CB(0.082, 0.082, 0.028, 0.004), G('#f0cb82', 0.42), wx, 0.33, wz);
+  winPane.rotation.y = wry;
+  const winSill = add(rd, CB(0.13, 0.018, 0.042, 0.005), stonePlinth, wx, 0.272, wz);
+  winSill.rotation.y = wry;
   mergeByMaterial(rd);
   g.add(rd);
   return rd;
@@ -2255,8 +2276,22 @@ export function colonialHouse(
 }
 
 export function lampPost(g: THREE.Object3D, x: number, y: number, z: number, h = 0.65): void {
-  add(g, C(0.016, 0.024, h, 6), M('#22262e', 0.4, 0.75), x, y + h / 2, z);
-  add(g, sphereGeo(0.04, 8, 6), G('#ffdc96', 1.25), x, y + h + 0.03, z);
+  const lp = new THREE.Group();
+  lp.position.set(x, y, z);
+  const iron = M('#22262e', 0.42, 0.78);
+  const lanternGlow = G('#ffdc96', 1.35);
+  // Cast-iron stepped base plinth + turned collar + tapered fluted post
+  add(lp, C(0.044, 0.056, 0.07, 8), iron, 0, 0.035, 0);
+  add(lp, C(0.03, 0.04, 0.036, 8), iron, 0, 0.088, 0);
+  const shaftH = Math.max(0.2, h - 0.09);
+  add(lp, C(0.015, 0.024, shaftH, 8), iron, 0, 0.09 + shaftH * 0.5, 0);
+  // Lantern gallery collar, warm glowing glass lantern, pagoda cap & finial
+  add(lp, C(0.044, 0.019, 0.028, 6), iron, 0, h, 0);
+  add(lp, C(0.032, 0.026, 0.072, 6), lanternGlow, 0, h + 0.05, 0);
+  add(lp, new THREE.ConeGeometry(0.056, 0.042, 6), iron, 0, h + 0.105, 0);
+  add(lp, sphereGeo(0.012, 6, 5), iron, 0, h + 0.13, 0);
+  mergeByMaterial(lp);
+  g.add(lp);
 }
 
 export type StreamFill = (i: number, t: number, out: THREE.Vector3) => void;
@@ -2344,13 +2379,35 @@ export function drift(
 
 let birdBeakGeo: THREE.BufferGeometry | null = null;
 let birdTailGeo: THREE.BufferGeometry | null = null;
-let birdWingGeo: THREE.BufferGeometry | null = null;
+let birdWingLGeo: THREE.BufferGeometry | null = null;
+let birdWingRGeo: THREE.BufferGeometry | null = null;
+let birdWingTipLGeo: THREE.BufferGeometry | null = null;
+let birdWingTipRGeo: THREE.BufferGeometry | null = null;
+
+function makeExtrudedWingGeo(points: readonly [number, number][]): THREE.BufferGeometry {
+  const s = new THREE.Shape();
+  s.moveTo(points[0][0], points[0][1]);
+  for (let i = 1; i < points.length; i++) s.lineTo(points[i][0], points[i][1]);
+  s.closePath();
+  return new THREE.ExtrudeGeometry(s, {
+    depth: 0.005,
+    bevelEnabled: true,
+    bevelSize: 0.0025,
+    bevelThickness: 0.0025,
+    bevelSegments: 1,
+    curveSegments: 2,
+  })
+    .translate(0, 0, -0.0025)
+    .rotateX(-Math.PI / 2);
+}
 
 export function bird(): THREE.Group {
   const b = new THREE.Group();
   const wh = M('#f4f4f2', 0.6);
-  const gy = MT('#bfc5cf', 0.96, 0.6, 0, true);
+  const gy = MT('#bfc5cf', 0.9, 0.58, 0, true);
+  const tipMat = M('#32373e', 0.72);
   const or = M('#e8903a', 0.5);
+  const eyeMat = M('#16181c', 0.35);
   if (!birdBeakGeo) {
     birdBeakGeo = cacheGeo(
       'bird_beak',
@@ -2358,36 +2415,50 @@ export function bird(): THREE.Group {
     );
     birdTailGeo = cacheGeo(
       'bird_tail',
-      new THREE.ConeGeometry(0.03, 0.09, 4).rotateX(-Math.PI / 2)
+      new THREE.ConeGeometry(0.032, 0.095, 5).rotateX(-Math.PI / 2)
     );
-    const ws = new THREE.Shape();
-    ws.moveTo(0, -0.05);
-    ws.lineTo(0.1, -0.06);
-    ws.lineTo(0.22, 0.01);
-    ws.lineTo(0.2, 0.04);
-    ws.lineTo(0.08, 0.03);
-    ws.lineTo(0, 0.04);
-    ws.closePath();
-    birdWingGeo = cacheGeo('bird_wing', new THREE.ShapeGeometry(ws).rotateX(-Math.PI / 2));
+    const wingPts: [number, number][] = [
+      [0, -0.048],
+      [0.105, -0.055],
+      [0.175, -0.012],
+      [0.165, 0.032],
+      [0.085, 0.034],
+      [0, 0.042],
+    ];
+    const tipPts: [number, number][] = [
+      [0.168, -0.014],
+      [0.242, 0.008],
+      [0.215, 0.036],
+      [0.16, 0.032],
+    ];
+    birdWingLGeo = cacheGeo('bird_wing_l', makeExtrudedWingGeo(wingPts));
+    birdWingRGeo = cacheGeo(
+      'bird_wing_r',
+      makeExtrudedWingGeo([...wingPts].reverse().map(([px, py]) => [-px, py]))
+    );
+    birdWingTipLGeo = cacheGeo('bird_tip_l', makeExtrudedWingGeo(tipPts));
+    birdWingTipRGeo = cacheGeo(
+      'bird_tip_r',
+      makeExtrudedWingGeo([...tipPts].reverse().map(([px, py]) => [-px, py]))
+    );
   }
-  const P = (
-    geo: THREE.BufferGeometry,
-    m: THREE.Material,
-    x: number,
-    y: number,
-    z: number,
-    s = 0
-  ) => {
-    const o = add(b, geo, m, x, y, z);
-    o.userData.s = s;
-    return o;
-  };
-  P(sphereGeo(0.05, 10, 8), wh, 0, 0, 0).scale.set(0.8, 0.7, 1.9);
-  P(sphereGeo(0.03, 10, 8), wh, 0, 0.015, 0.1);
-  P(birdBeakGeo, or, 0, 0.012, 0.14);
-  P(birdTailGeo!, wh, 0, 0, -0.12).scale.set(1, 0.25, 1);
-  P(birdWingGeo!, gy, 0, 0.01, 0, 1);
-  P(birdWingGeo!, gy, 0, 0.01, 0, -1).scale.x = -1;
+  add(b, sphereGeo(0.05, 10, 8), wh, 0, 0, 0).scale.set(0.8, 0.7, 1.9);
+  add(b, sphereGeo(0.03, 10, 8), wh, 0, 0.015, 0.1);
+  add(b, birdBeakGeo, or, 0, 0.012, 0.14);
+  const eyeGeo = sphereGeo(0.0055, 5, 4);
+  for (const s of [-1, 1]) {
+    add(b, eyeGeo, eyeMat, s * 0.019, 0.022, 0.118);
+  }
+  add(b, birdTailGeo!, wh, 0, 0, -0.12).scale.set(1, 0.28, 1);
+
+  for (const side of [1, -1] as const) {
+    const wingPivot = new THREE.Group();
+    wingPivot.position.set(0, 0.01, 0);
+    wingPivot.userData.s = side;
+    add(wingPivot, side > 0 ? birdWingLGeo! : birdWingRGeo!, gy);
+    add(wingPivot, side > 0 ? birdWingTipLGeo! : birdWingTipRGeo!, tipMat);
+    b.add(wingPivot);
+  }
   return b;
 }
 
@@ -2953,11 +3024,17 @@ export function quiverTree(
   qt.position.set(x, y, z);
   qt.scale.setScalar(sc);
   const bark = MBark('#bfa77a', 0.9, 0.035);
+  const peelBark = MBark('#a38c60', 0.94, 0.04);
   const leaf = Mc('#6b8a50');
   const tipMat = Mc('#7fa05e');
-  const rosetteGeo = coneGeo(0.032, 0.14, 5);
+  const rosetteGeo = coneGeo(0.032, 0.145, 5);
   const tipGeo = coneGeo(0.03, 0.13, 5);
+  // Flared fibrous root collar & stepped bark peel bands up main bole
+  add(qt, C(0.16, 0.23, 0.12, 10), peelBark, 0, 0.06, 0);
   add(qt, C(0.11, 0.16, 0.72, 10), bark, 0, 0.36, 0);
+  for (const ry of [0.22, 0.42, 0.58]) {
+    add(qt, C(0.145 - ry * 0.05, 0.155 - ry * 0.05, 0.042, 10), peelBark, 0, ry, 0);
+  }
 
   const fork = (
     px: number,
@@ -2985,19 +3062,19 @@ export function quiverTree(
     qtDir.set(dx, dy, dz).normalize();
     seg.quaternion.setFromUnitVectors(qtUp, qtDir);
     if (depth <= 0) {
-      for (let b = 0; b < 5; b++) {
-        const a = (b / 5) * Math.PI * 2 + seed;
+      for (let b = 0; b < 7; b++) {
+        const a = (b / 7) * Math.PI * 2 + seed;
         const cone = add(
           qt,
           rosetteGeo,
           b % 2 ? tipMat : leaf,
-          ex + Math.cos(a) * 0.03,
+          ex + Math.cos(a) * 0.032,
           ey + 0.04,
-          ez + Math.sin(a) * 0.03
+          ez + Math.sin(a) * 0.032
         );
-        cone.rotation.set(Math.sin(a) * 0.65, 0, -Math.cos(a) * 0.65);
+        cone.rotation.set(Math.sin(a) * 0.68, 0, -Math.cos(a) * 0.68);
       }
-      add(qt, tipGeo, tipMat, ex, ey + 0.06, ez);
+      add(qt, tipGeo, tipMat, ex, ey + 0.065, ez);
       return;
     }
     const baseYaw = idx * 1.45 + seed * 1.7 + depth * 0.8;
@@ -3047,16 +3124,32 @@ export function halfmensTree(
   hm.position.set(x, y, z);
   hm.scale.setScalar(sc);
   const trunk = MBark('#7f8376', 0.92, 0.04);
+  const spineRib = MBark('#5d6155', 0.94, 0.05);
   const head = Mc('#5e7d43');
   const col = add(hm, C(0.06, 0.11, 1.05, 10), trunk, 0, 0.52, -0.09);
   col.rotation.x = -0.26;
-  const leafGeo = coneGeo(0.036, 0.16, 5);
-  for (let i = 0; i < 6; i++) {
-    const a = (i / 6) * Math.PI * 2;
-    const lf = add(hm, leafGeo, head, Math.cos(a) * 0.055, 1.04, -0.22 + Math.sin(a) * 0.055);
-    lf.rotation.set(-0.2 + Math.sin(a) * 0.55, 0, -Math.cos(a) * 0.55);
+  // Longitudinal spiny tubercle rib ridges flanking column
+  const ribGeo = C(0.011, 0.019, 0.94, 5);
+  for (let r = 0; r < 6; r++) {
+    const a = (r / 6) * Math.PI * 2;
+    const rib = add(
+      hm,
+      ribGeo,
+      spineRib,
+      Math.cos(a) * 0.072,
+      0.52,
+      -0.09 + Math.sin(a) * 0.072
+    );
+    rib.rotation.x = -0.26;
   }
-  add(hm, sphereGeo(0.045, 8, 6), M('#a64838', 0.7), 0, 1.08, -0.24);
+  const leafGeo = coneGeo(0.036, 0.17, 5);
+  for (let i = 0; i < 9; i++) {
+    const a = (i / 9) * Math.PI * 2;
+    const lf = add(hm, leafGeo, head, Math.cos(a) * 0.062, 1.04, -0.22 + Math.sin(a) * 0.062);
+    lf.rotation.set(-0.22 + Math.sin(a) * 0.58, 0, -Math.cos(a) * 0.58);
+  }
+  add(hm, sphereGeo(0.045, 8, 6), M('#a64838', 0.7), 0, 1.09, -0.24);
+  add(hm, coneGeo(0.022, 0.075, 6), M('#c9684e', 0.68), 0, 1.13, -0.24);
   mergeByMaterial(hm);
   g.add(hm);
   return hm;
@@ -3486,6 +3579,12 @@ function getPersonPoseParts(pose: number, hasBun: boolean): PersonPartGeo[] {
   add(tpl, C(0.185, 0.205, 0.11, 10), roles.coat, 0, 1.0, 0).scale.set(1.02, 1, 0.92);
   add(tpl, CB(0.205, 0.028, 0.15, 0.012), roles.belt, 0, 0.978, 0);
   add(tpl, sphereGeo(0.2, 12, 8), roles.coat, 0, 1.3, 0).scale.set(1, 0.5, 0.72);
+  // Coat collar + pose-specific accessories (hiker daypack / sun hat)
+  add(tpl, C(0.085, 0.105, 0.048, 10), roles.coat, 0, 1.385, 0);
+  if (pose === 1 || pose === 2) {
+    add(tpl, CB(0.19, 0.25, 0.11, 0.028), roles.belt, 0, 1.18, -0.145);
+    add(tpl, CB(0.15, 0.075, 0.06, 0.015), roles.coat, 0, 1.13, -0.195);
+  }
   add(tpl, C(0.046, 0.05, 0.1, 8), roles.skin, 0, 1.43, 0.008);
 
   add(tpl, sphereGeo(0.098, 12, 10), roles.skin, 0, 1.555, 0.006).scale.set(0.92, 1.1, 0.98);
@@ -3494,7 +3593,12 @@ function getPersonPoseParts(pose: number, hasBun: boolean): PersonPartGeo[] {
   const hair = add(tpl, sphereGeo(0.097, 12, 9), roles.hair, 0, 1.566, -0.012);
   hair.scale.set(1.01, 0.92, 1.02);
   hair.rotation.x = -0.16;
-  if (hasBun) {
+  if (pose === 4) {
+    // Explorer wide-brimmed sun hat
+    add(tpl, C(0.175, 0.185, 0.016, 12), roles.coat, 0, 1.628, -0.004);
+    add(tpl, C(0.088, 0.104, 0.068, 12), roles.coat, 0, 1.662, -0.004);
+    add(tpl, C(0.105, 0.105, 0.014, 12), roles.belt, 0, 1.64, -0.004);
+  } else if (hasBun) {
     add(tpl, sphereGeo(0.034, 8, 6), roles.hair, 0, 1.612, -0.082).scale.set(1, 1, 1.1);
   }
   for (const side of [-1, 1]) {
@@ -3686,7 +3790,7 @@ export function silverTree(
   return finishFlora(h);
 }
 
-/** Protea: stiff rosettes around asymmetric pink-ivory flower heads. */
+/** Protea: cupped involucre bract rings around velvety ochre-pink King Protea flower heads. */
 export function protea(
   g: THREE.Object3D,
   x: number,
@@ -3698,9 +3802,11 @@ export function protea(
   const h = kitHolder(g, x, y, z, sc, ry);
   const leaf = Mc('#4e6b39');
   const petal = M('#c98c86', 0.86);
+  const outerBract = M('#b56b6c', 0.84);
+  const coreCol = M('#e3c99c', 0.92);
   add(h, C(0.024, 0.036, 0.46, 6), MBark('#5e4a32', 0.94, 0.02), 0, 0.23, 0);
   const lfGeo = coneGeo(0.068, 0.3, 4);
-  for (let i = 0; i < 5; i++) {
+  for (let i = 0; i < 6; i++) {
     const a = i * 2.39996 + ry + (R(i * 3.9) - 0.5) * 0.25;
     const tilt = 0.72 + R(i * 6.7) * 0.28;
     add(
@@ -3712,19 +3818,33 @@ export function protea(
       Math.sin(a) * (0.06 + R(i) * 0.04)
     ).rotation.set(Math.sin(a) * tilt, a, -Math.cos(a) * tilt);
   }
-  const headGeo = coneGeo(0.125, 0.2, 7);
-  const bractGeo = sphereGeo(0.044, 6, 4);
+  const cupGeo = coneGeo(0.082, 0.11, 7);
+  const coreGeo = sphereGeo(0.066, 7, 5);
+  const petalGeo = coneGeo(0.032, 0.14, 5);
   const heads: readonly [number, number, number, number][] = [
-    [-0.08, 0.51, -0.02, 0.14],
-    [0.09, 0.56, 0.04, -0.18],
-    [-0.01, 0.46, 0.09, 0.22],
+    [-0.08, 0.5, -0.02, 0.14],
+    [0.09, 0.55, 0.04, -0.18],
+    [-0.01, 0.45, 0.09, 0.22],
   ];
   heads.forEach(([bx, by, bz, tilt], i) => {
-    const fl = add(h, headGeo, petal, bx, by, bz);
-    fl.rotation.set(tilt * 0.6, i * 1.1, tilt);
-    fl.scale.setScalar(i === 2 ? 0.78 : 1);
-    for (let p = 0; p < 2; p++) {
-      add(h, bractGeo, i === 0 ? petal : leaf, bx + (p ? 0.045 : -0.045), by + 0.03, bz + 0.05);
+    const s = i === 2 ? 0.78 : 1;
+    const cup = add(h, cupGeo, outerBract, bx, by - 0.02 * s, bz);
+    cup.rotation.set(tilt * 0.6 + Math.PI, i * 1.1, tilt);
+    cup.scale.setScalar(s);
+    const core = add(h, coreGeo, coreCol, bx, by + 0.025 * s, bz);
+    core.scale.set(0.95 * s, 0.78 * s, 0.95 * s);
+    for (let p = 0; p < 7; p++) {
+      const a = (p / 7) * Math.PI * 2 + i * 0.4;
+      const bract = add(
+        h,
+        petalGeo,
+        p % 2 === 0 ? petal : outerBract,
+        bx + Math.cos(a) * 0.058 * s,
+        by + 0.018 * s,
+        bz + Math.sin(a) * 0.058 * s
+      );
+      bract.scale.setScalar(s);
+      bract.rotation.set(Math.sin(a) * 0.58 + tilt * 0.4, a, -Math.cos(a) * 0.58 + tilt);
     }
   });
   return finishFlora(h);

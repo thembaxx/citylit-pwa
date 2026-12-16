@@ -62,13 +62,6 @@ function sharedSphere(r: number, w = 8, h = 6): THREE.BufferGeometry {
   return cachedHeroGeo(`hsph_${r.toFixed(4)}_${w}_${h}`, () => new THREE.SphereGeometry(r, w, h));
 }
 
-function sharedCyl(rt: number, rb: number, h: number, seg = 6): THREE.BufferGeometry {
-  return cachedHeroGeo(
-    `hcyl_${rt.toFixed(4)}_${rb.toFixed(4)}_${h.toFixed(4)}_${seg}`,
-    () => new THREE.CylinderGeometry(rt, rb, h, seg)
-  );
-}
-
 export function loftToGeo(data: LoftMeshData): THREE.BufferGeometry {
   const geo = new THREE.BufferGeometry();
   geo.setAttribute('position', new THREE.BufferAttribute(data.positions, 3));
@@ -258,6 +251,11 @@ export function buildHeroElephant(
     )
   );
   addMesh(head, headGeo, skinMat);
+  // Prominent temporal brow arches
+  const browGeo = sharedSphere(0.036, 7, 5);
+  for (const s of [-1, 1]) {
+    addMesh(head, browGeo, skinMat, 0.115, 0.105, s * 0.088).scale.set(1.2, 0.72, 0.85);
+  }
   addEyePair(head, 0.125, 0.068, 0.088, 0.014, 'x');
 
   // Sweeping curved ivory tusks
@@ -381,6 +379,12 @@ export function buildHeroElephant(
     );
     addMesh(hip, legGeo, skinMat);
     addMesh(hip, padGeo, padMat, 0.004, -hipY + 0.025, 0);
+    // 3 sculpted keratin toenails rimming front of each foot pad
+    const nailGeo = sharedSphere(0.015, 6, 5);
+    for (const nz of [-0.036, 0, 0.036]) {
+      const nX = nz === 0 ? 0.068 : 0.058;
+      addMesh(hip, nailGeo, ivory, nX, -hipY + 0.016, nz).scale.set(0.85, 0.82, 0.92);
+    }
     legs.push({ hip, isFront, phaseIdx });
   }
 
@@ -401,6 +405,12 @@ export function buildHeroElephant(
     0.007,
     6,
     6
+  );
+  // Coarse black tail-tip bristle tuft
+  addMesh(tail, sharedSphere(0.018, 6, 5), solidMat('#231f1d', 0.88), -0.064, -0.242, 0).scale.set(
+    0.72,
+    1.75,
+    0.58
   );
 
   const restBodyY = body.position.y;
@@ -840,6 +850,24 @@ export function buildHeroFlamingo(
   );
   addMesh(body, torsoGeo, skinMat);
 
+  // Layered folded wing plumage flanking torso
+  const flWingGeo = cachedHeroGeo('fl_wing', () =>
+    loftToGeo(
+      buildSculptedBlade(
+        [
+          { span: 0, sweep: 0, camber: 0.005, halfChord: 0.045, halfThick: 0.012 },
+          { span: -0.12, sweep: -0.01, camber: 0.008, halfChord: 0.052, halfThick: 0.01 },
+          { span: -0.24, sweep: -0.025, camber: -0.004, halfChord: 0.022, halfThick: 0.004 },
+        ],
+        { axis: 'x', spanSegments: 7, radialSegments: 7, baseRgb: rose, tipRgb: darkWing }
+      )
+    )
+  );
+  for (const s of [-1, 1]) {
+    const fw = addMesh(body, flWingGeo, skinMat, 0.07, 0.365, s * 0.076);
+    fw.rotation.y = s * 0.12;
+  }
+
   const neckPivot = new THREE.Group();
   neckPivot.position.set(0.11, 0.39, 0);
   body.add(neckPivot);
@@ -875,11 +903,37 @@ export function buildHeroFlamingo(
   );
   addEyePair(neckPivot, 0.096, 0.252, 0.028, 0.0085, 'x');
 
-  const legGeo = sharedCyl(0.008, 0.009, 0.32, 6);
-  const footGeo = cachedHeroGeo('fl_foot', () => new THREE.BoxGeometry(0.045, 0.008, 0.036));
+  // Backward-bending flamingo ankle joint & sculpted 3-toe webbed feet flush at y = 0
+  const flFootGeo = cachedHeroGeo('fl_foot_webbed', () =>
+    loftToGeo(
+      buildSculptedBlade(
+        [
+          { span: 0, sweep: 0, camber: 0.004, halfChord: 0.01, halfThick: 0.005 },
+          { span: 0.028, sweep: 0, camber: 0.003, halfChord: 0.019, halfThick: 0.0035 },
+          { span: 0.052, sweep: 0, camber: 0.002, halfChord: 0.024, halfThick: 0.002 },
+        ],
+        { axis: 'x', spanSegments: 5, radialSegments: 6, baseRgb: darkWing, tipRgb: darkWing }
+      )
+    )
+  );
+  const flKneeKnob = sharedSphere(0.013, 6, 5);
   for (const s of [-1, 1]) {
-    addMesh(fl, legGeo, legMat, 0, 0.16, s * 0.035);
-    addMesh(fl, footGeo, blkMat, 0.015, 0.005, s * 0.035);
+    makeTube(
+      fl,
+      legMat,
+      `fl_leg_${s}`,
+      [
+        [0.01, 0.31, s * 0.036],
+        [-0.028, 0.19, s * 0.036],
+        [-0.004, 0.006, s * 0.036],
+      ],
+      0.011,
+      0.0075,
+      8,
+      6
+    );
+    addMesh(fl, flKneeKnob, legMat, -0.028, 0.19, s * 0.036);
+    addMesh(fl, flFootGeo, skinMat, -0.006, 0.002, s * 0.036);
   }
 
   fl.userData.animate = (phase: number, frozen: boolean): void => {
@@ -938,6 +992,20 @@ export function buildHeroSeabird(
     )
   );
   addMesh(sb, bodyGeo, skinMat);
+  // Dark wedged tail fan behind body
+  const sbTailGeo = cachedHeroGeo('sb_tail', () =>
+    loftToGeo(
+      buildSculptedBlade(
+        [
+          { span: 0, sweep: 0, camber: 0, halfChord: 0.036, halfThick: 0.008 },
+          { span: -0.075, sweep: 0, camber: 0.006, halfChord: 0.032, halfThick: 0.005 },
+          { span: -0.14, sweep: 0, camber: 0.01, halfChord: 0.009, halfThick: 0.0025 },
+        ],
+        { axis: 'z', spanSegments: 6, radialSegments: 6, baseRgb: wht, tipRgb: blk }
+      )
+    )
+  );
+  addMesh(sb, sbTailGeo, skinMat, 0, 0.29, -0.19);
   makeTube(
     sb,
     billMat,
@@ -974,9 +1042,35 @@ export function buildHeroSeabird(
   wRm.scale.x = -1;
   sb.add(wL, wR);
 
-  const legGeo = sharedCyl(0.007, 0.009, 0.18, 6);
+  // Tapered legs with sculpted webbed feet flush at y = 0
+  const sbFootGeo = cachedHeroGeo('sb_foot', () =>
+    loftToGeo(
+      buildSculptedBlade(
+        [
+          { span: 0, sweep: 0, camber: 0.004, halfChord: 0.009, halfThick: 0.004 },
+          { span: 0.026, sweep: 0, camber: 0.003, halfChord: 0.017, halfThick: 0.003 },
+          { span: 0.046, sweep: 0, camber: 0.002, halfChord: 0.021, halfThick: 0.002 },
+        ],
+        { axis: 'z', spanSegments: 5, radialSegments: 6, baseRgb: blk, tipRgb: blk }
+      )
+    )
+  );
   for (const s of [-1, 1]) {
-    addMesh(sb, legGeo, legMat, s * 0.03, 0.09, 0.02);
+    makeTube(
+      sb,
+      legMat,
+      `sb_leg_${s}`,
+      [
+        [s * 0.032, 0.215, 0.012],
+        [s * 0.032, 0.11, 0.008],
+        [s * 0.032, 0.005, 0.016],
+      ],
+      0.012,
+      0.007,
+      6,
+      6
+    );
+    addMesh(sb, sbFootGeo, skinMat, s * 0.032, 0.002, 0.016);
   }
 
   sb.userData.animate = (phase: number, frozen: boolean): void => {
@@ -1035,6 +1129,31 @@ export function buildHeroSugarbird(
     )
   );
   addMesh(sg, bodyGeo, skinMat);
+  // Characteristic bright yellow undertail covert patch
+  addMesh(sg, sharedSphere(0.032, 6, 5), solidMat('#e3b838', 0.78), 0, 0.23, -0.09).scale.set(
+    0.85,
+    0.72,
+    1.15
+  );
+  // Folded olive-brown songbird wings
+  const sgWingGeo = cachedHeroGeo('sg_wing', () =>
+    loftToGeo(
+      buildSculptedBlade(
+        [
+          { span: 0, sweep: 0, camber: 0.004, halfChord: 0.032, halfThick: 0.008 },
+          { span: -0.095, sweep: -0.01, camber: 0.006, halfChord: 0.028, halfThick: 0.006 },
+          { span: -0.175, sweep: -0.02, camber: 0.002, halfChord: 0.011, halfThick: 0.0025 },
+        ],
+        { axis: 'z', spanSegments: 6, radialSegments: 6, baseRgb: olive, tipRgb: cap }
+      )
+    )
+  );
+  for (const s of [-1, 1]) {
+    const sw = addMesh(sg, sgWingGeo, skinMat, s * 0.072, 0.305, 0.025);
+    sw.rotation.y = s * 0.14;
+    sw.rotation.x = -0.18;
+  }
+
   makeTube(
     sg,
     billMat,
@@ -1066,10 +1185,35 @@ export function buildHeroSugarbird(
       )
     )
   );
-  const legGeo = sharedCyl(0.006, 0.008, 0.11, 6);
+  const sgFootGeo = cachedHeroGeo('sg_foot', () =>
+    loftToGeo(
+      buildSculptedBlade(
+        [
+          { span: 0, sweep: 0, camber: 0.003, halfChord: 0.006, halfThick: 0.003 },
+          { span: 0.022, sweep: 0, camber: 0.002, halfChord: 0.009, halfThick: 0.002 },
+          { span: 0.038, sweep: 0, camber: 0.001, halfChord: 0.011, halfThick: 0.0015 },
+        ],
+        { axis: 'z', spanSegments: 4, radialSegments: 5, baseRgb: cap, tipRgb: cap }
+      )
+    )
+  );
   for (const s of [-1, 1]) {
     addMesh(tail, tailFeatherGeo, skinMat, s * 0.018, 0, 0).rotation.y = s * 0.06;
-    addMesh(sg, legGeo, billMat, s * 0.028, 0.055, 0.02);
+    makeTube(
+      sg,
+      billMat,
+      `sg_leg_${s}`,
+      [
+        [s * 0.028, 0.21, 0.012],
+        [s * 0.028, 0.095, 0.004],
+        [s * 0.028, 0.004, 0.018],
+      ],
+      0.009,
+      0.0055,
+      6,
+      5
+    );
+    addMesh(sg, sgFootGeo, skinMat, s * 0.028, 0.002, 0.018);
   }
 
   sg.userData.animate = (phase: number, frozen: boolean): void => {
@@ -1098,6 +1242,8 @@ export function buildHeroVulture(
   const skinMat = vertexMat('vulture_plumage', 0.82, 0.25);
   const bareMat = solidMat('#9a7868', 0.85);
   const beakMat = solidMat('#c9a24b', 0.52);
+  const ruffMat = solidMat('#dfd5c3', 0.88);
+  const talonCol = hexToRgbNorm('#28221e');
 
   const bodyCol = hexToRgbNorm('#6b5b4a');
   const ruffCol = hexToRgbNorm('#3a332d');
@@ -1120,6 +1266,16 @@ export function buildHeroVulture(
     )
   );
   addMesh(vu, bodyGeo, skinMat);
+  // Fluffy neck ruff collar
+  const ruffBlob = sharedSphere(0.054, 7, 6);
+  for (let i = 0; i < 6; i++) {
+    const a = (i / 6) * Math.PI * 2;
+    addMesh(vu, ruffBlob, ruffMat, 0.115 + Math.cos(a) * 0.042, 0.425, Math.sin(a) * 0.048).scale.set(
+      0.85,
+      0.7,
+      0.85
+    );
+  }
   makeTube(
     vu,
     bareMat,
@@ -1164,7 +1320,7 @@ export function buildHeroVulture(
           spanSegments: 9,
           radialSegments: 8,
           baseRgb: ruffCol,
-          tipRgb: hexToRgbNorm('#28221e'),
+          tipRgb: talonCol,
         }
       )
     )
@@ -1179,9 +1335,48 @@ export function buildHeroVulture(
   wRm.rotation.x = -0.2;
   vu.add(wL, wR);
 
-  const legGeo = sharedCyl(0.012, 0.014, 0.14, 6);
+  // Feathered thighs, scaly tarsi, and 3-toed talon blades planted at y = 0
+  const vuTalonGeo = cachedHeroGeo('vu_talon', () =>
+    loftToGeo(
+      buildSculptedBlade(
+        [
+          { span: 0, sweep: 0, camber: 0.005, halfChord: 0.013, halfThick: 0.006 },
+          { span: 0.036, sweep: 0, camber: 0.003, halfChord: 0.022, halfThick: 0.004 },
+          { span: 0.064, sweep: 0, camber: 0.001, halfChord: 0.012, halfThick: 0.002 },
+        ],
+        { axis: 'x', spanSegments: 5, radialSegments: 6, baseRgb: bodyCol, tipRgb: talonCol }
+      )
+    )
+  );
+  const thighMat = solidMat('#4a3f36', 0.86);
   for (const s of [-1, 1]) {
-    addMesh(vu, legGeo, beakMat, 0, 0.07, s * 0.04);
+    makeTube(
+      vu,
+      thighMat,
+      `vu_thigh_${s}`,
+      [
+        [-0.01, 0.22, s * 0.044],
+        [0.01, 0.125, s * 0.044],
+      ],
+      0.032,
+      0.018,
+      5,
+      6
+    );
+    makeTube(
+      vu,
+      beakMat,
+      `vu_tarsus_${s}`,
+      [
+        [0.01, 0.13, s * 0.044],
+        [0.005, 0.006, s * 0.044],
+      ],
+      0.015,
+      0.011,
+      5,
+      6
+    );
+    addMesh(vu, vuTalonGeo, skinMat, 0.006, 0.002, s * 0.044);
   }
 
   vu.userData.animate = (phase: number, frozen: boolean): void => {
@@ -1212,6 +1407,7 @@ export function buildHeroDassie(
   const dkMat = solidMat('#544b40', 0.85);
   const furCol = hexToRgbNorm('#9a8f7c');
   const bellyCol = hexToRgbNorm('#cfc4af');
+  const pawCol = hexToRgbNorm('#463d34');
 
   const body = new THREE.Group();
   ds.add(body);
@@ -1235,6 +1431,11 @@ export function buildHeroDassie(
     )
   );
   addMesh(body, bodyGeo, skinMat);
+  // Subtle dorsal scent-gland dark coat patch + rounded whisker cheeks
+  addMesh(body, sharedSphere(0.026, 6, 5), dkMat, -0.02, 0.21, 0).scale.set(1.5, 0.35, 0.85);
+  for (const s of [-1, 1]) {
+    addMesh(body, sharedSphere(0.024, 6, 5), solidMat('#aea38e', 0.88), 0.215, 0.092, s * 0.032);
+  }
   addMesh(body, sharedSphere(0.013, 6, 5), dkMat, 0.25, 0.095, 0);
   addEyePair(body, 0.215, 0.125, 0.04, 0.0085, 'x');
 
@@ -1247,9 +1448,22 @@ export function buildHeroDassie(
   addMesh(earR, earGeo, dkMat).scale.set(0.45, 1.0, 0.75);
   body.add(earL, earR);
 
+  // Sculpted padded rock-gripping paws at y = 0
+  const dsPawGeo = cachedHeroGeo('ds_paw', () =>
+    loftToGeo(
+      buildSculptedBlade(
+        [
+          { span: 0, sweep: 0, camber: 0.008, halfChord: 0.018, halfThick: 0.01 },
+          { span: 0.026, sweep: 0, camber: 0.004, halfChord: 0.022, halfThick: 0.007 },
+          { span: 0.048, sweep: 0, camber: 0.001, halfChord: 0.015, halfThick: 0.0035 },
+        ],
+        { axis: 'x', spanSegments: 5, radialSegments: 6, baseRgb: furCol, tipRgb: pawCol }
+      )
+    )
+  );
   for (const lx of [-0.09, 0.09]) {
     for (const s of [-1, 1]) {
-      addMesh(ds, earGeo, dkMat, lx, 0.018, s * 0.078).scale.set(1.2, 0.55, 0.8);
+      addMesh(ds, dsPawGeo, skinMat, lx, 0.003, s * 0.076);
     }
   }
 

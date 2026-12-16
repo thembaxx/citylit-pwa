@@ -485,6 +485,11 @@ function buildPenguin(lod: SpeciesLod): SpeciesBuild {
     [0.042, 0, 0.008, 0.024, 0.005],
     [0.075, 0, 0.006, 0.028, 0.003],
   ];
+  const tailPlan: BladeTuple[] = [
+    [0, 0, 0, 0.024, 0.007],
+    [-0.048, -0.012, 0, 0.016, 0.004],
+    [-0.082, -0.022, 0, 0.007, 0.002],
+  ];
   const parts: PartInput[] = [
     {
       geo: lathe(
@@ -503,7 +508,16 @@ function buildPenguin(lod: SpeciesLod): SpeciesBuild {
     },
     { geo: ball(0.102, 8, lod), color: '#e3ded2', y: 0.18, z: 0.066, sx: 0.88, sy: 1.32, sz: 0.64 },
     { geo: ball(0.095, 8, lod), color: body, y: 0.252, z: 0.055, sx: 0.96, sy: 0.22, sz: 0.72 },
+    // Short stiff wedge tail for stance balance
+    {
+      geo: bladeGeo(bladePlan(tailPlan), 'z', lod),
+      color: '#1b1f26',
+      y: 0.058,
+      z: -0.088,
+      rx: -0.22,
+    },
     { geo: ball(0.062, 8, lod), color: body, y: 0.35, z: 0.01, ...headMotion },
+    // White facial stripe & pink supraorbital gland ridge
     ...mirrored((s) => ({
       geo: ball(0.017, 5, lod),
       color: '#cc767a',
@@ -515,12 +529,34 @@ function buildPenguin(lod: SpeciesLod): SpeciesBuild {
       sz: 0.6,
       ...headMotion,
     })),
+    ...mirrored((s) => ({
+      geo: ball(0.016, 6, lod),
+      color: '#eae5d8',
+      x: s * 0.044,
+      y: 0.342,
+      z: 0.028,
+      sx: 0.55,
+      sy: 1.15,
+      sz: 1.25,
+      ...headMotion,
+    })),
+    // Tapered penguin beak with pale lower-mandible stripe
     {
       geo: cone(0.016, 0.075, 6, lod),
       color: '#2b2b2b',
       y: 0.34,
       z: 0.085,
       rx: Math.PI / 2,
+      ...headMotion,
+    },
+    {
+      geo: ball(0.01, 5, lod),
+      color: '#d8c5b6',
+      y: 0.334,
+      z: 0.072,
+      sx: 0.85,
+      sy: 0.55,
+      sz: 2.1,
       ...headMotion,
     },
     ...mirrored((s) => ({
@@ -535,6 +571,27 @@ function buildPenguin(lod: SpeciesLod): SpeciesBuild {
       axis: [0, 0, 1],
       weight: s * 0.42,
       freq: 4.6,
+    })),
+    // Ankles fairing cleanly down into webbed flipper-feet
+    ...mirrored((s) => ({
+      geo: tubeGeo(
+        [
+          [0, 0.042, -0.005],
+          [0, 0.018, 0.002],
+          [0, 0.004, 0.006],
+        ],
+        0.022,
+        0.015,
+        { tubular: 4, radial: 6 }
+      ),
+      color: '#23262b',
+      x: s * 0.045,
+      part: s > 0 ? PART.legL : PART.legR,
+      pivot: [s * 0.045, 0.03, 0],
+      axis: [1, 0, 0],
+      weight: 0.3,
+      freq: 5.4,
+      ...(s < 0 ? { phase: Math.PI } : {}),
     })),
     ...mirrored((s) => ({
       geo: bladeGeo(bladePlan(footPlan), 'z', lod),
@@ -563,6 +620,10 @@ function buildFish(lod: SpeciesLod): SpeciesBuild {
     [0, 0, 0, 0.018, 0.003],
     [0.055, -0.016, -0.006, 0.012, 0.002],
   ];
+  const pelvic: BladeTuple[] = [
+    [0, 0, 0, 0.014, 0.0025],
+    [0.034, -0.018, -0.004, 0.008, 0.0018],
+  ];
   const parts: PartInput[] = [
     {
       geo: lathe(
@@ -579,6 +640,28 @@ function buildFish(lod: SpeciesLod): SpeciesBuild {
       color: '#7d8f96',
       sx: 0.55,
     },
+    // Silvery belly keel highlight
+    {
+      geo: ball(0.058, 7, lod),
+      color: '#b8c6cc',
+      y: -0.024,
+      z: 0.015,
+      sx: 0.48,
+      sy: 0.72,
+      sz: 2.15,
+    },
+    // Gill operculum cheek plates
+    ...mirrored((s) => ({
+      geo: ball(0.024, 6, lod),
+      color: '#697b82',
+      x: s * 0.026,
+      y: -0.002,
+      z: 0.092,
+      sx: 0.42,
+      sy: 1.32,
+      sz: 1.05,
+    })),
+    // Dorsal fin
     {
       geo: bladeGeo(
         bladePlan([
@@ -594,6 +677,23 @@ function buildFish(lod: SpeciesLod): SpeciesBuild {
       z: 0.03,
       rz: Math.PI * 0.5,
     },
+    // Ventral anal fin
+    {
+      geo: bladeGeo(
+        bladePlan([
+          [0, 0, 0, 0.026, 0.003],
+          [-0.042, 0.015, -0.02, 0.016, 0.002],
+          [-0.075, 0.022, -0.032, 0.006, 0.0015],
+        ]),
+        'z',
+        lod
+      ),
+      color: '#5d6f76',
+      y: -0.042,
+      z: -0.075,
+      rz: Math.PI * 0.5,
+    },
+    // Forked caudal tail fin
     {
       geo: bladeGeo(
         bladePlan([
@@ -620,6 +720,14 @@ function buildFish(lod: SpeciesLod): SpeciesBuild {
       y: -0.01,
       z: 0.06,
       rz: -s * 0.3,
+    })),
+    ...mirrored((s) => ({
+      geo: bladeGeo(bladePlan(pelvic, s), 'x', lod),
+      color: '#687a81',
+      x: s * 0.018,
+      y: -0.046,
+      z: -0.01,
+      rz: -s * 0.68,
     })),
   ];
   return finishSpecies(parts, { x: 0.038, y: 0.02, z: 0.14, radius: 0.012 }, lod, 0.34, 0.25, true);
@@ -653,6 +761,25 @@ function buildDolphin(lod: SpeciesLod): SpeciesBuild {
       ),
       color: '#5a6670',
       sy: 1.05,
+    },
+    // Pale ventral belly countershading + melon forehead dome
+    {
+      geo: ball(0.082, 8, lod),
+      color: '#c2ccd4',
+      y: -0.038,
+      z: 0.02,
+      sx: 0.86,
+      sy: 0.72,
+      sz: 3.15,
+    },
+    {
+      geo: ball(0.036, 7, lod),
+      color: '#63707b',
+      y: 0.024,
+      z: 0.325,
+      sx: 0.92,
+      sy: 0.88,
+      sz: 1.35,
     },
     {
       geo: bladeGeo(
@@ -731,15 +858,50 @@ function buildWhale(lod: SpeciesLod): SpeciesBuild {
       color: '#3c4550',
       sy: 0.92,
     },
-    { geo: ball(0.03, 5, lod), color: '#7d837f', y: 0.055, z: 0.63, sx: 1.4, sy: 0.5, sz: 1 },
+    // Pale throat/belly blaze + arched baleen lower-jaw flare
+    {
+      geo: ball(0.175, 9, lod),
+      color: '#9ca6ad',
+      y: -0.105,
+      z: 0.28,
+      sx: 0.92,
+      sy: 0.62,
+      sz: 2.35,
+    },
+    // Ventral pleated throat grooves
+    ...([-0.1, -0.05, 0, 0.05, 0.1] as const).map((gx) => ({
+      geo: tubeGeo(
+        [
+          [gx, -0.135, 0.56],
+          [gx * 1.15, -0.195, 0.28],
+          [gx * 0.95, -0.175, -0.05],
+        ],
+        0.012,
+        0.01,
+        { tubular: 6, radial: 5 }
+      ),
+      color: '#889299',
+    })),
+    // Iconic Southern Right Whale rostrum bonnet & orbital callosities
+    { geo: ball(0.032, 6, lod), color: '#d0cabe', y: 0.056, z: 0.65, sx: 1.4, sy: 0.5, sz: 1.05 },
+    {
+      geo: ball(0.024, 5, lod),
+      color: '#d0cabe',
+      y: 0.072,
+      z: 0.55,
+      x: 0.052,
+      sx: 1.2,
+      sy: 0.42,
+      sz: 1,
+    },
     {
       geo: ball(0.022, 5, lod),
-      color: '#7d837f',
-      y: 0.07,
+      color: '#d0cabe',
+      y: 0.072,
       z: 0.55,
-      x: 0.05,
+      x: -0.052,
       sx: 1.2,
-      sy: 0.4,
+      sy: 0.42,
       sz: 1,
     },
     ...mirrored((s) => ({
@@ -1202,7 +1364,14 @@ function buildMeerkat(lod: SpeciesLod): SpeciesBuild {
 
 function buildVulture(lod: SpeciesLod): SpeciesBuild {
   const wing = '#3b332d';
-  const headPivot: [number, number, number] = [0, 0.03, 0.12];
+  const headPivot: [number, number, number] = [0, 0.025, 0.125];
+  const headMotion = {
+    part: PART.head,
+    pivot: headPivot,
+    axis: [1, 0, 0] as const,
+    weight: 0.08,
+    freq: 1,
+  };
   const inner: BladeTuple[] = [
     [0, 0, 0, 0.11, 0.012],
     [0.3, -0.015, 0.015, 0.105, 0.009],
@@ -1213,30 +1382,78 @@ function buildVulture(lod: SpeciesLod): SpeciesBuild {
     [0.14, -0.035, 0.015, 0.055, 0.004],
     [0.26, -0.095, 0.005, 0.02, 0.002],
   ];
+  const talonPlan: BladeTuple[] = [
+    [0, 0, 0, 0.009, 0.003],
+    [-0.035, -0.008, 0, 0.012, 0.0025],
+    [-0.055, -0.016, 0, 0.005, 0.0015],
+  ];
   const parts: PartInput[] = [
     { geo: ball(0.1, 9, lod), color: '#4a4038', sx: 1, sy: 0.95, sz: 1.9 },
+    // Pale downy neck ruff collar
     {
-      geo: ball(0.04, 7, lod),
+      geo: lathe(
+        [
+          [0.042, 0],
+          [0.072, 0.02],
+          [0.068, 0.045],
+          [0.038, 0.06],
+        ],
+        9,
+        lod
+      ),
+      color: '#e5ddcb',
+      y: 0.015,
+      z: 0.115,
+    },
+    // S-curved bare wrinkled neck & skull
+    {
+      geo: tubeGeo(
+        [
+          [0, 0.02, 0.125],
+          [0, -0.004, 0.168],
+          [0, 0.018, 0.21],
+        ],
+        0.036,
+        0.028,
+        { tubular: 6, radial: 7 }
+      ),
       color: '#b9a08a',
-      y: 0.03,
-      z: 0.2,
-      part: PART.head,
-      pivot: headPivot,
-      axis: [1, 0, 0],
-      weight: 0.08,
-      freq: 1,
+      ...headMotion,
     },
     {
-      geo: cone(0.018, 0.07, 6, lod),
+      geo: ball(0.038, 7, lod),
+      color: '#b9a08a',
+      y: 0.024,
+      z: 0.218,
+      sx: 0.9,
+      sy: 0.92,
+      sz: 1.15,
+      ...headMotion,
+    },
+    // Raptor cere + hooked hooked dark beak tip
+    {
+      geo: ball(0.018, 5, lod),
+      color: '#9b8d56',
+      y: 0.024,
+      z: 0.252,
+      sx: 0.85,
+      sy: 0.85,
+      sz: 1.1,
+      ...headMotion,
+    },
+    {
+      geo: tubeGeo(
+        [
+          [0, 0.022, 0.252],
+          [0, 0.017, 0.285],
+          [0, -0.008, 0.296],
+        ],
+        0.016,
+        0.003,
+        { tubular: 6, radial: 6 }
+      ),
       color: '#2c2622',
-      y: 0.02,
-      z: 0.255,
-      rx: Math.PI / 2,
-      part: PART.head,
-      pivot: headPivot,
-      axis: [1, 0, 0],
-      weight: 0.08,
-      freq: 1,
+      ...headMotion,
     },
     ...mirrored((s) => ({
       geo: bladeGeo(bladePlan(inner, s), 'x', lod),
@@ -1262,6 +1479,26 @@ function buildVulture(lod: SpeciesLod): SpeciesBuild {
       weight: s * 0.85,
       freq: 4.4,
     })),
+    // Tucked soaring legs & taloned feet beneath tail base
+    ...mirrored((s) => ({
+      geo: tubeGeo(
+        [
+          [s * 0.036, -0.055, -0.04],
+          [s * 0.036, -0.072, -0.115],
+        ],
+        0.018,
+        0.01,
+        { tubular: 4, radial: 5 }
+      ),
+      color: '#55493f',
+    })),
+    ...mirrored((s) => ({
+      geo: bladeGeo(bladePlan(talonPlan), 'z', lod),
+      color: '#7a6c54',
+      x: s * 0.036,
+      y: -0.072,
+      z: -0.115,
+    })),
     {
       geo: bladeGeo(
         bladePlan([
@@ -1283,7 +1520,7 @@ function buildVulture(lod: SpeciesLod): SpeciesBuild {
   ];
   return finishSpecies(
     parts,
-    { x: 0.028, y: 0.045, z: 0.21, radius: 0.009, pivot: headPivot, weight: 0.08 },
+    { x: 0.028, y: 0.035, z: 0.228, radius: 0.009, pivot: headPivot, weight: 0.08 },
     lod,
     0.68
   );
@@ -1301,12 +1538,28 @@ function buildButterfly(): SpeciesBuild {
     [0.045, -0.012, -0.001, 0.03, 0.0015],
     [0.08, -0.025, -0.002, 0.016, 0.001],
   ];
+  const tipTrim: BladeTuple[] = [
+    [0.058, 0.006, 0.004, 0.018, 0.0018],
+    [0.09, -0.01, 0.002, 0.022, 0.0015],
+  ];
   const wingGeos: PartInput[] = [
     ...mirrored((s) => ({
       geo: bladeGeo(bladePlan(fore, s), 'x', 0),
       color: '#d9822b',
       x: s * 0.005,
       z: 0.01,
+      part: s > 0 ? PART.wingL : PART.wingR,
+      pivot: [0, 0, 0],
+      axis: [0, 0, 1],
+      weight: s * 1.5,
+      freq: 13,
+    })),
+    ...mirrored((s) => ({
+      geo: bladeGeo(bladePlan(tipTrim, s), 'x', 0),
+      color: black,
+      x: s * 0.008,
+      y: 0.001,
+      z: 0.014,
       part: s > 0 ? PART.wingL : PART.wingR,
       pivot: [0, 0, 0],
       axis: [0, 0, 1],
@@ -1324,9 +1577,64 @@ function buildButterfly(): SpeciesBuild {
       weight: s * 1.5,
       freq: 13,
     })),
+    // Amber eyespot accents on hind wings
+    ...mirrored((s) => ({
+      geo: ball(0.012, 5, 0),
+      color: '#e5a43b',
+      x: s * 0.048,
+      y: 0.001,
+      z: -0.032,
+      sx: 1.15,
+      sy: 0.25,
+      sz: 0.9,
+      part: s > 0 ? PART.wingL : PART.wingR,
+      pivot: [0, 0, 0],
+      axis: [0, 0, 1],
+      weight: s * 1.5,
+      freq: 13,
+    })),
   ];
   return finishSpecies(
-    [{ geo: ball(0.014, 6, 0), color: black, sx: 0.65, sy: 0.65, sz: 3.2 }, ...wingGeos],
+    [
+      // Head, thorax & segmented tapered abdomen
+      { geo: ball(0.008, 5, 0), color: black, z: 0.028 },
+      { geo: ball(0.011, 6, 0), color: '#45382a', z: 0.008, sx: 0.85, sy: 0.9, sz: 1.35 },
+      {
+        geo: tubeGeo(
+          [
+            [0, 0, 0.002],
+            [0, -0.002, -0.028],
+            [0, -0.005, -0.056],
+          ],
+          0.007,
+          0.003,
+          { tubular: 5, radial: 5 }
+        ),
+        color: black,
+      },
+      // Clubbed antennae pair
+      ...mirrored((s) => ({
+        geo: tubeGeo(
+          [
+            [s * 0.004, 0.004, 0.032],
+            [s * 0.016, 0.014, 0.054],
+            [s * 0.024, 0.019, 0.072],
+          ],
+          0.0014,
+          0.0011,
+          { tubular: 4, radial: 4 }
+        ),
+        color: black,
+      })),
+      ...mirrored((s) => ({
+        geo: ball(0.0024, 4, 0),
+        color: black,
+        x: s * 0.024,
+        y: 0.019,
+        z: 0.072,
+      })),
+      ...wingGeos,
+    ],
     null,
     0,
     0.5
