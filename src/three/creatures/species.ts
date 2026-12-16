@@ -203,10 +203,6 @@ function ball(radius: number, segments = 8, lod: SpeciesLod = 0): THREE.BufferGe
   return new THREE.SphereGeometry(radius, s, Math.max(4, Math.round(s * 0.7)));
 }
 
-function box(w: number, h: number, d: number): THREE.BufferGeometry {
-  return new THREE.BoxGeometry(w, h, d);
-}
-
 function cone(
   radius: number,
   height: number,
@@ -434,14 +430,31 @@ function buildGull(lod: SpeciesLod): SpeciesBuild {
       phase: -0.32,
     })),
     ...mirrored((s) => ({
-      geo: ball(0.018, 5, lod),
+      geo: tubeGeo(
+        [
+          [s * 0.024, -0.042, -0.02],
+          [s * 0.026, -0.056, -0.065],
+          [s * 0.028, -0.06, -0.095],
+        ],
+        0.008,
+        0.005,
+        { tubular: 4, radial: 5 }
+      ),
       color: '#c98f4a',
-      x: s * 0.026,
-      y: -0.055,
-      z: -0.04,
-      sx: 0.6,
-      sy: 0.5,
-      sz: 1.5,
+    })),
+    ...mirrored((s) => ({
+      geo: bladeGeo(
+        bladePlan([
+          [0, 0, 0, 0.008, 0.004],
+          [-0.024, 0, 0.002, 0.016, 0.003],
+        ]),
+        'z',
+        lod
+      ),
+      color: '#c98f4a',
+      x: s * 0.028,
+      y: -0.06,
+      z: -0.092,
     })),
   ];
   return finishSpecies(
@@ -854,7 +867,20 @@ function buildGemsbok(lod: SpeciesLod): SpeciesBuild {
       sz: 0.8,
       ...head,
     },
-    { geo: box(0.03, 0.008, 0.075), color: dark, y: 0.478, z: 0.5, ...head },
+    {
+      geo: tubeGeo(
+        [
+          [0, 0.482, 0.458],
+          [0, 0.478, 0.505],
+          [0, 0.474, 0.542],
+        ],
+        0.016,
+        0.011,
+        { tubular: 4, radial: 6 }
+      ),
+      color: dark,
+      ...head,
+    },
     {
       geo: ball(0.03, 9, lod),
       color: '#e2dbcc',
@@ -888,12 +914,17 @@ function buildGemsbok(lod: SpeciesLod): SpeciesBuild {
       ...head,
     })),
     ...mirrored((s) => ({
-      geo: box(0.024, 0.007, 0.026),
+      geo: tubeGeo(
+        [
+          [s * 0.042, 0.551, 0.39],
+          [s * 0.047, 0.554, 0.406],
+          [s * 0.044, 0.549, 0.422],
+        ],
+        0.0085,
+        0.006,
+        { tubular: 4, radial: 5 }
+      ),
       color: dark,
-      x: s * 0.045,
-      y: 0.553,
-      z: 0.404,
-      rz: -s * 0.22,
       ...head,
     })),
     ...mirrored((s) => ({
@@ -1043,48 +1074,122 @@ function buildMeerkat(lod: SpeciesLod): SpeciesBuild {
       geo: lathe(
         [
           [0.02, 0],
-          [0.06, 0.08],
-          [0.065, 0.2],
-          [0.035, 0.27],
+          [0.062, 0.075],
+          [0.068, 0.17],
+          [0.052, 0.23],
+          [0.034, 0.275],
         ],
-        9,
+        10,
         lod,
         true
       ),
       color: fur,
     },
-    { geo: ball(0.055, 8, lod), color: fur, y: 0.3, z: 0.02, ...head },
-    { geo: box(0.04, 0.03, 0.05), color: '#e7dcc9', y: 0.29, z: 0.07, ...head },
-    { geo: box(0.062, 0.022, 0.02), color: dark, y: 0.315, z: 0.055, ...head },
-    ...mirrored((s) => ({
-      geo: ball(0.016, 5, lod),
+    // Pale belly patch
+    {
+      geo: ball(0.056, 8, lod),
+      color: '#dfd2bb',
+      y: 0.135,
+      z: 0.022,
+      sx: 0.85,
+      sy: 1.65,
+      sz: 0.72,
+    },
+    {
+      geo: ball(0.054, 9, lod),
       color: fur,
-      x: s * 0.045,
-      y: 0.325,
-      z: 0,
-      sx: 0.5,
-      sy: 1,
-      sz: 1,
+      y: 0.302,
+      z: 0.018,
+      sx: 0.94,
+      sy: 0.9,
+      sz: 1.04,
+      ...head,
+    },
+    // Contoured tapered snout + dark wet nose tip
+    {
+      geo: tubeGeo(
+        [
+          [0, 0.298, 0.04],
+          [0, 0.292, 0.068],
+          [0, 0.286, 0.09],
+        ],
+        0.024,
+        0.011,
+        { tubular: 5, radial: 7 }
+      ),
+      color: '#e7dcc9',
+      ...head,
+    },
+    { geo: ball(0.009, 6, lod), color: '#241e1a', y: 0.286, z: 0.095, ...head },
+    // Dark bandit eye mask bands
+    ...mirrored((s) => ({
+      geo: ball(0.018, 7, lod),
+      color: dark,
+      x: s * 0.028,
+      y: 0.312,
+      z: 0.052,
+      sx: 0.85,
+      sy: 0.78,
+      sz: 0.7,
       ...head,
     })),
-    {
-      geo: box(0.018, 0.16, 0.018),
+    // Rounded small dark-rimmed ears
+    ...mirrored((s) => ({
+      geo: ball(0.016, 6, lod),
       color: dark,
-      y: 0.1,
-      z: -0.075,
-      rx: 0.5,
+      x: s * 0.044,
+      y: 0.324,
+      z: -0.002,
+      sx: 0.45,
+      sy: 1.0,
+      sz: 0.95,
+      ...head,
+    })),
+    // Tapered upright S-curved balance tail
+    {
+      geo: tubeGeo(
+        [
+          [0, 0.02, -0.052],
+          [0, 0.06, -0.095],
+          [0, 0.14, -0.115],
+        ],
+        0.015,
+        0.006,
+        { tubular: 6, radial: 6 }
+      ),
+      color: dark,
       part: PART.tail,
       pivot: [0, 0.02, -0.05],
       axis: [1, 0, 0],
       weight: 0.3,
       freq: 1.6,
     },
+    // Tapered forelimbs tucked at chest + grounded hind limbs & paws
     ...mirrored((s) => ({
-      geo: box(0.022, 0.12, 0.026),
+      geo: tubeGeo(
+        [
+          [s * 0.042, 0.235, 0.022],
+          [s * 0.048, 0.185, 0.045],
+          [s * 0.036, 0.155, 0.062],
+        ],
+        0.014,
+        0.008,
+        { tubular: 5, radial: 6 }
+      ),
       color: fur,
-      x: s * 0.035,
-      y: 0.12,
-      z: 0.03,
+    })),
+    ...mirrored((s) => ({
+      geo: tubeGeo(
+        [
+          [s * 0.038, 0.08, 0.018],
+          [s * 0.036, 0.025, 0.032],
+          [s * 0.036, 0.006, 0.052],
+        ],
+        0.022,
+        0.01,
+        { tubular: 5, radial: 6 }
+      ),
+      color: fur,
     })),
   ];
   return finishSpecies(
@@ -1235,22 +1340,46 @@ function buildBat(lod: SpeciesLod): SpeciesBuild {
     [0.08, -0.01, 0.008, 0.042, 0.0025],
     [0.16, -0.04, -0.006, 0.016, 0.0015],
   ];
+  const earPlan: BladeTuple[] = [
+    [0, 0, 0, 0.008, 0.002],
+    [0.026, -0.003, 0.003, 0.004, 0.001],
+  ];
   const parts: PartInput[] = [
-    { geo: ball(0.045, 7, lod), color: fur, sy: 0.9, sz: 1.5 },
-    { geo: ball(0.026, 6, lod), color: fur, y: 0.01, z: 0.06 },
+    { geo: ball(0.045, 8, lod), color: fur, sy: 0.9, sz: 1.5 },
+    { geo: ball(0.026, 7, lod), color: fur, y: 0.01, z: 0.06 },
+    { geo: cone(0.012, 0.025, 6, lod), color: '#2b2420', y: 0.006, z: 0.088, rx: Math.PI / 2 },
     ...mirrored((s) => ({
-      geo: cone(0.008, 0.03, 4, lod),
+      geo: bladeGeo(bladePlan(earPlan, s), 'x', lod),
       color: fur,
-      x: s * 0.015,
-      y: 0.04,
-      z: 0.06,
-      rz: -s * 0.2,
+      x: s * 0.014,
+      y: 0.032,
+      z: 0.058,
+      rz: s * 1.15,
     })),
+    // Webbed wing membranes + leading-edge wing arm spars
     ...mirrored((s) => ({
       geo: bladeGeo(bladePlan(wingPlan, s), 'x', lod),
       color: '#4a3f36',
       x: s * 0.02,
       y: 0.01,
+      part: s > 0 ? PART.wingL : PART.wingR,
+      pivot: [0, 0.01, 0],
+      axis: [0, 0, 1],
+      weight: s * 1.25,
+      freq: 12,
+    })),
+    ...mirrored((s) => ({
+      geo: tubeGeo(
+        [
+          [s * 0.02, 0.012, 0.016],
+          [s * 0.095, 0.005, 0.03],
+          [s * 0.175, -0.035, 0.005],
+        ],
+        0.0045,
+        0.002,
+        { tubular: 4, radial: 5 }
+      ),
+      color: '#2e2722',
       part: s > 0 ? PART.wingL : PART.wingR,
       pivot: [0, 0.01, 0],
       axis: [0, 0, 1],

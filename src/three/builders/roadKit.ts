@@ -362,20 +362,31 @@ export function addTunnelPortal(
   const trim = MStone(opts?.trimColor ?? '#9a8f7e', 0.86, 0.024);
   const bore = M('#0a0c10', 0.95);
 
-  // Masonry headwall piers + arch ring + parapet coping + battered wing walls
+  // Masonry headwall piers + stepped buttress pilasters + parapet coping + battered wing walls
   const halfSpan = rw * 0.58;
   const archR = rw * 0.5;
   add(portal, CB(0.38, 0.72, 0.24, 0.03), stone, 0, 0.34, -halfSpan - 0.04);
   add(portal, CB(0.38, 0.72, 0.24, 0.03), stone, 0, 0.34, halfSpan + 0.04);
-  // Headwall surround & stepped parapet cap
+  for (const s of [-1, 1]) {
+    // Stepped pier plinths & buttress pilasters
+    add(portal, CB(0.46, 0.14, 0.3, 0.02), trim, 0.02, 0.07, s * (halfSpan + 0.05));
+    add(portal, CB(0.2, 0.62, 0.16, 0.02), trim, 0.16, 0.31, s * (halfSpan + 0.05));
+  }
+  // Headwall surround & stepped parapet cap with cornice ledge
   add(portal, CB(0.36, 0.32, rw + 0.42, 0.03), stone, 0, 0.68, 0);
-  add(portal, CB(0.42, 0.08, rw + 0.5, 0.02), trim, 0, 0.85, 0);
+  add(portal, CB(0.4, 0.06, rw + 0.48, 0.015), trim, 0.01, 0.82, 0);
+  add(portal, CB(0.44, 0.07, rw + 0.54, 0.02), stone, 0, 0.88, 0);
+  // Central keystone & date plaque above arch crown
+  add(portal, CB(0.16, 0.14, 0.15, 0.015), trim, 0.19, 0.42 + archR, 0);
+  add(portal, CB(0.1, 0.07, 0.24, 0.01), trim, 0.2, 0.72, 0);
   // Wing walls flaring slightly along road entrance
   for (const s of [-1, 1]) {
     const wing = add(portal, CB(0.54, 0.52, 0.16, 0.02), stone, 0.26, 0.2, s * (halfSpan + 0.12));
     wing.rotation.y = -s * 0.28;
+    add(portal, CB(0.56, 0.06, 0.2, 0.015), trim, 0.26, 0.46, s * (halfSpan + 0.12)).rotation.y =
+      -s * 0.28;
   }
-  // Voussoir arch trim ring & dark deep bore recess
+  // Voussoir arch trim ring & individual radial stone blocks + dark deep bore recess
   const archRing = add(
     portal,
     cachedRoadGeo(
@@ -388,6 +399,19 @@ export function addTunnelPortal(
     0
   );
   archRing.rotation.y = Math.PI / 2;
+  const voussoirGeo = cachedRoadGeo('tunnel_voussoir', () => CB(0.1, 0.095, 0.065, 0.012));
+  for (let i = 1; i < 8; i++) {
+    const a = (i / 8) * Math.PI;
+    const v = add(
+      portal,
+      voussoirGeo,
+      i === 4 ? trim : stone,
+      0.19,
+      0.42 + Math.sin(a) * (archR + 0.015),
+      Math.cos(a) * (archR + 0.015)
+    );
+    v.rotation.x = a - Math.PI * 0.5;
+  }
 
   const boreCyl = add(
     portal,
@@ -468,6 +492,48 @@ function mergeDisjointBoxes(parts: THREE.BufferGeometry[]): THREE.BufferGeometry
   return merged;
 }
 
+function createTireProfileGeo(radius: number, width: number, segments = 18): THREE.BufferGeometry {
+  const bevel = Math.min(0.014, radius * 0.16, width * 0.2);
+  const coreR = radius - bevel;
+  const depth = Math.max(0.01, width - bevel * 2);
+  const s = new THREE.Shape();
+  s.absarc(0, 0, coreR, 0, Math.PI * 2, false);
+  const geo = new THREE.ExtrudeGeometry(s, {
+    depth,
+    bevelEnabled: true,
+    bevelSegments: 2,
+    bevelSize: bevel,
+    bevelThickness: bevel,
+    curveSegments: Math.max(8, Math.round(segments / 2)),
+  });
+  geo.translate(0, 0, -depth * 0.5);
+  geo.computeVertexNormals();
+  geo.computeBoundingSphere();
+  geo.userData.sharedResource = true;
+  return geo;
+}
+
+function createSteppedRimGeo(radius: number, width: number, segments = 14): THREE.BufferGeometry {
+  const bevel = Math.min(0.008, radius * 0.14, width * 0.14);
+  const coreR = radius - bevel;
+  const depth = Math.max(0.01, width - bevel * 2);
+  const s = new THREE.Shape();
+  s.absarc(0, 0, coreR, 0, Math.PI * 2, false);
+  const geo = new THREE.ExtrudeGeometry(s, {
+    depth,
+    bevelEnabled: true,
+    bevelSegments: 1,
+    bevelSize: bevel,
+    bevelThickness: bevel,
+    curveSegments: Math.max(6, Math.round(segments / 2)),
+  });
+  geo.translate(0, 0, -depth * 0.5);
+  geo.computeVertexNormals();
+  geo.computeBoundingSphere();
+  geo.userData.sharedResource = true;
+  return geo;
+}
+
 function ensureWheelGeos(): {
   tire: THREE.BufferGeometry;
   rim: THREE.BufferGeometry;
@@ -475,10 +541,8 @@ function ensureWheelGeos(): {
 } {
   if (!sharedWheelTireGeo) {
     // Radius = 0.088 so wheel bottom at y=0 places axle center cleanly at y=0.088
-    sharedWheelTireGeo = new THREE.CylinderGeometry(0.088, 0.088, 0.072, 16).rotateX(Math.PI / 2);
-    sharedWheelTireGeo.userData.sharedResource = true;
-    sharedWheelRimGeo = new THREE.CylinderGeometry(0.056, 0.056, 0.075, 12).rotateX(Math.PI / 2);
-    sharedWheelRimGeo.userData.sharedResource = true;
+    sharedWheelTireGeo = createTireProfileGeo(0.088, 0.074, 18);
+    sharedWheelRimGeo = createSteppedRimGeo(0.056, 0.076, 14);
     sharedWheelSpokeGeo = createFiveSpokeStarGeo();
   }
   return {
@@ -622,22 +686,29 @@ export function createDetailedVehicle(
       return geo;
     });
 
-  // Batched dark exterior trim per vehicle class (1 draw call vs ~14 separate boxes)
-  const trimGeo = cachedRoadGeo(`veh_trim_batch_${kind}`, () => {
+  // Batched dark exterior trim per vehicle class (strictly disjoint closed parts)
+  const trimGeo = cachedRoadGeo(`veh_trim_batch_v2_${kind}`, () => {
     const parts: THREE.BufferGeometry[] = [
       // Lower rocker chassis sill
       new THREE.BoxGeometry(0.92, 0.064, 0.42).translate(0, 0.098, 0),
       // Front bumper splitter & rear bumper step (clear of sill ends)
       new THREE.BoxGeometry(0.056, 0.068, 0.445).translate(0.506, 0.125, 0),
       new THREE.BoxGeometry(0.054, 0.068, 0.445).translate(-0.506, 0.125, 0),
-      // Front radiator grille
+      // Front chin air-dam lip & rear diffuser valance
+      new THREE.BoxGeometry(0.028, 0.02, 0.36).translate(0.525, 0.082, 0),
+      new THREE.BoxGeometry(0.026, 0.022, 0.34).translate(-0.524, 0.082, 0),
+      // Front radiator grille + rear license recess plinth
       new THREE.BoxGeometry(0.022, 0.062, 0.22).translate(0.526, 0.184, 0),
+      new THREE.BoxGeometry(0.016, 0.032, 0.11).translate(-0.524, 0.165, 0),
     ];
     for (const s of [-1, 1]) {
-      // Door handles & flared wheel-arch eyebrows (kept disjoint from each other)
-      parts.push(new THREE.BoxGeometry(0.042, 0.012, 0.014).translate(0.02, 0.222, s * 0.224));
+      // Front/rear door handles & flared wheel-arch eyebrows + mudflaps (kept disjoint)
+      parts.push(new THREE.BoxGeometry(0.04, 0.012, 0.014).translate(0.06, 0.222, s * 0.224));
+      parts.push(new THREE.BoxGeometry(0.04, 0.012, 0.014).translate(-0.14, 0.222, s * 0.224));
       parts.push(new THREE.BoxGeometry(0.21, 0.032, 0.034).translate(wheelX, 0.165, s * 0.226));
       parts.push(new THREE.BoxGeometry(0.21, 0.032, 0.034).translate(-wheelX, 0.165, s * 0.226));
+      // B-pillar window divider strip
+      parts.push(new THREE.BoxGeometry(0.022, 0.082, 0.012).translate(-0.04, 0.31, s * 0.212));
     }
     if (kind === 'suv') {
       for (const s of [-1, 1]) {
@@ -653,14 +724,23 @@ export function createDetailedVehicle(
           parts.push(new THREE.BoxGeometry(0.022, 0.135, 0.022).translate(-0.46, 0.35, s * 0.18));
         }
       }
+    } else if (kind === 'minibus') {
+      for (const s of [-1, 1]) {
+        parts.push(new THREE.BoxGeometry(0.68, 0.014, 0.014).translate(-0.08, 0.456, s * 0.155));
+      }
+      parts.push(new THREE.BoxGeometry(0.032, 0.01, 0.28).translate(0.14, 0.456, 0));
+      parts.push(new THREE.BoxGeometry(0.032, 0.01, 0.28).translate(-0.28, 0.456, 0));
     }
     return mergeDisjointBoxes(parts);
   });
 
-  // Batched chrome slats & twin tailpipes (1 draw call)
-  const chromeGeo = cachedRoadGeo('veh_chrome_batch', () =>
+  // Batched chrome grille slats, twin fog bezels & tailpipes (disjoint)
+  const chromeGeo = cachedRoadGeo('veh_chrome_batch_v2', () =>
     mergeDisjointBoxes([
-      new THREE.BoxGeometry(0.016, 0.016, 0.18).translate(0.544, 0.186, 0),
+      new THREE.BoxGeometry(0.016, 0.016, 0.18).translate(0.544, 0.192, 0),
+      new THREE.BoxGeometry(0.014, 0.01, 0.16).translate(0.544, 0.168, 0),
+      new THREE.BoxGeometry(0.014, 0.018, 0.046).translate(0.538, 0.125, -0.145),
+      new THREE.BoxGeometry(0.014, 0.018, 0.046).translate(0.538, 0.125, 0.145),
       new THREE.CylinderGeometry(0.014, 0.014, 0.044, 8)
         .rotateZ(Math.PI / 2)
         .translate(-0.542, 0.105, -0.12),

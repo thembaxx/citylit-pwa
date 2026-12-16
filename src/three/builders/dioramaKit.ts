@@ -1604,35 +1604,59 @@ function addJetty(g: THREE.Group, angle: number): Update[] {
   const wood = MWood('#6a4b33', 0.9);
   const dark = MWood('#3f2c1e', 0.92);
   for (let i = 0; i < 7; i++) {
-    add(grp, CB(0.3, 0.045, 0.62, 0.012), wood, 6.55 + i * 0.22, 0.2, 0);
+    add(grp, CB(0.28, 0.045, 0.62, 0.012), wood, 6.55 + i * 0.22, 0.2, 0);
   }
   for (let p = 0; p < 3; p++) {
     for (const s of [-1, 1]) {
       add(grp, C(0.035, 0.045, 0.42, 6), dark, 6.62 + p * 0.55, 0.02, s * 0.25);
     }
   }
+  // Timber mooring bollards at jetty corners & lantern lamp post with cap
+  for (const bz of [-0.24, 0.24]) {
+    add(grp, C(0.028, 0.032, 0.16, 8), dark, 7.9, 0.27, bz);
+    add(grp, C(0.036, 0.036, 0.024, 8), dark, 7.9, 0.35, bz);
+  }
   add(grp, C(0.03, 0.038, 0.5, 6), dark, 7.78, 0.36, 0.24);
-  add(grp, new THREE.SphereGeometry(0.055, 10, 8), G('#ffd9a0', 1.2), 7.78, 0.63, 0.24);
+  add(grp, C(0.042, 0.042, 0.02, 8), dark, 7.78, 0.58, 0.24);
+  add(grp, new THREE.SphereGeometry(0.052, 10, 8), G('#ffd9a0', 1.2), 7.78, 0.63, 0.24);
+  add(grp, new THREE.ConeGeometry(0.068, 0.055, 8), dark, 7.78, 0.695, 0.24);
   mergeByMaterial(grp);
 
-  // Miniature moored rowing dinghy bobbing gently beside the pier
+  // Miniature moored pointed-bow rowing dinghy bobbing gently beside the pier
   const boat = new THREE.Group();
   boat.position.set(7.45, -0.09, -0.78);
   boat.rotation.y = 0.28;
   const hullMat = MWood('#c7b9a2', 0.72);
   const trimMat = MWood('#7c4c2f', 0.85);
-  add(
-    boat,
-    new THREE.CylinderGeometry(0.14, 0.1, 0.52, 8).rotateZ(Math.PI / 2),
-    hullMat,
-    0,
-    0.05,
-    0
-  );
-  add(boat, CB(0.05, 0.025, 0.22, 0.005), trimMat, -0.06, 0.09, 0);
-  add(boat, CB(0.05, 0.025, 0.22, 0.005), trimMat, 0.08, 0.09, 0);
-  add(boat, C(0.009, 0.014, 0.16, 6), trimMat, 0.25, 0.11, 0).rotation.z = -0.35;
-  add(boat, CB(0.38, 0.012, 0.024, 0.004), wood, -0.02, 0.115, 0.11).rotation.y = 0.12;
+  const hullShape = new THREE.Shape();
+  hullShape.moveTo(-0.24, -0.11);
+  hullShape.lineTo(0.08, -0.14);
+  hullShape.lineTo(0.32, 0);
+  hullShape.lineTo(0.08, 0.14);
+  hullShape.lineTo(-0.24, 0.11);
+  hullShape.closePath();
+  const dinghyGeo = new THREE.ExtrudeGeometry(hullShape, {
+    depth: 0.09,
+    bevelEnabled: true,
+    bevelSize: 0.015,
+    bevelThickness: 0.015,
+    bevelSegments: 2,
+  });
+  dinghyGeo.rotateX(Math.PI / 2);
+  dinghyGeo.translate(0, 0.095, 0);
+  dinghyGeo.computeVertexNormals();
+  add(boat, dinghyGeo, hullMat);
+  // Dark interior cockpit floor, thwarts, bow cleat & twin paddles
+  add(boat, CB(0.34, 0.014, 0.16, 0.004), dark, -0.01, 0.102, 0);
+  add(boat, CB(0.055, 0.022, 0.23, 0.005), trimMat, -0.07, 0.112, 0);
+  add(boat, CB(0.055, 0.022, 0.23, 0.005), trimMat, 0.08, 0.112, 0);
+  add(boat, C(0.009, 0.014, 0.14, 6), trimMat, 0.25, 0.13, 0).rotation.z = -0.35;
+  for (const s of [-1, 1]) {
+    const oar = add(boat, CB(0.36, 0.01, 0.016, 0.003), wood, -0.02, 0.122, s * 0.115);
+    oar.rotation.y = s * 0.14;
+    const blade = add(boat, CB(0.1, 0.008, 0.036, 0.003), trimMat, -0.18, 0.122, s * 0.138);
+    blade.rotation.y = s * 0.14;
+  }
   mergeByMaterial(boat);
   grp.add(boat);
 
@@ -1663,29 +1687,46 @@ function addWindpump(g: THREE.Group, angle: number): Update[] {
     leg.rotation.z = -Math.cos(a) * 0.13;
     leg.rotation.x = Math.sin(a) * 0.13;
   }
-  add(grp, CB(0.26, 0.02, 0.02, 0.005), steel, 0, 0.5, 0).rotation.y = 0.78;
-  add(grp, CB(0.02, 0.02, 0.26, 0.005), steel, 0, 0.5, 0).rotation.y = 0.78;
+  // Stepped horizontal girts & diagonal X-bracing bars
+  for (const gy of [0.3, 0.56, 0.78]) {
+    const w = 0.28 - gy * 0.14;
+    add(grp, CB(w, 0.014, 0.014, 0.003), steel, 0, gy, 0).rotation.y = 0.78;
+    add(grp, CB(0.014, 0.014, w, 0.003), steel, 0, gy, 0).rotation.y = 0.78;
+  }
+  for (const [ay, rot] of [
+    [0.42, 0.55],
+    [0.42, -0.55],
+  ] as const) {
+    const brace = add(grp, CB(0.24, 0.009, 0.009, 0.002), steel, 0, ay, 0);
+    brace.rotation.set(rot, 0.78, 0);
+  }
+  // Central pump rod inside tower
+  add(grp, C(0.007, 0.007, 0.88, 5), steel, 0, 0.44, 0);
   mergeByMaterial(grp);
 
   // Pivoting head turns gently into the prevailing wind vector
   const head = new THREE.Group();
   head.position.set(0, 0.92, 0);
   grp.add(head);
-  add(head, CB(0.16, 0.1, 0.12, 0.02), steel, 0, 0, 0);
-  add(head, CB(0.03, 0.16, 0.46, 0.01), steel, 0, 0.05, 0.2);
+  add(head, CB(0.15, 0.095, 0.12, 0.02), steel, 0, 0, 0);
+  add(head, CB(0.024, 0.024, 0.36, 0.006), steel, 0, 0.03, 0.18);
+  add(head, CB(0.016, 0.17, 0.18, 0.006), MSteel('#c84c3a', 0.55, 0.4), 0, 0.05, 0.34);
   mergeByMaterial(head);
 
   const wheel = new THREE.Group();
   wheel.position.set(0, 0.02, -0.06);
   head.add(wheel);
+  // Central rotor hub cone + outer stabilizing hoop
+  add(wheel, new THREE.ConeGeometry(0.036, 0.06, 10).rotateX(-Math.PI / 2), steel, 0, 0, -0.02);
+  add(wheel, new THREE.TorusGeometry(0.195, 0.006, 6, 20), steel, 0, 0, 0);
   for (let i = 0; i < 10; i++) {
     const a = (i / 10) * Math.PI * 2;
     const blade = add(
       wheel,
-      CB(0.11, 0.2, 0.01, 0.004),
+      CB(0.095, 0.19, 0.01, 0.004),
       wood,
-      Math.cos(a) * 0.13,
-      Math.sin(a) * 0.13,
+      Math.cos(a) * 0.128,
+      Math.sin(a) * 0.128,
       0
     );
     blade.rotation.z = a + Math.PI / 2;
@@ -2577,32 +2618,77 @@ function getLampHardwareGeo(kind: StreetLampKind): THREE.BufferGeometry {
 
   const parts: THREE.BufferGeometry[] = [];
   if (kind === 'victorian') {
-    parts.push(new THREE.CylinderGeometry(0.042, 0.058, 0.12, 8).translate(0, 0.06, 0));
-    parts.push(new THREE.CylinderGeometry(0.018, 0.032, 0.46, 8).translate(0, 0.35, 0));
-    parts.push(new THREE.CylinderGeometry(0.045, 0.024, 0.04, 8).translate(0, 0.58, 0));
-    parts.push(new THREE.ConeGeometry(0.068, 0.075, 6).translate(0, 0.695, 0));
-    parts.push(new THREE.BoxGeometry(0.11, 0.014, 0.014).translate(0, 0.52, 0));
+    parts.push(new THREE.CylinderGeometry(0.058, 0.068, 0.032, 8).translate(0, 0.016, 0));
+    parts.push(new THREE.CylinderGeometry(0.04, 0.054, 0.1, 8).translate(0, 0.08, 0));
+    parts.push(new THREE.CylinderGeometry(0.018, 0.032, 0.44, 8).translate(0, 0.35, 0));
+    parts.push(new THREE.CylinderGeometry(0.032, 0.032, 0.022, 8).translate(0, 0.25, 0));
+    parts.push(new THREE.CylinderGeometry(0.048, 0.026, 0.04, 8).translate(0, 0.58, 0));
+    parts.push(new THREE.BoxGeometry(0.115, 0.014, 0.014).translate(0, 0.52, 0));
+    for (let i = 0; i < 4; i++) {
+      const a = (i / 4) * Math.PI * 2 + Math.PI / 4;
+      parts.push(
+        new THREE.CylinderGeometry(0.005, 0.005, 0.095, 5).translate(
+          Math.cos(a) * 0.046,
+          0.632,
+          Math.sin(a) * 0.046
+        )
+      );
+    }
+    parts.push(new THREE.ConeGeometry(0.072, 0.072, 6).translate(0, 0.695, 0));
+    parts.push(new THREE.CylinderGeometry(0.005, 0.012, 0.04, 6).translate(0, 0.742, 0));
   } else if (kind === 'cobra') {
-    parts.push(new THREE.CylinderGeometry(0.038, 0.05, 0.09, 8).translate(0, 0.045, 0));
-    parts.push(new THREE.CylinderGeometry(0.018, 0.03, 0.72, 8).translate(0, 0.41, 0));
-    const arm = new THREE.CylinderGeometry(0.013, 0.016, 0.19, 6);
-    arm.rotateZ(-Math.PI / 2.25);
-    arm.translate(0.085, 0.785, 0);
-    parts.push(arm);
-    parts.push(new THREE.BoxGeometry(0.11, 0.026, 0.064).translate(0.165, 0.805, 0));
+    parts.push(new THREE.CylinderGeometry(0.052, 0.064, 0.028, 8).translate(0, 0.014, 0));
+    parts.push(new THREE.CylinderGeometry(0.036, 0.048, 0.08, 8).translate(0, 0.066, 0));
+    parts.push(new THREE.CylinderGeometry(0.018, 0.03, 0.69, 8).translate(0, 0.42, 0));
+    const armA = new THREE.CylinderGeometry(0.014, 0.017, 0.12, 6);
+    armA.rotateZ(-0.68);
+    armA.translate(0.036, 0.76, 0);
+    parts.push(armA);
+    const armB = new THREE.CylinderGeometry(0.012, 0.014, 0.11, 6);
+    armB.rotateZ(-1.35);
+    armB.translate(0.108, 0.798, 0);
+    parts.push(armB);
+    parts.push(new THREE.BoxGeometry(0.12, 0.024, 0.068).translate(0.168, 0.806, 0));
+    parts.push(new THREE.BoxGeometry(0.075, 0.016, 0.052).translate(0.162, 0.822, 0));
   } else if (kind === 'bollard') {
-    parts.push(new THREE.CylinderGeometry(0.046, 0.056, 0.24, 10).translate(0, 0.12, 0));
-    parts.push(new THREE.CylinderGeometry(0.052, 0.052, 0.028, 10).translate(0, 0.295, 0));
+    parts.push(new THREE.CylinderGeometry(0.056, 0.064, 0.025, 10).translate(0, 0.012, 0));
+    parts.push(new THREE.CylinderGeometry(0.046, 0.054, 0.22, 10).translate(0, 0.13, 0));
+    for (let i = 0; i < 4; i++) {
+      const a = (i / 4) * Math.PI * 2;
+      parts.push(
+        new THREE.CylinderGeometry(0.005, 0.005, 0.065, 5).translate(
+          Math.cos(a) * 0.048,
+          0.26,
+          Math.sin(a) * 0.048
+        )
+      );
+    }
+    parts.push(new THREE.CylinderGeometry(0.042, 0.056, 0.028, 10).translate(0, 0.298, 0));
   } else if (kind === 'flood') {
-    parts.push(new THREE.CylinderGeometry(0.036, 0.048, 0.08, 8).translate(0, 0.04, 0));
-    parts.push(new THREE.CylinderGeometry(0.02, 0.03, 0.52, 8).translate(0, 0.3, 0));
-    parts.push(new THREE.BoxGeometry(0.09, 0.07, 0.15).rotateZ(-0.28).translate(0.035, 0.59, 0));
+    parts.push(new THREE.CylinderGeometry(0.046, 0.056, 0.024, 8).translate(0, 0.012, 0));
+    parts.push(new THREE.CylinderGeometry(0.034, 0.046, 0.07, 8).translate(0, 0.055, 0));
+    parts.push(new THREE.CylinderGeometry(0.02, 0.03, 0.49, 8).translate(0, 0.31, 0));
+    parts.push(new THREE.BoxGeometry(0.018, 0.045, 0.14).translate(0.015, 0.565, 0));
+    parts.push(new THREE.BoxGeometry(0.095, 0.072, 0.155).rotateZ(-0.28).translate(0.035, 0.59, 0));
   } else if (kind === 'lantern') {
-    parts.push(new THREE.CylinderGeometry(0.028, 0.04, 0.06, 8).translate(0, 0.03, 0));
-    parts.push(new THREE.CylinderGeometry(0.014, 0.022, 0.31, 8).translate(0, 0.19, 0));
-    parts.push(new THREE.ConeGeometry(0.062, 0.065, 6).translate(0, 0.445, 0));
+    parts.push(new THREE.CylinderGeometry(0.04, 0.048, 0.022, 8).translate(0, 0.011, 0));
+    parts.push(new THREE.CylinderGeometry(0.026, 0.038, 0.055, 8).translate(0, 0.048, 0));
+    parts.push(new THREE.CylinderGeometry(0.014, 0.022, 0.29, 8).translate(0, 0.205, 0));
+    for (let i = 0; i < 4; i++) {
+      const a = (i / 4) * Math.PI * 2;
+      parts.push(
+        new THREE.CylinderGeometry(0.0045, 0.0045, 0.08, 5).translate(
+          Math.cos(a) * 0.042,
+          0.382,
+          Math.sin(a) * 0.042
+        )
+      );
+    }
+    parts.push(new THREE.ConeGeometry(0.064, 0.065, 6).translate(0, 0.445, 0));
+    parts.push(new THREE.CylinderGeometry(0.004, 0.01, 0.032, 6).translate(0, 0.486, 0));
   } else {
-    parts.push(new THREE.CylinderGeometry(0.068, 0.076, 0.036, 12).translate(0, 0.018, 0));
+    parts.push(new THREE.CylinderGeometry(0.07, 0.078, 0.036, 12).translate(0, 0.018, 0));
+    parts.push(new THREE.CylinderGeometry(0.056, 0.064, 0.016, 12).translate(0, 0.038, 0));
   }
 
   const merged = mergeGeometries(parts, false);

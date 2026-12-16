@@ -2730,12 +2730,34 @@ export function gondola(col: string): THREE.Group {
   const c = new THREE.Group();
   const b = M(col, 0.35, 0.45);
   const gl = MT('#bfe0ee', 0.65, 0.1, 0.5, true);
-  const st = M('#777', 0.4, 0.8);
-  add(c, C(0.012, 0.012, 0.3, 8), st, 0, -0.15, 0);
-  add(c, new THREE.SphereGeometry(0.17, 20, 10, 0, Math.PI * 2, 0, Math.PI / 2), b, 0, -0.3, 0);
-  add(c, C(0.17, 0.17, 0.16, 20, 1, true), gl, 0, -0.38, 0);
-  add(c, C(0.17, 0.15, 0.03, 20), b, 0, -0.47, 0);
-  add(c, CB(0.05, 0.03, 0.03, 0.008), st, 0, 0, 0);
+  const st = M('#6e747c', 0.38, 0.82);
+  const trim = M('#1f2328', 0.75, 0.25);
+  const wood = MWood('#7a5838', 0.78);
+
+  // Overhead roller-grip cable bogie + guide pulley wheels at cable contact y = 0
+  add(c, CB(0.11, 0.028, 0.036, 0.008), st, 0, 0.002, 0);
+  for (const rx of [-0.036, 0.036]) {
+    add(c, C(0.018, 0.018, 0.016, 10).rotateX(Math.PI / 2), trim, rx, 0.008, 0);
+  }
+  // Hanger arm + curved yoke saddle over cabin roof
+  add(c, C(0.013, 0.015, 0.26, 8), st, 0, -0.13, 0);
+  add(c, CB(0.16, 0.02, 0.032, 0.006), st, 0, -0.24, 0);
+  // Stepped dome roof, rain gutter rim & vent cupola
+  add(c, new THREE.SphereGeometry(0.172, 20, 10, 0, Math.PI * 2, 0, Math.PI / 2), b, 0, -0.3, 0);
+  add(c, new THREE.TorusGeometry(0.172, 0.01, 8, 22).rotateX(Math.PI / 2), trim, 0, -0.3, 0);
+  add(c, C(0.045, 0.052, 0.022, 12), st, 0, -0.135, 0);
+  // Panoramic cabin glazing + 6 vertical window frame mullions + interior bench ring
+  add(c, C(0.168, 0.168, 0.16, 20, 1, true), gl, 0, -0.38, 0);
+  const mullionGeo = CB(0.012, 0.168, 0.012, 0.003);
+  for (let i = 0; i < 6; i++) {
+    const a = (i / 6) * Math.PI * 2 + Math.PI / 6;
+    const m = add(c, mullionGeo, trim, Math.cos(a) * 0.17, -0.38, Math.sin(a) * 0.17);
+    m.rotation.y = -a;
+  }
+  add(c, C(0.115, 0.115, 0.026, 16), wood, 0, -0.43, 0);
+  // Flared metallic lower hull pod & rubberized bumper rub-rail
+  add(c, C(0.174, 0.146, 0.052, 20), b, 0, -0.472, 0);
+  add(c, new THREE.TorusGeometry(0.174, 0.011, 8, 22).rotateX(Math.PI / 2), trim, 0, -0.456, 0);
   return c;
 }
 
@@ -2791,11 +2813,13 @@ export function train(col: string): THREE.Group {
     add(t, CB(0.16, 0.022, 0.18, 0.008), st, x - (isNose ? 0.1 : 0.16), 0.4, 0);
     if (!isNose) add(t, CB(0.16, 0.022, 0.18, 0.008), st, x + 0.16, 0.4, 0);
 
-    // Aerodynamic raked nose windscreen & twin headlamps on lead car
+    // Aerodynamic raked nose windscreen, destination header, cowcatcher apron & twin headlamps
     if (isNose) {
       const visor = add(t, CB(0.14, 0.078, 0.265, 0.014), wn, x + 0.33, 0.262, 0);
       visor.rotation.z = 0.62;
+      add(t, CB(0.04, 0.022, 0.18, 0.005), trimMat, x + 0.26, 0.365, 0);
       add(t, CB(0.03, 0.032, 0.27, 0.008), trimMat, x + 0.525, 0.1, 0);
+      add(t, CB(0.036, 0.024, 0.24, 0.006), rimMat, x + 0.508, 0.068, 0);
       for (const lz of [-0.09, 0.09]) {
         add(t, CB(0.016, 0.024, 0.044, 0.004), hlMat, x + 0.525, 0.14, lz);
       }
@@ -2805,8 +2829,11 @@ export function train(col: string): THREE.Group {
       }
     }
 
-    // Center coach overhead diamond pantograph collector
+    // Center coach overhead diamond pantograph collector & ceramic insulator stacks
     if (k === 1) {
+      for (const iz of [-0.08, 0.08]) {
+        add(t, C(0.014, 0.018, 0.024, 8), rimMat, x, 0.4, iz);
+      }
       const armA = add(t, CB(0.18, 0.012, 0.014, 0.003), trimMat, x - 0.06, 0.445, 0);
       armA.rotation.z = 0.48;
       const armB = add(t, CB(0.18, 0.012, 0.014, 0.003), trimMat, x + 0.06, 0.445, 0);
@@ -2814,7 +2841,14 @@ export function train(col: string): THREE.Group {
       add(t, CB(0.02, 0.012, 0.22, 0.003), rimMat, x, 0.49, 0);
     }
 
-    // Underbody bogie beam + 4 flanged wheels sitting at y = 0
+    // Side passenger door trim frames (disjoint narrow vertical jambs)
+    for (const dx of [-0.22, 0.14]) {
+      for (const s of [-1, 1]) {
+        add(t, CB(0.014, 0.15, 0.012, 0.002), trimMat, x + dx, 0.21, s * 0.174);
+      }
+    }
+
+    // Underbody bogie beam + axle damper hubs + 4 flanged wheels sitting at y = 0
     add(t, CB(0.62, 0.04, 0.25, 0.008), trimMat, x, 0.075, 0);
     for (const wx of [-0.26, 0.26]) {
       for (const z of [-0.13, 0.13]) {
@@ -3089,34 +3123,68 @@ export function gemsbok(
 
 export function boat(col: string, sc = 1): THREE.Group {
   const b = new THREE.Group();
-  let hullGeo = geoCache.landmark_boat_hull;
+  let hullGeo = geoCache.landmark_boat_hull_v2;
   if (!hullGeo) {
     // Plan-view tapered hull pointing along +X (extruded upward along +Y)
     const plan = new THREE.Shape();
-    plan.moveTo(-0.48, -0.13);
-    plan.lineTo(0.24, -0.145);
-    plan.lineTo(0.62, 0);
-    plan.lineTo(0.24, 0.145);
-    plan.lineTo(-0.48, 0.13);
+    plan.moveTo(-0.48, -0.125);
+    plan.lineTo(0.08, -0.152);
+    plan.lineTo(0.36, -0.12);
+    plan.lineTo(0.64, 0);
+    plan.lineTo(0.36, 0.12);
+    plan.lineTo(0.08, 0.152);
+    plan.lineTo(-0.48, 0.125);
     plan.closePath();
     hullGeo = new THREE.ExtrudeGeometry(plan, {
-      depth: 0.14,
+      depth: 0.145,
       bevelEnabled: true,
-      bevelSize: 0.015,
-      bevelThickness: 0.015,
-      bevelSegments: 1,
+      bevelSize: 0.016,
+      bevelThickness: 0.016,
+      bevelSegments: 2,
     });
     hullGeo.rotateX(Math.PI / 2);
-    hullGeo.translate(0, 0.175, 0);
+    hullGeo.translate(0, 0.18, 0);
     hullGeo.computeVertexNormals();
-    cacheGeo('landmark_boat_hull', hullGeo);
+    cacheGeo('landmark_boat_hull_v2', hullGeo);
   }
-  add(b, hullGeo, M('#f0eee8', 0.45));
-  add(b, CB(0.28, 0.022, 0.18, 0.008), MWood('#8a623c', 0.78), 0.14, 0.19, 0);
-  add(b, CB(0.42, 0.14, 0.21, 0.02), M(col, 0.55), -0.08, 0.25, 0);
-  add(b, CB(0.3, 0.06, 0.22, 0.01), MT('#1c2a3a', 0.85, 0.15, 0.6), -0.06, 0.28, 0);
-  add(b, C(0.032, 0.044, 0.14, 8), M('#c8342d', 0.6), -0.17, 0.39, 0);
-  add(b, C(0.012, 0.012, 0.18, 6), M('#d0d5db', 0.35, 0.8), 0.02, 0.41, 0);
+  const hullWhite = M('#f0eee8', 0.42);
+  const accentMat = M(col, 0.52);
+  const chromeMat = M('#d0d5db', 0.3, 0.85);
+  const teakMat = MWood('#8a623c', 0.78);
+  const cowlMat = M('#22262e', 0.45, 0.48);
+
+  add(b, hullGeo, hullWhite);
+  // Anti-fouling waterline boot stripe + raised bow bulwark rail
+  add(b, CB(0.84, 0.028, 0.285, 0.008), accentMat, -0.02, 0.095, 0);
+  // Teak foredeck + cockpit stern bench + bow anchor cleat
+  add(b, CB(0.3, 0.022, 0.17, 0.008), teakMat, 0.18, 0.195, 0);
+  add(b, CB(0.1, 0.032, 0.22, 0.008), teakMat, -0.37, 0.2, 0);
+  add(b, CB(0.055, 0.018, 0.036, 0.004), chromeMat, 0.44, 0.2, 0);
+  // Wheelhouse cabin + angled wrap-around windscreen & twin side portlights
+  add(b, CB(0.4, 0.14, 0.21, 0.02), accentMat, -0.07, 0.255, 0);
+  add(b, CB(0.38, 0.022, 0.23, 0.008), hullWhite, -0.07, 0.335, 0);
+  const windshield = add(
+    b,
+    CB(0.3, 0.065, 0.222, 0.01),
+    MT('#1c2a3a', 0.85, 0.15, 0.6),
+    -0.04,
+    0.285,
+    0
+  );
+  windshield.rotation.z = -0.06;
+  // Twin gunwale stainless grab rails
+  for (const s of [-1, 1]) {
+    add(b, C(0.006, 0.006, 0.34, 6).rotateZ(Math.PI / 2), chromeMat, 0.18, 0.225, s * 0.135);
+  }
+  // Funnel / lifebuoy stack, masthead radar dome & warm navigation beacon
+  add(b, C(0.032, 0.044, 0.14, 10), M('#c8342d', 0.55), -0.17, 0.39, 0);
+  add(b, C(0.038, 0.038, 0.018, 10), hullWhite, -0.17, 0.435, 0);
+  add(b, C(0.012, 0.012, 0.2, 6), chromeMat, 0.02, 0.43, 0);
+  add(b, C(0.032, 0.032, 0.018, 10), hullWhite, 0.02, 0.455, 0);
+  add(b, sphereGeo(0.016, 8, 6), G('#ffdc96', 1.2), 0.02, 0.535, 0);
+  // Stern outboard motor cowl
+  add(b, CB(0.075, 0.11, 0.065, 0.015), cowlMat, -0.5, 0.19, 0);
+
   mergeByMaterial(b);
   b.scale.setScalar(sc);
   return b;

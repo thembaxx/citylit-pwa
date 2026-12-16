@@ -256,15 +256,21 @@ function createSliceVehicleGeos(): {
   vehGlassGeo.computeVertexNormals();
   vehGlassGeo.computeBoundingSphere();
 
-  // Combined rocker sills, front/rear bumpers, fender arch flares & side wing mirrors
+  // Combined rocker sills, front/rear bumpers, grille/diffuser, roof rack bars, fender arch flares & mirrors (all strictly disjoint)
   const trimParts = [
     new THREE.BoxGeometry(0.074, 0.011, 0.154).translate(0, 0.018, 0),
     new THREE.BoxGeometry(0.06, 0.01, 0.008).translate(0, 0.028, 0.077),
     new THREE.BoxGeometry(0.058, 0.01, 0.008).translate(0, 0.028, -0.077),
+    // Front grille louver bar & rear valance step
+    new THREE.BoxGeometry(0.036, 0.007, 0.006).translate(0, 0.037, 0.077),
+    new THREE.BoxGeometry(0.038, 0.006, 0.006).translate(0, 0.017, -0.08),
     new THREE.BoxGeometry(0.076, 0.014, 0.034).translate(0, 0.023, 0.044),
     new THREE.BoxGeometry(0.076, 0.014, 0.034).translate(0, 0.023, -0.044),
     new THREE.BoxGeometry(0.01, 0.007, 0.011).translate(-0.042, 0.048, 0.026),
     new THREE.BoxGeometry(0.01, 0.007, 0.011).translate(0.042, 0.048, 0.026),
+    // Roof rack longitudinal rails above painted roof cap
+    new THREE.BoxGeometry(0.005, 0.004, 0.064).translate(-0.023, 0.079, -0.017),
+    new THREE.BoxGeometry(0.005, 0.004, 0.064).translate(0.023, 0.079, -0.017),
   ];
   const vehTrimGeo = mergeGeometries(trimParts, false) ?? new THREE.BoxGeometry(0.07, 0.01, 0.14);
   trimParts.forEach((p) => p.dispose());
@@ -273,22 +279,26 @@ function createSliceVehicleGeos(): {
   const vehRimGeo = new THREE.CylinderGeometry(0.01, 0.01, 0.0145, 10);
   vehRimGeo.computeBoundingSphere();
 
-  // Sculpted watertight boat hull with pointed bow aligned along +Z (normalized ~1x1x1 bounds)
+  // Sculpted watertight boat hull with flared curved bow aligned along +Z (normalized ~1x1x1 bounds)
   const hullShape = new THREE.Shape();
-  hullShape.moveTo(-0.32, -0.48);
-  hullShape.lineTo(0.32, -0.48);
-  hullShape.lineTo(0.42, -0.05);
-  hullShape.lineTo(0.32, 0.25);
-  hullShape.lineTo(0.0, 0.54);
-  hullShape.lineTo(-0.32, 0.25);
-  hullShape.lineTo(-0.42, -0.05);
+  hullShape.moveTo(-0.28, -0.49);
+  hullShape.lineTo(0.28, -0.49);
+  hullShape.lineTo(0.39, -0.26);
+  hullShape.lineTo(0.43, 0.0);
+  hullShape.lineTo(0.35, 0.27);
+  hullShape.lineTo(0.18, 0.44);
+  hullShape.lineTo(0.0, 0.56);
+  hullShape.lineTo(-0.18, 0.44);
+  hullShape.lineTo(-0.35, 0.27);
+  hullShape.lineTo(-0.43, 0.0);
+  hullShape.lineTo(-0.39, -0.26);
   hullShape.closePath();
   const boatHullGeo = new THREE.ExtrudeGeometry(hullShape, {
     depth: 0.24,
     bevelEnabled: true,
-    bevelSegments: 1,
-    bevelSize: 0.04,
-    bevelThickness: 0.04,
+    bevelSegments: 2,
+    bevelSize: 0.042,
+    bevelThickness: 0.042,
   });
   boatHullGeo.center();
   boatHullGeo.rotateX(Math.PI * 0.5);
@@ -308,7 +318,21 @@ export function createSliceSharedAssets(
   const waterWallMats: THREE.ShaderMaterial[] = [];
 
   const foliageGeo = createFoliageGeo();
-  const trunkGeo = new THREE.CylinderGeometry(0.14, 0.28, 1, 6);
+  const trunkGeo = (() => {
+    const g = new THREE.CylinderGeometry(0.11, 0.29, 1, 8, 4);
+    const pos = g.attributes.position;
+    for (let i = 0; i < pos.count; i++) {
+      const x = pos.getX(i);
+      const y = pos.getY(i);
+      const z = pos.getZ(i);
+      const ang = Math.atan2(z, x);
+      const rootFlare = y < -0.25 ? 1 + 0.22 * Math.cos(ang * 4) * ((-0.25 - y) / 0.25) : 1;
+      const taperWaist = 1 - 0.1 * Math.sin((y + 0.5) * Math.PI);
+      pos.setXYZ(i, x * rootFlare * taperWaist, y, z * rootFlare * taperWaist);
+    }
+    g.computeVertexNormals();
+    return g;
+  })();
   const rockGeo = createSculptedRockGeo();
   const boxGeo = new THREE.BoxGeometry(1, 1, 1);
   const coneGeo = new THREE.ConeGeometry(1, 1, 8);
@@ -2160,10 +2184,13 @@ export function buildPlaceSlice(
       const deckTrim = new THREE.Mesh(shared.boxGeo, boatTrimMat);
       deckTrim.scale.set(0.068, 0.008, 0.12);
       deckTrim.position.set(0, 0.018, -0.012);
+      const wheelhouse = new THREE.Mesh(shared.boxGeo, shared.vehGlassMat);
+      wheelhouse.scale.set(0.052, 0.022, 0.036);
+      wheelhouse.position.set(0, 0.033, 0.016);
       const canopy = new THREE.Mesh(shared.boxGeo, canopyMat);
       canopy.scale.set(0.078, 0.012, 0.11);
       canopy.position.set(0, 0.056, -0.016);
-      boatGroup.add(hull, deckTrim, canopy);
+      boatGroup.add(hull, deckTrim, wheelhouse, canopy);
       for (const px of [-0.032, 0.032]) {
         for (const pz of [-0.062, 0.03]) {
           const post = new THREE.Mesh(shared.cylinderGeo, boatTrimMat);
@@ -5499,14 +5526,18 @@ export function buildPlaceSlice(
         localMaterials
       );
 
-      // Maclear's Beacon summit stone cairn + Woodhead Plateau Reservoir tarn
+      // Maclear's Beacon summit stone cairn (3-tier dry-stone trig pile) + Woodhead Plateau Reservoir tarn
       const beaconY = hFn(0.56, -0.18);
       const cairnBase = new THREE.Mesh(shared.cylinderGeo, cairnM);
-      cairnBase.scale.set(0.055, 0.065, 0.055);
-      cairnBase.position.set(0.56, beaconY + 0.032, -0.18);
+      cairnBase.scale.set(0.064, 0.036, 0.064);
+      cairnBase.position.set(0.56, beaconY + 0.018, -0.18);
+      const cairnMid = new THREE.Mesh(shared.cylinderGeo, cairnM);
+      cairnMid.scale.set(0.048, 0.036, 0.048);
+      cairnMid.position.set(0.56, beaconY + 0.052, -0.18);
       const cairnCap = new THREE.Mesh(shared.coneGeo, cairnM);
-      cairnCap.scale.set(0.044, 0.045, 0.044);
-      cairnCap.position.set(0.56, beaconY + 0.085, -0.18);
+      cairnCap.scale.set(0.042, 0.045, 0.042);
+      cairnCap.position.set(0.56, beaconY + 0.088, -0.18);
+      root.add(cairnMid);
       const damWall = new THREE.Mesh(shared.cylinderGeo, cairnM);
       damWall.scale.set(0.16, 0.025, 0.16);
       damWall.position.set(0.18, hFn(0.18, -0.45) + 0.012, -0.45);

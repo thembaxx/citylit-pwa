@@ -136,6 +136,16 @@ export function buildDetailedHouse(
   body.receiveShadow = true;
   g.add(body);
 
+  // Corner quoin pilasters for architectural definition
+  for (const sx of [-1, 1]) {
+    for (const sz of [-1, 1]) {
+      const quoin = new THREE.Mesh(kit.boxGeo, trimMat);
+      quoin.scale.set(w * 0.09, h * 0.96, d * 0.09);
+      quoin.position.set(sx * (w * 0.47), h * 0.52, sz * (d * 0.47));
+      g.add(quoin);
+    }
+  }
+
   // Overhanging pitched gable roof + ridge beam
   const roof = new THREE.Mesh(kit.gableRoofGeo, roofMat);
   roof.scale.set(d * 1.14, h * 0.72, w * 1.08);
@@ -156,37 +166,61 @@ export function buildDetailedHouse(
   eaveBand.position.y = h * 0.99;
   g.add(eaveBand);
 
-  // Recessed multi-pane front & back windows (flush inside small outer frames, NOT piercing boxes!)
+  // Recessed multi-pane front & back windows with cross mullions & stone sills
   const winW = w * 0.2;
   const winH = h * 0.34;
   const paneD = 0.008;
   for (const side of [-1, 1] as const) {
     for (const ox of [-w * 0.28, w * 0.28]) {
+      const wz = side * (d * 0.5 + 0.002);
       const frame = new THREE.Mesh(kit.boxGeo, trimMat);
       frame.scale.set(winW * 1.16, winH * 1.14, paneD);
-      frame.position.set(ox, h * 0.56, side * (d * 0.5 + 0.002));
+      frame.position.set(ox, h * 0.56, wz);
       const sill = new THREE.Mesh(kit.boxGeo, trimMat);
-      sill.scale.set(winW * 1.24, h * 0.045, paneD * 2.2);
-      sill.position.set(ox, h * 0.56 - winH * 0.58, side * (d * 0.5 + 0.006));
+      sill.scale.set(winW * 1.26, h * 0.048, paneD * 2.4);
+      sill.position.set(ox, h * 0.56 - winH * 0.58, side * (d * 0.5 + 0.007));
       const pane = new THREE.Mesh(kit.boxGeo, winMat);
       pane.scale.set(winW, winH, paneD);
       pane.position.set(ox, h * 0.56, side * (d * 0.5 + 0.004));
-      g.add(frame, sill, pane);
+      const vBar = new THREE.Mesh(kit.boxGeo, trimMat);
+      vBar.scale.set(winW * 0.09, winH * 0.96, paneD * 0.65);
+      vBar.position.set(ox, h * 0.56, side * (d * 0.5 + 0.006));
+      const hBar = new THREE.Mesh(kit.boxGeo, trimMat);
+      hBar.scale.set(winW * 0.96, winH * 0.09, paneD * 0.65);
+      hBar.position.set(ox, h * 0.56, side * (d * 0.5 + 0.006));
+      g.add(frame, sill, pane, vBar, hBar);
     }
   }
 
-  // Timber front doorway
+  // Timber front doorway with surround frame & threshold step
+  const doorSurround = new THREE.Mesh(kit.boxGeo, trimMat);
+  doorSurround.scale.set(w * 0.2, h * 0.59, paneD);
+  doorSurround.position.set(0, h * 0.33, d * 0.5 + 0.001);
   const door = new THREE.Mesh(kit.boxGeo, doorMat ?? trimMat);
   door.scale.set(w * 0.16, h * 0.54, paneD);
-  door.position.set(0, h * 0.31, d * 0.5 + 0.003);
-  g.add(door);
+  door.position.set(0, h * 0.31, d * 0.5 + 0.004);
+  const step = new THREE.Mesh(kit.boxGeo, trimMat);
+  step.scale.set(w * 0.24, h * 0.07, d * 0.12);
+  step.position.set(0, h * 0.035, d * 0.5 + d * 0.06);
+  g.add(doorSurround, door, step);
 
   if (stoep) {
     const veranda = new THREE.Mesh(kit.boxGeo, trimMat);
     veranda.scale.set(w * 0.96, h * 0.14, d * 0.34);
     veranda.position.set(0, h * 0.08, d * 0.65);
     veranda.receiveShadow = true;
-    g.add(veranda);
+    const awning = new THREE.Mesh(kit.boxGeo, roofMat);
+    awning.scale.set(w * 0.94, h * 0.055, d * 0.36);
+    awning.position.set(0, h * 0.72, d * 0.66);
+    awning.rotation.x = 0.22;
+    awning.castShadow = true;
+    g.add(veranda, awning);
+    for (const px of [-w * 0.42, -w * 0.16, w * 0.16, w * 0.42]) {
+      const post = new THREE.Mesh(kit.cylinderGeo, trimMat);
+      post.scale.set(w * 0.018, h * 0.58, w * 0.018);
+      post.position.set(px, h * 0.41, d * 0.79);
+      g.add(post);
+    }
   }
 
   if (chimney) {
@@ -194,10 +228,13 @@ export function buildDetailedHouse(
     ch.scale.set(w * 0.14, h * 0.72, d * 0.16);
     ch.position.set(w * 0.32, h + h * 0.38, -d * 0.1);
     ch.castShadow = true;
+    const chCap = new THREE.Mesh(kit.boxGeo, trimMat);
+    chCap.scale.set(w * 0.18, h * 0.06, d * 0.2);
+    chCap.position.set(w * 0.32, h + h * 0.72, -d * 0.1);
     const pot = new THREE.Mesh(kit.cylinderGeo, trimMat);
     pot.scale.set(w * 0.045, h * 0.16, w * 0.045);
-    pot.position.set(w * 0.32, h + h * 0.78, -d * 0.1);
-    g.add(ch, pot);
+    pot.position.set(w * 0.32, h + h * 0.81, -d * 0.1);
+    g.add(ch, chCap, pot);
   }
 
   return g;
@@ -294,11 +331,32 @@ export function buildCapeDutchManor(
   backFinial.position.set(0, 0.303, -0.08);
   g.add(centerGable, finial, backGable, backFinial);
 
-  // Teak entrance door + transom + flanking dark-shuttered sash windows
+  // Stepped entry terrace stairs + flanking stoep urns
+  const steps = new THREE.Mesh(kit.boxGeo, trimMat);
+  steps.scale.set(0.11, 0.024, 0.045);
+  steps.position.set(0, 0.012, 0.27);
+  g.add(steps);
+  for (const sx of [-0.072, 0.072]) {
+    const urnBase = new THREE.Mesh(kit.cylinderGeo, wallMat);
+    urnBase.scale.set(0.014, 0.024, 0.014);
+    urnBase.position.set(sx, 0.044, 0.22);
+    const urnCap = new THREE.Mesh(kit.sphereGeo, shutterMat);
+    urnCap.scale.setScalar(0.016);
+    urnCap.position.set(sx, 0.062, 0.22);
+    g.add(urnBase, urnCap);
+  }
+
+  // Teak entrance door + arched fanlight transom + flanking dark-shuttered sash windows
+  const doorArch = new THREE.Mesh(kit.boxGeo, trimMat);
+  doorArch.scale.set(0.046, 0.104, 0.008);
+  doorArch.position.set(0, 0.08, 0.075);
   const door = new THREE.Mesh(kit.boxGeo, shutterMat);
   door.scale.set(0.036, 0.088, 0.012);
   door.position.set(0, 0.072, 0.078);
-  g.add(door);
+  const fanlight = new THREE.Mesh(kit.boxGeo, winMat);
+  fanlight.scale.set(0.032, 0.014, 0.012);
+  fanlight.position.set(0, 0.123, 0.079);
+  g.add(doorArch, door, fanlight);
 
   for (const wx of [-0.075, 0.075, -0.19, 0.19]) {
     const wz = Math.abs(wx) > 0.12 ? 0.173 : 0.078;
@@ -308,15 +366,24 @@ export function buildCapeDutchManor(
     const pane = new THREE.Mesh(kit.boxGeo, winMat);
     pane.scale.set(0.026, 0.052, 0.012);
     pane.position.set(wx, 0.088, wz + 0.001);
-    g.add(frame, pane);
+    const crossV = new THREE.Mesh(kit.boxGeo, wallMat);
+    crossV.scale.set(0.004, 0.05, 0.013);
+    crossV.position.set(wx, 0.088, wz + 0.0015);
+    const crossH = new THREE.Mesh(kit.boxGeo, wallMat);
+    crossH.scale.set(0.024, 0.004, 0.013);
+    crossH.position.set(wx, 0.088, wz + 0.0015);
+    g.add(frame, pane, crossV, crossH);
   }
 
-  // Twin side chimneys
+  // Twin side chimneys + coping caps
   for (const cx of [-0.21, 0.21]) {
     const ch = new THREE.Mesh(kit.boxGeo, wallMat);
     ch.scale.set(0.028, 0.13, 0.028);
     ch.position.set(cx, 0.23, -0.09);
-    g.add(ch);
+    const chCap = new THREE.Mesh(kit.boxGeo, trimMat);
+    chCap.scale.set(0.036, 0.012, 0.036);
+    chCap.position.set(cx, 0.298, -0.09);
+    g.add(ch, chCap);
   }
 
   return g;
@@ -357,22 +424,42 @@ export function buildXhosaRondavel(
   wall.receiveShadow = true;
   g.add(wall);
 
-  // Thatch roof cone + lower ring eave + mud-plaster apex cap
+  // Thatch roof cone + lower ring eave skirt + mud-plaster apex cap
+  const eaveSkirt = new THREE.Mesh(kit.cylinderGeo, thatchMat);
+  eaveSkirt.scale.set(radius * 1.4, radius * 0.14, radius * 1.4);
+  eaveSkirt.position.y = radius * 0.95;
+  eaveSkirt.castShadow = true;
   const roof = new THREE.Mesh(kit.coneGeo, thatchMat);
   roof.scale.set(radius * 1.38, radius * 1.1, radius * 1.38);
   roof.position.y = radius * 1.44;
   roof.castShadow = true;
-  g.add(roof);
+  g.add(eaveSkirt, roof);
 
   const apex = new THREE.Mesh(kit.cylinderGeo, wallMat);
-  apex.scale.set(radius * 0.18, radius * 0.14, radius * 0.18);
-  apex.position.y = radius * 1.98;
+  apex.scale.set(radius * 0.18, radius * 0.16, radius * 0.18);
+  apex.position.y = radius * 1.99;
   g.add(apex);
 
+  // Whitewashed doorway jamb surround + wooden plank door + threshold step
+  const doorFrame = new THREE.Mesh(kit.boxGeo, trimBandMat);
+  doorFrame.scale.set(radius * 0.52, radius * 0.78, 0.008);
+  doorFrame.position.set(0, radius * 0.4, radius * 0.96);
   const door = new THREE.Mesh(kit.boxGeo, doorMat);
-  door.scale.set(radius * 0.42, radius * 0.72, 0.012);
+  door.scale.set(radius * 0.4, radius * 0.72, 0.012);
   door.position.set(0, radius * 0.38, radius * 0.98);
-  g.add(door);
+  const threshold = new THREE.Mesh(kit.boxGeo, trimBandMat);
+  threshold.scale.set(radius * 0.58, radius * 0.1, 0.022);
+  threshold.position.set(0, radius * 0.05, radius * 1.06);
+  // Small framed side window
+  const winFrame = new THREE.Mesh(kit.boxGeo, trimBandMat);
+  winFrame.scale.set(radius * 0.32, radius * 0.32, 0.01);
+  winFrame.position.set(radius * 0.72, radius * 0.58, radius * 0.68);
+  winFrame.rotation.y = 0.8;
+  const winPane = new THREE.Mesh(kit.boxGeo, doorMat);
+  winPane.scale.set(radius * 0.22, radius * 0.22, 0.013);
+  winPane.position.set(radius * 0.72, radius * 0.58, radius * 0.68);
+  winPane.rotation.y = 0.8;
+  g.add(doorFrame, door, threshold, winFrame, winPane);
 
   return g;
 }
@@ -412,29 +499,57 @@ export function buildNileCrocodile(
   snout.position.set(0, 0.01, 0.088);
   g.add(head, snout);
 
+  // Raised brow ridges, nostril bumps & snout tip
+  for (const bx of [-0.0085, 0.0085]) {
+    const brow = new THREE.Mesh(kit.sphereGeo, ridgeMat);
+    brow.scale.set(0.0042, 0.0042, 0.006);
+    brow.position.set(bx, 0.02, 0.062);
+    const nostril = new THREE.Mesh(kit.sphereGeo, skinMat);
+    nostril.scale.set(0.0032, 0.003, 0.004);
+    nostril.position.set(bx * 0.52, 0.0135, 0.102);
+    g.add(brow, nostril);
+  }
+
   const tail = new THREE.Mesh(kit.coneGeo, skinMat);
-  tail.scale.set(0.014, 0.085, 0.009);
+  tail.scale.set(0.014, 0.088, 0.009);
   tail.rotation.x = -Math.PI * 0.5;
   tail.rotation.z = 0.14;
   tail.position.set(-0.006, 0.01, -0.075);
   g.add(tail);
 
-  // Armored dorsal scutes along spine
-  for (let i = -2; i <= 2; i++) {
-    const scute = new THREE.Mesh(kit.boxGeo, ridgeMat);
-    scute.scale.set(0.016, 0.005, 0.012);
-    scute.position.set(0, 0.022, i * 0.018);
-    g.add(scute);
+  // Double row of pyramidal osteoderm dorsal scutes tapering onto tail
+  for (let i = -3; i <= 2; i++) {
+    const t = (i + 3) / 5;
+    const spread = 0.0065 * (0.65 + 0.35 * Math.sin(t * Math.PI));
+    const zPos = i * 0.016 - 0.01;
+    for (const sx of [-spread, spread]) {
+      const scute = new THREE.Mesh(kit.coneGeo, ridgeMat);
+      scute.scale.set(0.0045, 0.007, 0.0055);
+      scute.position.set(sx, 0.022, zPos);
+      g.add(scute);
+    }
+  }
+  for (let t = 0; t < 3; t++) {
+    const crest = new THREE.Mesh(kit.coneGeo, ridgeMat);
+    crest.scale.set(0.0035, 0.0065 - t * 0.0012, 0.005);
+    crest.position.set(-0.004 - t * 0.002, 0.017 - t * 0.0015, -0.062 - t * 0.016);
+    g.add(crest);
   }
 
-  // Splayed legs
-  for (const lx of [-0.021, 0.021]) {
+  // Articulated upper/lower splayed legs + clawed webbed feet
+  for (const lx of [-1, 1]) {
     for (const lz of [-0.028, 0.028]) {
-      const leg = new THREE.Mesh(kit.boxGeo, skinMat);
-      leg.scale.set(0.016, 0.008, 0.01);
-      leg.position.set(lx, 0.007, lz);
-      leg.rotation.y = lx > 0 ? -0.35 : 0.35;
-      g.add(leg);
+      const upper = new THREE.Mesh(kit.cylinderGeo, skinMat);
+      upper.scale.set(0.0055, 0.016, 0.0055);
+      upper.position.set(lx * 0.019, 0.009, lz);
+      upper.rotation.z = -lx * 0.95;
+      upper.rotation.y = lx > 0 ? -0.35 : 0.35;
+      const foot = new THREE.Mesh(kit.coneGeo, skinMat);
+      foot.scale.set(0.008, 0.011, 0.004);
+      foot.position.set(lx * 0.028, 0.004, lz + 0.004);
+      foot.rotation.x = Math.PI * 0.5;
+      foot.rotation.z = lx > 0 ? -0.35 : 0.35;
+      g.add(upper, foot);
     }
   }
 
@@ -459,29 +574,37 @@ export function buildBaobabTree(
   g.scale.setScalar(scale);
 
   // Root buttresses
-  for (let i = 0; i < 4; i++) {
-    const a = (i / 4) * Math.PI * 2 + 0.3;
+  for (let i = 0; i < 5; i++) {
+    const a = (i / 5) * Math.PI * 2 + 0.2;
     const rootFlare = new THREE.Mesh(kit.coneGeo, barkMat);
-    rootFlare.scale.set(0.08, 0.18, 0.06);
-    rootFlare.position.set(Math.cos(a) * 0.065, 0.08, Math.sin(a) * 0.065);
+    rootFlare.scale.set(0.075, 0.2, 0.055);
+    rootFlare.position.set(Math.cos(a) * 0.072, 0.085, Math.sin(a) * 0.072);
     rootFlare.rotation.y = a;
     g.add(rootFlare);
   }
 
-  // Bulging bottle-shaped trunk
+  // Bulging fluted bottle-shaped trunk (central cylinder + 3 organic longitudinal rib lobes)
   const trunk = new THREE.Mesh(kit.cylinderGeo, barkMat);
-  trunk.scale.set(0.115, 0.44, 0.115);
+  trunk.scale.set(0.105, 0.44, 0.105);
   trunk.position.y = 0.21;
   trunk.castShadow = true;
   g.add(trunk);
+  for (let f = 0; f < 3; f++) {
+    const a = (f / 3) * Math.PI * 2 + 0.5;
+    const lobe = new THREE.Mesh(kit.cylinderGeo, barkMat);
+    lobe.scale.set(0.068, 0.38, 0.068);
+    lobe.position.set(Math.cos(a) * 0.048, 0.19, Math.sin(a) * 0.048);
+    lobe.castShadow = true;
+    g.add(lobe);
+  }
 
   const upperTrunk = new THREE.Mesh(kit.cylinderGeo, barkMat);
-  upperTrunk.scale.set(0.088, 0.16, 0.088);
+  upperTrunk.scale.set(0.088, 0.17, 0.088);
   upperTrunk.position.y = 0.41;
   upperTrunk.castShadow = true;
   g.add(upperTrunk);
 
-  // Gnarled candelabra crown branches + spreading foliage clusters
+  // Gnarled candelabra crown branches + secondary twigs + spreading foliage clusters
   const limbs = [
     [0, 0.18, 0.35, 0.18],
     [1.35, 0.2, 0.32, 0.16],
@@ -498,10 +621,14 @@ export function buildBaobabTree(
     limb.position.set(bx, 0.48 + (i % 2) * 0.04, bz);
     limb.rotation.set(Math.sin(ang) * 0.65, 0, -Math.cos(ang) * 0.65);
     limb.castShadow = true;
-    g.add(limb);
+    const twig = new THREE.Mesh(kit.cylinderGeo, barkMat);
+    twig.scale.set(0.018, limbLen * 0.5, 0.018);
+    twig.position.set(bx * 1.45, 0.54 + (i % 2) * 0.04, bz * 1.45);
+    twig.rotation.set(Math.sin(ang + 0.4) * 0.45, 0, -Math.cos(ang + 0.4) * 0.45);
+    g.add(limb, twig);
 
     const tuft = new THREE.Mesh(kit.foliageGeo, leafMat);
-    tuft.scale.set(crownR * 1.15, crownR * 0.55, crownR);
+    tuft.scale.set(crownR * 1.2, crownR * 0.54, crownR * 1.05);
     tuft.position.set(
       Math.cos(ang) * (reach + 0.04),
       0.56 + (i % 2) * 0.05,
@@ -510,6 +637,11 @@ export function buildBaobabTree(
     tuft.castShadow = true;
     g.add(tuft);
   }
+  const crownCap = new THREE.Mesh(kit.foliageGeo, leafMat);
+  crownCap.scale.set(0.18, 0.09, 0.18);
+  crownCap.position.set(0, 0.64, 0);
+  crownCap.castShadow = true;
+  g.add(crownCap);
 
   return g;
 }
@@ -541,12 +673,26 @@ export function buildSuspensionBridge(
   const towerH = 0.25;
   const deckW = 0.076;
 
-  // Planking deck + side curbs
+  // Planking deck + transverse plank ribs + anchor abutments + side curbs
   const deck = new THREE.Mesh(kit.boxGeo, timberMat);
   deck.scale.set(span, 0.022, deckW);
   deck.castShadow = true;
   deck.receiveShadow = true;
   g.add(deck);
+  const plankCount = Math.max(8, Math.floor(span / 0.065));
+  for (let p = 0; p <= plankCount; p++) {
+    const px = -half + (p / plankCount) * span;
+    const rib = new THREE.Mesh(kit.boxGeo, timberMat);
+    rib.scale.set(0.016, 0.008, deckW * 1.04);
+    rib.position.set(px, 0.011, 0);
+    g.add(rib);
+  }
+  for (const ax of [-half, half]) {
+    const anchor = new THREE.Mesh(kit.boxGeo, steelMat);
+    anchor.scale.set(0.052, 0.048, deckW * 1.32);
+    anchor.position.set(ax, 0.004, 0);
+    g.add(anchor);
+  }
 
   for (const sz of [-deckW * 0.48, deckW * 0.48]) {
     const rail = new THREE.Mesh(kit.boxGeo, steelMat);
@@ -555,7 +701,7 @@ export function buildSuspensionBridge(
     g.add(rail);
   }
 
-  // Twin A-frame red-oxide towers + horizontal crossbeam
+  // Twin A-frame red-oxide towers + horizontal crossbeam + wind bracing X-struts + caps
   for (const px of [-pylonX, pylonX]) {
     for (const sz of [-deckW * 0.52, deckW * 0.52]) {
       const leg = new THREE.Mesh(kit.boxGeo, steelMat);
@@ -568,7 +714,18 @@ export function buildSuspensionBridge(
     const cross = new THREE.Mesh(kit.boxGeo, steelMat);
     cross.scale.set(0.026, 0.02, deckW * 1.12);
     cross.position.set(px, towerH * 0.78, 0);
-    g.add(cross);
+    const midCross = new THREE.Mesh(kit.boxGeo, steelMat);
+    midCross.scale.set(0.016, 0.012, deckW * 1.02);
+    midCross.position.set(px, towerH * 0.48, 0);
+    const xBraceA = new THREE.Mesh(kit.boxGeo, steelMat);
+    xBraceA.scale.set(0.01, 0.008, deckW * 1.15);
+    xBraceA.position.set(px, towerH * 0.63, 0);
+    xBraceA.rotation.x = 0.62;
+    const xBraceB = new THREE.Mesh(kit.boxGeo, steelMat);
+    xBraceB.scale.set(0.01, 0.008, deckW * 1.15);
+    xBraceB.position.set(px, towerH * 0.63, 0);
+    xBraceB.rotation.x = -0.62;
+    g.add(cross, midCross, xBraceA, xBraceB);
   }
 
   // Twin parabolic main catenary cables + vertical hanger rods
@@ -756,6 +913,9 @@ export function buildBoardwalkSection(
   const railSteps = Math.max(2, Math.floor(length / 0.16));
   for (let i = 0; i <= railSteps; i++) {
     const rz = -length * 0.46 + (i / railSteps) * length * 0.92;
+    const joist = new THREE.BoxGeometry(width * 1.06, 0.01, 0.012);
+    joist.translate(0, 0.028, rz);
+    parts.push(joist);
     for (const sx of [-width * 0.45, width * 0.45]) {
       const post = new THREE.BoxGeometry(0.01, 0.088, 0.01);
       post.translate(sx, 0.044, rz);
@@ -763,9 +923,11 @@ export function buildBoardwalkSection(
     }
   }
   for (const sx of [-width * 0.45, width * 0.45]) {
+    const midRail = new THREE.BoxGeometry(0.007, 0.007, length * 0.96);
+    midRail.translate(sx, 0.064, 0);
     const topRail = new THREE.BoxGeometry(0.01, 0.01, length * 0.96);
     topRail.translate(sx, 0.086, 0);
-    parts.push(topRail);
+    parts.push(midRail, topRail);
   }
   const merged = mergeGeometries(parts, false);
   parts.forEach((p) => p.dispose());
