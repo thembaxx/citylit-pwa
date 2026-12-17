@@ -1,6 +1,12 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { buildForecastCurve, resolveSlotHour, shortestHourDelta } from './forecastChart.ts';
+import {
+  buildForecastCurve,
+  getSolarQuickPresets,
+  resolveSlotHour,
+  shortestHourDelta,
+} from './forecastChart.ts';
+import { GOLDEN_HOUR_END, GOLDEN_HOUR_START } from './timePresets.ts';
 
 test('buildForecastCurve places points at exact column centers and bounds Y coordinates', () => {
   const slots = [
@@ -60,4 +66,20 @@ test('resolveSlotHour and shortestHourDelta handle label parsing and midnight wr
   );
   assert.equal(resolveSlotHour({ label: 'Now', condition: 'sun', night: true, temp: 14 }, 25), 1);
   assert.ok(Math.abs(shortestHourDelta(23, 1) - 2) < 1e-9);
+});
+
+test('getSolarQuickPresets provides seasonal Sunrise and Golden Hour presets inside valid sky bounds', () => {
+  const jan = getSolarQuickPresets(1);
+  const jul = getSolarQuickPresets(7);
+  assert.equal(jan.length, 2);
+  assert.equal(jan[0].id, 'sunrise');
+  assert.equal(jan[1].id, 'golden-hour');
+  assert.ok(jan[0].hour < jul[0].hour, 'summer sunrise should precede winter sunrise');
+  assert.ok(jul[1].hour < jan[1].hour, 'winter golden hour should precede summer golden hour');
+  for (const month of [1, 4, 7, 10]) {
+    const [sunrise, golden] = getSolarQuickPresets(month);
+    assert.match(sunrise.timeLabel, /^\d{2}:\d{2}$/);
+    assert.match(golden.timeLabel, /^\d{2}:\d{2}$/);
+    assert.ok(golden.hour >= GOLDEN_HOUR_START && golden.hour <= GOLDEN_HOUR_END);
+  }
 });

@@ -1,4 +1,48 @@
 import type { ForecastSlot } from '../types/citylit';
+import { monthToSeasonWeights } from './season.ts';
+import { GOLDEN_HOUR_END, GOLDEN_HOUR_START } from './timePresets.ts';
+
+export interface SolarQuickPreset {
+  readonly id: 'sunrise' | 'golden-hour';
+  readonly label: string;
+  readonly hour: number;
+  readonly timeLabel: string;
+}
+
+function formatHourClock(hour: number): string {
+  const norm = ((hour % 24) + 24) % 24;
+  const totalMinutes = Math.round(norm * 60) % (24 * 60);
+  const hh = Math.floor(totalMinutes / 60);
+  const mm = totalMinutes % 60;
+  return `${String(hh).padStart(2, '0')}:${String(mm).padStart(2, '0')}`;
+}
+
+/**
+ * Derive seasonal one-tap Sunrise and Golden Hour presets aligned with the
+ * 3D scene's solar half-day arc and golden-hour lighting band.
+ */
+export function getSolarQuickPresets(month: number): readonly SolarQuickPreset[] {
+  const { warmth } = monthToSeasonWeights(month);
+  const halfDay = 6 * (0.78 + 0.44 * warmth);
+  const sunriseHour = Number((12 - halfDay + 0.25).toFixed(2));
+  const goldenHour = Number(
+    Math.max(GOLDEN_HOUR_START, Math.min(GOLDEN_HOUR_END - 0.25, 12 + halfDay - 0.55)).toFixed(2)
+  );
+  return [
+    {
+      id: 'sunrise',
+      label: 'Sunrise',
+      hour: sunriseHour,
+      timeLabel: formatHourClock(sunriseHour),
+    },
+    {
+      id: 'golden-hour',
+      label: 'Golden hour',
+      hour: goldenHour,
+      timeLabel: formatHourClock(goldenHour),
+    },
+  ];
+}
 
 export interface ForecastPoint {
   x: number;
