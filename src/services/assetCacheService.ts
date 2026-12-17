@@ -206,3 +206,73 @@ export async function pruneOfflineAssetStorage(
     snapshot,
   };
 }
+
+export interface StorageBreakdownRow {
+  readonly id: 'osm-tiles' | '3d-textures' | '3d-thumbnails' | 'app-precache';
+  readonly label: string;
+  readonly bytes: number;
+  readonly itemCount: number;
+  readonly itemUnit: string;
+  readonly sharePct: number;
+  readonly fillRatio: number;
+  readonly color: string;
+  readonly prunable: boolean;
+}
+
+/** Build ordered category rows with normalized percentages and bar ratios for the storage chart. */
+export function buildStorageBreakdown(
+  snapshot: OfflineCacheSnapshot
+): readonly StorageBreakdownRow[] {
+  const otherAppBytes =
+    snapshot.originUsageBytes !== null
+      ? Math.max(0, snapshot.originUsageBytes - snapshot.totalAssetBytes)
+      : 0;
+
+  const rawRows: Array<Omit<StorageBreakdownRow, 'sharePct' | 'fillRatio'>> = [
+    {
+      id: 'osm-tiles',
+      label: 'OSM terrain & building tiles',
+      bytes: snapshot.osm.bytes,
+      itemCount: snapshot.osm.entryCount + snapshot.geocodeTileCount,
+      itemUnit: snapshot.osm.entryCount + snapshot.geocodeTileCount === 1 ? 'tile' : 'tiles',
+      color: '#e8b04a',
+      prunable: true,
+    },
+    {
+      id: '3d-textures',
+      label: '3D procedural textures',
+      bytes: snapshot.textures.estimatedBytes,
+      itemCount: snapshot.textures.storedCount,
+      itemUnit: snapshot.textures.storedCount === 1 ? 'map' : 'maps',
+      color: '#38c793',
+      prunable: true,
+    },
+    {
+      id: '3d-thumbnails',
+      label: '3D landmark thumbnails',
+      bytes: snapshot.thumbnails.estimatedBytes,
+      itemCount: snapshot.thumbnails.thumbnailCount,
+      itemUnit: snapshot.thumbnails.thumbnailCount === 1 ? 'thumb' : 'thumbs',
+      color: '#5ec8ff',
+      prunable: true,
+    },
+    {
+      id: 'app-precache',
+      label: 'PWA shell & app data',
+      bytes: otherAppBytes,
+      itemCount: snapshot.shellAssetCount,
+      itemUnit: snapshot.shellAssetCount === 1 ? 'asset' : 'assets',
+      color: '#a78bfa',
+      prunable: false,
+    },
+  ];
+
+  const totalBytes = rawRows.reduce((sum, row) => sum + row.bytes, 0);
+  const maxRowBytes = rawRows.reduce((max, row) => Math.max(max, row.bytes), 0);
+
+  return rawRows.map((row) => ({
+    ...row,
+    sharePct: totalBytes > 0 ? Math.round((row.bytes / totalBytes) * 100) : 0,
+    fillRatio: maxRowBytes > 0 ? row.bytes / maxRowBytes : 0,
+  }));
+}

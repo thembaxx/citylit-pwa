@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import {
+  buildStorageBreakdown,
   formatByteSize,
   inspectOfflineAssetCache,
   pruneOfflineAssetStorage,
@@ -118,4 +119,52 @@ test('inspectOfflineAssetCache and pruneOfflineAssetStorage prune stale/excess O
   assert.equal(purged.snapshot.osm.entryCount, 0);
   assert.equal(purged.snapshot.status, 'empty');
   assert.equal(storage.getItem('cl-vs'), '[0, 1]', 'Purge must never delete user progress');
+});
+
+test('buildStorageBreakdown computes proportional share percentages and normalized bar fill ratios', () => {
+  const rows = buildStorageBreakdown({
+    status: 'offline-ready',
+    online: true,
+    swActive: true,
+    shellAssetCount: 50,
+    geocodeTileCount: 4,
+    osm: {
+      entryCount: 6,
+      expiredCount: 1,
+      memoryCount: 2,
+      bytes: 200_000,
+      maxEntries: 20,
+      maxBytes: 2_000_000,
+      oldestAgeDays: 2,
+    },
+    textures: {
+      memoryCount: 8,
+      storedCount: 8,
+      staleCount: 0,
+      estimatedBytes: 400_000,
+    },
+    thumbnails: {
+      bundleCount: 2,
+      staleBundleCount: 0,
+      thumbnailCount: 110,
+      estimatedBytes: 200_000,
+      themes: ['dark', 'daylight'],
+    },
+    totalAssetBytes: 800_000,
+    totalCachedItems: 20,
+    originUsageBytes: 1_000_000,
+    originQuotaBytes: 50_000_000,
+    inspectedAt: 0,
+  });
+
+  assert.equal(rows.length, 4);
+  assert.equal(rows[0].id, 'osm-tiles');
+  assert.equal(rows[0].itemCount, 10);
+  assert.equal(rows[0].sharePct, 20);
+  assert.equal(rows[1].id, '3d-textures');
+  assert.equal(rows[1].fillRatio, 1);
+  assert.equal(rows[1].sharePct, 40);
+  assert.equal(rows[3].id, 'app-precache');
+  assert.equal(rows[3].bytes, 200_000);
+  assert.equal(rows[3].prunable, false);
 });

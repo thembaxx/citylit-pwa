@@ -1,4 +1,4 @@
-import { ArrowsClockwise, HardDrive, Scissors, Trash } from '@phosphor-icons/react';
+import { ArrowsClockwise, ChartBar, HardDrive } from '@phosphor-icons/react';
 import { m } from 'motion/react';
 import { useCallback, useEffect, useState } from 'react';
 import { ambientAudio } from '../../audio/ambientAudio';
@@ -12,6 +12,7 @@ import {
   pruneOfflineAssetStorage,
 } from '../../services/assetCacheService';
 import type { ThemeSetting } from '../../types/citylit';
+import { StoragePruningModal } from './StoragePruningModal';
 
 const STATUS_BADGES: Record<
   OfflineCacheSnapshot['status'],
@@ -56,7 +57,7 @@ function CacheStatusBadge({ snapshot }: { snapshot: OfflineCacheSnapshot | null 
   );
 }
 
-function CacheBreakdownRows({ snapshot }: { snapshot: OfflineCacheSnapshot }) {
+function CacheBreakdownSummary({ snapshot }: { snapshot: OfflineCacheSnapshot }) {
   const tileRatio =
     snapshot.osm.maxBytes > 0
       ? Math.min(100, Math.round((snapshot.osm.bytes / snapshot.osm.maxBytes) * 100))
@@ -88,12 +89,6 @@ function CacheBreakdownRows({ snapshot }: { snapshot: OfflineCacheSnapshot }) {
             style={{ width: `${Math.max(snapshot.osm.bytes > 0 ? 4 : 0, tileRatio)}%` }}
           />
         </div>
-        {snapshot.osm.expiredCount > 0 && (
-          <div className="mt-1 text-[10.5px] text-[#f5b471]">
-            {snapshot.osm.expiredCount} expired tile
-            {snapshot.osm.expiredCount === 1 ? '' : 's'} ready to prune
-          </div>
-        )}
       </div>
 
       <div className="flex items-center justify-between gap-2 pt-1 border-t border-white/[0.07] text-[#d6d1c6]">
@@ -117,6 +112,13 @@ function CacheBreakdownRows({ snapshot }: { snapshot: OfflineCacheSnapshot }) {
   );
 }
 
+const waitLoaderSettled = (reducedMotion: boolean) =>
+  reducedMotion
+    ? Promise.resolve()
+    : new Promise<void>((resolve) => {
+        window.setTimeout(resolve, 420);
+      });
+
 export function OfflineCacheSection({
   open,
   activeTheme,
@@ -131,16 +133,20 @@ export function OfflineCacheSection({
   const [snapshot, setSnapshot] = useState<OfflineCacheSnapshot | null>(null);
   const [busyMode, setBusyMode] = useState<CachePruneMode | 'refresh' | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
+  const [pruneModalOpen, setPruneModalOpen] = useState(false);
 
   const refresh = useCallback(async () => {
     setBusyMode('refresh');
     try {
-      const next = await inspectOfflineAssetCache();
+      const [next] = await Promise.all([
+        inspectOfflineAssetCache(),
+        waitLoaderSettled(reducedMotion),
+      ]);
       setSnapshot(next);
     } finally {
       setBusyMode(null);
     }
-  }, []);
+  }, [reducedMotion]);
 
   useEffect(() => {
     if (!open) return undefined;
@@ -157,7 +163,10 @@ export function OfflineCacheSection({
     if (busyMode !== null) return;
     setBusyMode(mode);
     try {
-      const result = await pruneOfflineAssetStorage(mode, activeTheme);
+      const [result] = await Promise.all([
+        pruneOfflineAssetStorage(mode, activeTheme),
+        waitLoaderSettled(reducedMotion),
+      ]);
       setSnapshot(result.snapshot);
       if (result.removedItems === 0 && result.freedBytes === 0) {
         ambientAudio.playUi('tick', { intensity: 0.55 });
@@ -174,78 +183,80 @@ export function OfflineCacheSection({
     }
   };
 
-  const hasCachedData = Boolean(snapshot && snapshot.totalCachedItems > 0);
-  const disabledActions = busyMode !== null || !hasCachedData;
-
   return (
-    <section
-      aria-label="Offline tile cache and 3D asset storage"
-      className="pt-4.5 border-t border-white/10 space-y-2.5"
-    >
-      <div className="flex flex-wrap items-center justify-between gap-2">
-        <span className="text-[14px] text-[#f3efe6] inline-flex items-center gap-2">
-          <HardDrive size={15} className="text-[#e8b04a]" />
-          Offline tile & 3D cache
-        </span>
-        <div className="flex items-center gap-1.5">
-          <CacheStatusBadge snapshot={snapshot} />
+    <>
+      <section
+        aria-label="Offline tile cache and 3D asset storage"
+        className="pt-4.5 border-t border-white/10 space-y-2.5"
+      >
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <span className="text-[14px] text-[#f3efe6] inline-flex items-center gap-2">
+            <HardDrive size={15} className="text-[#e8b04a]" />
+            Offline tile & 3D cache
+          </span>
+          <div className="flex items-center gap-1.5">
+            <CacheStatusBadge snapshot={snapshot} />
+            <m.button
+              type="button"
+              whileTap={reducedMotion ? undefined : { scale: PRESS_SCALE }}
+              disabled={busyMode !== null}
+              onClick={() => {
+                ambientAudio.playUi('tap', { intensity: 0.55 });
+                setNotice(null);
+                void refresh();
+              }}
+              aria-label="Refresh offline cache status"
+              title="Refresh cache status"
+              className="w-7 h-7 rounded-full grid place-items-center border border-white/12 bg-white/[0.04] text-[#a9a69e] hover:border-[#e8b04a]/50 hover:text-[#e8b04a] cursor-pointer disabled:opacity-45"
+            >
+              <ArrowsClockwise
+                size={13}
+                className={busyMode === 'refresh' ? 'animate-spin text-[#e8b04a]' : ''}
+              />
+            </m.button>
+          </div>
+        </div>
+
+        <div className="rounded-xl border border-white/10 bg-white/[0.025] p-3 space-y-3">
+          {snapshot ? (
+            <CacheBreakdownSummary snapshot={snapshot} />
+          ) : (
+            <div className="h-16 rounded-lg bg-white/[0.03] animate-pulse" />
+          )}
+
           <m.button
             type="button"
             whileTap={reducedMotion ? undefined : { scale: PRESS_SCALE }}
-            disabled={busyMode !== null}
             onClick={() => {
-              ambientAudio.playUi('tap', { intensity: 0.55 });
+              ambientAudio.playUi('open');
               setNotice(null);
+              setPruneModalOpen(true);
               void refresh();
             }}
-            aria-label="Refresh offline cache status"
-            title="Refresh cache status"
-            className="w-7 h-7 rounded-full grid place-items-center border border-white/12 bg-white/[0.04] text-[#a9a69e] hover:border-[#e8b04a]/50 hover:text-[#e8b04a] cursor-pointer disabled:opacity-45"
+            className="w-full min-h-9 px-3 py-1.5 rounded-lg border border-[#e8b04a]/40 bg-[#e8b04a]/10 text-[12px] font-medium text-[#f6d58e] hover:bg-[#e8b04a]/18 inline-flex items-center justify-center gap-2 transition-colors cursor-pointer"
           >
-            <ArrowsClockwise
-              size={13}
-              className={busyMode === 'refresh' ? 'animate-spin text-[#e8b04a]' : ''}
-            />
+            <ChartBar size={14} />
+            <span>Storage breakdown & manual pruning</span>
           </m.button>
         </div>
-      </div>
+      </section>
 
-      <div className="rounded-xl border border-white/10 bg-white/[0.025] p-3 space-y-3">
-        {snapshot ? (
-          <CacheBreakdownRows snapshot={snapshot} />
-        ) : (
-          <div className="h-16 rounded-lg bg-white/[0.03] animate-pulse" />
-        )}
-
-        <div className="grid grid-cols-2 gap-2 pt-1">
-          <m.button
-            type="button"
-            whileTap={reducedMotion ? undefined : { scale: PRESS_SCALE }}
-            disabled={disabledActions}
-            onClick={() => void handlePrune('prune-stale')}
-            className="min-h-8 px-2.5 py-1.5 rounded-lg border border-white/14 bg-white/[0.04] text-[11.5px] font-medium text-[#f3efe6] hover:border-[#e8b04a]/60 hover:text-[#e8b04a] inline-flex items-center justify-center gap-1.5 transition-colors cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed"
-          >
-            <Scissors size={13} />
-            <span>{busyMode === 'prune-stale' ? 'Pruning…' : 'Prune old cache'}</span>
-          </m.button>
-
-          <m.button
-            type="button"
-            whileTap={reducedMotion ? undefined : { scale: PRESS_SCALE }}
-            disabled={disabledActions}
-            onClick={() => void handlePrune('purge-3d')}
-            className="min-h-8 px-2.5 py-1.5 rounded-lg border border-white/14 bg-white/[0.04] text-[11.5px] font-medium text-[#d6d1c6] hover:border-[#ff7a8a]/65 hover:text-[#ff7a8a] inline-flex items-center justify-center gap-1.5 transition-colors cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed"
-          >
-            <Trash size={13} />
-            <span>{busyMode === 'purge-3d' ? 'Clearing…' : 'Purge 3D & tiles'}</span>
-          </m.button>
-        </div>
-
-        <p className="m-0 text-[10.5px] text-[#a9a69e]/80 leading-snug">
-          {notice ??
-            'Pruning removes expired OSM tiles and cached 3D renders; passport stamps and journal photos stay saved.'}
-        </p>
-      </div>
-    </section>
+      <StoragePruningModal
+        open={open && pruneModalOpen}
+        snapshot={snapshot}
+        busyMode={busyMode}
+        notice={notice}
+        reducedMotion={reducedMotion}
+        onRefresh={() => {
+          setNotice(null);
+          void refresh();
+        }}
+        onPrune={(mode) => void handlePrune(mode)}
+        onClose={() => {
+          ambientAudio.playUi('close');
+          setPruneModalOpen(false);
+        }}
+      />
+    </>
   );
 }
