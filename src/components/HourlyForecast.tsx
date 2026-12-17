@@ -1,6 +1,6 @@
 import { SunDim, SunHorizon } from '@phosphor-icons/react';
 import { useId, useMemo, useState } from 'react';
-import { m } from 'motion/react';
+import { AnimatePresence, m } from 'motion/react';
 import { ambientAudio } from '../audio/ambientAudio';
 import { getForecastSlots, WEATHER_CONDITIONS } from '../data/weatherData';
 import {
@@ -11,7 +11,8 @@ import {
   type SolarQuickPreset,
 } from '../lib/forecastChart';
 import { SPRING } from '../lib/motion';
-import type { ForecastSlot } from '../types/citylit';
+import { buildPrecipitationRadarFrame } from '../lib/precipitationRadar';
+import type { ForecastSlot, LiveWeatherSample } from '../types/citylit';
 import {
   FORECAST_CHART_H,
   FORECAST_CHART_W,
@@ -19,6 +20,7 @@ import {
   ForecastHeaderRow,
 } from './HourlyForecastChart';
 import { WeatherIcon } from './WeatherIcon';
+import { PrecipitationRadarPanel } from './weather/PrecipitationRadarPanel';
 
 export interface HourlyForecastProps {
   /** Active landmark index used when deriving seasonal forecast slots. */
@@ -27,6 +29,8 @@ export interface HourlyForecastProps {
   month: number;
   /** Optional precomputed/live forecast slots; falls back to getForecastSlots(). */
   forecast?: ForecastSlot[];
+  /** Optional live weather sample anchored to the active landmark. */
+  liveWeather?: LiveWeatherSample;
   /** Current 3D scene time of day [0..24) for highlighting matching slot. */
   activeTimeHour?: number;
   reducedMotion?: boolean;
@@ -111,12 +115,14 @@ export function HourlyForecast({
   landmarkIndex = 0,
   month,
   forecast,
+  liveWeather,
   activeTimeHour,
   reducedMotion = false,
   onSelectHour,
 }: HourlyForecastProps) {
   const gradId = useId();
   const [hoveredIndex, setHoveredIndex] = useState<number | null>(null);
+  const [radarOpen, setRadarOpen] = useState(false);
 
   const slots = useMemo(
     () => (forecast && forecast.length > 0 ? forecast : getForecastSlots(landmarkIndex, month)),
@@ -146,6 +152,23 @@ export function HourlyForecast({
     return bestDelta <= 1.5 ? bestIdx : -1;
   }, [hoveredIndex, slots, activeTimeHour]);
 
+  const focusedSlot = hoveredIndex !== null ? slots[hoveredIndex] : undefined;
+  const radarHour = focusedSlot
+    ? resolveSlotHour(focusedSlot, activeTimeHour ?? 12)
+    : (activeTimeHour ?? 12);
+  const radarFrame = useMemo(
+    () =>
+      radarOpen
+        ? buildPrecipitationRadarFrame({
+            month,
+            hour: radarHour,
+            activeIndex: landmarkIndex,
+            liveSample: hoveredIndex === null ? liveWeather : undefined,
+          })
+        : null,
+    [radarOpen, month, radarHour, landmarkIndex, hoveredIndex, liveWeather]
+  );
+
   if (slots.length === 0) {
     return (
       <div className="rounded-lg border border-white/10 bg-white/[0.025] px-3 py-2.5 text-[11px] text-[#7f7d77]">
@@ -154,7 +177,6 @@ export function HourlyForecast({
     );
   }
 
-  const focusedSlot = hoveredIndex !== null ? slots[hoveredIndex] : undefined;
   const focusedLabel = focusedSlot
     ? `${focusedSlot.night && focusedSlot.condition === 'sun' ? 'Clear night' : WEATHER_CONDITIONS[focusedSlot.condition].label}`
     : null;
@@ -173,8 +195,17 @@ export function HourlyForecast({
         focusedLabel={focusedLabel}
         minTemp={curve.minTemp}
         maxTemp={curve.maxTemp}
+        radarEnabled={radarOpen}
+        onToggleRadar={() => setRadarOpen((open) => !open)}
         reducedMotion={reducedMotion}
       />
+
+      <AnimatePresence initial={false}>
+        {radarOpen && radarFrame && (
+          <PrecipitationRadarPanel frame={radarFrame} reducedMotion={reducedMotion} />
+        )}
+      </AnimatePresence>
+
       <ForecastChart
         slots={slots}
         curve={curve}

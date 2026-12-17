@@ -151,6 +151,7 @@ export function WeatherWidget({
                   landmarkIndex={landmarkIndex}
                   month={month}
                   forecast={forecast}
+                  liveWeather={weather.live}
                   activeTimeHour={activeTimeHour}
                   reducedMotion={reducedMotion}
                   onSelectHour={onSelectTimePreset}

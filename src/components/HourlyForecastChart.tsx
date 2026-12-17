@@ -1,6 +1,15 @@
+import { CloudRain } from '@phosphor-icons/react';
 import { AnimatePresence, m } from 'motion/react';
+import { ambientAudio } from '../audio/ambientAudio';
 import type { buildForecastCurve } from '../lib/forecastChart';
-import { DURATION, EASE_SMOOTH_OUT, SPRING, swapTransition, swapVariants } from '../lib/motion';
+import {
+  DURATION,
+  EASE_SMOOTH_OUT,
+  PRESS_SCALE,
+  SPRING,
+  swapTransition,
+  swapVariants,
+} from '../lib/motion';
 import type { ForecastSlot } from '../types/citylit';
 
 export const FORECAST_CHART_W = 300;
@@ -11,6 +20,8 @@ interface ForecastHeaderRowProps {
   focusedLabel: string | null;
   minTemp: number;
   maxTemp: number;
+  radarEnabled?: boolean;
+  onToggleRadar?: () => void;
   reducedMotion?: boolean;
 }
 
@@ -19,42 +30,69 @@ export function ForecastHeaderRow({
   focusedLabel,
   minTemp,
   maxTemp,
+  radarEnabled = false,
+  onToggleRadar,
   reducedMotion,
 }: ForecastHeaderRowProps) {
   return (
-    <div className="flex items-baseline justify-between gap-2 px-1.5 mb-1">
+    <div className="flex items-center justify-between gap-2 px-1.5 mb-1">
       <span className="text-[11px] font-medium text-[#d6d1c6] whitespace-nowrap">
         Hourly outlook
       </span>
-      <AnimatePresence mode="wait" initial={false}>
-        {focusedSlot && focusedLabel ? (
-          <m.span
-            key="focused"
-            variants={swapVariants}
-            initial="initial"
-            animate="animate"
-            exit="exit"
-            transition={reducedMotion ? { duration: 0 } : swapTransition}
-            className="text-[10.5px] font-mono tabular-nums text-[#e8b04a] truncate"
+      <div className="flex items-center gap-1.5 min-w-0">
+        <AnimatePresence mode="wait" initial={false}>
+          {focusedSlot && focusedLabel ? (
+            <m.span
+              key="focused"
+              variants={swapVariants}
+              initial="initial"
+              animate="animate"
+              exit="exit"
+              transition={reducedMotion ? { duration: 0 } : swapTransition}
+              className="text-[10.5px] font-mono tabular-nums text-[#e8b04a] truncate"
+            >
+              {focusedSlot.label} · {focusedLabel} · {focusedSlot.temp}°
+            </m.span>
+          ) : (
+            <m.span
+              key="range"
+              variants={swapVariants}
+              initial="initial"
+              animate="animate"
+              exit="exit"
+              transition={reducedMotion ? { duration: 0 } : swapTransition}
+              className="text-[10.5px] font-mono tabular-nums text-[#a9a69e] whitespace-nowrap"
+            >
+              <span>{minTemp}°</span>
+              <span className="mx-1 text-white/30">–</span>
+              <span className="text-[#e8b04a]">{maxTemp}°C</span>
+            </m.span>
+          )}
+        </AnimatePresence>
+
+        {onToggleRadar && (
+          <m.button
+            type="button"
+            whileTap={reducedMotion ? undefined : { scale: PRESS_SCALE }}
+            transition={SPRING.snappy}
+            onClick={() => {
+              ambientAudio.playUi(radarEnabled ? 'collapse' : 'expand', { intensity: 0.72 });
+              onToggleRadar();
+            }}
+            aria-pressed={radarEnabled}
+            aria-label="Toggle precipitation radar map layer"
+            title="Precipitation radar map layer"
+            className={`inline-flex items-center gap-1 px-1.5 py-0.5 rounded-md border text-[9.5px] font-medium transition-colors cursor-pointer shrink-0 focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-sky-400 ${
+              radarEnabled
+                ? 'border-sky-400/60 bg-sky-400/18 text-sky-200'
+                : 'border-white/12 bg-white/[0.04] text-[#a9a69e] hover:border-sky-400/45 hover:text-sky-200'
+            }`}
           >
-            {focusedSlot.label} · {focusedLabel} · {focusedSlot.temp}°
-          </m.span>
-        ) : (
-          <m.span
-            key="range"
-            variants={swapVariants}
-            initial="initial"
-            animate="animate"
-            exit="exit"
-            transition={reducedMotion ? { duration: 0 } : swapTransition}
-            className="text-[10.5px] font-mono tabular-nums text-[#a9a69e] whitespace-nowrap"
-          >
-            <span>{minTemp}°</span>
-            <span className="mx-1 text-white/30">–</span>
-            <span className="text-[#e8b04a]">{maxTemp}°C</span>
-          </m.span>
+            <CloudRain size={11} weight={radarEnabled ? 'fill' : 'regular'} />
+            <span>Radar</span>
+          </m.button>
         )}
-      </AnimatePresence>
+      </div>
     </div>
   );
 }
