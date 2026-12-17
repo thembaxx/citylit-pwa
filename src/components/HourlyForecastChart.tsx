@@ -1,6 +1,6 @@
 import { AnimatePresence, m } from 'motion/react';
 import type { buildForecastCurve } from '../lib/forecastChart';
-import { DURATION, EASE_SMOOTH_OUT, swapTransition, swapVariants } from '../lib/motion';
+import { DURATION, EASE_SMOOTH_OUT, SPRING, swapTransition, swapVariants } from '../lib/motion';
 import type { ForecastSlot } from '../types/citylit';
 
 export const FORECAST_CHART_W = 300;
@@ -146,7 +146,17 @@ export function ForecastChart({
         const isFocus = i === activeSlotIndex;
         const isHot = pt.temp === curve.maxTemp && curve.maxTemp > curve.minTemp;
         return (
-          <g key={`pt-${pt.slot.label}-${i}`}>
+          <m.g
+            key={`pt-${pt.slot.label}-${i}`}
+            initial={reducedMotion ? false : { opacity: 0, y: 5 }}
+            animate={{
+              opacity: 1,
+              y: 0,
+              transition: reducedMotion
+                ? { duration: 0 }
+                : { ...SPRING.snappy, delay: 0.08 + i * 0.025 },
+            }}
+          >
             <circle
               cx={pt.x}
               cy={pt.y}
@@ -166,7 +176,7 @@ export function ForecastChart({
             >
               {pt.temp}°
             </text>
-          </g>
+          </m.g>
         );
       })}
     </svg>

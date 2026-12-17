@@ -82,12 +82,33 @@ function WeatherWarningBadges({
   );
 }
 
+function getTriggerMotion(reducedMotion: boolean) {
+  if (reducedMotion) {
+    return {
+      layoutPos: false as const,
+      swapInitial: { opacity: 0 },
+      swapAnimate: { opacity: 1 },
+      swapExit: { opacity: 0 },
+      swapTrans: { duration: 0 },
+      caretTrans: { duration: 0 },
+    };
+  }
+  return {
+    layoutPos: 'position' as const,
+    swapInitial: { opacity: 0, y: 4, filter: 'blur(2px)' },
+    swapAnimate: { opacity: 1, y: 0, filter: 'blur(0px)' },
+    swapExit: { opacity: 0, y: -4, filter: 'blur(2px)' },
+    swapTrans: swapTransition,
+    caretTrans: SPRING.snappy,
+  };
+}
+
 export function WeatherTrigger({
   weather,
   warnings,
   expanded,
   timeLapseActive,
-  reducedMotion,
+  reducedMotion = false,
   onToggle,
 }: {
   weather: WeatherDisplayState;
@@ -97,6 +118,7 @@ export function WeatherTrigger({
   reducedMotion?: boolean;
   onToggle: () => void;
 }) {
+  const tm = getTriggerMotion(reducedMotion);
   return (
     <m.button
       type="button"
@@ -105,10 +127,10 @@ export function WeatherTrigger({
       aria-expanded={expanded}
       className="group flex items-center gap-3 w-full text-left cursor-pointer rounded-xl focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#e8b04a]"
     >
-      <m.span layout={!reducedMotion} className="shrink-0">
+      <m.span layout={tm.layoutPos} className="shrink-0">
         <WeatherIcon condition={weather.condition} night={weather.night} size={28} />
       </m.span>
-      <div className="min-w-0 flex-1">
+      <m.div layout={tm.layoutPos} className="min-w-0 flex-1">
         <div className="flex items-center gap-1.5">
           <AnimatedNumber
             value={weather.temp}
@@ -120,10 +142,10 @@ export function WeatherTrigger({
           <AnimatePresence mode="wait" initial={false}>
             <m.span
               key={weather.label}
-              initial={reducedMotion ? { opacity: 0 } : { opacity: 0, y: 4, filter: 'blur(2px)' }}
-              animate={reducedMotion ? { opacity: 1 } : { opacity: 1, y: 0, filter: 'blur(0px)' }}
-              exit={reducedMotion ? { opacity: 0 } : { opacity: 0, y: -4, filter: 'blur(2px)' }}
-              transition={reducedMotion ? { duration: 0 } : swapTransition}
+              initial={tm.swapInitial}
+              animate={tm.swapAnimate}
+              exit={tm.swapExit}
+              transition={tm.swapTrans}
               className="text-[12px] text-[#e8b04a] truncate"
             >
               {weather.label}
@@ -144,20 +166,21 @@ export function WeatherTrigger({
         <AnimatePresence mode="wait" initial={false}>
           <m.div
             key={weather.timeText}
-            initial={reducedMotion ? { opacity: 0 } : { opacity: 0, y: 4, filter: 'blur(2px)' }}
-            animate={reducedMotion ? { opacity: 1 } : { opacity: 1, y: 0, filter: 'blur(0px)' }}
-            exit={reducedMotion ? { opacity: 0 } : { opacity: 0, y: -4, filter: 'blur(2px)' }}
-            transition={reducedMotion ? { duration: 0 } : swapTransition}
+            initial={tm.swapInitial}
+            animate={tm.swapAnimate}
+            exit={tm.swapExit}
+            transition={tm.swapTrans}
             className="text-[11px] font-mono tabular-nums text-[#a9a69e] truncate"
           >
             {weather.timeText} · {weather.city}
           </m.div>
         </AnimatePresence>
-      </div>
+      </m.div>
       <m.span
         aria-hidden="true"
+        layout={tm.layoutPos}
         animate={{ rotate: expanded ? 180 : 0 }}
-        transition={reducedMotion ? { duration: 0 } : SPRING.snappy}
+        transition={tm.caretTrans}
         className="shrink-0 text-[#a9a69e] group-hover:text-[#e8b04a] transition-colors"
       >
         <CaretDown size={13} weight="bold" />

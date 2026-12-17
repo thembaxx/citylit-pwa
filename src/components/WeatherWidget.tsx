@@ -2,7 +2,7 @@ import { GlobeHemisphereEast } from '@phosphor-icons/react';
 import { AnimatePresence, m } from 'motion/react';
 import { ambientAudio } from '../audio/ambientAudio';
 import { getExtremeWeatherWarnings } from '../data/weatherData';
-import { DURATION, EASE_SMOOTH_OUT, PRESS_SCALE, SPRING } from '../lib/motion';
+import { DURATION, EASE_SMOOTH_OUT, PRESS_SCALE, SPRING, springFromResponse } from '../lib/motion';
 import type { ForecastSlot, SkyEvent, WeatherDisplayState, WeatherMoment } from '../types/citylit';
 import { HourlyForecast } from './HourlyForecast';
 import {
@@ -17,6 +17,39 @@ import {
   WeatherUpcoming,
 } from './weather/WeatherEventsSection';
 import { WeatherTrigger } from './weather/WeatherTrigger';
+
+const WEATHER_PANEL_SPRING = springFromResponse(0.44, 0.86);
+const INSTANT_TRANSITION = { duration: 0 };
+
+function getPanelMotion(reducedMotion: boolean) {
+  if (reducedMotion) {
+    return {
+      panelTransition: INSTANT_TRANSITION,
+      detailsInitial: { opacity: 0 },
+      detailsAnimate: { opacity: 1 },
+      detailsExit: { opacity: 0 },
+      detailsTransition: INSTANT_TRANSITION,
+      controlsInitial: false as const,
+      controlsTransition: INSTANT_TRANSITION,
+      globeLayout: false as const,
+    };
+  }
+  return {
+    panelTransition: WEATHER_PANEL_SPRING,
+    detailsInitial: { height: 0, opacity: 0, y: -8, scale: 0.96 },
+    detailsAnimate: { height: 'auto', opacity: 1, y: 0, scale: 1 },
+    detailsExit: { height: 0, opacity: 0, y: -6, scale: 0.97 },
+    detailsTransition: {
+      height: WEATHER_PANEL_SPRING,
+      y: WEATHER_PANEL_SPRING,
+      scale: WEATHER_PANEL_SPRING,
+      opacity: { duration: DURATION.fast, ease: EASE_SMOOTH_OUT },
+    },
+    controlsInitial: { opacity: 0, y: 8 },
+    controlsTransition: { ...SPRING.morph, delay: 0.08 },
+    globeLayout: 'position' as const,
+  };
+}
 
 interface WeatherWidgetProps {
   landmarkIndex?: number;
@@ -77,12 +110,13 @@ export function WeatherWidget({
     (p) => Math.abs(activeTimeHour - p.hour) < 1.5
   )?.value;
   const warnings = weather.live ? getExtremeWeatherWarnings(weather.live) : [];
+  const motionProps = getPanelMotion(reducedMotion);
 
   return (
     <div className={`weather-island ${expanded ? 'weather-island--expanded' : ''}`}>
       <m.div
         layout={!reducedMotion}
-        transition={reducedMotion ? { duration: 0 } : SPRING.surface}
+        transition={motionProps.panelTransition}
         className={`weather-panel bg-[#121319]/92 border border-white/15 squircle-card shadow-lg ${
           expanded
             ? 'w-[min(350px,calc(100vw-72px))] py-3.5 px-4 overflow-y-auto overscroll-contain no-scrollbar'
@@ -106,23 +140,11 @@ export function WeatherWidget({
           {expanded && (
             <m.div
               key="weather-details"
-              initial={
-                reducedMotion
-                  ? { opacity: 0 }
-                  : { opacity: 0, clipPath: 'inset(0 0 100% 0)', y: -6, filter: 'blur(2px)' }
-              }
-              animate={
-                reducedMotion
-                  ? { opacity: 1 }
-                  : { opacity: 1, clipPath: 'inset(0 0 0% 0)', y: 0, filter: 'blur(0px)' }
-              }
-              exit={
-                reducedMotion
-                  ? { opacity: 0 }
-                  : { opacity: 0, clipPath: 'inset(0 0 100% 0)', y: -6, filter: 'blur(2px)' }
-              }
-              transition={{ duration: reducedMotion ? 0 : DURATION.fast, ease: EASE_SMOOTH_OUT }}
-              className="overflow-hidden"
+              initial={motionProps.detailsInitial}
+              animate={motionProps.detailsAnimate}
+              exit={motionProps.detailsExit}
+              transition={motionProps.detailsTransition}
+              className="overflow-hidden origin-top"
             >
               <div className="mt-3.5 pt-3 border-t border-white/10 space-y-3 max-h-[calc(100dvh-135px)] overflow-y-auto no-scrollbar">
                 <HourlyForecast
@@ -134,35 +156,42 @@ export function WeatherWidget({
                   onSelectHour={onSelectTimePreset}
                 />
 
-                <WeatherLiveConditions weather={weather} warnings={warnings} />
-                <WeatherTimeControls
-                  activePreset={activePreset}
-                  month={month}
-                  bestMonths={bestMonths}
-                  timeLapseActive={timeLapseActive}
-                  reducedMotion={reducedMotion}
-                  onSelectTimePreset={onSelectTimePreset}
-                  onToggleTimeLapse={onToggleTimeLapse}
-                  onChangeMonth={onChangeMonth}
-                />
-                <WeatherSkyCalendar
-                  calendarYear={calendarYear}
-                  month={month}
-                  calendarDay={calendarDay}
-                  reducedMotion={reducedMotion}
-                  onResetCalendarDate={onResetCalendarDate}
-                  onChangeCalendarDate={onChangeCalendarDate}
-                />
+                <m.div
+                  initial={motionProps.controlsInitial}
+                  animate={{ opacity: 1, y: 0 }}
+                  transition={motionProps.controlsTransition}
+                  className="space-y-3"
+                >
+                  <WeatherLiveConditions weather={weather} warnings={warnings} />
+                  <WeatherTimeControls
+                    activePreset={activePreset}
+                    month={month}
+                    bestMonths={bestMonths}
+                    timeLapseActive={timeLapseActive}
+                    reducedMotion={reducedMotion}
+                    onSelectTimePreset={onSelectTimePreset}
+                    onToggleTimeLapse={onToggleTimeLapse}
+                    onChangeMonth={onChangeMonth}
+                  />
+                  <WeatherSkyCalendar
+                    calendarYear={calendarYear}
+                    month={month}
+                    calendarDay={calendarDay}
+                    reducedMotion={reducedMotion}
+                    onResetCalendarDate={onResetCalendarDate}
+                    onChangeCalendarDate={onChangeCalendarDate}
+                  />
 
-                <WeatherSkyEventCard skyEvent={skyEvent} reducedMotion={reducedMotion} />
-                <WeatherMomentCard weatherMoment={weatherMoment} />
-                <WeatherUpcoming upcomingSkyEvents={upcomingSkyEvents} />
+                  <WeatherSkyEventCard skyEvent={skyEvent} reducedMotion={reducedMotion} />
+                  <WeatherMomentCard weatherMoment={weatherMoment} />
+                  <WeatherUpcoming upcomingSkyEvents={upcomingSkyEvents} />
 
-                <div className="text-[10px] text-[#7f7d77]">
-                  {weather.live
-                    ? 'Live observation · Open-Meteo'
-                    : 'Typical conditions · climate model'}
-                </div>
+                  <div className="text-[10px] text-[#7f7d77]">
+                    {weather.live
+                      ? 'Live observation · Open-Meteo'
+                      : 'Typical conditions · climate model'}
+                  </div>
+                </m.div>
               </div>
             </m.div>
           )}
@@ -171,8 +200,9 @@ export function WeatherWidget({
 
       <m.button
         type="button"
+        layout={motionProps.globeLayout}
         whileTap={reducedMotion ? undefined : { scale: PRESS_SCALE }}
-        transition={SPRING.snappy}
+        transition={motionProps.panelTransition}
         onClick={onToggleGlobe}
         aria-label="Open 3D South Africa globe"
         title="3D South Africa Globe"

@@ -79,8 +79,11 @@ export function HourlyForecast({
   const colWidth = FORECAST_CHART_W / slots.length;
 
   return (
-    <section
+    <m.section
       aria-label="Upcoming hourly weather forecast"
+      initial={reducedMotion ? false : { opacity: 0, y: 8, scale: 0.97 }}
+      animate={{ opacity: 1, y: 0, scale: 1 }}
+      transition={reducedMotion ? { duration: 0 } : { ...SPRING.morph, delay: 0.03 }}
       className="weather-forecast rounded-lg border border-white/10 bg-white/[0.025] px-2 pt-2.5 pb-1.5"
     >
       <ForecastHeaderRow
@@ -113,7 +116,17 @@ export function HourlyForecast({
             <m.button
               key={slot.label}
               type="button"
-              whileTap={reducedMotion ? undefined : { scale: 0.96 }}
+              initial={reducedMotion ? false : { opacity: 0, y: 10, scale: 0.9 }}
+              animate={{
+                opacity: 1,
+                y: 0,
+                scale: 1,
+                transition: reducedMotion
+                  ? { duration: 0 }
+                  : { ...SPRING.snappy, delay: 0.06 + i * 0.03 },
+              }}
+              whileHover={reducedMotion ? undefined : { y: -2, scale: 1.04 }}
+              whileTap={reducedMotion ? undefined : { scale: 0.95 }}
               transition={SPRING.snappy}
               onMouseEnter={() => setHoveredIndex(i)}
               onMouseLeave={() => setHoveredIndex(null)}
@@ -146,6 +159,6 @@ export function HourlyForecast({
           );
         })}
       </div>
-    </section>
+    </m.section>
   );
 }
