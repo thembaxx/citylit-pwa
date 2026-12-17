@@ -124,3 +124,125 @@ async function persistCanvas(key: string, canvas: HTMLCanvasElement): Promise<vo
     // Storage is an optimisation; generation still works without it.
   }
 }
+
+export interface TextureCacheStats {
+  readonly memoryCount: number;
+  readonly storedCount: number;
+  readonly staleCount: number;
+  readonly estimatedBytes: number;
+}
+
+/** Inspect persisted procedural 3D surface maps stored in IndexedDB. */
+export async function inspectProceduralTextureCache(): Promise<TextureCacheStats> {
+  const db = await openTextureDb();
+  if (!db) {
+    return {
+      memoryCount: canvasCache.size,
+      storedCount: 0,
+      staleCount: 0,
+      estimatedBytes: 0,
+    };
+  }
+  return new Promise((resolve) => {
+    try {
+      const tx = db.transaction(STORE_NAME, 'readonly');
+      const store = tx.objectStore(STORE_NAME);
+      const req = store.openCursor();
+      let storedCount = 0;
+      let staleCount = 0;
+      let estimatedBytes = 0;
+      req.onsuccess = () => {
+        const cursor = req.result;
+        if (!cursor) {
+          resolve({
+            memoryCount: canvasCache.size,
+            storedCount,
+            staleCount,
+            estimatedBytes,
+          });
+          return;
+        }
+        storedCount++;
+        const key = String(cursor.key);
+        const val = cursor.value as StoredCanvas | undefined;
+        if (!val || val.signature !== `${CACHE_VERSION}:${key}`) staleCount++;
+        if (typeof val?.dataUrl === 'string') estimatedBytes += val.dataUrl.length;
+        cursor.continue();
+      };
+      req.onerror = () =>
+        resolve({
+          memoryCount: canvasCache.size,
+          storedCount: 0,
+          staleCount: 0,
+          estimatedBytes: 0,
+        });
+    } catch {
+      resolve({ memoryCount: canvasCache.size, storedCount: 0, staleCount: 0, estimatedBytes: 0 });
+    }
+  });
+}
+
+/** Prune stale or excess cached 3D procedural textures, or clear all cached textures. */
+export async function pruneProceduralTextureCache(
+  options: { maxEntries?: number; clearAll?: boolean } = {}
+): Promise<{ removedCount: number; freedBytes: number }> {
+  await writeQueue;
+  const db = await openTextureDb();
+  if (!db) {
+    const memCount = canvasCache.size;
+    if (options.clearAll) canvasCache.clear();
+    return { removedCount: options.clearAll ? memCount : 0, freedBytes: 0 };
+  }
+
+  return new Promise((resolve) => {
+    try {
+      const tx = db.transaction(STORE_NAME, 'readwrite');
+      const store = tx.objectStore(STORE_NAME);
+      const entries: Array<{ key: IDBValidKey; bytes: number; stale: boolean }> = [];
+      const req = store.openCursor();
+      let removedCount = 0;
+      let freedBytes = 0;
+
+      req.onsuccess = () => {
+        const cursor = req.result;
+        if (cursor) {
+          const keyStr = String(cursor.key);
+          const val = cursor.value as StoredCanvas | undefined;
+          const bytes = typeof val?.dataUrl === 'string' ? val.dataUrl.length : 0;
+          const stale = !val || val.signature !== `${CACHE_VERSION}:${keyStr}`;
+          if (options.clearAll || stale) {
+            cursor.delete();
+            removedCount++;
+            freedBytes += bytes;
+          } else {
+            entries.push({ key: cursor.key, bytes, stale: false });
+          }
+          cursor.continue();
+          return;
+        }
+
+        if (
+          !options.clearAll &&
+          typeof options.maxEntries === 'number' &&
+          options.maxEntries >= 0
+        ) {
+          const excess = entries.slice(options.maxEntries);
+          for (const item of excess) {
+            store.delete(item.key);
+            removedCount++;
+            freedBytes += item.bytes;
+          }
+        }
+      };
+
+      tx.oncomplete = () => {
+        if (options.clearAll) canvasCache.clear();
+        resolve({ removedCount, freedBytes });
+      };
+      tx.onerror = () => resolve({ removedCount: 0, freedBytes: 0 });
+      tx.onabort = () => resolve({ removedCount: 0, freedBytes: 0 });
+    } catch {
+      resolve({ removedCount: 0, freedBytes: 0 });
+    }
+  });
+}

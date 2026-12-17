@@ -3,6 +3,7 @@ import { m } from 'motion/react';
 import { PRESS_SCALE } from '../lib/motion';
 import { resolveTheme } from '../lib/theme';
 import { detectNativeHost } from '../three/cinematic/nativeHost';
+import type { PruneAssetCacheResult } from '../services/assetCacheService';
 import type {
   CitylitSettings,
   FpsCapSetting,
@@ -12,6 +13,7 @@ import type {
   ThemeSetting,
 } from '../types/citylit';
 import { AtmosphereSection } from './settings/AtmosphereSection';
+import { OfflineCacheSection } from './settings/OfflineCacheSection';
 import { AudioPreferencesSection, SceneLayersSection } from './settings/SettingsSections';
 import { AdaptiveDialog } from './ui/AdaptiveDialog';
 import { LiquidToggle } from './ui/LiquidToggle';
@@ -26,6 +28,7 @@ interface SettingsModalProps {
   onToggleTour?: () => void;
   onUpdate: (next: Partial<CitylitSettings>) => void;
   onRequestTilt: () => Promise<boolean>;
+  onCachePruned?: (result: PruneAssetCacheResult) => void;
   onClose: () => void;
 }
 
@@ -64,6 +67,7 @@ export function SettingsModal({
   onToggleTour,
   onUpdate,
   onRequestTilt,
+  onCachePruned,
   onClose,
 }: SettingsModalProps) {
   const nativeHost = detectNativeHost();
@@ -209,6 +213,12 @@ export function SettingsModal({
           onUpdate={onUpdate}
           onRequestTilt={onRequestTilt}
           reducedMotion={reducedMotion}
+        />
+        <OfflineCacheSection
+          open={open}
+          activeTheme={settings.theme}
+          reducedMotion={reducedMotion}
+          onPruned={onCachePruned}
         />
       </div>
     </AdaptiveDialog>

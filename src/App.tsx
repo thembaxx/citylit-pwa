@@ -2530,6 +2530,10 @@ export function App() {
           }}
           onUpdate={(patch) => setSettings((prev) => ({ ...prev, ...patch }))}
           onRequestTilt={() => engineRef.current?.requestTiltPermission() ?? Promise.resolve(false)}
+          onCachePruned={(result) => {
+            if (result.mode === 'purge-3d') setThumbnails({});
+            if (result.removedItems > 0) showToast('Offline 3D & tile cache pruned');
+          }}
           onClose={() => setSettingsOpen(false)}
         />
         <PostcardModal

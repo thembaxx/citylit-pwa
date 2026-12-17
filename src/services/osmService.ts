@@ -489,3 +489,151 @@ export function describeSource(data: OsmPlaceData): string {
   const count = data.buildings.length + data.roads.length + data.water.length + data.green.length;
   return `${count} features · © OpenStreetMap contributors`;
 }
+
+export interface OsmTileCacheStats {
+  readonly entryCount: number;
+  readonly expiredCount: number;
+  readonly memoryCount: number;
+  readonly bytes: number;
+  readonly maxEntries: number;
+  readonly maxBytes: number;
+  readonly oldestAgeDays: number | null;
+}
+
+function estimateUtf16Bytes(raw: string): number {
+  return raw.length * 2;
+}
+
+function readOsmStorageEntries(now = Date.now()): Array<{
+  key: string;
+  storedAt: number;
+  bytes: number;
+  expired: boolean;
+}> {
+  if (typeof localStorage === 'undefined') return [];
+  const entries: Array<{ key: string; storedAt: number; bytes: number; expired: boolean }> = [];
+  let keys: Array<string | null> = [];
+  try {
+    keys = Array.from({ length: localStorage.length }, (_, index) => localStorage.key(index));
+  } catch {
+    return [];
+  }
+  for (const storageKey of keys) {
+    if (!storageKey?.startsWith(OSM_STORAGE_PREFIX)) continue;
+    let raw: string | null = null;
+    try {
+      raw = localStorage.getItem(storageKey);
+    } catch {
+      continue;
+    }
+    if (!raw) continue;
+    const bytes = estimateUtf16Bytes(raw);
+    try {
+      const parsed = JSON.parse(raw) as { t?: unknown; v?: unknown };
+      const storedAt = Number(parsed.t);
+      const age = now - storedAt;
+      const expired = !Number.isFinite(age) || age < 0 || age >= CACHE_TTL || !parsed.v;
+      entries.push({
+        key: storageKey,
+        storedAt: Number.isFinite(storedAt) ? storedAt : 0,
+        bytes,
+        expired,
+      });
+    } catch {
+      entries.push({ key: storageKey, storedAt: 0, bytes, expired: true });
+    }
+  }
+  return entries;
+}
+
+/** Measure persisted OSM terrain and geometry tile patches stored on this device. */
+export function inspectOsmTileCache(now = Date.now()): OsmTileCacheStats {
+  const entries = readOsmStorageEntries(now);
+  let bytes = 0;
+  let expiredCount = 0;
+  let oldestStoredAt = Infinity;
+  for (const entry of entries) {
+    bytes += entry.bytes;
+    if (entry.expired) expiredCount++;
+    if (entry.storedAt > 0 && entry.storedAt < oldestStoredAt) {
+      oldestStoredAt = entry.storedAt;
+    }
+  }
+  const oldestAgeDays =
+    Number.isFinite(oldestStoredAt) && oldestStoredAt <= now
+      ? Math.max(0, Math.round(((now - oldestStoredAt) / (24 * 60 * 60 * 1000)) * 10) / 10)
+      : null;
+
+  return {
+    entryCount: entries.length,
+    expiredCount,
+    memoryCount: MEMORY_CACHE.size,
+    bytes,
+    maxEntries: MAX_OSM_STORAGE_ENTRIES,
+    maxBytes: MAX_OSM_STORAGE_CHARS * 2,
+    oldestAgeDays,
+  };
+}
+
+/** Manually prune expired or excess OSM tile patches from device storage. */
+export function pruneOsmTileCache(
+  options: { keepLatest?: number; clearAll?: boolean; now?: number } = {}
+): { removedCount: number; freedBytes: number } {
+  const now = options.now ?? Date.now();
+  const entries = readOsmStorageEntries(now);
+  let removedCount = 0;
+  let freedBytes = 0;
+
+  if (options.clearAll) {
+    for (const entry of entries) {
+      try {
+        localStorage.removeItem(entry.key);
+        removedCount++;
+        freedBytes += entry.bytes;
+      } catch {
+        // Ignore storage deletion failures
+      }
+    }
+    MEMORY_CACHE.clear();
+    MEMORY_CACHE_SIZES.clear();
+    GEO_CACHE.clear();
+    return { removedCount, freedBytes };
+  }
+
+  const valid: typeof entries = [];
+  for (const entry of entries) {
+    if (entry.expired) {
+      try {
+        localStorage.removeItem(entry.key);
+        const memKey = entry.key.slice(OSM_STORAGE_PREFIX.length);
+        MEMORY_CACHE.delete(memKey);
+        MEMORY_CACHE_SIZES.delete(memKey);
+        removedCount++;
+        freedBytes += entry.bytes;
+      } catch {
+        // Ignore storage deletion failures
+      }
+    } else {
+      valid.push(entry);
+    }
+  }
+
+  const keepLatest = options.keepLatest;
+  if (typeof keepLatest === 'number' && keepLatest >= 0 && valid.length > keepLatest) {
+    valid.sort((a, b) => b.storedAt - a.storedAt);
+    for (const entry of valid.slice(keepLatest)) {
+      try {
+        localStorage.removeItem(entry.key);
+        const memKey = entry.key.slice(OSM_STORAGE_PREFIX.length);
+        MEMORY_CACHE.delete(memKey);
+        MEMORY_CACHE_SIZES.delete(memKey);
+        removedCount++;
+        freedBytes += entry.bytes;
+      } catch {
+        // Ignore storage deletion failures
+      }
+    }
+  }
+
+  return { removedCount, freedBytes };
+}

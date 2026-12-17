@@ -1,5 +1,5 @@
-import { LANDMARKS } from '../data/landmarks';
-import { resolveTheme } from '../lib/theme';
+import { LANDMARKS } from '../data/landmarks.ts';
+import { resolveTheme } from '../lib/theme.ts';
 import type { ThemeSetting } from '../types/citylit';
 
 const DB_NAME = 'citylit-cache-v1';
@@ -93,6 +93,144 @@ export async function saveCachedThumbnails(
     } catch {
       db.close();
       resolve();
+    }
+  });
+}
+
+export interface ThumbnailCacheStats {
+  readonly bundleCount: number;
+  readonly staleBundleCount: number;
+  readonly thumbnailCount: number;
+  readonly estimatedBytes: number;
+  readonly themes: readonly string[];
+}
+
+function estimateBundleBytes(bundle: StoredThumbBundle | undefined): number {
+  if (!bundle?.items) return 0;
+  let total = 0;
+  for (const dataUrl of Object.values(bundle.items)) {
+    if (typeof dataUrl === 'string') total += dataUrl.length;
+  }
+  return total;
+}
+
+/** Measure cached 3D diorama thumbnail bundles stored per theme in IndexedDB. */
+export async function inspectThumbnailCache(): Promise<ThumbnailCacheStats> {
+  const db = await openThumbDb();
+  if (!db) {
+    return {
+      bundleCount: 0,
+      staleBundleCount: 0,
+      thumbnailCount: 0,
+      estimatedBytes: 0,
+      themes: [],
+    };
+  }
+  const sig = getLandmarkSignature();
+  return new Promise((resolve) => {
+    try {
+      const tx = db.transaction(STORE_NAME, 'readonly');
+      const store = tx.objectStore(STORE_NAME);
+      const req = store.openCursor();
+      let bundleCount = 0;
+      let staleBundleCount = 0;
+      let thumbnailCount = 0;
+      let estimatedBytes = 0;
+      const themes: string[] = [];
+
+      req.onsuccess = () => {
+        const cursor = req.result;
+        if (!cursor) {
+          db.close();
+          resolve({
+            bundleCount,
+            staleBundleCount,
+            thumbnailCount,
+            estimatedBytes,
+            themes,
+          });
+          return;
+        }
+        const keyStr = String(cursor.key);
+        const val = cursor.value as StoredThumbBundle | undefined;
+        bundleCount++;
+        if (keyStr.startsWith('thumbs:')) themes.push(keyStr.slice('thumbs:'.length));
+        if (!val || val.signature !== sig || !val.items) staleBundleCount++;
+        if (val?.items) thumbnailCount += Object.keys(val.items).length;
+        estimatedBytes += estimateBundleBytes(val);
+        cursor.continue();
+      };
+      req.onerror = () => {
+        db.close();
+        resolve({
+          bundleCount: 0,
+          staleBundleCount: 0,
+          thumbnailCount: 0,
+          estimatedBytes: 0,
+          themes: [],
+        });
+      };
+    } catch {
+      db.close();
+      resolve({
+        bundleCount: 0,
+        staleBundleCount: 0,
+        thumbnailCount: 0,
+        estimatedBytes: 0,
+        themes: [],
+      });
+    }
+  });
+}
+
+/** Prune outdated/non-active theme thumbnail sets or clear all cached 3D thumbnails. */
+export async function pruneThumbnailCache(
+  options: { keepTheme?: ThemeSetting; clearAll?: boolean } = {}
+): Promise<{ removedCount: number; freedBytes: number }> {
+  const db = await openThumbDb();
+  if (!db) return { removedCount: 0, freedBytes: 0 };
+  const sig = getLandmarkSignature();
+  const keepKey = options.keepTheme ? `thumbs:${resolveTheme(options.keepTheme)}` : null;
+
+  return new Promise((resolve) => {
+    try {
+      const tx = db.transaction(STORE_NAME, 'readwrite');
+      const store = tx.objectStore(STORE_NAME);
+      const req = store.openCursor();
+      let removedCount = 0;
+      let freedBytes = 0;
+
+      req.onsuccess = () => {
+        const cursor = req.result;
+        if (!cursor) return;
+        const keyStr = String(cursor.key);
+        const val = cursor.value as StoredThumbBundle | undefined;
+        const bytes = estimateBundleBytes(val);
+        const stale = !val || val.signature !== sig || !val.items;
+        const inactiveTheme = Boolean(keepKey && keyStr !== keepKey);
+        if (options.clearAll || stale || inactiveTheme) {
+          cursor.delete();
+          removedCount++;
+          freedBytes += bytes;
+        }
+        cursor.continue();
+      };
+
+      tx.oncomplete = () => {
+        db.close();
+        resolve({ removedCount, freedBytes });
+      };
+      tx.onerror = () => {
+        db.close();
+        resolve({ removedCount: 0, freedBytes: 0 });
+      };
+      tx.onabort = () => {
+        db.close();
+        resolve({ removedCount: 0, freedBytes: 0 });
+      };
+    } catch {
+      db.close();
+      resolve({ removedCount: 0, freedBytes: 0 });
     }
   });
 }
