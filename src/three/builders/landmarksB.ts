@@ -3199,20 +3199,40 @@ export function knysna(): THREE.Group {
   const sailboat = (col: string, sc: number) => {
     const b = new THREE.Group();
     b.add(boat(col, 0.85));
-    add(b, C(0.018, 0.022, 0.85, 6), MWood('#6f5a3c', 0.9), -0.02, 0.55, 0);
-    const sailMat = MT('#f4f1e6', 1, 0.7, 0, true);
+    const sparMat = MWood('#6f5a3c', 0.88);
+    // Main mast, crosstree spreaders, boom & masthead burgee
+    add(b, C(0.015, 0.022, 0.88, 7), sparMat, -0.02, 0.56, 0);
+    add(b, C(0.01, 0.012, 0.44, 6).rotateZ(Math.PI / 2), sparMat, -0.23, 0.23, 0);
+    add(b, C(0.005, 0.005, 0.16, 5).rotateX(Math.PI / 2), sparMat, -0.02, 0.68, 0);
+    add(
+      b,
+      new THREE.ConeGeometry(0.022, 0.06, 4).rotateZ(Math.PI / 2),
+      M(col, 0.65),
+      -0.05,
+      0.99,
+      0
+    );
+    const sailMat = MPlaster('#f4f1e6', 0.78);
+    const extrudeSail = (shape: THREE.Shape) =>
+      new THREE.ExtrudeGeometry(shape, {
+        depth: 0.008,
+        bevelEnabled: true,
+        bevelSize: 0.003,
+        bevelThickness: 0.003,
+        bevelSegments: 1,
+      }).translate(0, 0, -0.004);
     const main = new THREE.Shape();
-    main.moveTo(0, 0);
-    main.lineTo(0, 0.72);
-    main.lineTo(-0.42, 0.02);
+    main.moveTo(-0.02, 0.23);
+    main.lineTo(-0.02, 0.94);
+    main.lineTo(-0.43, 0.24);
     main.closePath();
-    add(b, new THREE.ShapeGeometry(main), sailMat, -0.02, 0.2, 0);
+    add(b, extrudeSail(main), sailMat);
     const jib = new THREE.Shape();
-    jib.moveTo(0, 0);
-    jib.lineTo(0, 0.5);
-    jib.lineTo(0.32, 0.03);
+    jib.moveTo(0.0, 0.22);
+    jib.lineTo(-0.02, 0.76);
+    jib.lineTo(0.32, 0.24);
     jib.closePath();
-    add(b, new THREE.ShapeGeometry(jib), sailMat, -0.02, 0.2, 0);
+    add(b, extrudeSail(jib), sailMat);
     b.scale.setScalar(sc);
     return b;
   };
@@ -3964,31 +3984,49 @@ export function hectorPieterson(): THREE.Group {
     frame: '#766b5f',
     glass: '#18252a',
   });
-  // A quiet, abstract memorial sculpture: an adult carries a child, replacing
-  // the old isolated bust/block silhouette with a more directional pose.
-  add(g, CB(2.8, 0.52, 0.36, 0.04), darkStone, -2.35, 0.42, 1.4);
-  const adultBody = add(g, new THREE.SphereGeometry(0.36, 16, 12), bronze, -2.35, 1.12, 1.4);
-  adultBody.scale.set(0.58, 1.2, 0.48);
-  add(g, new THREE.SphereGeometry(0.2, 14, 10), bronze, -2.23, 1.67, 1.4).scale.set(
-    0.86,
+  // Iconic Sam Nzima photograph bronze sculptural trio: Mbuyisa Makhubo carrying Hector,
+  // with Antoinette Sithole striding beside on the stepped granite plinth.
+  add(g, CB(2.8, 0.52, 0.44, 0.04), darkStone, -2.35, 0.42, 1.4);
+  const adultBody = add(g, C(0.14, 0.16, 0.68, 10), bronze, -2.35, 1.18, 1.4);
+  adultBody.rotation.z = -0.14;
+  add(g, new THREE.SphereGeometry(0.16, 12, 10), bronze, -2.23, 1.66, 1.4).scale.set(
+    0.88,
     1.05,
-    0.82
+    0.85
   );
-  const carriedChild = add(g, new THREE.SphereGeometry(0.3, 16, 12), bronze, -1.94, 1.45, 1.4);
-  carriedChild.scale.set(1.25, 0.48, 0.54);
-  carriedChild.rotation.z = -0.12;
-  add(g, new THREE.SphereGeometry(0.15, 12, 9), bronze, -1.66, 1.48, 1.4);
+  // Cradling forearms supporting Hector
+  for (const s of [-1, 1]) {
+    const armCurve = new THREE.CatmullRomCurve3([
+      new THREE.Vector3(-2.3, 1.38, 1.4 + s * 0.16),
+      new THREE.Vector3(-2.1, 1.28, 1.4 + s * 0.17),
+      new THREE.Vector3(-1.92, 1.34, 1.4 + s * 0.12),
+    ]);
+    add(g, new THREE.TubeGeometry(armCurve, 6, 0.042, 6), bronze);
+  }
+  const carriedChild = add(g, C(0.095, 0.115, 0.64, 10), bronze, -1.94, 1.46, 1.4);
+  carriedChild.rotation.z = Math.PI / 2 - 0.14;
+  add(g, new THREE.SphereGeometry(0.12, 10, 8), bronze, -1.62, 1.51, 1.4);
   for (const side of [-1, 1]) {
     const leg = add(
       g,
-      C(0.075, 0.1, 0.46, 8),
+      C(0.068, 0.092, 0.48, 8),
       bronze,
-      -2.52 + side * 0.08,
-      0.73,
+      -2.48 + side * 0.1,
+      0.74,
       1.4 + side * 0.05
     );
-    leg.rotation.z = side * 0.12;
+    leg.rotation.z = side * 0.22;
   }
+  // Antoinette Sithole running beside in pleated uniform with raised hand
+  add(g, C(0.08, 0.16, 0.44, 10), bronze, -1.55, 1.0, 1.52);
+  add(g, C(0.085, 0.095, 0.26, 8), bronze, -1.53, 1.34, 1.52);
+  add(g, new THREE.SphereGeometry(0.095, 10, 8), bronze, -1.52, 1.54, 1.52);
+  const sisterArm = new THREE.CatmullRomCurve3([
+    new THREE.Vector3(-1.53, 1.38, 1.58),
+    new THREE.Vector3(-1.42, 1.46, 1.62),
+    new THREE.Vector3(-1.35, 1.56, 1.6),
+  ]);
+  add(g, new THREE.TubeGeometry(sisterArm, 6, 0.032, 5), bronze);
   add(g, CB(4.0, 0.82, 0.14, 0.025), pale, 2.55, 0.52, 2.45);
   return g;
 }

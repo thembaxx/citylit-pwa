@@ -2426,10 +2426,10 @@ export function bird(): THREE.Group {
       [0, 0.042],
     ];
     const tipPts: [number, number][] = [
-      [0.168, -0.014],
-      [0.242, 0.008],
-      [0.215, 0.036],
-      [0.16, 0.032],
+      [0.176, -0.012],
+      [0.246, 0.008],
+      [0.218, 0.036],
+      [0.166, 0.032],
     ];
     birdWingLGeo = cacheGeo('bird_wing_l', makeExtrudedWingGeo(wingPts));
     birdWingRGeo = cacheGeo(
@@ -3132,14 +3132,7 @@ export function halfmensTree(
   const ribGeo = C(0.011, 0.019, 0.94, 5);
   for (let r = 0; r < 6; r++) {
     const a = (r / 6) * Math.PI * 2;
-    const rib = add(
-      hm,
-      ribGeo,
-      spineRib,
-      Math.cos(a) * 0.072,
-      0.52,
-      -0.09 + Math.sin(a) * 0.072
-    );
+    const rib = add(hm, ribGeo, spineRib, Math.cos(a) * 0.072, 0.52, -0.09 + Math.sin(a) * 0.072);
     rib.rotation.x = -0.26;
   }
   const leafGeo = coneGeo(0.036, 0.17, 5);

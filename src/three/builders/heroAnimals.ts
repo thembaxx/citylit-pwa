@@ -353,7 +353,10 @@ export function buildHeroElephant(
     [-0.19, 0.105, false, 2],
     [-0.19, -0.105, false, 3],
   ];
-  const padGeo = sharedCyl(0.066, 0.072, 0.05, 10);
+  const padGeo = cachedHeroGeo(
+    'el_footpad',
+    () => new THREE.CylinderGeometry(0.066, 0.072, 0.05, 10)
+  );
   for (const [lx, lz, isFront, phaseIdx] of legSpecs) {
     const hipY = 0.34;
     const hip = new THREE.Group();
@@ -1270,11 +1273,14 @@ export function buildHeroVulture(
   const ruffBlob = sharedSphere(0.054, 7, 6);
   for (let i = 0; i < 6; i++) {
     const a = (i / 6) * Math.PI * 2;
-    addMesh(vu, ruffBlob, ruffMat, 0.115 + Math.cos(a) * 0.042, 0.425, Math.sin(a) * 0.048).scale.set(
-      0.85,
-      0.7,
-      0.85
-    );
+    addMesh(
+      vu,
+      ruffBlob,
+      ruffMat,
+      0.115 + Math.cos(a) * 0.042,
+      0.425,
+      Math.sin(a) * 0.048
+    ).scale.set(0.85, 0.7, 0.85);
   }
   makeTube(
     vu,

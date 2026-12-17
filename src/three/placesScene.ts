@@ -14,7 +14,7 @@ import {
   createSliceSharedAssets,
   type BuiltPlaceSlice,
 } from './placesSliceBuilders';
-import { getSoftTexture, WU } from './shaders';
+import { getBrushedNormalTexture, getBrushedRoughnessTexture, getSoftTexture, WU } from './shaders';
 import { createDissolveDustRig } from './engine/dissolveDust';
 import { HIGHLIGHT_COLORS, HIGHLIGHT_FOCUS } from '../lib/placeEditorial';
 import type { OsmPlaceData } from '../services/osmService';
@@ -149,46 +149,80 @@ export function createPlacesScene(
   shadowDisc.userData.cannotReceiveAO = true;
   cartoGroup.add(shadowDisc);
 
-  // Subtle museum brass compass dial & cardinal azimuth ticks framing the geological slice
+  // Sculpted chamfered brushed-brass compass bezel, cardinal pointers & specimen scale bar
+  const makeBrassBevelRing = (rIn: number, rOut: number, depth = 0.007, curveSegments = 48) => {
+    const shape = new THREE.Shape();
+    shape.absarc(0, 0, rOut, 0, Math.PI * 2, false);
+    const hole = new THREE.Path();
+    hole.absarc(0, 0, rIn, 0, Math.PI * 2, true);
+    shape.holes.push(hole);
+    const geo = new THREE.ExtrudeGeometry(shape, {
+      depth,
+      bevelEnabled: true,
+      bevelSize: 0.0025,
+      bevelThickness: 0.002,
+      bevelSegments: 1,
+      curveSegments,
+    });
+    geo.rotateX(-Math.PI / 2);
+    return geo.toNonIndexed();
+  };
   const compassParts: THREE.BufferGeometry[] = [];
-  const outerRing = new THREE.RingGeometry(2.14, 2.172, 64);
-  outerRing.rotateX(-Math.PI / 2);
-  compassParts.push(outerRing);
-  const innerRing = new THREE.RingGeometry(1.94, 1.954, 64);
-  innerRing.rotateX(-Math.PI / 2);
-  compassParts.push(innerRing);
+  compassParts.push(makeBrassBevelRing(2.138, 2.174, 0.007, 56));
+  compassParts.push(makeBrassBevelRing(1.938, 1.956, 0.005, 56));
   for (let t = 0; t < 8; t++) {
     const angle = (t / 8) * Math.PI * 2;
     const isCardinal = t % 2 === 0;
-    const tick = new THREE.PlaneGeometry(isCardinal ? 0.022 : 0.012, isCardinal ? 0.14 : 0.08);
-    tick.rotateX(-Math.PI / 2);
+    const tick = new THREE.BoxGeometry(
+      isCardinal ? 0.024 : 0.013,
+      isCardinal ? 0.009 : 0.006,
+      isCardinal ? 0.145 : 0.082
+    );
+    tick.translate(0, 0.004, 0);
     tick.rotateY(-angle);
     tick.translate(Math.sin(angle) * 2.16, 0, Math.cos(angle) * 2.16);
-    compassParts.push(tick);
+    compassParts.push(tick.toNonIndexed());
   }
-  const northChevron = new THREE.RingGeometry(0.001, 0.068, 3);
+  // North cardinal bevelled diamond pointer
+  const northShape = new THREE.Shape();
+  northShape.moveTo(0, 0.095);
+  northShape.lineTo(0.052, 0);
+  northShape.lineTo(0, -0.045);
+  northShape.lineTo(-0.052, 0);
+  northShape.closePath();
+  const northChevron = new THREE.ExtrudeGeometry(northShape, {
+    depth: 0.008,
+    bevelEnabled: true,
+    bevelSize: 0.0025,
+    bevelThickness: 0.0025,
+    bevelSegments: 1,
+  });
   northChevron.rotateX(-Math.PI / 2);
-  northChevron.rotateY(-Math.PI / 6);
-  northChevron.translate(0, 0, -2.29);
-  compassParts.push(northChevron);
-  // Subtle front museum specimen scale bar & graduated ticks just clear of the slice edge
-  const scaleRail = new THREE.PlaneGeometry(3.0, 0.012);
-  scaleRail.rotateX(-Math.PI / 2);
-  scaleRail.translate(0, 0, 1.72);
-  compassParts.push(scaleRail);
+  northChevron.translate(0, 0.001, -2.29);
+  compassParts.push(northChevron.toNonIndexed());
+
+  // Raised 3D museum specimen scale bar & graduated brass ticks
+  const scaleRail = new THREE.BoxGeometry(3.0, 0.006, 0.014);
+  scaleRail.translate(0, 0.003, 1.72);
+  compassParts.push(scaleRail.toNonIndexed());
   for (let s = -3; s <= 3; s++) {
-    const sTick = new THREE.PlaneGeometry(0.014, s === 0 ? 0.075 : 0.048);
-    sTick.rotateX(-Math.PI / 2);
-    sTick.translate(s * 0.5, 0, 1.72);
-    compassParts.push(sTick);
+    const sTick = new THREE.BoxGeometry(0.015, 0.008, s === 0 ? 0.08 : 0.05);
+    sTick.translate(s * 0.5, 0.004, 1.72);
+    compassParts.push(sTick.toNonIndexed());
   }
   const compassGeo = mergeGeometries(compassParts, false);
   compassParts.forEach((g) => g.dispose());
-  const compassMat = new THREE.MeshBasicMaterial({
-    color: '#e8b04a',
+  const brushedNorm = getBrushedNormalTexture();
+  const compassMat = new THREE.MeshPhysicalMaterial({
+    color: '#dba94e',
+    roughness: 0.34,
+    metalness: 0.85,
+    roughnessMap: getBrushedRoughnessTexture(),
+    ...(brushedNorm ? { normalMap: brushedNorm, normalScale: new THREE.Vector2(0.32, 0.32) } : {}),
+    clearcoat: 0.25,
+    clearcoatRoughness: 0.35,
     transparent: true,
-    opacity: 0.36,
-    side: THREE.DoubleSide,
+    opacity: 0.68,
     depthWrite: false,
   });
   const compassMesh = new THREE.Mesh(compassGeo, compassMat);

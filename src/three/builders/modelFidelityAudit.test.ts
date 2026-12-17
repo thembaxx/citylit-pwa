@@ -129,6 +129,21 @@ test('upgraded props, creatures, vehicles, tunnels, and places architecture buil
       gondola: (col: string) => THREE.Group;
       train: (col: string) => THREE.Group;
       boat: (col: string, sc?: number) => THREE.Group;
+      lampPost: (g: THREE.Object3D, x: number, y: number, z: number, h?: number) => void;
+      rondavel: (g: THREE.Object3D, x: number, z: number, y?: number) => THREE.Group;
+      bird: () => THREE.Group;
+      protea: (g: THREE.Object3D, x: number, y: number, z: number, sc?: number) => void;
+      quiverTree: (g: THREE.Object3D, x: number, y: number, z: number, sc?: number) => void;
+      halfmensTree: (g: THREE.Object3D, x: number, y: number, z: number, sc?: number) => void;
+      person: (
+        g: THREE.Object3D,
+        x: number,
+        y: number,
+        z: number,
+        col?: string,
+        sc?: number,
+        pose?: number
+      ) => THREE.Group;
     };
     const roadKit = (await vite.ssrLoadModule('/src/three/builders/roadKit.ts')) as {
       addTunnelPortal: (g: THREE.Object3D, pt: THREE.Vector3, tan: THREE.Vector3) => THREE.Group;
@@ -140,8 +155,30 @@ test('upgraded props, creatures, vehicles, tunnels, and places architecture buil
       ) => THREE.Group;
     };
     const speciesMod = (await vite.ssrLoadModule('/src/three/creatures/species.ts')) as {
+      SPECIES_IDS: readonly (
+        | 'gull'
+        | 'gemsbok'
+        | 'meerkat'
+        | 'bat'
+        | 'penguin'
+        | 'fish'
+        | 'dolphin'
+        | 'whale'
+        | 'vulture'
+        | 'butterfly'
+      )[];
       getSpeciesBuild: (
-        id: 'gull' | 'gemsbok' | 'meerkat' | 'bat',
+        id:
+          | 'gull'
+          | 'gemsbok'
+          | 'meerkat'
+          | 'bat'
+          | 'penguin'
+          | 'fish'
+          | 'dolphin'
+          | 'whale'
+          | 'vulture'
+          | 'butterfly',
         lod?: 0 | 1
       ) => {
         body: THREE.BufferGeometry;
@@ -150,6 +187,19 @@ test('upgraded props, creatures, vehicles, tunnels, and places architecture buil
         height: number;
         length: number;
       };
+    };
+    const heroAnimals = (await vite.ssrLoadModule('/src/three/builders/heroAnimals.ts')) as {
+      buildHeroElephant: (g: THREE.Object3D, x: number, y: number, z: number) => THREE.Group;
+      buildHeroFlamingo: (g: THREE.Object3D, x: number, y: number, z: number) => THREE.Group;
+      buildHeroSeabird: (g: THREE.Object3D, x: number, y: number, z: number) => THREE.Group;
+      buildHeroSugarbird: (g: THREE.Object3D, x: number, y: number, z: number) => THREE.Group;
+      buildHeroVulture: (g: THREE.Object3D, x: number, y: number, z: number) => THREE.Group;
+      buildHeroDassie: (g: THREE.Object3D, x: number, y: number, z: number) => THREE.Group;
+    };
+    const quadrupedMod = (await vite.ssrLoadModule('/src/three/builders/quadruped.ts')) as {
+      buildQuadruped: (
+        species: 'generic' | 'gemsbok' | 'impala' | 'kudu' | 'zebra' | 'buffalo'
+      ) => { group: THREE.Group };
     };
     const placesKit = (await vite.ssrLoadModule('/src/three/placesDioramaKit.ts')) as {
       buildDetailedHouse: (kit: unknown, opts: unknown) => THREE.Group;
@@ -216,6 +266,24 @@ test('upgraded props, creatures, vehicles, tunnels, and places architecture buil
       shelterHolder
     );
 
+    // 1b. Upgraded architectural, botanical, bird, and person primitives
+    const primHolder = new THREE.Group();
+    primitives.lampPost(primHolder, 4, 0, 0);
+    primitives.rondavel(primHolder, 6, 0, 0);
+    const birdObj = primitives.bird();
+    birdObj.position.set(8, 0.5, 0);
+    primHolder.add(birdObj);
+    primitives.protea(primHolder, 10, 0, 0);
+    primitives.quiverTree(primHolder, 12, 0, 0);
+    primitives.halfmensTree(primHolder, 14, 0, 0);
+    primitives.person(primHolder, 16, 0, 0, '#446688', 1, 1);
+    primitives.person(primHolder, 17, 0, 0, '#884466', 1, 4);
+    assert.ok(
+      meshCountAndTriangles(birdObj).triangles >= 40,
+      'bird should use cambered sculpted wings'
+    );
+    scene.add(primHolder);
+
     // 2. Vehicles, trains, gondolas, boats, tunnel portal
     const gondolaObj = primitives.gondola('#d04e3b');
     assert.ok(
@@ -240,8 +308,9 @@ test('upgraded props, creatures, vehicles, tunnels, and places architecture buil
     );
     scene.add(tunnelRoot);
 
-    // 3. Upgraded wildlife species builds
-    for (const sp of ['gull', 'gemsbok', 'meerkat', 'bat'] as const) {
+    // 3. All 10 ambient wildlife species builds
+    assert.equal(speciesMod.SPECIES_IDS.length, 10, 'expected all 10 ambient wildlife species');
+    for (const sp of speciesMod.SPECIES_IDS) {
       const built = speciesMod.getSpeciesBuild(sp, 0);
       assert.ok(built.body.attributes.position.count > 100, `${sp} mesh too sparse`);
       assert.ok(built.triangles >= 120, `${sp} should compose detailed triangles`);
@@ -253,6 +322,39 @@ test('upgraded props, creatures, vehicles, tunnels, and places architecture buil
         );
       }
     }
+
+    // 3b. Upgraded hero animals & quadruped rigs + ground contact verification
+    const heroRoot = new THREE.Group();
+    const heroBuilders = [
+      ['elephant', heroAnimals.buildHeroElephant(heroRoot, -6, 0, -4)],
+      ['flamingo', heroAnimals.buildHeroFlamingo(heroRoot, -4, 0, -4)],
+      ['seabird', heroAnimals.buildHeroSeabird(heroRoot, -2, 0, -4)],
+      ['sugarbird', heroAnimals.buildHeroSugarbird(heroRoot, 0, 0, -4)],
+      ['vulture', heroAnimals.buildHeroVulture(heroRoot, 2, 0, -4)],
+      ['dassie', heroAnimals.buildHeroDassie(heroRoot, 4, 0, -4)],
+    ] as const;
+    for (const [label, animalGroup] of heroBuilders) {
+      animalGroup.updateMatrixWorld(true);
+      const box = new THREE.Box3().setFromObject(animalGroup);
+      assert.ok(
+        box.min.y >= -0.02 && box.min.y <= 0.02,
+        `hero ${label} should sit flush on y=0 (got min.y=${box.min.y.toFixed(4)})`
+      );
+      assert.ok(
+        meshCountAndTriangles(animalGroup).triangles >= 150,
+        `hero ${label} should have high sculpted fidelity`
+      );
+    }
+    const gemsbokRig = quadrupedMod.buildQuadruped('gemsbok').group;
+    gemsbokRig.position.set(6, 0, -4);
+    gemsbokRig.updateMatrixWorld(true);
+    const quadBox = new THREE.Box3().setFromObject(gemsbokRig);
+    assert.ok(
+      quadBox.min.y >= -0.02 && quadBox.min.y <= 0.02,
+      `quadruped gemsbok should sit flush on y=0 (got min.y=${quadBox.min.y.toFixed(4)})`
+    );
+    heroRoot.add(gemsbokRig);
+    scene.add(heroRoot);
 
     // 4. Places diorama architecture & nature kit
     const matA = new THREE.MeshStandardMaterial({ color: '#d8d0c2' });

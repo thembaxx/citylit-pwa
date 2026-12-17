@@ -759,13 +759,29 @@ export function union(): THREE.Group {
     add(g, new THREE.TubeGeometry(armCurve, 8, 0.042, 6), bz);
   }
 
-  // Sandstone lions flanking the ceremonial stair — Herbert Baker's garden statuary.
-  // Three silhouette meshes each; the plinth/body/head read at diorama scale.
+  // Sculpted sandstone lions flanking the ceremonial stair — Herbert Baker's garden statuary.
   [-1, 1].forEach((side) => {
-    const lx = side * 1.15;
-    add(g, CB(0.34, 0.22, 0.34, 0.02), dk, lx, 0.11, 1.6);
-    add(g, C(0.16, 0.16, 0.26, 10), st, lx, 0.38, 1.6);
-    add(g, new THREE.SphereGeometry(0.12, 12, 8), st, lx, 0.55, 1.48);
+    const lion = new THREE.Group();
+    lion.position.set(side * 1.15, 0, 1.6);
+    add(lion, CB(0.38, 0.14, 0.44, 0.02), dk, 0, 0.07, 0);
+    add(lion, CB(0.32, 0.1, 0.38, 0.018), dk, 0, 0.19, 0);
+    // Couched sandstone torso, chest, sculpted mane collar, muzzle & extended forepaws
+    const torso = add(lion, C(0.115, 0.125, 0.3, 10), st, 0, 0.33, 0.04);
+    torso.rotation.x = Math.PI / 2;
+    add(lion, new THREE.SphereGeometry(0.138, 12, 9), st, 0, 0.4, -0.09);
+    add(lion, new THREE.SphereGeometry(0.105, 12, 8), st, 0, 0.48, -0.14);
+    add(lion, CB(0.085, 0.075, 0.09, 0.018), st, 0, 0.455, -0.22);
+    for (const ps of [-1, 1]) {
+      add(lion, CB(0.065, 0.055, 0.16, 0.014), st, ps * 0.068, 0.265, -0.15);
+    }
+    const tailCurve = new THREE.CatmullRomCurve3([
+      new THREE.Vector3(0, 0.34, 0.18),
+      new THREE.Vector3(side * 0.08, 0.28, 0.22),
+      new THREE.Vector3(side * 0.11, 0.26, 0.14),
+    ]);
+    add(lion, new THREE.TubeGeometry(tailCurve, 6, 0.02, 5), st);
+    mergeByMaterial(lion);
+    g.add(lion);
   });
 
   // Garden Victorian streetlamps, Mandela statue uplights + promenade bollards
@@ -1808,10 +1824,25 @@ export function voortrekker(): THREE.Group {
   );
   oculusShaft.renderOrder = 3;
 
-  // Anton van Wouw bronze mother-and-child pedestal
-  add(g, CB(0.55, 0.6, 0.55, 0.03), dk, 0, 0.9, 3.4);
-  add(g, C(0.1, 0.14, 0.8, 8), bz, 0, 1.6, 3.4);
-  add(g, new THREE.SphereGeometry(0.12, 10, 8), bz, 0, 2.1, 3.4);
+  // Anton van Wouw bronze mother-and-child pedestal & flanking children
+  const statue = new THREE.Group();
+  statue.position.set(0, 0, 3.4);
+  add(statue, CB(0.68, 0.14, 0.68, 0.025), dk, 0, 0.67, 0);
+  add(statue, CB(0.56, 0.52, 0.56, 0.03), dk, 0, 0.99, 0);
+  add(statue, CB(0.32, 0.16, 0.04, 0.008), bz, 0, 1.02, 0.29);
+  // Draped Voortrekker mother figure with kappie bonnet
+  add(statue, C(0.11, 0.21, 0.46, 10), bz, 0, 1.48, 0);
+  add(statue, C(0.1, 0.115, 0.28, 10), bz, 0, 1.84, 0);
+  add(statue, new THREE.SphereGeometry(0.115, 10, 8), bz, 0, 1.98, 0).scale.set(1.2, 0.62, 0.85);
+  add(statue, new THREE.SphereGeometry(0.088, 10, 8), bz, 0, 2.1, 0);
+  add(statue, CB(0.14, 0.14, 0.16, 0.03), bz, 0, 2.12, -0.015);
+  // Flanking Voortrekker children clutching skirt pleats
+  for (const s of [-1, 1]) {
+    add(statue, C(0.055, 0.085, 0.36, 8), bz, s * 0.15, 1.43, s * 0.04);
+    add(statue, new THREE.SphereGeometry(0.058, 8, 6), bz, s * 0.15, 1.66, s * 0.04);
+  }
+  mergeByMaterial(statue);
+  g.add(statue);
 
   // Ring of ox-wagons with canvas tilts & paired wooden wheels
   const wagonT: InstanceTransform[] = [];

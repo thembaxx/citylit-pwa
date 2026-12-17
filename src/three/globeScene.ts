@@ -432,14 +432,22 @@ export function createGlobeScene(
   });
   fitLabels();
 
-  // Multi-part damped landmark pins (orb + stem + tangent surface halo ring)
+  // Multi-part damped landmark pins (faceted crystal orb + tapered stem + brass ferrule + halo)
   const visitTintColor = new THREE.Color('#7dffb0');
   const zAxis = new THREE.Vector3(0, 0, 1);
   const pinNormalTmp = new THREE.Vector3();
-  const pinGeo = new THREE.SphereGeometry(0.022, 10, 8);
-  const pinHaloGeo = new THREE.RingGeometry(0.028, 0.044, 20);
-  const pinStemGeo = new THREE.CylinderGeometry(0.004, 0.004, 0.036, 6);
+  const pinGeo = new THREE.OctahedronGeometry(0.025, 1);
+  const pinHaloGeo = new THREE.RingGeometry(0.028, 0.045, 22);
+  const pinStemGeo = new THREE.CylinderGeometry(0.0045, 0.0055, 0.036, 7);
   pinStemGeo.rotateX(Math.PI / 2);
+  const pinFerruleGeo = new THREE.CylinderGeometry(0.009, 0.013, 0.01, 8);
+  pinFerruleGeo.rotateX(Math.PI / 2);
+  const pinFerruleMat = new THREE.MeshBasicMaterial({
+    color: '#e8c474',
+    transparent: true,
+    opacity: 0.72,
+    depthWrite: false,
+  });
   const pinSuppressed: boolean[] = new Array(LANDMARKS.length).fill(false);
   const pinScales = new Float32Array(LANDMARKS.length).fill(1);
   const pinHalos: THREE.Mesh[] = [];
@@ -470,6 +478,11 @@ export function createGlobeScene(
     halo.quaternion.setFromUnitVectors(zAxis, pinNormalTmp);
     group.add(halo);
     pinHalos.push(halo);
+
+    const ferrule = new THREE.Mesh(pinFerruleGeo, pinFerruleMat);
+    ferrule.position.copy(pinNormalTmp).multiplyScalar(GLOBE_RADIUS + 0.022);
+    ferrule.quaternion.setFromUnitVectors(zAxis, pinNormalTmp);
+    group.add(ferrule);
 
     const stem = new THREE.Mesh(
       pinStemGeo,
