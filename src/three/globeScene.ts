@@ -19,6 +19,8 @@ import {
   slerpDirectionInto,
   smootherstep,
 } from '../lib/globeMath';
+import type { RadarEchoCell } from '../lib/precipitationRadar';
+import { sampleRouteFlythrough } from '../lib/routeFlythrough';
 import { getSoftTexture } from './shaders';
 import type { QualityIndex } from '../types/citylit';
 
@@ -53,6 +55,21 @@ export interface GlobeController {
   refreshPinColors: (visited: Set<number>) => void;
   setActiveProvince: (provinceName: string) => void;
   setActiveRoute: (stopIndices: readonly number[] | null, colorHex?: string) => void;
+  setStormFrontsVisible: (visible: boolean) => void;
+  updateStormRadar: (cells: readonly RadarEchoCell[]) => void;
+  startRouteFlythrough: (stopIndices: readonly number[]) => void;
+  setRouteFlythroughPlaying: (playing: boolean) => void;
+  seekRouteFlythrough: (progress01: number) => void;
+  stopRouteFlythrough: () => void;
+  getRouteFlythroughState: () => {
+    active: boolean;
+    playing: boolean;
+    progress01: number;
+    activeStopIndex: number;
+    distanceKm: number;
+    totalKm: number;
+    elevationM: number;
+  };
   update: (
     dt: number,
     elapsed: number,
@@ -630,6 +647,123 @@ export function createGlobeScene(
     }
   };
 
+  // 3D Storm Fronts overlay synced with South African radar echoes
+  const stormGroup = new THREE.Group();
+  stormGroup.visible = false;
+  group.add(stormGroup);
+  interface StormNode {
+    cellGroup: THREE.Group;
+    puff: THREE.Mesh;
+    plumeMat: THREE.MeshBasicMaterial;
+    puffMat: THREE.MeshBasicMaterial;
+    flashMesh: THREE.Mesh;
+    flashMat: THREE.MeshBasicMaterial;
+    phase: number;
+    isStorm: boolean;
+  }
+  const stormNodes: StormNode[] = [];
+  const stormPuffGeo = new THREE.SphereGeometry(0.11, 10, 8);
+  const stormPlumeGeo = new THREE.CylinderGeometry(0.06, 0.14, 0.16, 12, 1, true);
+  stormPlumeGeo.rotateX(Math.PI / 2);
+  const stormFlashGeo = new THREE.RingGeometry(0.05, 0.095, 16);
+
+  const clearStormVisuals = () => {
+    stormNodes.length = 0;
+    while (stormGroup.children.length > 0) {
+      const child = stormGroup.children[0];
+      stormGroup.remove(child);
+    }
+  };
+
+  const setStormFrontsVisible = (visible: boolean) => {
+    stormGroup.visible = visible;
+  };
+
+  const updateStormRadar = (cells: readonly RadarEchoCell[]) => {
+    clearStormVisuals();
+    const cellUp = new THREE.Vector3();
+    for (let i = 0; i < cells.length; i++) {
+      const c = cells[i];
+      if (c.mmPerHour < 0.15 && c.cloudCover < 65) continue;
+      const intensity = THREE.MathUtils.clamp(c.mmPerHour / 10, 0.15, 1.3);
+      const isStorm = c.band === 'storm' || c.band === 'heavy';
+      const cellGroup = new THREE.Group();
+      const surfPos = latLonToVec3(c.lat, c.lon, GLOBE_RADIUS + 0.11);
+      cellUp.copy(surfPos).normalize();
+      cellGroup.position.copy(surfPos);
+      cellGroup.quaternion.setFromUnitVectors(zAxis, cellUp);
+
+      const puffMat = new THREE.MeshBasicMaterial({
+        color: isStorm ? '#9db4d8' : '#dde8f5',
+        transparent: true,
+        opacity: c.mmPerHour >= 0.2 ? 0.58 : 0.34,
+        depthWrite: false,
+      });
+      const puff = new THREE.Mesh(stormPuffGeo, puffMat);
+      puff.scale.set(0.8 + intensity * 1.15, 0.72 + intensity * 0.9, 0.42 + intensity * 0.35);
+      puff.position.z = 0.05;
+      cellGroup.add(puff);
+
+      const plumeMat = new THREE.MeshBasicMaterial({
+        color: c.color,
+        transparent: true,
+        opacity: c.mmPerHour >= 0.2 ? 0.46 : 0.14,
+        side: THREE.DoubleSide,
+        depthWrite: false,
+      });
+      const plume = new THREE.Mesh(stormPlumeGeo, plumeMat);
+      plume.scale.set(0.8 + intensity * 0.85, 0.8 + intensity * 0.85, 0.9);
+      plume.position.z = -0.02;
+      cellGroup.add(plume);
+
+      const flashMat = new THREE.MeshBasicMaterial({
+        color: '#ffe28a',
+        transparent: true,
+        opacity: 0,
+        side: THREE.DoubleSide,
+        depthWrite: false,
+        blending: THREE.AdditiveBlending,
+      });
+      const flashMesh = new THREE.Mesh(stormFlashGeo, flashMat);
+      flashMesh.position.z = -0.05;
+      flashMesh.scale.setScalar(0.9 + intensity * 0.65);
+      cellGroup.add(flashMesh);
+
+      stormGroup.add(cellGroup);
+      stormNodes.push({
+        cellGroup,
+        puff,
+        plumeMat,
+        puffMat,
+        flashMesh,
+        flashMat,
+        phase: i * 1.37,
+        isStorm,
+      });
+    }
+  };
+
+  // Scenic flythrough beacon
+  const flyBeaconMat = new THREE.MeshBasicMaterial({
+    color: '#fff4c8',
+    transparent: true,
+    opacity: 0.95,
+  });
+  const flyBeaconRingMat = new THREE.MeshBasicMaterial({
+    color: '#38d399',
+    transparent: true,
+    opacity: 0.75,
+    side: THREE.DoubleSide,
+    depthWrite: false,
+  });
+  const flyBeaconGroup = new THREE.Group();
+  flyBeaconGroup.visible = false;
+  flyBeaconGroup.add(
+    new THREE.Mesh(new THREE.SphereGeometry(0.048, 12, 10), flyBeaconMat),
+    new THREE.Mesh(new THREE.RingGeometry(0.075, 0.11, 24), flyBeaconRingMat)
+  );
+  group.add(flyBeaconGroup);
+
   const setActiveProvince = (provinceName: string) => {
     const idx =
       provinceName === 'All' ? -1 : GLOBE_PROVINCES.findIndex((p) => p.name === provinceName);
@@ -664,6 +798,76 @@ export function createGlobeScene(
   let reveal = 0;
   let idleTime = 0;
 
+  let flythroughStops: readonly number[] = [];
+  let flythroughActive = false;
+  let flythroughPlaying = false;
+  let flythroughProgress = 0;
+  let flythroughActiveStop = 0;
+  let flythroughDistKm = 0;
+  let flythroughTotalKm = 0;
+  let flythroughElevM = 0;
+  const flyCamGoalTmp = new THREE.Vector3();
+
+  const applyFlythroughPose = (snap: boolean) => {
+    if (flythroughStops.length === 0) return;
+    const sample = sampleRouteFlythrough(flythroughStops, flythroughProgress);
+    flythroughActiveStop = sample.activeStopIndex;
+    flythroughDistKm = sample.distanceKm;
+    flythroughTotalKm = sample.totalKm;
+    flythroughElevM = sample.elevationM;
+
+    const beaconPos = latLonToVec3(sample.lat, sample.lon, GLOBE_RADIUS + 0.065);
+    flyBeaconGroup.position.copy(beaconPos);
+    flyBeaconGroup.quaternion.setFromUnitVectors(zAxis, beaconPos.clone().normalize());
+
+    const altZoom = THREE.MathUtils.clamp(6.85 + (sample.elevationM / 3000) * 0.55, 6.7, 7.6);
+    flyCamGoalTmp.copy(latLonToVec3(sample.lat, sample.lon, altZoom));
+    if (snap) {
+      camera.position.copy(flyCamGoalTmp);
+    } else {
+      camera.position.lerp(flyCamGoalTmp, 0.14);
+    }
+  };
+
+  const startRouteFlythrough = (stopIndices: readonly number[]) => {
+    if (stopIndices.length < 2) return;
+    flyGoal = null;
+    zoomTarget = null;
+    flythroughStops = stopIndices;
+    flythroughActive = true;
+    flythroughPlaying = true;
+    flythroughProgress = 0;
+    flyBeaconGroup.visible = true;
+    applyFlythroughPose(false);
+  };
+
+  const setRouteFlythroughPlaying = (playing: boolean) => {
+    if (!flythroughActive) return;
+    flythroughPlaying = playing;
+  };
+
+  const seekRouteFlythrough = (progress01: number) => {
+    if (!flythroughActive) return;
+    flythroughProgress = THREE.MathUtils.clamp(progress01, 0, 1);
+    applyFlythroughPose(true);
+  };
+
+  const stopRouteFlythrough = () => {
+    flythroughActive = false;
+    flythroughPlaying = false;
+    flyBeaconGroup.visible = false;
+  };
+
+  const getRouteFlythroughState = () => ({
+    active: flythroughActive,
+    playing: flythroughPlaying,
+    progress01: flythroughProgress,
+    activeStopIndex: flythroughActiveStop,
+    distanceKm: flythroughDistKm,
+    totalKm: flythroughTotalKm,
+    elevationM: flythroughElevM,
+  });
+
   const setFlightFov = (fov: number) => {
     if (Math.abs(fov - appliedFov) > 1e-3) {
       appliedFov = fov;
@@ -682,6 +886,7 @@ export function createGlobeScene(
 
   const cancelFly = () => {
     resetFlightVectors();
+    stopRouteFlythrough();
     zoomTarget = null;
     idleTime = 0;
   };
@@ -768,7 +973,18 @@ export function createGlobeScene(
     group.scale.setScalar(0.94 + 0.06 * smootherstep(reveal));
     if (!controller.isOpen && reveal === 0) return;
 
-    if (flyGoal) {
+    if (flythroughActive) {
+      if (flythroughPlaying && motionScale > 0) {
+        flythroughProgress += (Math.max(0, dt) / 22) * motionScale;
+        if (flythroughProgress >= 1) {
+          flythroughProgress = 1;
+          flythroughPlaying = false;
+        }
+      }
+      applyFlythroughPose(motionScale === 0);
+      flyBeaconGroup.children[1].scale.setScalar(1 + 0.18 * Math.sin(elapsed * 4.5));
+      idleTime = 0;
+    } else if (flyGoal) {
       if (motionScale === 0) {
         camera.position.copy(flyGoal);
         resetFlightVectors();
@@ -922,6 +1138,21 @@ export function createGlobeScene(
     atmosphereMat.uniforms.uNight.value = nightMix;
     oceanMat.uniforms.uNight.value = nightMix;
 
+    if (stormGroup.visible) {
+      for (let i = 0; i < stormNodes.length; i++) {
+        const sn = stormNodes[i];
+        const drift = Math.sin(elapsed * 0.45 + sn.phase) * 0.018 * motionScale;
+        sn.puff.position.x = drift;
+        sn.puff.position.y = Math.cos(elapsed * 0.35 + sn.phase) * 0.014 * motionScale;
+        if (sn.isStorm && motionScale > 0) {
+          const strike = Math.pow(Math.max(0, Math.sin(elapsed * 3.7 + sn.phase * 4.3)), 18);
+          sn.flashMat.opacity = strike * 0.92;
+        } else {
+          sn.flashMat.opacity = 0;
+        }
+      }
+    }
+
     controls.update();
   };
 
@@ -1054,6 +1285,10 @@ export function createGlobeScene(
 
   const dispose = () => {
     clearRouteVisuals();
+    clearStormVisuals();
+    stormPuffGeo.dispose();
+    stormPlumeGeo.dispose();
+    stormFlashGeo.dispose();
     controls.dispose();
     const geometries = new Set<THREE.BufferGeometry>();
     const materials = new Set<THREE.Material>();
@@ -1090,6 +1325,13 @@ export function createGlobeScene(
     refreshPinColors,
     setActiveProvince,
     setActiveRoute,
+    setStormFrontsVisible,
+    updateStormRadar,
+    startRouteFlythrough,
+    setRouteFlythroughPlaying,
+    seekRouteFlythrough,
+    stopRouteFlythrough,
+    getRouteFlythroughState,
     update,
     hoverPin,
     clearHover,

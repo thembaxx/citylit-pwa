@@ -14,6 +14,9 @@ export class CutawayController {
   private readonly centerTmp = new THREE.Vector3();
   ready = false;
   amount = 0;
+  private sliceRatio = 0.52;
+  private minZ = 0;
+  private maxZ = 0;
   private frontZ = 1e4;
   private sectionZ = 0;
 
@@ -44,11 +47,13 @@ export class CutawayController {
           float bands = sin(y * 44.0) * 0.5 + 0.5;
           float seam = smoothstep(0.46, 0.5, bands) - smoothstep(0.5, 0.54, bands);
           vec3 col = mix(uBottom, uTop, clamp(y * 0.75 + bands * 0.25, 0.0, 1.0));
-          col += vec3(0.10, 0.085, 0.07) * seam * 0.55;
+          col += vec3(0.14, 0.10, 0.07) * seam * 0.65;
+          float rim = pow(clamp(1.0 - abs(vUv.x - 0.5) * 1.9, 0.0, 1.0), 0.75) * smoothstep(0.88, 1.0, vUv.y);
+          col += vec3(0.32, 0.22, 0.10) * rim;
           float edge = smoothstep(0.0, 0.06, vUv.x) * (1.0 - smoothstep(0.94, 1.0, vUv.x))
                      * smoothstep(0.0, 0.04, vUv.y) * (1.0 - smoothstep(0.96, 1.0, vUv.y));
           float vertical = (1.0 - smoothstep(0.3, 1.0, vUv.y));
-          gl_FragColor = vec4(col, uAmount * (0.10 + 0.26 * vertical) * edge);
+          gl_FragColor = vec4(col, uAmount * (0.12 + 0.28 * vertical) * edge);
         }
       `,
     });
@@ -70,6 +75,21 @@ export class CutawayController {
     this.plane.constant = 1e4;
   }
 
+  setSliceRatio(ratio: number): void {
+    this.sliceRatio = THREE.MathUtils.clamp(Number.isFinite(ratio) ? ratio : 0.52, 0.15, 0.88);
+    if (this.maxZ > this.minZ) {
+      this.sectionZ = this.minZ + (this.maxZ - this.minZ) * this.sliceRatio;
+      if (this.amount > 0.01) {
+        this.plane.constant = THREE.MathUtils.lerp(this.frontZ, this.sectionZ, this.amount);
+        this.capMesh.position.z = this.plane.constant;
+      }
+    }
+  }
+
+  getSliceRatio(): number {
+    return this.sliceRatio;
+  }
+
   prepare(group: THREE.Group, heroBox: THREE.Box3): void {
     this.ready = false;
     this.amount = 0;
@@ -82,8 +102,10 @@ export class CutawayController {
     const sizeX = Math.max(1, this.sizeTmp.x);
     const sizeY = Math.max(0.8, this.sizeTmp.y);
 
+    this.minZ = heroBox.min.z;
+    this.maxZ = heroBox.max.z;
     this.frontZ = heroBox.max.z + Math.max(1, sizeX * 0.12);
-    this.sectionZ = heroBox.min.z + this.sizeTmp.z * 0.52;
+    this.sectionZ = heroBox.min.z + this.sizeTmp.z * this.sliceRatio;
     this.plane.constant = this.frontZ;
 
     this.capMesh.scale.set(sizeX * 1.04, sizeY * 1.06, 1);

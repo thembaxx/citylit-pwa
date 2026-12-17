@@ -8,6 +8,7 @@ import { COMPACT_BREAKPOINT_PX } from '../lib/motion';
 import { useMediaQuery, useSideDrawerLayout } from '../lib/useMediaQuery';
 import { loadHistorySummary, type HistorySummary } from '../services/historyService';
 import { loadWikipediaSummary, type WikiSummary } from '../services/mediaService';
+import type { EraMorphId } from '../types/citylit';
 import { InfoDrawerHeader } from './info-drawer/InfoDrawerHeader';
 import { InfoDrawerBody, type InfoDrawerTab } from './info-drawer/InfoDrawerPanes';
 import { PillNavigation, type PillOption } from './ui/PillNavigation';
@@ -18,6 +19,8 @@ interface InfoDrawerProps {
   index: number;
   bestMonths: string;
   month?: number;
+  activeEraMorph?: EraMorphId;
+  onChangeEraMorph?: (eraId: EraMorphId) => void;
   reducedMotion?: boolean;
   onWildlifeFact?: (fact: string) => void;
   onClose: () => void;
@@ -48,6 +51,8 @@ export function InfoDrawer({
   index,
   bestMonths,
   month,
+  activeEraMorph = 'contemporary',
+  onChangeEraMorph,
   reducedMotion = false,
   onWildlifeFact,
   onClose,
@@ -167,6 +172,8 @@ export function InfoDrawer({
         historyLoading={historyLoading}
         showEggHint={hintForIndex === index}
         month={month}
+        activeEraMorph={activeEraMorph}
+        onChangeEraMorph={onChangeEraMorph}
         reducedMotion={reducedMotion}
         onOpenGallery={onOpenGallery}
         onWildlifeFact={onWildlifeFact}

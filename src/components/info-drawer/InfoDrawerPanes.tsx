@@ -14,6 +14,7 @@ import {
 import type { HistorySummary } from '../../services/historyService';
 import type { WikiSummary } from '../../services/mediaService';
 import { isAnimalActive } from '../../three/builders/animalKit';
+import type { EraMorphId } from '../../types/citylit';
 import { UnfoldAccordion } from '../ui/UnfoldAccordion';
 import { HistoryPane } from './HistoryPane';
 
@@ -30,6 +31,8 @@ export function InfoDrawerBody({
   historyLoading,
   showEggHint,
   month,
+  activeEraMorph = 'contemporary',
+  onChangeEraMorph,
   reducedMotion,
   onOpenGallery,
   onWildlifeFact,
@@ -45,6 +48,8 @@ export function InfoDrawerBody({
   historyLoading: boolean;
   showEggHint: boolean;
   month?: number;
+  activeEraMorph?: EraMorphId;
+  onChangeEraMorph?: (eraId: EraMorphId) => void;
   reducedMotion: boolean;
   onOpenGallery: () => void;
   onWildlifeFact?: (fact: string) => void;
@@ -88,6 +93,8 @@ export function InfoDrawerBody({
               history={history}
               historyLoading={historyLoading}
               detail={detail}
+              activeEraMorph={activeEraMorph}
+              onChangeEraMorph={onChangeEraMorph}
               reducedMotion={reducedMotion}
             />
           )}

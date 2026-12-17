@@ -1,5 +1,5 @@
 import type { HeritageRoute } from '../types/citylit';
-import { LANDMARKS } from './landmarks';
+import { LANDMARKS } from './landmarks.ts';
 
 export const HERITAGE_ROUTES: readonly HeritageRoute[] = [
   {

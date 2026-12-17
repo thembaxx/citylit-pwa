@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import type { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
 import { PLACE_SLICE_SPECS, type PlaceSliceSpec } from '../data/placeSliceSpecs.ts';
 import { retryImport } from '../lib/retryImport.ts';
+import type { RadarEchoCell } from '../lib/precipitationRadar';
 import type { OsmPlaceData } from '../services/osmService';
 import type { QualityIndex } from '../types/citylit';
 import type { GlobeController } from './globeScene';
@@ -59,6 +60,9 @@ export function createLazyGlobeController(
   let pendingFlyProvince: string | null = null;
   let pendingFlyLandmark: { idx: number; zoom?: number } | null = null;
   let pendingFlyCoords: { lat: number; lon: number; zoom?: number } | null = null;
+  let pendingStormsVisible = false;
+  let pendingStormCells: readonly RadarEchoCell[] | null = null;
+  let pendingFlythroughStops: readonly number[] | null = null;
 
   let globeLoadSilent = false;
 
@@ -80,6 +84,12 @@ export function createLazyGlobeController(
             ctrl.open(desiredVisited ?? new Set(), desiredProvince);
             if (activeProvincePending) ctrl.setActiveProvince(activeProvincePending);
             if (pendingRoute) ctrl.setActiveRoute(pendingRoute.stops, pendingRoute.color);
+            ctrl.setStormFrontsVisible(pendingStormsVisible);
+            if (pendingStormCells) ctrl.updateStormRadar(pendingStormCells);
+            if (pendingFlythroughStops) {
+              ctrl.startRouteFlythrough(pendingFlythroughStops);
+              pendingFlythroughStops = null;
+            }
             if (pendingFlyProvince) ctrl.flyToProvince(pendingFlyProvince);
             if (pendingFlyLandmark) {
               ctrl.flyToLandmark(pendingFlyLandmark.idx, pendingFlyLandmark.zoom);
@@ -186,6 +196,44 @@ export function createLazyGlobeController(
       pendingRoute = { stops: stopIndices, color: colorHex };
       real?.setActiveRoute(stopIndices, colorHex);
     },
+    setStormFrontsVisible: (visible) => {
+      pendingStormsVisible = visible;
+      real?.setStormFrontsVisible(visible);
+    },
+    updateStormRadar: (cells) => {
+      pendingStormCells = cells;
+      real?.updateStormRadar(cells);
+    },
+    startRouteFlythrough: (stopIndices) => {
+      if (real) {
+        real.startRouteFlythrough(stopIndices);
+      } else {
+        pendingFlythroughStops = stopIndices;
+        void ensureLoaded();
+      }
+    },
+    setRouteFlythroughPlaying: (playing) => {
+      real?.setRouteFlythroughPlaying(playing);
+    },
+    seekRouteFlythrough: (progress01) => {
+      real?.seekRouteFlythrough(progress01);
+    },
+    stopRouteFlythrough: () => {
+      pendingFlythroughStops = null;
+      real?.stopRouteFlythrough();
+    },
+    getRouteFlythroughState: () =>
+      real
+        ? real.getRouteFlythroughState()
+        : {
+            active: false,
+            playing: false,
+            progress01: 0,
+            activeStopIndex: 0,
+            distanceKm: 0,
+            totalKm: 0,
+            elevationM: 0,
+          },
     update: (dt, elapsed, motionScale, keyLight, night) => {
       real?.update(dt, elapsed, motionScale, keyLight, night);
     },

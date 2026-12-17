@@ -19,6 +19,8 @@ export type RadarIntensityBand = 'dry' | 'drizzle' | 'light' | 'moderate' | 'hea
 export interface RadarEchoCell {
   readonly index: number;
   readonly name: string;
+  readonly lat: number;
+  readonly lon: number;
   readonly x: number;
   readonly y: number;
   readonly mmPerHour: number;
@@ -36,6 +38,7 @@ export interface PrecipitationRadarFrame {
   readonly maxMmPerHour: number;
   readonly headline: string;
   readonly windLabel: string | null;
+  readonly forecastOffsetHours: number;
 }
 
 /**
@@ -140,21 +143,28 @@ function compassDirection(deg: number): string {
 }
 
 /**
- * Build an instantaneous South African precipitation radar sweep frame for the
- * selected month, forecast hour, active landmark, and optional live weather sample.
+ * Build an instantaneous or forecasted South African precipitation radar sweep
+ * frame for the selected month, forecast hour, active landmark, and optional live sample.
  */
 export function buildPrecipitationRadarFrame({
   month,
   hour,
   activeIndex,
   liveSample,
+  forecastOffsetHours = 0,
 }: {
   month: number;
   hour: number;
   activeIndex: number;
   liveSample?: LiveWeatherSample;
+  forecastOffsetHours?: number;
 }): PrecipitationRadarFrame {
   const safeIndex = Math.max(0, Math.min(LANDMARKS.length - 1, activeIndex));
+  const clampedOffset = Math.max(
+    0,
+    Math.min(12, Number.isFinite(forecastOffsetHours) ? forecastOffsetHours : 0)
+  );
+  const targetHour = (((hour + clampedOffset) % 24) + 24) % 24;
   const activeLandmark = LANDMARKS[safeIndex];
   const [actLat, actLon] = activeLandmark.coords;
   const livePrecip = liveSample
@@ -164,27 +174,46 @@ export function buildPrecipitationRadarFrame({
       )
     : null;
 
+  // Drift vector based on synoptic flow when scrubbing future radar frames
+  const windDeg = liveSample ? liveSample.windDirection : 250;
+  const driftRad = ((windDeg + 180) * Math.PI) / 180;
+  const driftScaleDeg = clampedOffset * 0.14;
+  const driftLat = Math.cos(driftRad) * driftScaleDeg;
+  const driftLon = Math.sin(driftRad) * driftScaleDeg;
+
   let wetStationCount = 0;
   let maxMmPerHour = 0;
 
   const cells: RadarEchoCell[] = LANDMARKS.map((lm, i) => {
-    const [lat, lon] = lm.coords;
+    const [baseLat, baseLon] = lm.coords;
+    const isProjected = clampedOffset > 0.05;
+    const lat = isProjected ? baseLat + driftLat * 0.55 : baseLat;
+    const lon = isProjected ? baseLon + driftLon * 0.55 : baseLon;
     const [x, y] = projectRadarCoord(lat, lon);
-    const modeled = conditionToRadarBase(getMonthCondition(i, month, hour).k, i + Math.round(hour));
+    const modeled = conditionToRadarBase(
+      getMonthCondition(i, month, targetHour).k,
+      i + Math.round(targetHour)
+    );
     let mmPerHour = modeled.mmPerHour;
     let cloudCover = modeled.cloudCover;
 
     if (liveSample && livePrecip !== null) {
+      const liveFade = clampedOffset > 0 ? Math.max(0.25, 1 - clampedOffset * 0.065) : 1;
       if (i === safeIndex) {
-        mmPerHour = livePrecip;
+        mmPerHour = clampedOffset > 0 ? Math.max(mmPerHour, livePrecip * liveFade) : livePrecip;
         cloudCover = liveSample.cloudCover;
       } else {
-        const distDeg = Math.hypot(lat - actLat, lon - actLon);
+        const distDeg = Math.hypot(baseLat - actLat, baseLon - actLon);
         if (distDeg < 2.4 && livePrecip > 0.2) {
-          const blend = 1 - distDeg / 2.4;
+          const blend = (1 - distDeg / 2.4) * liveFade;
           mmPerHour = Math.max(mmPerHour, livePrecip * blend * 0.72);
         }
       }
+    }
+
+    if (clampedOffset > 0 && mmPerHour > 0.1) {
+      const pulse = 0.85 + 0.3 * Math.sin(clampedOffset * 0.65 + i * 0.9);
+      mmPerHour *= pulse;
     }
 
     mmPerHour = Number(mmPerHour.toFixed(1));
@@ -195,6 +224,8 @@ export function buildPrecipitationRadarFrame({
     return {
       index: i,
       name: lm.k,
+      lat,
+      lon,
       x,
       y,
       mmPerHour,
@@ -207,13 +238,16 @@ export function buildPrecipitationRadarFrame({
   });
 
   const activeCell = cells[safeIndex];
+  const horizonTag =
+    clampedOffset > 0 ? `+${Math.round(clampedOffset)}h` : liveSample ? 'Live' : 'Model';
   let headline: string;
   if (activeCell.mmPerHour >= 0.1) {
-    headline = `${liveSample ? 'Live' : 'Model'} echo · ${activeCell.mmPerHour.toFixed(1)} mm/h`;
+    headline = `${horizonTag} echo · ${activeCell.mmPerHour.toFixed(1)} mm/h`;
   } else if (wetStationCount > 0) {
-    headline = `${wetStationCount} active radar ${wetStationCount === 1 ? 'cell' : 'cells'}`;
+    headline = `${horizonTag} · ${wetStationCount} active radar ${wetStationCount === 1 ? 'cell' : 'cells'}`;
   } else {
-    headline = 'Dry radar sweep · clear skies';
+    headline =
+      clampedOffset > 0 ? `${horizonTag} forecast · clear skies` : 'Dry radar sweep · clear skies';
   }
 
   const windLabel = liveSample
@@ -227,5 +261,6 @@ export function buildPrecipitationRadarFrame({
     maxMmPerHour: Number(maxMmPerHour.toFixed(1)),
     headline,
     windLabel,
+    forecastOffsetHours: clampedOffset,
   };
 }

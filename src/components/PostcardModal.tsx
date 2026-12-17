@@ -2,7 +2,7 @@ import { DownloadSimple, MapPin, ShareNetwork, X } from '@phosphor-icons/react';
 import { m } from 'motion/react';
 import { ambientAudio } from '../audio/ambientAudio';
 import { PRESS_SCALE, SPRING } from '../lib/motion';
-import type { LandmarkNote } from '../types/citylit';
+import type { LandmarkNote, PostcardFramingId } from '../types/citylit';
 import { AdaptiveDialog } from './ui/AdaptiveDialog';
 
 const SKY_PRESETS = [
@@ -12,6 +12,14 @@ const SKY_PRESETS = [
   { label: 'Night', hour: 22 },
 ] as const;
 
+const FRAMING_PRESETS: readonly { id: PostcardFramingId; label: string }[] = [
+  { id: 'current', label: 'Current' },
+  { id: 'hero', label: 'Hero' },
+  { id: 'aerial', label: 'Aerial' },
+  { id: 'low', label: 'Low' },
+  { id: 'detail', label: 'Detail' },
+];
+
 interface PostcardModalProps {
   open: boolean;
   dataUrl: string;
@@ -19,8 +27,15 @@ interface PostcardModalProps {
   notes?: readonly LandmarkNote[];
   selectedNoteId?: string | null;
   previewHour?: number;
+  framing?: PostcardFramingId;
+  apertureScale?: number;
   reducedMotion?: boolean;
-  onRegeneratePostcard?: (opts: { noteId?: string | null; hour?: number }) => void;
+  onRegeneratePostcard?: (opts: {
+    noteId?: string | null;
+    hour?: number;
+    framing?: PostcardFramingId;
+    apertureScale?: number;
+  }) => void;
   onShare: () => void;
   onDownload: () => void;
   onClose: () => void;
@@ -33,6 +48,8 @@ export function PostcardModal({
   notes = [],
   selectedNoteId = null,
   previewHour = 13,
+  framing = 'current',
+  apertureScale = 1,
   reducedMotion = false,
   onRegeneratePostcard,
   onShare,
@@ -99,6 +116,54 @@ export function PostcardModal({
                 );
               })}
             </div>
+          </div>
+
+          <div className="flex items-center justify-between gap-2">
+            <span className="text-[11px] uppercase tracking-[0.1em] text-[#a9a69e]">Framing</span>
+            <div className="inline-flex flex-wrap items-center gap-1 p-0.5 rounded-full bg-white/[0.05] border border-white/12">
+              {FRAMING_PRESETS.map((preset) => {
+                const active = framing === preset.id;
+                return (
+                  <button
+                    key={preset.id}
+                    type="button"
+                    onClick={() => {
+                      ambientAudio.playUi('tab');
+                      onRegeneratePostcard({ framing: preset.id });
+                    }}
+                    className={`px-2 py-0.5 rounded-full text-[11px] transition-colors cursor-pointer ${
+                      active
+                        ? 'bg-[#e8b04a] text-[#1a1405] font-semibold'
+                        : 'text-[#a9a69e] hover:text-[#f3efe6]'
+                    }`}
+                  >
+                    {preset.label}
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+
+          <div className="flex items-center justify-between gap-3">
+            <span className="text-[11px] uppercase tracking-[0.1em] text-[#a9a69e] shrink-0">
+              Lens DOF
+            </span>
+            <input
+              type="range"
+              min={0.3}
+              max={2.0}
+              step={0.1}
+              value={apertureScale}
+              onChange={(e) => {
+                ambientAudio.playUi('tick', { intensity: 0.45 });
+                onRegeneratePostcard({ apertureScale: Number(e.target.value) });
+              }}
+              aria-label="Postcard lens aperture blur depth"
+              className="flex-1 h-1 accent-[#e8b04a] cursor-pointer"
+            />
+            <span className="font-mono tabular-nums text-[11px] text-[#e8b04a] w-11 text-right shrink-0">
+              f/{(3.2 / Math.max(0.3, apertureScale)).toFixed(1)}
+            </span>
           </div>
 
           {notes.length > 0 && (

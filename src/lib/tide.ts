@@ -1,3 +1,5 @@
+import type { CoastalTidePhase, CoastalTideState } from '../types/citylit';
+
 /**
  * Coastal tide oscillation curve across the 24-hour cycle.
  *
@@ -29,4 +31,57 @@ export function computeCoastalTideOffset(hour: number, wavePhaseSec = 0, waveSca
       : 0;
 
   return TIDE_CENTER_OFFSET + tideNorm * TIDE_HALF_AMPLITUDE + swell;
+}
+
+const TIDE_EXTREMES: readonly { readonly hour: number; readonly kind: 'High' | 'Low' }[] = [
+  { hour: 0.5, kind: 'Low' },
+  { hour: 6.5, kind: 'High' },
+  { hour: 12.5, kind: 'Low' },
+  { hour: 18.5, kind: 'High' },
+];
+
+function formatHourShort(hour: number): string {
+  const h = Math.floor(((hour % 24) + 24) % 24);
+  const m = Math.round((hour - Math.floor(hour)) * 60) % 60;
+  return `${String(h).padStart(2, '0')}:${String(m).padStart(2, '0')}`;
+}
+
+export function getCoastalTideState(hour: number): CoastalTideState {
+  const h = Number.isFinite(hour) ? ((hour % 24) + 24) % 24 : 12;
+  const offsetM = computeCoastalTideOffset(h, 0, 0);
+  const minOffset = TIDE_CENTER_OFFSET - TIDE_HALF_AMPLITUDE;
+  const span = TIDE_HALF_AMPLITUDE * 2;
+  const norm = Math.max(0, Math.min(1, (offsetM - minOffset) / span));
+  const nextOffset = computeCoastalTideOffset((h + 0.15) % 24, 0, 0);
+  const rising = nextOffset >= offsetM;
+
+  let phase: CoastalTidePhase;
+  if (norm >= 0.78) {
+    phase = 'High Tide';
+  } else if (norm <= 0.22) {
+    phase = 'Low Tide';
+  } else if (rising) {
+    phase = 'Rising Tide';
+  } else {
+    phase = 'Ebbing Tide';
+  }
+
+  let bestExtreme = TIDE_EXTREMES[0];
+  let bestDelta = 99;
+  for (const ex of TIDE_EXTREMES) {
+    const delta = ex.hour >= h ? ex.hour - h : ex.hour + 24 - h;
+    if (delta > 0.25 && delta < bestDelta) {
+      bestDelta = delta;
+      bestExtreme = ex;
+    }
+  }
+
+  return {
+    offsetM,
+    heightMeters: Number((0.35 + norm * 1.8).toFixed(2)),
+    percent: Math.round(norm * 100),
+    phase,
+    rising,
+    nextExtremeLabel: `${bestExtreme.kind} ~${formatHourShort(bestExtreme.hour)}`,
+  };
 }

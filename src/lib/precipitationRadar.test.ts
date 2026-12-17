@@ -59,4 +59,14 @@ test('buildPrecipitationRadarFrame anchors live precipitation and formats storm 
     activeIndex: 0,
   });
   assert.ok(winterCape.activeCell.mmPerHour > 0, 'Western Cape July should show winter rain echo');
+
+  const advected = buildPrecipitationRadarFrame({
+    month: 1,
+    hour: 14,
+    activeIndex: 1,
+    forecastOffsetHours: 4,
+  });
+  assert.equal(advected.forecastOffsetHours, 4);
+  assert.match(advected.headline, /^\+4h/);
+  assert.notEqual(advected.cells[1].lat, LANDMARKS[1].coords[0]);
 });

@@ -1,5 +1,10 @@
 import * as THREE from 'three';
 import { liveWeatherVisual, WEATHER_CONDITIONS } from '../data/weatherData';
+import {
+  computeLocalSiderealDeg,
+  equatorialToSkyVec3,
+  SOUTHERN_CONSTELLATIONS,
+} from '../lib/constellations';
 import { monthToSeasonWeights, type SeasonWeights } from '../lib/season';
 import { southernSunDirection } from '../lib/solarPosition';
 import { resolveTheme } from '../lib/theme';
@@ -64,6 +69,8 @@ export interface WeatherSceneController {
   /** Amplify the scene for a place-specific, observation-driven weather moment. */
   setWeatherMoment: (moment: WeatherMoment | null) => void;
   triggerRainbow: (duration?: number) => void;
+  setStargazing: (enabled: boolean) => void;
+  isStargazing: () => boolean;
   setHidden: (hidden: boolean) => void;
   update: (
     dt: number,
@@ -364,6 +371,60 @@ export function createWeatherScene(scene: THREE.Scene): WeatherSceneController {
   });
   const starPoints = new THREE.Points(starGeo, starMat);
   root.add(starPoints);
+
+  // Southern Hemisphere Stargazing constellation lines & bright spectral nodes
+  const totalConstStars = SOUTHERN_CONSTELLATIONS.reduce((acc, c) => acc + c.stars.length, 0);
+  const totalConstEdges = SOUTHERN_CONSTELLATIONS.reduce((acc, c) => acc + c.edges.length, 0);
+  const constStarPos = new Float32Array(totalConstStars * 3);
+  const constStarCol = new Float32Array(totalConstStars * 3);
+  const constLinePos = new Float32Array(totalConstEdges * 6);
+  const starTintTmp = new THREE.Color();
+  let starWriteIdx = 0;
+  for (const c of SOUTHERN_CONSTELLATIONS) {
+    for (const s of c.stars) {
+      starTintTmp.set(s.tint);
+      const bright = THREE.MathUtils.clamp(1.15 - s.mag * 0.16, 0.55, 1.25);
+      constStarCol[starWriteIdx * 3] = starTintTmp.r * bright;
+      constStarCol[starWriteIdx * 3 + 1] = starTintTmp.g * bright;
+      constStarCol[starWriteIdx * 3 + 2] = starTintTmp.b * bright;
+      starWriteIdx++;
+    }
+  }
+  const constStarGeo = new THREE.BufferGeometry()
+    .setAttribute('position', new THREE.BufferAttribute(constStarPos, 3))
+    .setAttribute('color', new THREE.BufferAttribute(constStarCol, 3));
+  const constStarMat = new THREE.PointsMaterial({
+    size: 1.85,
+    map: getSoftTexture(),
+    vertexColors: true,
+    transparent: true,
+    opacity: 0,
+    depthWrite: false,
+    blending: THREE.AdditiveBlending,
+    fog: false,
+  });
+  const constStarPoints = new THREE.Points(constStarGeo, constStarMat);
+  constStarPoints.frustumCulled = false;
+
+  const constLineGeo = new THREE.BufferGeometry().setAttribute(
+    'position',
+    new THREE.BufferAttribute(constLinePos, 3)
+  );
+  const constLineMat = new THREE.LineBasicMaterial({
+    color: '#7daeff',
+    transparent: true,
+    opacity: 0,
+    depthWrite: false,
+    blending: THREE.AdditiveBlending,
+    fog: false,
+  });
+  const constLineSegments = new THREE.LineSegments(constLineGeo, constLineMat);
+  constLineSegments.frustumCulled = false;
+
+  const constellationGroup = new THREE.Group();
+  constellationGroup.visible = false;
+  constellationGroup.add(constStarPoints, constLineSegments);
+  root.add(constellationGroup);
 
   const sunMat = new THREE.MeshBasicMaterial({
     color: '#fff4c8',
@@ -739,6 +800,11 @@ export function createWeatherScene(scene: THREE.Scene): WeatherSceneController {
   let thunderTimer = 3;
   let rainbowTimer = 0;
   let skyCloudsEnabled = true;
+  let stargazingEnabled = false;
+  let stargazingOpacity = 0;
+  let lastConstHour = -999;
+  let lastConstLat = -999;
+  let lastConstMonth = -1;
 
   // Shooting-star scheduler. Fixed path table + preallocated vectors: the
   // update loop only mutates these, never allocates colours/vectors/materials.
@@ -947,6 +1013,11 @@ export function createWeatherScene(scene: THREE.Scene): WeatherSceneController {
 
   const triggerRainbow = (duration = 12) => {
     rainbowTimer = duration;
+  };
+
+  const setStargazing = (enabled: boolean) => {
+    stargazingEnabled = enabled;
+    if (enabled) lastConstHour = -999;
   };
 
   const setHidden = (hidden: boolean) => {
@@ -1205,9 +1276,60 @@ export function createWeatherScene(scene: THREE.Scene): WeatherSceneController {
     }
 
     const starTargetOpacity =
-      (1 - wStudio) * Math.max(0, 1 - day - 0.15) * (1 - current.cover * 0.85) * 0.9;
+      (1 - wStudio) *
+      Math.max(0, 1 - day - 0.15) *
+      (1 - current.cover * (stargazingEnabled ? 0.45 : 0.85)) *
+      (stargazingEnabled ? 1.1 : 0.9);
     starMat.opacity += (starTargetOpacity - starMat.opacity) * skyLerp;
     starPoints.rotation.y = elapsed * 0.002 * motionScale;
+
+    const constTargetOpacity =
+      stargazingEnabled && wStudio < 0.95
+        ? (1 - wStudio) * Math.max(0, 1 - day - 0.05) * (1 - current.cover * 0.55)
+        : 0;
+    stargazingOpacity += (constTargetOpacity - stargazingOpacity) * skyLerp;
+    constellationGroup.visible = stargazingOpacity > 0.01;
+    if (constellationGroup.visible) {
+      constStarMat.opacity = Math.min(1, stargazingOpacity * 0.96);
+      constLineMat.opacity = Math.min(0.62, stargazingOpacity * 0.48);
+      if (
+        Math.abs(hr - lastConstHour) > 0.04 ||
+        Math.abs(currentLatitude - lastConstLat) > 0.5 ||
+        currentMonth !== lastConstMonth
+      ) {
+        lastConstHour = hr;
+        lastConstLat = currentLatitude;
+        lastConstMonth = currentMonth;
+        const lst = computeLocalSiderealDeg(hr, 24, currentMonth);
+        const skyR = 62;
+        let sOff = 0;
+        let lOff = 0;
+        for (const c of SOUTHERN_CONSTELLATIONS) {
+          const pts: Array<readonly [number, number, number]> = [];
+          for (const st of c.stars) {
+            const vec = equatorialToSkyVec3(st.raHours, st.decDeg, lst, currentLatitude, skyR);
+            pts.push(vec);
+            const hide = vec[1] < -4;
+            constStarPos[sOff++] = vec[0];
+            constStarPos[sOff++] = hide ? -120 : vec[1];
+            constStarPos[sOff++] = vec[2];
+          }
+          for (const [a, b] of c.edges) {
+            const pa = pts[a];
+            const pb = pts[b];
+            const hiddenEdge = pa[1] < -3 || pb[1] < -3;
+            constLinePos[lOff++] = pa[0];
+            constLinePos[lOff++] = hiddenEdge ? -120 : pa[1];
+            constLinePos[lOff++] = pa[2];
+            constLinePos[lOff++] = pb[0];
+            constLinePos[lOff++] = hiddenEdge ? -120 : pb[1];
+            constLinePos[lOff++] = pb[2];
+          }
+        }
+        (constStarGeo.getAttribute('position') as THREE.BufferAttribute).needsUpdate = true;
+        (constLineGeo.getAttribute('position') as THREE.BufferAttribute).needsUpdate = true;
+      }
+    }
 
     // Southern-sky astronomy gate + occasional shooting-star event. All values
     // are written into existing uniforms/vectors; no per-frame allocation. The
@@ -1456,6 +1578,8 @@ export function createWeatherScene(scene: THREE.Scene): WeatherSceneController {
     setSkyEvent,
     setWeatherMoment,
     triggerRainbow,
+    setStargazing,
+    isStargazing: () => stargazingEnabled,
     setHidden,
     update,
   };

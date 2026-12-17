@@ -1,4 +1,3 @@
-import { MapPin, Sparkle, Trash, X } from '@phosphor-icons/react';
 import {
   lazy,
   Suspense,
@@ -16,8 +15,6 @@ import {
   DURATION,
   EASE_SMOOTH_OUT,
   SPRING,
-  swapTransition,
-  swapVariants,
   toastVariants,
   Z,
 } from './lib/motion';
@@ -46,6 +43,7 @@ import { ambientAudio } from './audio/ambientAudio';
 import { AudioVisualizerBar } from './components/AudioVisualizerBar';
 import { BootSplash } from './components/BootSplash';
 import { Compass } from './components/Compass';
+import { FieldCallouts } from './components/FieldCallouts';
 import { GalleryModal } from './components/GalleryModal';
 import { GlobeOverlay } from './components/GlobeOverlay';
 import { InfoDrawer } from './components/InfoDrawer';
@@ -68,6 +66,8 @@ import {
 } from './data/scaleFacts';
 import { HERITAGE_ROUTES } from './data/routes';
 import { getSkyEvent, getUpcomingSkyEvents } from './data/skyEvents';
+import { WILDLIFE } from './data/wildlife';
+import { getCoastalTideState } from './lib/tide';
 import {
   createCollectionId,
   decodeSharedCollection,
@@ -103,6 +103,7 @@ import {
   type LiveWeatherResult,
   WEATHER_CONDITIONS,
 } from './data/weatherData';
+import { useFieldGuideFeatures } from './hooks/useFieldGuideFeatures';
 import { useOnlineStatus, usePWARegistration } from './hooks/usePWAInstall';
 import { useChromeCallbacks } from './hooks/useChromeCallbacks';
 import { formatCoordinates, loadOsmPlace, type LatLon } from './services/osmService';
@@ -116,6 +117,7 @@ import type {
   LandmarkVisitDetails,
   LiveWeatherSample,
   NoteCategory,
+  PostcardFramingId,
   ResolvedTheme,
   ScaleReferenceKind,
   SavedCustomPlace,
@@ -296,6 +298,8 @@ export function App() {
   const [postcardOpen, setPostcardOpen] = useState(false);
   const [postcardNoteId, setPostcardNoteId] = useState<string | null>(null);
   const [postcardPreviewHour, setPostcardPreviewHour] = useState(13);
+  const [postcardFraming, setPostcardFraming] = useState<PostcardFramingId>('current');
+  const [postcardAperture, setPostcardAperture] = useState(1);
 
   const [tourActive, setTourActive] = useState(false);
   const [compact, setCompact] = useState(() => {
@@ -312,8 +316,6 @@ export function App() {
     );
   });
   const [showDirection, setShowDirection] = useState(false);
-  const [cutawayActive, setCutawayActive] = useState(false);
-  const [cutawaySupported, setCutawaySupported] = useState(true);
   const [pinDropMode, setPinDropMode] = useState(false);
   const [pendingDropPos, setPendingDropPos] = useState<[number, number, number] | null>(null);
   const [activeRouteId, setActiveRouteId] = useState<string | null>(INITIAL_ROUTE_ID);
@@ -465,12 +467,68 @@ export function App() {
     const timer = window.setTimeout(() => setCineBanner(null), 2200);
     return () => window.clearTimeout(timer);
   }, [cineBanner]);
+  const clearBannersForWildlife = useCallback(() => {
+    setFactBanner(null);
+    setActiveNoteCallout(null);
+  }, []);
+
   const showFact = useCallback((text: string) => {
     ambientAudio.playUi('subtle', { intensity: 0.7 });
     setActiveNoteCallout(null);
     factDurationRef.current = 5200;
     setFactBanner((previous) => ({ id: (previous?.id ?? 0) + 1, text }));
   }, []);
+
+  const {
+    cutawayActive,
+    setCutawayActive,
+    cutawayDepth,
+    setCutawayDepth,
+    cutawaySupported,
+    setCutawaySupported,
+    stargazingActive,
+    setStargazingActive,
+    activeMoodId,
+    setActiveMoodId,
+    eraMorph,
+    stormFrontsVisible,
+    setStormFrontsVisible,
+    flythroughRouteId,
+    setFlythroughRouteId,
+    flythroughState,
+    sightedWildlifeIds,
+    wildlifeCard,
+    setWildlifeCard,
+    passportStatuses,
+    handleWildlifeTap,
+    handleSetPassportStatus,
+    handleApplyAtmosphereMood,
+    handleChangeEraMorph,
+    resetForLandmarkSelect,
+    handleStartFlythrough,
+    handleToggleFlythroughPlay,
+    handleSeekFlythrough,
+    handleStopFlythrough,
+  } = useFieldGuideFeatures({
+    engineRef,
+    booted,
+    globeOpen,
+    placesOpen,
+    month,
+    timeHour,
+    index,
+    liveWeather: weatherState.live,
+    initialLandmarkName: LANDMARKS[readInitialLandmarkIndex()].k,
+    initialRouteId: INITIAL_ROUTE_ID,
+    showFact,
+    showToast,
+    clearBannersForWildlife,
+    setVisited,
+    setTimeLapseActive,
+    setTimeScrubbed,
+    setTimeHour,
+    setMonth,
+  });
 
   const addFoundEgg = useCallback((id: string) => {
     setFoundEggs((prev) => {
@@ -560,9 +618,8 @@ export function App() {
       setActiveNoteCallout(null);
       setPinDropMode(false);
       setPendingDropPos(null);
-      setCutawayActive(false);
+      resetForLandmarkSelect(wrapped);
       engineRef.current?.setPinDropMode(false);
-      engineRef.current?.setCutawayMode(false);
       setUrlForLandmark(slugifyLandmark(LANDMARKS[wrapped].k), activeRouteIdRef.current);
       engineRef.current?.setUserNotes(wrapped, notesByLandmarkRef.current[wrapped] ?? []);
       if (opts.immediate) engineRef.current?.showLandmarkImmediate(wrapped);
@@ -571,7 +628,7 @@ export function App() {
         setCineBanner((previous) => ({ id: (previous?.id ?? 0) + 1, value: Date.now() }));
       }
     },
-    [reducedMotion]
+    [reducedMotion, resetForLandmarkSelect]
   );
 
   const selectLandmarkFromGlobe = useCallback(
@@ -608,10 +665,7 @@ export function App() {
         const instance = await Engine.create(host, {
           onFirstInteract: () => setHintVisible(false),
           onFactDot: (text) => showFact(text),
-          onWildlifeTap: (_id, fact) => {
-            ambientAudio.vibrate(10);
-            showFact(fact);
-          },
+          onWildlifeTap: handleWildlifeTap,
           onHiddenDetailFound: (id, label, fact) => {
             addFoundEgg(id);
             ambientAudio.playUi('success', { intensity: 0.85 });
@@ -760,7 +814,9 @@ export function App() {
     showToast,
     showUserNoteCallout,
     addFoundEgg,
+    handleWildlifeTap,
     launchConfetti,
+    setCutawaySupported,
   ]);
 
   // Pause WebGL render loop while tab is hidden or full-screen opaque gallery covers viewport
@@ -1095,14 +1151,6 @@ export function App() {
   useEffect(() => {
     engineRef.current?.setDirectionGuide(showDirection && !fullscreen, displayIndex);
   }, [showDirection, displayIndex, fullscreen]);
-
-  // Sync cutaway Inspect mode & active Heritage Route onto 3D scene and Globe.
-  // The clipping-plane cutaway is WebGL-only: WebGPU has no local clipping path.
-  useEffect(() => {
-    engineRef.current?.setCutawayMode(
-      cutawaySupported && cutawayActive && !globeOpen && !placesOpen
-    );
-  }, [cutawaySupported, cutawayActive, globeOpen, placesOpen]);
 
   useEffect(() => {
     engineRef.current?.globe.setActiveRoute(
@@ -1507,9 +1555,12 @@ export function App() {
       setPostcardLandmarkIndex(targetIndex);
       setPostcardNoteId(null);
       setPostcardPreviewHour(timeHour);
+      setPostcardFraming('current');
+      setPostcardAperture(1);
       const url = engineRef.current.capturePostcard(
         targetIndex,
-        `${weatherState.temp}°C · ${weatherState.label} · ${weatherState.timeText}`
+        `${weatherState.temp}°C · ${weatherState.label} · ${weatherState.timeText}`,
+        { framing: 'current', apertureScale: 1 }
       );
       setPostcardUrl(url);
       setPostcardOpen(true);
@@ -1518,10 +1569,17 @@ export function App() {
   );
 
   const handleRegeneratePostcard = useCallback(
-    (opts: { noteId?: string | null; hour?: number }) => {
+    (opts: {
+      noteId?: string | null;
+      hour?: number;
+      framing?: PostcardFramingId;
+      apertureScale?: number;
+    }) => {
       if (!engineRef.current) return;
       const nextHour = opts.hour ?? postcardPreviewHour;
       const nextNoteId = opts.noteId !== undefined ? opts.noteId : postcardNoteId;
+      const nextFraming = opts.framing ?? postcardFraming;
+      const nextAperture = opts.apertureScale ?? postcardAperture;
       if (opts.hour !== undefined) {
         setPostcardPreviewHour(opts.hour);
         setTimeHour(opts.hour);
@@ -1532,6 +1590,12 @@ export function App() {
       if (opts.noteId !== undefined) {
         setPostcardNoteId(opts.noteId);
       }
+      if (opts.framing !== undefined) {
+        setPostcardFraming(opts.framing);
+      }
+      if (opts.apertureScale !== undefined) {
+        setPostcardAperture(opts.apertureScale);
+      }
       const noteObj = nextNoteId
         ? (notesByLandmarkRef.current[postcardLandmarkIndex] ?? []).find((n) => n.id === nextNoteId)
         : undefined;
@@ -1540,10 +1604,19 @@ export function App() {
       const weatherLine = `${cond.temp}°C · ${WEATHER_CONDITIONS[cond.k].label} · ${timeStr}`;
       const url = engineRef.current.capturePostcard(postcardLandmarkIndex, weatherLine, {
         noteText: noteObj?.text,
+        framing: nextFraming,
+        apertureScale: nextAperture,
       });
       setPostcardUrl(url);
     },
-    [month, postcardLandmarkIndex, postcardNoteId, postcardPreviewHour]
+    [
+      month,
+      postcardAperture,
+      postcardFraming,
+      postcardLandmarkIndex,
+      postcardNoteId,
+      postcardPreviewHour,
+    ]
   );
 
   const handleDownloadPostcard = useCallback(() => {
@@ -1987,6 +2060,8 @@ export function App() {
           weatherMoment={weatherMoment}
           calendarDay={calendarDay}
           calendarYear={calendarYear}
+          activeMoodId={activeMoodId}
+          onApplyAtmosphereMood={handleApplyAtmosphereMood}
           onChangeCalendarDate={(year, minutes, day) => {
             setCalendarYear(year);
             setMonth(minutes);
@@ -2003,16 +2078,19 @@ export function App() {
             window.requestAnimationFrame(() => engineRef.current?.refreshFraming());
           }}
           onSelectTimePreset={(h) => {
+            setActiveMoodId(null);
             setTimeLapseActive(false);
             setTimeHour(h);
             setTimeScrubbed(true);
             engineRef.current?.setSunAltitudeFromSlider(h);
           }}
           onToggleTimeLapse={() => {
+            setActiveMoodId(null);
             setTimeScrubbed(true);
             setTimeLapseActive((v) => !v);
           }}
           onChangeMonth={(minutes) => {
+            setActiveMoodId(null);
             setMonth(minutes);
             setCalendarDay((d) => Math.min(d, new Date(calendarYear, minutes, 0).getDate()));
           }}
@@ -2037,6 +2115,16 @@ export function App() {
           directionActive={showDirection}
           cutawayActive={cutawayActive}
           cutawaySupported={cutawaySupported}
+          cutawayDepth={cutawayDepth}
+          onChangeCutawayDepth={setCutawayDepth}
+          stargazingActive={stargazingActive}
+          onToggleStargazing={() => setStargazingActive((v) => !v)}
+          activeTimeHour={timeHour}
+          month={month}
+          passportStatus={
+            passportStatuses[displayIndex] ?? (visited.has(displayIndex) ? 'visited' : 'none')
+          }
+          onSetPassportStatus={(next) => handleSetPassportStatus(displayIndex, next)}
           pinDropMode={pinDropMode}
           pendingDropPos={pendingDropPos}
           activeRoute={activeRoute}
@@ -2069,12 +2157,21 @@ export function App() {
         <GlobeOverlay
           open={globeOpen}
           activeProvince={activeProvince}
+          stormFrontsVisible={stormFrontsVisible}
+          flythroughRouteId={flythroughRouteId}
+          flythroughState={flythroughState}
           reducedMotion={reducedMotion}
           onSelectProvince={(pv) => {
             setActiveProvince(pv);
             engineRef.current?.globe.flyToProvince(pv);
           }}
           onSelectLandmark={selectLandmarkFromGlobe}
+          onToggleStormFronts={() => setStormFrontsVisible((v) => !v)}
+          onSelectFlythroughRouteId={setFlythroughRouteId}
+          onStartFlythrough={handleStartFlythrough}
+          onToggleFlythroughPlay={handleToggleFlythroughPlay}
+          onSeekFlythrough={handleSeekFlythrough}
+          onStopFlythrough={handleStopFlythrough}
           onResetView={() => {
             setActiveProvince('All');
             engineRef.current?.globe.resetView();
@@ -2170,112 +2267,20 @@ export function App() {
           onClose={closePlaces}
         />
 
-        {/* Fact & Private User Pin Callouts */}
-        <AnimatePresence>
-          {factText && (
-            <m.div
-              key="fact"
-              role="status"
-              variants={toastVariants}
-              initial="initial"
-              animate="animate"
-              exit="exit"
-              transition={reducedMotion ? { duration: 0 } : undefined}
-              className="fixed left-[calc(0.875rem+env(safe-area-inset-left,0px))] bottom-[calc(var(--cl-card-h,218px)+env(safe-area-inset-bottom,0px)+26px)] z-20 w-[min(532px,calc(100vw-28px))] px-4 py-3 bg-[#121319]/95 border border-[#e8b04a]/45 rounded-2xl text-[13.5px] text-[#f3efe6] flex items-start gap-2.5 shadow-xl cursor-pointer"
-            >
-              <Sparkle size={16} weight="fill" className="text-[#e8b04a] shrink-0 mt-0.5" />
-              <AnimatePresence mode="wait" initial={false}>
-                <m.span
-                  key={factText}
-                  variants={swapVariants}
-                  initial="initial"
-                  animate="animate"
-                  exit="exit"
-                  transition={reducedMotion ? { duration: 0 } : swapTransition}
-                >
-                  {factText}
-                </m.span>
-              </AnimatePresence>
-              <button
-                type="button"
-                aria-label="Dismiss fact"
-                onClick={() => setFactBanner(null)}
-                className="ml-auto shrink-0 rounded-full p-1 text-[#a9a69e] transition hover:text-[#f3efe6]"
-              >
-                <X size={13} />
-              </button>
-            </m.div>
-          )}
-          {!factText &&
-            activeNoteCallout &&
-            (() => {
-              const pinnedNote = (notesByLandmark[activeNoteCallout.landmarkIndex] ?? []).find(
-                (n) => n.id === activeNoteCallout.noteId
-              );
-              if (!pinnedNote) return null;
-              const catInfo =
-                pinnedNote.category === 'photo'
-                  ? { label: 'Photo Spot Pin', color: '#e8b04a', border: 'border-[#e8b04a]/55' }
-                  : pinnedNote.category === 'history'
-                    ? { label: 'History Pin', color: '#ff7a8a', border: 'border-[#ff7a8a]/55' }
-                    : { label: 'Memory Pin', color: '#5cd6a9', border: 'border-[#5cd6a9]/55' };
-              return (
-                <m.div
-                  key={`user-note-${pinnedNote.id}`}
-                  role="status"
-                  variants={toastVariants}
-                  initial="initial"
-                  animate="animate"
-                  exit="exit"
-                  transition={reducedMotion ? { duration: 0 } : undefined}
-                  className={`fixed left-[calc(0.875rem+env(safe-area-inset-left,0px))] bottom-[calc(var(--cl-card-h,218px)+env(safe-area-inset-bottom,0px)+26px)] z-20 w-[min(532px,calc(100vw-28px))] px-4 py-3 bg-[#121319]/95 border ${catInfo.border} rounded-2xl text-[13.5px] text-[#f3efe6] flex items-start gap-2.5 shadow-xl`}
-                >
-                  <MapPin
-                    size={17}
-                    weight="fill"
-                    style={{ color: catInfo.color }}
-                    className="shrink-0 mt-0.5"
-                  />
-                  <div className="flex-1 min-w-0">
-                    <div
-                      className="flex items-center gap-2 text-[10.5px] uppercase tracking-[0.12em] mb-0.5"
-                      style={{ color: catInfo.color }}
-                    >
-                      <span>{catInfo.label}</span>
-                      <span aria-hidden="true" className="text-white/30">
-                        ·
-                      </span>
-                      <span className="font-mono tabular-nums text-[#a9a69e] normal-case tracking-normal">
-                        {new Date(pinnedNote.createdAt).toLocaleDateString()}
-                      </span>
-                    </div>
-                    <p className="m-0 leading-snug break-words text-[#f3efe6]">{pinnedNote.text}</p>
-                  </div>
-                  <div className="flex items-center gap-1 shrink-0">
-                    <button
-                      type="button"
-                      onClick={() =>
-                        handleDeleteNote(pinnedNote.id, activeNoteCallout.landmarkIndex)
-                      }
-                      aria-label="Delete this private note"
-                      title="Delete note"
-                      className="w-7 h-7 rounded-lg grid place-items-center text-[#a9a69e] hover:text-[#ff7a8a] hover:bg-white/[0.08] cursor-pointer"
-                    >
-                      <Trash size={14} />
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => setActiveNoteCallout(null)}
-                      aria-label="Dismiss note callout"
-                      className="w-7 h-7 rounded-lg grid place-items-center text-[#a9a69e] hover:text-[#f3efe6] hover:bg-white/[0.08] cursor-pointer"
-                    >
-                      <X size={14} />
-                    </button>
-                  </div>
-                </m.div>
-              );
-            })()}
-        </AnimatePresence>
+        {/* Fact, Wildlife Sightings & Private User Pin Callouts */}
+        <FieldCallouts
+          wildlifeCard={wildlifeCard}
+          sightedWildlifeCount={sightedWildlifeIds.size}
+          totalWildlifeCount={WILDLIFE.length}
+          factText={factText}
+          activeNoteCallout={activeNoteCallout}
+          notesByLandmark={notesByLandmark}
+          reducedMotion={reducedMotion}
+          onDismissWildlife={() => setWildlifeCard(null)}
+          onDismissFact={() => setFactBanner(null)}
+          onDeleteNote={handleDeleteNote}
+          onDismissNote={() => setActiveNoteCallout(null)}
+        />
 
         {/* Toast Notification */}
         <AnimatePresence>
@@ -2446,6 +2451,8 @@ export function App() {
           index={displayIndex}
           bestMonths={bestMonths}
           month={month}
+          activeEraMorph={eraMorph}
+          onChangeEraMorph={handleChangeEraMorph}
           reducedMotion={reducedMotion}
           onWildlifeFact={showFact}
           onClose={() => setInfoOpen(false)}
@@ -2468,6 +2475,8 @@ export function App() {
               open={passportOpen}
               visited={visited}
               foundEggs={foundEggs}
+              sightedWildlifeCount={sightedWildlifeIds.size}
+              totalWildlifeCount={WILDLIFE.length}
               notesByLandmark={notesByLandmark}
               activeRouteId={activeRouteId}
               reducedMotion={reducedMotion}
@@ -2530,6 +2539,8 @@ export function App() {
           notes={notesByLandmark[postcardLandmarkIndex] ?? []}
           selectedNoteId={postcardNoteId}
           previewHour={postcardPreviewHour}
+          framing={postcardFraming}
+          apertureScale={postcardAperture}
           reducedMotion={reducedMotion}
           onRegeneratePostcard={handleRegeneratePostcard}
           onShare={handleSharePostcard}
@@ -2546,6 +2557,10 @@ export function App() {
           visitedAt={visitedAt}
           visitDetails={visitDetails}
           favorites={favorites}
+          passportStatuses={passportStatuses}
+          weatherSummary={`[${weatherState.temp}°C ${weatherState.label}${
+            LANDMARKS[index].biome === 'coastal' ? ` · ${getCoastalTideState(timeHour).phase}` : ''
+          }]`}
           notesByLandmark={notesByLandmark}
           collections={collections}
           reducedMotion={reducedMotion}
@@ -2563,6 +2578,7 @@ export function App() {
           onSetItinerary={replaceItinerary}
           onSaveCollection={saveCollection}
           onSaveVisitDetails={saveVisitDetails}
+          onSetPassportStatus={handleSetPassportStatus}
           onDeleteCollection={deleteCollection}
           onUseCollection={(indices) => {
             replaceItinerary(indices);

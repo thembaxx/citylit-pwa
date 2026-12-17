@@ -280,3 +280,26 @@ export interface CompassState {
   /** Geographic bearing in degrees [0, 360) toward the next landmark, or null. */
   nextBearingDeg: number | null;
 }
+
+export type PostcardFramingId = 'current' | 'hero' | 'aerial' | 'low' | 'detail';
+
+export type AtmosphereMoodId =
+  | 'highveld-storm'
+  | 'cape-doctor'
+  | 'karoo-starlight'
+  | 'bushveld-dawn';
+
+export type EraMorphId = 'deep-time' | 'colonial' | 'union' | 'contemporary';
+
+export type CoastalTidePhase = 'High Tide' | 'Low Tide' | 'Rising Tide' | 'Ebbing Tide';
+
+export interface CoastalTideState {
+  readonly offsetM: number;
+  readonly heightMeters: number;
+  readonly percent: number;
+  readonly phase: CoastalTidePhase;
+  readonly rising: boolean;
+  readonly nextExtremeLabel: string;
+}
+
+export type LandmarkPassportStatus = 'none' | 'wishlist' | 'visited';

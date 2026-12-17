@@ -78,6 +78,8 @@ interface PassportModalProps {
   open: boolean;
   visited: Set<number>;
   foundEggs?: ReadonlySet<string>;
+  sightedWildlifeCount?: number;
+  totalWildlifeCount?: number;
   notesByLandmark?: Record<number, LandmarkNote[]>;
   activeRouteId?: string | null;
   reducedMotion?: boolean;
@@ -94,6 +96,8 @@ export function PassportModal({
   open,
   visited,
   foundEggs = EMPTY_EGGS,
+  sightedWildlifeCount = 0,
+  totalWildlifeCount = 0,
   notesByLandmark = EMPTY_NOTES,
   activeRouteId = null,
   reducedMotion = false,
@@ -246,6 +250,30 @@ export function PassportModal({
             />
           </div>
         </div>
+
+        {totalWildlifeCount > 0 && (
+          <div className="px-4 py-2.5 rounded-xl bg-white/[0.03] border border-white/10 flex items-center justify-between gap-3">
+            <div className="min-w-0">
+              <div className="text-[12.5px] text-[#f3efe6]">
+                Wildlife sightings{' '}
+                <span className="font-mono tabular-nums text-[#e8b04a]">
+                  {sightedWildlifeCount}/{totalWildlifeCount}
+                </span>
+              </div>
+              <div className="text-[11px] text-[#a9a69e] mt-0.5">
+                Tap creatures in the 3D dioramas to log species sightings.
+              </div>
+            </div>
+            <div className="w-20 h-1.5 rounded-full bg-white/10 overflow-hidden shrink-0">
+              <m.div
+                className="h-full w-full origin-left bg-[#e8b04a]"
+                initial={reducedMotion ? false : { scaleX: 0 }}
+                animate={{ scaleX: sightedWildlifeCount / Math.max(1, totalWildlifeCount) }}
+                transition={reducedMotion ? { duration: 0 } : { duration: DURATION.emphasis }}
+              />
+            </div>
+          </div>
+        )}
 
         <div className="flex items-center justify-between gap-2">
           <div className="min-w-0 flex-1 overflow-x-auto no-scrollbar">

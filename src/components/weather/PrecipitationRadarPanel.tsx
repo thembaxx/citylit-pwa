@@ -1,6 +1,8 @@
+import { Pause, Play } from '@phosphor-icons/react';
 import { useId } from 'react';
 import { m } from 'motion/react';
-import { DURATION, EASE_SMOOTH_OUT, SPRING } from '../../lib/motion';
+import { ambientAudio } from '../../audio/ambientAudio';
+import { DURATION, EASE_SMOOTH_OUT, PRESS_SCALE, SPRING } from '../../lib/motion';
 import {
   RADAR_ENCLAVE_PATHS,
   RADAR_LEGEND,
@@ -13,6 +15,10 @@ import {
 interface PrecipitationRadarPanelProps {
   frame: PrecipitationRadarFrame;
   reducedMotion?: boolean;
+  forecastOffsetHours?: number;
+  playbackActive?: boolean;
+  onTogglePlayback?: () => void;
+  onChangeOffsetHours?: (hours: number) => void;
 }
 
 const BAND_SWATCH_CLASS: Record<string, string> = {
@@ -23,9 +29,70 @@ const BAND_SWATCH_CLASS: Record<string, string> = {
   storm: 'bg-[#ec4899]',
 };
 
+function RadarPlaybackBar({
+  reducedMotion,
+  forecastOffsetHours,
+  playbackActive,
+  onTogglePlayback,
+  onChangeOffsetHours,
+}: {
+  reducedMotion: boolean;
+  forecastOffsetHours: number;
+  playbackActive: boolean;
+  onTogglePlayback?: () => void;
+  onChangeOffsetHours?: (hours: number) => void;
+}) {
+  return (
+    <div className="mt-1.5 pt-1.5 border-t border-white/10 flex items-center gap-2 px-1">
+      {onTogglePlayback && (
+        <m.button
+          type="button"
+          whileTap={reducedMotion ? undefined : { scale: PRESS_SCALE }}
+          onClick={() => {
+            ambientAudio.playUi('toggle');
+            onTogglePlayback();
+          }}
+          aria-label={playbackActive ? 'Pause radar forecast loop' : 'Play radar forecast loop'}
+          title={playbackActive ? 'Pause radar loop' : 'Animate +12h radar forecast'}
+          className={`h-6 px-2 rounded-full inline-flex items-center gap-1 border text-[10px] font-medium transition-colors cursor-pointer shrink-0 ${
+            playbackActive
+              ? 'border-sky-400/65 bg-sky-400/20 text-sky-200'
+              : 'border-white/12 bg-white/[0.04] text-[#d6d1c6] hover:border-sky-400/45'
+          }`}
+        >
+          {playbackActive ? <Pause size={10} weight="fill" /> : <Play size={10} weight="fill" />}
+          <span>{playbackActive ? 'Pause' : 'Loop'}</span>
+        </m.button>
+      )}
+      {onChangeOffsetHours && (
+        <input
+          type="range"
+          min={0}
+          max={12}
+          step={1}
+          value={forecastOffsetHours}
+          onChange={(e) => {
+            onChangeOffsetHours(Number(e.target.value));
+            ambientAudio.playUi('tick', { intensity: 0.45 });
+          }}
+          aria-label="Radar forecast offset in hours"
+          className="flex-1 h-1 accent-sky-400 cursor-pointer"
+        />
+      )}
+      <span className="font-mono tabular-nums text-[10px] text-sky-200 w-8 text-right shrink-0">
+        {forecastOffsetHours === 0 ? 'Now' : `+${forecastOffsetHours}h`}
+      </span>
+    </div>
+  );
+}
+
 export function PrecipitationRadarPanel({
   frame,
   reducedMotion = false,
+  forecastOffsetHours = 0,
+  playbackActive = false,
+  onTogglePlayback,
+  onChangeOffsetHours,
 }: PrecipitationRadarPanelProps) {
   const uid = useId();
   const active = frame.activeCell;
@@ -187,6 +254,16 @@ export function PrecipitationRadarPanel({
           </div>
           <span className="font-mono text-[9px] text-[#7f7d77] shrink-0">mm/h</span>
         </div>
+
+        {(onTogglePlayback || onChangeOffsetHours) && (
+          <RadarPlaybackBar
+            reducedMotion={reducedMotion}
+            forecastOffsetHours={forecastOffsetHours}
+            playbackActive={playbackActive}
+            onTogglePlayback={onTogglePlayback}
+            onChangeOffsetHours={onChangeOffsetHours}
+          />
+        )}
       </div>
     </m.div>
   );

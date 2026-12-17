@@ -1,10 +1,22 @@
-import { CalendarBlank, Moon, Pause, Play, Sun, SunDim, SunHorizon } from '@phosphor-icons/react';
+import {
+  CalendarBlank,
+  CloudLightning,
+  Moon,
+  Pause,
+  Play,
+  Sparkle,
+  Sun,
+  SunDim,
+  SunHorizon,
+  Wind,
+} from '@phosphor-icons/react';
 import { m } from 'motion/react';
 import { ambientAudio } from '../../audio/ambientAudio';
 import { getSeasonName, MONTHS, type getExtremeWeatherWarnings } from '../../data/weatherData';
+import { ATMOSPHERE_MOODS, type AtmosphereMoodPreset } from '../../lib/atmosphereMoods';
 import { PRESS_SCALE } from '../../lib/motion';
 import { TIME_PRESETS as SHARED_TIME_PRESETS, type TimePresetKey } from '../../lib/timePresets';
-import type { WeatherDisplayState } from '../../types/citylit';
+import type { AtmosphereMoodId, WeatherDisplayState } from '../../types/citylit';
 import { PillNavigation } from '../ui/PillNavigation';
 import { WARNING_STYLE } from './WeatherTrigger';
 
@@ -223,6 +235,62 @@ export function WeatherSkyCalendar({
         style={{ colorScheme: 'dark' }}
         className="w-full bg-white/[0.04] border border-white/12 rounded-lg px-2 py-1.5 text-[11px] text-[#f3efe6] cursor-pointer"
       />
+    </div>
+  );
+}
+
+const MOOD_ICONS: Record<AtmosphereMoodId, typeof SunHorizon> = {
+  'highveld-storm': CloudLightning,
+  'cape-doctor': Wind,
+  'karoo-starlight': Sparkle,
+  'bushveld-dawn': SunHorizon,
+};
+
+export function WeatherMoodMixer({
+  activeMoodId,
+  reducedMotion,
+  onApplyMood,
+}: {
+  activeMoodId?: AtmosphereMoodId | null;
+  reducedMotion?: boolean;
+  onApplyMood: (mood: AtmosphereMoodPreset) => void;
+}) {
+  return (
+    <div className="space-y-1.5 pt-1">
+      <div className="text-[10.5px] uppercase tracking-[0.1em] text-[#a9a69e]">
+        Atmosphere Mood Mixer
+      </div>
+      <div className="grid grid-cols-2 gap-1.5">
+        {ATMOSPHERE_MOODS.map((mood) => {
+          const active = activeMoodId === mood.id;
+          const Icon = MOOD_ICONS[mood.id];
+          return (
+            <m.button
+              key={mood.id}
+              type="button"
+              whileTap={reducedMotion ? undefined : { scale: PRESS_SCALE }}
+              onClick={() => {
+                ambientAudio.playUi('confirm', { intensity: 0.75 });
+                onApplyMood(mood);
+              }}
+              aria-pressed={active}
+              title={mood.subtitle}
+              className={`flex items-center gap-1.5 px-2.5 py-2 rounded-xl border text-left transition-colors cursor-pointer ${
+                active
+                  ? 'bg-[#e8b04a]/16 border-[#e8b04a]/70 text-[#f3efe6]'
+                  : 'bg-white/[0.035] border-white/12 text-[#d6d1c6] hover:border-[#e8b04a]/45 hover:text-[#e8b04a]'
+              }`}
+            >
+              <Icon
+                size={14}
+                weight={active ? 'fill' : 'regular'}
+                className={`shrink-0 ${active ? 'text-[#e8b04a]' : 'text-[#a9a69e]'}`}
+              />
+              <span className="text-[11px] font-medium truncate">{mood.label}</span>
+            </m.button>
+          );
+        })}
+      </div>
     </div>
   );
 }

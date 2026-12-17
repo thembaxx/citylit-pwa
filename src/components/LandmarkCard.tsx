@@ -32,15 +32,23 @@ import {
 } from '../lib/landmarkCardModel';
 import { resolvePlaceEditorial } from '../lib/placeEditorial';
 import { animate, DURATION, EASE_SMOOTH_OUT, PRESS_SCALE, project, SPRING } from '../lib/motion';
+import { getCoastalTideState } from '../lib/tide';
 import { useDrag } from '../lib/useDrag';
 import type {
   CameraPreset,
   HeritageRoute,
   LandmarkNote,
+  LandmarkPassportStatus,
   NoteCategory,
   WeatherDisplayState,
 } from '../types/citylit';
 import { LandmarkCardCompact } from './LandmarkCardCompact';
+import {
+  CoastalTideBadge,
+  CutawayDepthStrip,
+  PassportStampStrip,
+  StargazingControlAndSky,
+} from './LandmarkCardFieldStrips';
 import { LandmarkCardNotes } from './LandmarkCardNotes';
 import {
   LandmarkCardCameraRow,
@@ -94,6 +102,14 @@ interface LandmarkCardProps {
   onDragParallax?: (dx: number) => void;
   /** Current weather for the landmark, used by the Weather Insight panel. */
   weather?: WeatherDisplayState;
+  cutawayDepth?: number;
+  onChangeCutawayDepth?: (ratio: number) => void;
+  stargazingActive?: boolean;
+  onToggleStargazing?: () => void;
+  activeTimeHour?: number;
+  month?: number;
+  passportStatus?: LandmarkPassportStatus;
+  onSetPassportStatus?: (status: LandmarkPassportStatus) => void;
 }
 
 export const LandmarkCard = memo(function LandmarkCard({
@@ -135,6 +151,14 @@ export const LandmarkCard = memo(function LandmarkCard({
   onVibrate,
   onDragParallax,
   weather,
+  cutawayDepth = 0.54,
+  onChangeCutawayDepth,
+  stargazingActive = false,
+  onToggleStargazing,
+  activeTimeHour = 12,
+  month = 6,
+  passportStatus = 'none',
+  onSetPassportStatus,
 }: LandmarkCardProps) {
   const editorial = useMemo(() => resolvePlaceEditorial(index), [index]);
   const [radialPos, setRadialPos] = useState<{ x: number; y: number } | null>(null);
@@ -221,9 +245,10 @@ export const LandmarkCard = memo(function LandmarkCard({
 
   // Content signature: the card has to be measured again whenever its
   // content changes height.
+  const isNight = Boolean(weather?.night) || activeTimeHour < 6 || activeTimeHour >= 19;
   const cardContentKey = `${index}|${notes.length}|${notesOpen ? 1 : 0}|${
     weatherInsightOpen ? 1 : 0
-  }`;
+  }|${cutawayActive ? 1 : 0}|${isNight ? 1 : 0}|${stargazingActive ? 1 : 0}`;
 
   // Measure the card so a vertical drag can collapse it to its title strip.
   // The shell is the scroll container, so its scroll height is the content
@@ -309,6 +334,9 @@ export const LandmarkCard = memo(function LandmarkCard({
   if (!visible) return null;
 
   const lm = LANDMARKS[index];
+  const weatherSummary = weather
+    ? `[${weather.temp}°C ${weather.label}${lm.biome === 'coastal' ? ` · ${getCoastalTideState(activeTimeHour).phase}` : ''}]`
+    : null;
   const insight = weather ? airQualityInsight(weather, lm.biome) : null;
   const humidityText = weather
     ? weather.live != null
@@ -510,7 +538,7 @@ export const LandmarkCard = memo(function LandmarkCard({
                   onTouchEnd={clearHold}
                   onTouchMove={() => clearHold()}
                 >
-                  <div className="mb-1 flex items-center gap-2">
+                  <div className="mb-1 flex flex-wrap items-center gap-2">
                     <small className="block text-[#e8b04a] tracking-[0.12em] uppercase text-[11px] [@media(max-width:374px)]:text-[10px] [@media(max-width:374px)]:tracking-[0.08em]">
                       {lm.c}
                     </small>
@@ -518,6 +546,13 @@ export const LandmarkCard = memo(function LandmarkCard({
                       aria-hidden="true"
                       className="h-[3px] w-7 rounded-full bg-white/15 group-hover:bg-[#e8b04a]/55 transition-colors"
                     />
+                    {onSetPassportStatus && (
+                      <PassportStampStrip
+                        status={passportStatus}
+                        reducedMotion={reducedMotion}
+                        onSetStatus={onSetPassportStatus}
+                      />
+                    )}
                   </div>
                   <m.h1
                     layoutId="landmark-title"
@@ -689,6 +724,24 @@ export const LandmarkCard = memo(function LandmarkCard({
             </div>
           </div>
 
+          {cutawayActive && cutawaySupported && onChangeCutawayDepth && (
+            <CutawayDepthStrip depthRatio={cutawayDepth} onChangeDepth={onChangeCutawayDepth} />
+          )}
+
+          <CoastalTideBadge biome={lm.biome} activeTimeHour={activeTimeHour} />
+
+          {onToggleStargazing && (
+            <StargazingControlAndSky
+              isNight={isNight}
+              stargazingActive={stargazingActive}
+              activeTimeHour={activeTimeHour}
+              coords={lm.coords}
+              month={month}
+              reducedMotion={reducedMotion}
+              onToggleStargazing={onToggleStargazing}
+            />
+          )}
+
           <LandmarkCardCameraRow
             slideCustom={slideCustom}
             index={index}
@@ -711,6 +764,7 @@ export const LandmarkCard = memo(function LandmarkCard({
                 pinDropMode={pinDropMode}
                 pendingDropPos={pendingDropPos}
                 onClearPendingDrop={onClearPendingDrop}
+                weatherSummary={weatherSummary}
                 draftNote={draftNote}
                 onDraftNoteChange={setDraftNote}
                 noteInputRef={noteInputRef}

@@ -1,10 +1,12 @@
 import { EASTER_EGGS } from '../data/easterEggs.ts';
 import { LANDMARKS } from '../data/landmarks.ts';
+import { WILDLIFE } from '../data/wildlife.ts';
 import { DEFAULT_PROP_SCALES, normalizePropScales } from '../data/scaleFacts.ts';
 import type { LandmarkCollection } from '../lib/tripPlanning';
 import type {
   CitylitSettings,
   LandmarkNote,
+  LandmarkPassportStatus,
   LandmarkVisitDetails,
   SavedCustomPlace,
 } from '../types/citylit';
@@ -16,6 +18,8 @@ export const ITINERARY_STORAGE_KEY = 'cl-itinerary';
 export const COLLECTIONS_STORAGE_KEY = 'cl-collections';
 export const VISIT_DATES_KEY = 'cl-visit-dates';
 export const VISIT_DETAILS_KEY = 'cl-visit-details';
+export const WILDLIFE_SIGHTINGS_KEY = 'cl-wl-sightings';
+export const PASSPORT_STATUS_KEY = 'cl-status-v1';
 
 function readStorage(key: string): string | null {
   try {
@@ -55,6 +59,45 @@ export function readStoredEggs(): Set<string> {
     );
   } catch {
     return new Set();
+  }
+}
+
+export function readStoredWildlifeSightings(): Set<string> {
+  try {
+    const raw = readStorage(WILDLIFE_SIGHTINGS_KEY);
+    if (!raw) return new Set();
+    const arr = JSON.parse(raw) as unknown;
+    if (!Array.isArray(arr)) return new Set();
+    const valid = new Set(WILDLIFE.map((w) => w.id));
+    return new Set(
+      arr.filter((value): value is string => typeof value === 'string' && valid.has(value))
+    );
+  } catch {
+    return new Set();
+  }
+}
+
+export function readStoredPassportStatuses(): Record<number, LandmarkPassportStatus> {
+  try {
+    const raw = readStorage(PASSPORT_STATUS_KEY);
+    if (!raw) return {};
+    const parsed = JSON.parse(raw) as Record<string, unknown>;
+    if (!parsed || typeof parsed !== 'object') return {};
+    const out: Record<number, LandmarkPassportStatus> = {};
+    for (const [k, v] of Object.entries(parsed)) {
+      const idx = Number(k);
+      if (
+        Number.isInteger(idx) &&
+        idx >= 0 &&
+        idx < LANDMARKS.length &&
+        (v === 'visited' || v === 'wishlist')
+      ) {
+        out[idx] = v;
+      }
+    }
+    return out;
+  } catch {
+    return {};
   }
 }
 

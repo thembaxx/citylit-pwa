@@ -2,6 +2,7 @@ import {
   ArrowDown,
   ArrowUp,
   Compass,
+  Copy,
   DownloadSimple,
   Plus,
   ShareNetwork,
@@ -26,6 +27,7 @@ export function PlanTab({
   onMoveStop,
   onSetItinerary,
   onDownloadTripPack,
+  onCopySummary,
   onShareCollection,
 }: {
   currentIndex: number;
@@ -41,6 +43,7 @@ export function PlanTab({
   onMoveStop: (from: number, to: number) => void;
   onSetItinerary: (indices: number[]) => void;
   onDownloadTripPack: () => void;
+  onCopySummary?: () => void;
   onShareCollection: (name: string, indices: readonly number[]) => void;
 }) {
   return (
@@ -81,6 +84,15 @@ export function PlanTab({
                 className="inline-flex min-h-9 items-center gap-1.5 rounded-full border border-white/15 px-3 text-[11px] text-[#e9e4d9]"
               >
                 <Compass size={14} /> Order by proximity
+              </button>
+            )}
+            {onCopySummary && (
+              <button
+                type="button"
+                onClick={onCopySummary}
+                className="inline-flex min-h-9 items-center gap-1.5 rounded-full border border-white/15 px-3 text-[11px] text-[#e9e4d9] cursor-pointer"
+              >
+                <Copy size={14} /> Copy itinerary
               </button>
             )}
             <button

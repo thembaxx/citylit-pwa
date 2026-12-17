@@ -4,7 +4,12 @@ import type { EffectComposer } from 'three/examples/jsm/postprocessing/EffectCom
 import type { RenderPass } from 'three/examples/jsm/postprocessing/RenderPass.js';
 import type { N8AOPass } from 'n8ao';
 import { LANDMARKS } from '../../data/landmarks';
-import type { MediaItem, QualityIndex, ResolvedTheme } from '../../types/citylit';
+import type {
+  MediaItem,
+  PostcardFramingId,
+  QualityIndex,
+  ResolvedTheme,
+} from '../../types/citylit';
 import type { SceneRenderer } from '../renderer/types';
 import { WU } from '../shaders';
 
@@ -48,6 +53,7 @@ export interface CaptureHost {
   disposeTransientResources: (root: THREE.Object3D) => void;
   forceLodLevel0: (root: THREE.Object3D) => void;
   syncMiniatureDepth: (camera: THREE.PerspectiveCamera, target: THREE.Vector3) => void;
+  setPostcardDof?: (apertureScale: number, target?: THREE.Vector3) => () => void;
   showLandmarkImmediate: (index: number) => void;
   setShadowMapSize: (size: number) => void;
   renderCurrentPass: () => void;
@@ -378,19 +384,42 @@ export function captureGalleryShots(host: CaptureHost, index: number): MediaItem
   return results;
 }
 
+const POSTCARD_FRAMING_OFFSETS: Readonly<
+  Record<Exclude<PostcardFramingId, 'current'>, readonly [number, number, number]>
+> = {
+  hero: [11.2, 5.8, 12.6],
+  aerial: [0.4, 15.2, 4.5],
+  low: [11.4, 2.2, -4.8],
+  detail: [6.4, 3.2, 6.8],
+};
+
 export function capturePostcardImage(
   host: CaptureHost,
   index: number,
   weatherText: string,
-  opts?: { noteText?: string }
+  opts?: { noteText?: string; framing?: PostcardFramingId; apertureScale?: number }
 ): string {
   if (!host.renderer.supportsReadback) return '';
   const lm = LANDMARKS[index];
+  const framing = opts?.framing ?? 'current';
+  const apertureScale = opts?.apertureScale ?? 1;
+  const savedPos = host.camera.position.clone();
+  const savedTarget = host.controls.target.clone();
   const wasMarkers = host.markerGroup.visible;
   const wasDir = host.directionGroup.visible;
   const prevQuality = host.getQualityIndex();
   host.markerGroup.visible = false;
   host.directionGroup.visible = false;
+
+  if (framing !== 'current') {
+    const pos = POSTCARD_FRAMING_OFFSETS[framing];
+    host.camera.position.set(pos[0], pos[1], pos[2]);
+    host.controls.target.set(0, framing === 'detail' ? 1.8 : 1.4, 0);
+    host.camera.lookAt(host.controls.target);
+    host.syncMiniatureDepth(host.camera, host.controls.target);
+  }
+  const restoreDof = host.setPostcardDof?.(apertureScale, host.controls.target);
+
   if (!host.isSoftwareGl) {
     if (prevQuality !== 0) host.setQualityIndex(0);
     host.setShadowMapSize(4096);
@@ -399,6 +428,13 @@ export function capturePostcardImage(
   host.renderCurrentPass();
   if (!host.isSoftwareGl) host.setShadowMapSize(prevQuality === 0 ? 2048 : 1024);
   if (prevQuality !== host.getQualityIndex()) host.setQualityIndex(prevQuality);
+  restoreDof?.();
+  if (framing !== 'current') {
+    host.camera.position.copy(savedPos);
+    host.controls.target.copy(savedTarget);
+    host.camera.lookAt(host.controls.target);
+    host.syncMiniatureDepth(host.camera, host.controls.target);
+  }
   host.markerGroup.visible = wasMarkers;
   host.directionGroup.visible = wasDir;
 
@@ -441,7 +477,10 @@ export function capturePostcardImage(
 
   ctx.fillStyle = '#a9a69e';
   ctx.font = '500 24px system-ui, sans-serif';
-  ctx.fillText(weatherText, 68, 1278 + baseShiftY);
+  const fStop = Math.max(1.4, Math.min(11, 5.6 / Math.max(0.25, apertureScale)));
+  const lensTag =
+    framing !== 'current' || Math.abs(apertureScale - 1) > 0.05 ? ` · f/${fStop.toFixed(1)}` : '';
+  ctx.fillText(`${weatherText}${lensTag}`, 68, 1278 + baseShiftY);
 
   if (noteClean) {
     ctx.fillStyle = '#7de3bc';

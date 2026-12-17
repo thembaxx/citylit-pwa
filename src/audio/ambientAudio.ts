@@ -137,6 +137,10 @@ export interface SpatialListener {
   right: readonly [x: number, y: number, z: number];
   /** Camera forward axis in world space, used to soften rear sources. */
   forward: readonly [x: number, y: number, z: number];
+  /** Orbit distance from diorama focal target (world units). */
+  distance?: number;
+  /** Normalised polar elevation (0 = horizon, 1 = zenith). */
+  elevation01?: number;
 }
 
 class AmbientAudioController {
@@ -197,6 +201,10 @@ class AmbientAudioController {
   private spatialActive = true;
   private spatialFocusBoost = 0;
   private curSpatialFocus = 0;
+  private moodPreset: { windScale: number; birdsScale: number; stormScale: number } | null = null;
+  private curMoodWind = 1;
+  private curMoodBirds = 1;
+  private curMoodStorm = 1;
   /** Separate opt-out for interface cues; ambient beds keep playing. */
   private uiSounds = true;
   private uiCategories: Record<UiCueCategory, boolean> = {
@@ -211,6 +219,12 @@ class AmbientAudioController {
 
   constructor() {
     this.setSeasonMonth(this.seasonMonth, true);
+  }
+
+  setMoodPresetTexture(
+    mood: { windScale: number; birdsScale: number; stormScale: number } | null
+  ): void {
+    this.moodPreset = mood;
   }
 
   /** Swap/morph seasonal audio profile from calendar month (1–12, Southern Hemisphere). */
@@ -608,6 +622,8 @@ class AmbientAudioController {
 
     const focusLerp = 1 - Math.exp(-Math.max(0, dt) * 3.5);
     this.curSpatialFocus += (this.spatialFocusBoost - this.curSpatialFocus) * focusLerp;
+    const camDist = listener.distance ?? Math.hypot(lx, ly, lz);
+    const closePresence = clamp01((16 - camDist) / 10);
 
     for (const emitter of this.spatialEmitters.values()) {
       const [px, py, pz] = emitter.def.position;
@@ -619,16 +635,24 @@ class AmbientAudioController {
 
       // Inverse-distance falloff anchored to the source's physical radius.
       const closeness = emitter.def.radius / (emitter.def.radius + distance);
-      // Project the source onto the camera-right axis for stereo placement.
-      const pan = Math.max(-0.95, Math.min(0.95, ((dx * rx + dz * rz) / horizontal) * 0.9));
+      // Widen stereo field as camera moves close into the diorama.
+      const stereoSpread = 0.88 + closePresence * 0.11;
+      const pan = Math.max(
+        -0.96,
+        Math.min(0.96, ((dx * rx + dz * rz) / horizontal) * stereoSpread)
+      );
       // Rear sources sit a little softer than sources in front of the camera.
       const facing = (dx * fx + dy * fy + dz * fz) / distance;
       const frontal = 0.72 + 0.28 * Math.max(0, facing);
       const bus =
-        emitter.def.kind === 'birds' || emitter.def.kind === 'insects' ? this.mixer.birds : 1;
+        emitter.def.kind === 'birds' || emitter.def.kind === 'insects'
+          ? this.mixer.birds * this.curMoodBirds
+          : 1;
       const active = this.spatialActive && this.enabled ? 1 : 0;
       const focusMul = 1 + this.curSpatialFocus * Math.max(0, facing) * 0.55;
-      const target = emitter.def.gain * closeness * frontal * bus * active * focusMul;
+      const proximityBoost = 1 + closePresence * 0.35;
+      const target =
+        emitter.def.gain * closeness * frontal * bus * active * focusMul * proximityBoost;
 
       emitter.gain.gain.setTargetAtTime(target, now, 0.22);
       emitter.panner?.pan.setTargetAtTime(pan, now, 0.14);
@@ -637,8 +661,9 @@ class AmbientAudioController {
         const filter = emitter.filters[i];
         const base = emitter.def.kind === 'waterfall' ? (i === 0 ? 760 : 2650) : 520;
         const swing = emitter.def.kind === 'waterfall' ? (i === 0 ? 180 : 460) : 120;
+        const brightnessShift = 1 + closePresence * 0.24 - (1 - closePresence) * 0.14;
         filter.frequency.setTargetAtTime(
-          base + Math.sin(elapsed * (0.55 + i * 0.23) + emitter.phase) * swing,
+          (base + Math.sin(elapsed * (0.55 + i * 0.23) + emitter.phase) * swing) * brightnessShift,
           now,
           0.35
         );
@@ -1263,6 +1288,26 @@ class AmbientAudioController {
       this.curCricketBiome += (tgtCricketBiome - this.curCricketBiome) * siteLerp;
     }
 
+    const moodLerp = 1 - Math.exp(-dt * 2.0);
+    this.curMoodWind += ((this.moodPreset?.windScale ?? 1) - this.curMoodWind) * moodLerp;
+    this.curMoodBirds += ((this.moodPreset?.birdsScale ?? 1) - this.curMoodBirds) * moodLerp;
+    this.curMoodStorm += ((this.moodPreset?.stormScale ?? 1) - this.curMoodStorm) * moodLerp;
+
+    const camDistance =
+      this.listener?.distance ??
+      (this.listener
+        ? Math.hypot(
+            this.listener.position[0],
+            this.listener.position[1],
+            this.listener.position[2]
+          )
+        : 14);
+    const camClose01 = clamp01((16 - camDistance) / 10);
+    const camHigh01 =
+      this.listener?.elevation01 ?? clamp01(((this.listener?.position[1] ?? 6) - 2) / 14);
+    const altitudeWindBoost = 1 + camHigh01 * 0.34;
+    const closeWaterBoost = 1 + camClose01 * 0.28;
+
     const rainMix = equalPower(this.curRain);
     const stormMix = equalPower(this.curStorm);
     const fogMix = this.curFog;
@@ -1279,6 +1324,8 @@ class AmbientAudioController {
       this.curMountain *
       windSeasonScale *
       windTimeScale *
+      altitudeWindBoost *
+      this.curMoodWind *
       this.mixer.wind;
     this.windBand.g.gain.setTargetAtTime(windGain, t, 0.45);
     this.windBand.fl.frequency.setTargetAtTime(
@@ -1288,7 +1335,8 @@ class AmbientAudioController {
           260 * Math.sin(elapsed * 0.35) +
           this.curWind * 120 +
           this.curWinter * (120 + gustSwell * 200) +
-          this.curAutumn * 60 -
+          this.curAutumn * 60 +
+          camHigh01 * 90 -
           this.curNight * 65 -
           fogMix * 85
       ),
@@ -1307,6 +1355,8 @@ class AmbientAudioController {
         stormMix * 0.014 * (0.45 + 0.55 * gustSwell)) *
       this.curMountain *
       (1 - fogMix * 0.35) *
+      altitudeWindBoost *
+      this.curMoodWind *
       this.mixer.wind;
     const gustFreq =
       (980 + gustSwell * 480) * (1 - this.curAutumn * 0.25) +
@@ -1317,24 +1367,31 @@ class AmbientAudioController {
     this.gustBand.fl.Q.setTargetAtTime(0.9 + this.curWinter * 1.6, t, 0.45);
 
     const surfSwell = this.curSurf * (1 + 0.65 * Math.sin(elapsed * 0.72));
-    this.waterBand.g.gain.setTargetAtTime(surfSwell + this.curCascade, t, 0.45);
+    this.waterBand.g.gain.setTargetAtTime((surfSwell + this.curCascade) * closeWaterBoost, t, 0.45);
     const waterBlend =
       this.curSurf + this.curCascade > 0.001
         ? this.curCascade / (this.curSurf + this.curCascade)
         : 0;
     const surfFreq = 400 + 320 * Math.sin(elapsed * 0.72);
-    this.waterBand.fl.frequency.setTargetAtTime(surfFreq + (780 - surfFreq) * waterBlend, t, 0.45);
+    this.waterBand.fl.frequency.setTargetAtTime(
+      (surfFreq + (780 - surfFreq) * waterBlend) * (0.9 + camClose01 * 0.24),
+      t,
+      0.45
+    );
 
     const sprayRatio =
       this.curCascade * 0.73 + this.curSurf * 0.33 * Math.max(0, Math.sin(elapsed * 0.72));
     const fogMistSheen = fogMix * 0.008 * (1 - rainMix * 0.5);
     const hissLevel =
-      sprayRatio * (0.35 + 0.65 * this.mixer.wind) +
+      sprayRatio * (0.35 + 0.65 * this.mixer.wind) * closeWaterBoost +
       rainMix * (0.056 + stormMix * 0.022) +
       fogMistSheen;
     this.hissBand.g.gain.setTargetAtTime(hissLevel, t, 0.45);
     this.hissBand.fl.frequency.setTargetAtTime(
-      Math.max(1150, 3050 - fogMix * 1150 - this.curNight * 280 + stormMix * 320),
+      Math.max(
+        1150,
+        3050 - fogMix * 1150 - this.curNight * 280 + stormMix * 320 + camClose01 * 280
+      ),
       t,
       0.55
     );
@@ -1347,7 +1404,7 @@ class AmbientAudioController {
     this.rainBodyBand.fl.frequency.setTargetAtTime(680 + stormMix * 180 - fogMix * 140, t, 0.5);
 
     this.stormRumbleBand.g.gain.setTargetAtTime(
-      stormMix * (0.065 + 0.025 * Math.sin(elapsed * 0.48)),
+      stormMix * (0.065 + 0.025 * Math.sin(elapsed * 0.48)) * this.curMoodStorm,
       t,
       0.55
     );
@@ -1386,9 +1443,13 @@ class AmbientAudioController {
         this.curBirdSite *
         seasonBirdFactor *
         spatialBed *
+        this.curMoodBirds *
         this.mixer.birds;
       if (Math.random() < prob) {
-        this.chirp(biome, Math.min(1.15, 0.35 + timeBirdFactor * 0.65) * fogAtten);
+        this.chirp(
+          biome,
+          Math.min(1.15, 0.35 + timeBirdFactor * 0.65) * fogAtten * (0.9 + camClose01 * 0.25)
+        );
       }
     }
 

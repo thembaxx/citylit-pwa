@@ -3,20 +3,67 @@ import { AnimatePresence, m } from 'motion/react';
 import { DURATION, EASE_SMOOTH_OUT, revealItem } from '../../lib/motion';
 import type { LandmarkDetail } from '../../data/landmarkDetails';
 import type { HistorySummary } from '../../services/historyService';
+import type { EraMorphId } from '../../types/citylit';
+import { EraMorphPanel } from './EraMorphPanel';
+
+function CuratedContextCard({
+  detail,
+  isWikipedia,
+  reducedMotion,
+}: {
+  detail: LandmarkDetail;
+  isWikipedia: boolean;
+  reducedMotion: boolean;
+}) {
+  return (
+    <m.section
+      variants={reducedMotion ? undefined : revealItem}
+      className="rounded-xl border border-white/10 bg-white/[0.02] p-3.5 space-y-2"
+    >
+      <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1">
+        <h4 className="text-[11px] tracking-[0.14em] uppercase text-[#a9a69e] m-0">
+          Curated context
+        </h4>
+        {detail.era && (
+          <span className="text-[11px] text-[#e8b04a] tabular-nums">{detail.era}</span>
+        )}
+      </div>
+      <p className="text-[12.5px] leading-relaxed text-[#a9a69e]/90 m-0">{detail.history}</p>
+      <p className="text-[10.5px] leading-relaxed text-[#a9a69e]/70 m-0">
+        {isWikipedia
+          ? 'The summary above is condensed from Wikipedia; this note is our own editorial context.'
+          : 'Showing curated context while the live summary is unavailable.'}
+      </p>
+    </m.section>
+  );
+}
 
 export function HistoryPane({
   history,
   historyLoading,
   detail,
+  activeEraMorph = 'contemporary',
+  onChangeEraMorph,
   reducedMotion,
 }: {
   history: HistorySummary | null;
   historyLoading: boolean;
   detail: LandmarkDetail | undefined;
+  activeEraMorph?: EraMorphId;
+  onChangeEraMorph?: (eraId: EraMorphId) => void;
   reducedMotion: boolean;
 }) {
   return (
     <>
+      {onChangeEraMorph && (
+        <m.div variants={reducedMotion ? undefined : revealItem}>
+          <EraMorphPanel
+            activeEraId={activeEraMorph}
+            reducedMotion={reducedMotion}
+            onChangeEra={onChangeEraMorph}
+          />
+        </m.div>
+      )}
       <m.section variants={reducedMotion ? undefined : revealItem} className="space-y-2">
         <div className="flex items-center justify-between gap-2">
           <h3 className="flex items-center gap-2 text-[11px] tracking-[0.14em] uppercase text-[#e8b04a] m-0">
@@ -64,25 +111,11 @@ export function HistoryPane({
       </m.section>
 
       {detail && (
-        <m.section
-          variants={reducedMotion ? undefined : revealItem}
-          className="rounded-xl border border-white/10 bg-white/[0.02] p-3.5 space-y-2"
-        >
-          <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1">
-            <h4 className="text-[11px] tracking-[0.14em] uppercase text-[#a9a69e] m-0">
-              Curated context
-            </h4>
-            {detail.era && (
-              <span className="text-[11px] text-[#e8b04a] tabular-nums">{detail.era}</span>
-            )}
-          </div>
-          <p className="text-[12.5px] leading-relaxed text-[#a9a69e]/90 m-0">{detail.history}</p>
-          <p className="text-[10.5px] leading-relaxed text-[#a9a69e]/70 m-0">
-            {history?.source === 'wikipedia'
-              ? 'The summary above is condensed from Wikipedia; this note is our own editorial context.'
-              : 'Showing curated context while the live summary is unavailable.'}
-          </p>
-        </m.section>
+        <CuratedContextCard
+          detail={detail}
+          isWikipedia={history?.source === 'wikipedia'}
+          reducedMotion={reducedMotion}
+        />
       )}
     </>
   );

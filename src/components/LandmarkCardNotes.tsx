@@ -1,4 +1,4 @@
-import { Crosshair, X } from '@phosphor-icons/react';
+import { CloudSun, Crosshair, X } from '@phosphor-icons/react';
 import { m } from 'motion/react';
 import type { RefObject } from 'react';
 import { ambientAudio } from '../audio/ambientAudio';
@@ -16,6 +16,7 @@ interface LandmarkCardNotesProps {
   pinDropMode: boolean;
   pendingDropPos: readonly [number, number, number] | null;
   onClearPendingDrop?: () => void;
+  weatherSummary?: string | null;
   draftNote: string;
   onDraftNoteChange: (value: string) => void;
   noteInputRef: RefObject<HTMLTextAreaElement | null>;
@@ -47,6 +48,7 @@ export function LandmarkCardNotes({
   pinDropMode,
   pendingDropPos,
   onClearPendingDrop,
+  weatherSummary,
   draftNote,
   onDraftNoteChange,
   noteInputRef,
@@ -126,30 +128,49 @@ export function LandmarkCardNotes({
               })}
             </div>
 
-            {onTogglePinDrop && (
-              <button
-                type="button"
-                onClick={onTogglePinDrop}
-                aria-pressed={pinDropMode}
-                title="Tap any surface on the 3D landmark to anchor this note"
-                className={`h-6 px-2 rounded-full inline-flex items-center gap-1 text-[11px] border transition-colors cursor-pointer ${
-                  pinDropMode
-                    ? 'bg-[#e8b04a]/22 border-[#e8b04a] text-[#e8b04a]'
-                    : pendingDropPos
-                      ? 'bg-[#38c793]/16 border-[#5cd6a9]/60 text-[#5cd6a9]'
-                      : 'bg-white/[0.04] border-white/12 text-[#d6d1c6] hover:border-[#e8b04a]/60 hover:text-[#e8b04a]'
-                }`}
-              >
-                <Crosshair size={12} />
-                <span>
-                  {pinDropMode
-                    ? 'Tap 3D model…'
-                    : pendingDropPos
-                      ? '3D Point Locked'
-                      : 'Place on 3D'}
-                </span>
-              </button>
-            )}
+            <div className="flex items-center gap-1">
+              {weatherSummary && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    ambientAudio.playUi('tab');
+                    const next = draftNote.trim()
+                      ? `${draftNote.trim()} ${weatherSummary}`
+                      : weatherSummary;
+                    onDraftNoteChange(next.slice(0, 240));
+                  }}
+                  title="Stamp current weather conditions into this note"
+                  className="h-6 px-2 rounded-full inline-flex items-center gap-1 text-[11px] border border-white/12 bg-white/[0.04] text-[#d6d1c6] hover:border-[#e8b04a]/60 hover:text-[#e8b04a] transition-colors cursor-pointer"
+                >
+                  <CloudSun size={12} />
+                  <span>Pin Weather</span>
+                </button>
+              )}
+              {onTogglePinDrop && (
+                <button
+                  type="button"
+                  onClick={onTogglePinDrop}
+                  aria-pressed={pinDropMode}
+                  title="Tap any surface on the 3D landmark to anchor this note"
+                  className={`h-6 px-2 rounded-full inline-flex items-center gap-1 text-[11px] border transition-colors cursor-pointer ${
+                    pinDropMode
+                      ? 'bg-[#e8b04a]/22 border-[#e8b04a] text-[#e8b04a]'
+                      : pendingDropPos
+                        ? 'bg-[#38c793]/16 border-[#5cd6a9]/60 text-[#5cd6a9]'
+                        : 'bg-white/[0.04] border-white/12 text-[#d6d1c6] hover:border-[#e8b04a]/60 hover:text-[#e8b04a]'
+                  }`}
+                >
+                  <Crosshair size={12} />
+                  <span>
+                    {pinDropMode
+                      ? 'Tap 3D model…'
+                      : pendingDropPos
+                        ? '3D Point Locked'
+                        : 'Place on 3D'}
+                  </span>
+                </button>
+              )}
+            </div>
           </div>
 
           {pendingDropPos && (

@@ -10,17 +10,21 @@ import { N8AOPass } from 'n8ao';
 import { ambientAudio, type SpatialListener } from '../audio/ambientAudio';
 import { LANDMARKS } from '../data/landmarks';
 import { clampPropScale, PROP_SCALE_GROUP_IDS } from '../data/scaleFacts';
+import { WILDLIFE } from '../data/wildlife';
+import { getEraMorphStage } from '../lib/atmosphereMoods';
 import { frameThrottleMs, stageQuiet } from '../lib/framePacing';
 import type { OsmPlaceData } from '../services/osmService';
 import type {
   AmbientSiteProfile,
   CameraPreset,
   CompassState,
+  EraMorphId,
   FpsCapSetting,
   LandmarkNote,
   LiveWeatherSample,
   MediaItem,
   NoteCategory,
+  PostcardFramingId,
   QualityIndex,
   QualitySetting,
   ResolvedTheme,
@@ -242,7 +246,8 @@ const spatialListener: SpatialListener = {
 function setSpatialListener(
   camera: THREE.Camera,
   right: THREE.Vector3,
-  forward: THREE.Vector3
+  forward: THREE.Vector3,
+  target?: THREE.Vector3
 ): void {
   spatialPosition[0] = camera.position.x;
   spatialPosition[1] = camera.position.y;
@@ -253,6 +258,10 @@ function setSpatialListener(
   spatialForward[0] = forward.x;
   spatialForward[1] = forward.y;
   spatialForward[2] = forward.z;
+  const dist = target ? camera.position.distanceTo(target) : camera.position.length();
+  const dy = camera.position.y - (target ? target.y : 0);
+  spatialListener.distance = dist;
+  spatialListener.elevation01 = dist > 1e-4 ? THREE.MathUtils.clamp(dy / dist, 0, 1) : 0.35;
   ambientAudio.updateSpatialListener(spatialListener);
 }
 
@@ -1411,6 +1420,51 @@ export class CitylitEngine {
         this.renderer.shadowMap.needsUpdate = true;
       }
     }
+  }
+
+  setCutawayDepth(ratio: number): void {
+    this.cutaway.setSliceRatio(ratio);
+    this.lastInteractAt = this.elapsed;
+    if (this.cutawayActive && !this.isSoftwareGl) {
+      this.renderer.shadowMap.needsUpdate = true;
+    }
+  }
+
+  setStargazing(enabled: boolean): void {
+    this.weather.setStargazing(enabled);
+    this.lastInteractAt = this.elapsed;
+  }
+
+  private eraMorph: EraMorphId = 'contemporary';
+
+  setEraMorph(eraId: EraMorphId): void {
+    this.eraMorph = eraId;
+    const stage = getEraMorphStage(eraId);
+    const vehicleTarget = Math.max(0.001, stage.vehicleScale);
+    this.propScaleGoal.vehicle = stage.vehicleScale === 0 ? 0.001 : vehicleTarget;
+    if (this.motionScale === 0) {
+      this.propScaleCurrent.vehicle = this.propScaleGoal.vehicle;
+      this.applyPropScaleCalibration(false);
+    }
+    const g = this.activeSiteVisual.grade;
+    const sep = stage.sepiaGrade;
+    const sat = Math.max(0.62, g.saturation * (1 - sep * 0.65));
+    const hiTint: [number, number, number] = [
+      g.highlightTint[0] + sep * 0.14,
+      g.highlightTint[1] + sep * 0.05,
+      g.highlightTint[2] - sep * 0.16,
+    ];
+    this.miniaturePass.setGrade({
+      saturation: sat,
+      highlightTint: hiTint,
+    });
+    this.gradeHighlightBase.set(hiTint[0], hiTint[1], hiTint[2]);
+    this.lastGradeHour = -Infinity;
+    this.lastInteractAt = this.elapsed;
+  }
+
+  getEraMorph(): EraMorphId {
+    return this.eraMorph;
   }
 
   stepInteractivePin(
@@ -2709,6 +2763,8 @@ export class CitylitEngine {
       amount,
       this.heroRoot.visible && !this.globe.isOpen && !this.places.isOpen
     );
+    const baseBounce = this.theme === 'dark' ? 1.02 : 0.74;
+    this.bounceLight.intensity = baseBounce + amount * 0.42;
   }
 
   showLandmarkImmediate(index: number): void {
@@ -4688,6 +4744,25 @@ export class CitylitEngine {
       disposeTransientResources: (root) => this.disposeTransientResources(root),
       forceLodLevel0: (root) => this.forceLodLevel0(root),
       syncMiniatureDepth: (cam, target) => this.syncMiniatureDepth(cam, target),
+      setPostcardDof: (apertureScale, target) => {
+        const focusTarget = target ?? this.controls.target;
+        const dist = this.camera.position.distanceTo(focusTarget);
+        const depthRange = THREE.MathUtils.clamp(
+          dist * (0.24 / Math.max(0.35, apertureScale)),
+          0.45,
+          4.2
+        );
+        this.miniaturePass.applyTuning({
+          ...this.miniatureTuning,
+          aperture: apertureScale,
+          blur: this.miniatureTuning.blur * Math.max(0.3, apertureScale),
+        });
+        this.miniaturePass.setFocus(dist, depthRange, this.baseAperture * apertureScale);
+        return () => {
+          this.miniaturePass.applyTuning(this.miniatureTuning);
+          this.syncMiniatureDepth(this.camera, this.controls.target);
+        };
+      },
       showLandmarkImmediate: (idx) => this.showLandmarkImmediate(idx),
       setShadowMapSize: (size) => this.setShadowMapSize(size),
       renderCurrentPass: () => this.renderCurrentPass(),
@@ -4709,7 +4784,11 @@ export class CitylitEngine {
     return runGalleryCapture(this.captureHost(), index);
   }
 
-  capturePostcard(index: number, weatherText: string, opts?: { noteText?: string }): string {
+  capturePostcard(
+    index: number,
+    weatherText: string,
+    opts?: { noteText?: string; framing?: PostcardFramingId; apertureScale?: number }
+  ): string {
     return capturePostcardImage(this.captureHost(), index, weatherText, opts);
   }
 
@@ -5047,6 +5126,20 @@ export class CitylitEngine {
           this.callbacks.onFactDot?.(target.text);
         } else if (target.kind === 'wildlife' && target.id && target.text) {
           this.focusOnFactPoint(target.object.position);
+          const spot = WILDLIFE.find((w) => w.id === target.id);
+          if (spot) {
+            if (spot.species === 'elephant') ambientAudio.playAnimalEvent('elephant-rumble', 0.9);
+            else if (spot.species === 'penguin') ambientAudio.playAnimalEvent('penguin-bray', 0.85);
+            else if (spot.species === 'whale') ambientAudio.playAnimalEvent('whale-blow', 0.92);
+            else if (spot.species === 'hippo') ambientAudio.playAnimalEvent('hippo-grunt', 0.85);
+            else if (
+              spot.species === 'bird' ||
+              spot.species === 'seabird' ||
+              spot.species === 'sugarbird'
+            ) {
+              ambientAudio.playAnimalEvent('hadeda-alarm', 0.78);
+            }
+          }
           this.callbacks.onWildlifeTap?.(target.id, target.text);
         } else if (target.kind === 'egg' && target.id && target.text) {
           this.foundEggIds = new Set([...this.foundEggIds, target.id]);
@@ -6014,7 +6107,7 @@ export class CitylitEngine {
               this.camera.position.z - this.controls.target.z
             )
           );
-          setSpatialListener(this.camera, audioRight, audioForward);
+          setSpatialListener(this.camera, audioRight, audioForward, this.controls.target);
           ambientAudio.update(
             simDt,
             this.elapsed,

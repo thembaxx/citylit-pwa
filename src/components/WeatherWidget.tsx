@@ -2,12 +2,20 @@ import { GlobeHemisphereEast } from '@phosphor-icons/react';
 import { AnimatePresence, m } from 'motion/react';
 import { ambientAudio } from '../audio/ambientAudio';
 import { getExtremeWeatherWarnings } from '../data/weatherData';
+import type { AtmosphereMoodPreset } from '../lib/atmosphereMoods';
 import { DURATION, EASE_SMOOTH_OUT, PRESS_SCALE, SPRING, springFromResponse } from '../lib/motion';
-import type { ForecastSlot, SkyEvent, WeatherDisplayState, WeatherMoment } from '../types/citylit';
+import type {
+  AtmosphereMoodId,
+  ForecastSlot,
+  SkyEvent,
+  WeatherDisplayState,
+  WeatherMoment,
+} from '../types/citylit';
 import { HourlyForecast } from './HourlyForecast';
 import {
   WEATHER_TIME_PRESETS,
   WeatherLiveConditions,
+  WeatherMoodMixer,
   WeatherSkyCalendar,
   WeatherTimeControls,
 } from './weather/WeatherControlsSection';
@@ -68,6 +76,8 @@ interface WeatherWidgetProps {
   weatherMoment: WeatherMoment | null;
   calendarDay: number;
   calendarYear: number;
+  activeMoodId?: AtmosphereMoodId | null;
+  onApplyAtmosphereMood?: (mood: AtmosphereMoodPreset) => void;
   onChangeCalendarDate: (year: number, month: number, day: number) => void;
   onResetCalendarDate: () => void;
   onToggleExpand: () => void;
@@ -95,6 +105,8 @@ export function WeatherWidget({
   weatherMoment,
   calendarDay,
   calendarYear,
+  activeMoodId = null,
+  onApplyAtmosphereMood,
   onChangeCalendarDate,
   onResetCalendarDate,
   onToggleExpand,
@@ -182,6 +194,13 @@ export function WeatherWidget({
                     onResetCalendarDate={onResetCalendarDate}
                     onChangeCalendarDate={onChangeCalendarDate}
                   />
+                  {onApplyAtmosphereMood && (
+                    <WeatherMoodMixer
+                      activeMoodId={activeMoodId}
+                      reducedMotion={reducedMotion}
+                      onApplyMood={onApplyAtmosphereMood}
+                    />
+                  )}
 
                   <WeatherSkyEventCard skyEvent={skyEvent} reducedMotion={reducedMotion} />
                   <WeatherMomentCard weatherMoment={weatherMoment} />

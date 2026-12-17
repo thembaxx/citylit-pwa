@@ -6,10 +6,14 @@ import {
   recommendNextLandmarks,
   type LandmarkCollection,
 } from '../lib/tripPlanning';
-import type { LandmarkNote, LandmarkVisitDetails } from '../types/citylit';
+import type { LandmarkNote, LandmarkPassportStatus, LandmarkVisitDetails } from '../types/citylit';
 import { CollectionsTab } from './my-citylit/CollectionsTab';
 import { JournalPhotoPreview, JournalTab } from './my-citylit/JournalTab';
-import { exportJournalJson, exportTripPackJson } from './my-citylit/myCitylitExport';
+import {
+  exportJournalJson,
+  exportTripPackJson,
+  kmForItinerary,
+} from './my-citylit/myCitylitExport';
 import { PlanTab } from './my-citylit/PlanTab';
 import { PillNavigation, type PillOption } from './ui/PillNavigation';
 import { Sheet } from './ui/Sheet';
@@ -26,6 +30,8 @@ interface MyCitylitSheetProps {
   visitedAt: Readonly<Record<number, number>>;
   visitDetails: Readonly<Record<number, LandmarkVisitDetails>>;
   favorites: ReadonlySet<number>;
+  passportStatuses?: Readonly<Record<number, LandmarkPassportStatus>>;
+  weatherSummary?: string | null;
   notesByLandmark: Readonly<Record<number, readonly LandmarkNote[]>>;
   collections: readonly LandmarkCollection[];
   reducedMotion?: boolean;
@@ -37,6 +43,7 @@ interface MyCitylitSheetProps {
   onSetItinerary: (indices: number[]) => void;
   onSaveCollection: (name: string, indices: number[]) => void;
   onSaveVisitDetails: (index: number, details: LandmarkVisitDetails) => void;
+  onSetPassportStatus?: (index: number, status: LandmarkPassportStatus) => void;
   onDeleteCollection: (id: string) => void;
   onUseCollection: (indices: number[]) => void;
   onAddPhotoNote: (file: File, caption: string, index: number) => Promise<void>;
@@ -84,6 +91,8 @@ export function MyCitylitSheet({
   visitedAt,
   visitDetails,
   favorites,
+  passportStatuses = {},
+  weatherSummary = null,
   notesByLandmark,
   collections,
   reducedMotion = false,
@@ -95,6 +104,7 @@ export function MyCitylitSheet({
   onSetItinerary,
   onSaveCollection,
   onSaveVisitDetails,
+  onSetPassportStatus,
   onDeleteCollection,
   onUseCollection,
   onAddPhotoNote,
@@ -166,6 +176,23 @@ export function MyCitylitSheet({
     await onShare(url.toString(), name);
   };
 
+  const copyItinerarySummary = async () => {
+    const stops = itinerary.length ? itinerary : [currentIndex];
+    const lines = stops.map((stopIdx, i) => {
+      const lm = LANDMARKS[stopIdx];
+      const st = passportStatuses[stopIdx] ?? (visited.has(stopIdx) ? 'visited' : 'none');
+      const tag = st === 'visited' ? ' [Visited]' : st === 'wishlist' ? ' [Wishlist]' : '';
+      return `${String(i + 1).padStart(2, '0')}. ${lm.k} (${lm.c})${tag}`;
+    });
+    const text = `Citylit South Africa Itinerary (${stops.length} stops · ~${Math.round(kmForItinerary(stops))} km)\n${lines.join('\n')}`;
+    try {
+      await navigator.clipboard.writeText(text);
+      onToast('Itinerary summary copied');
+    } catch {
+      onToast('Could not copy itinerary summary');
+    }
+  };
+
   return (
     <Sheet
       open={open}
@@ -227,6 +254,7 @@ export function MyCitylitSheet({
             onMoveStop={onMoveStop}
             onSetItinerary={onSetItinerary}
             onDownloadTripPack={() => void downloadTripPack()}
+            onCopySummary={() => void copyItinerarySummary()}
             onShareCollection={(name, indices) => void shareCollection(name, indices)}
           />
         )}
@@ -235,6 +263,10 @@ export function MyCitylitSheet({
             currentIndex={currentIndex}
             visitDetails={visitDetails}
             visitedAt={visitedAt}
+            stampStatus={
+              passportStatuses[currentIndex] ?? (visited.has(currentIndex) ? 'visited' : 'none')
+            }
+            weatherSummary={weatherSummary}
             journalEntries={journalEntries}
             photoTarget={photoTarget}
             photoCaption={photoCaption}
@@ -243,6 +275,7 @@ export function MyCitylitSheet({
             onChangePhotoCaption={setPhotoCaption}
             onChangeSavingPhoto={setSavingPhoto}
             onSaveVisitDetails={onSaveVisitDetails}
+            onSetStampStatus={onSetPassportStatus}
             onExportJournal={() => void exportJournal()}
             onAddPhotoNote={onAddPhotoNote}
             onSelectLandmark={onSelectLandmark}

@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import {
   computeCoastalTideOffset,
+  getCoastalTideState,
   TIDE_CENTER_OFFSET,
   TIDE_HALF_AMPLITUDE,
   TIDE_WAVE_AMPLITUDE,
@@ -39,4 +40,19 @@ test('computeCoastalTideOffset stays within safe diorama plinth bounds across al
       assert.ok(0.06 + y > 0.04);
     }
   }
+});
+
+test('getCoastalTideState classifies high, low, rising, and ebbing phases with bounded height', () => {
+  const high = getCoastalTideState(6.5);
+  const low = getCoastalTideState(12.5);
+  const rising = getCoastalTideState(3.5);
+  const ebbing = getCoastalTideState(9.5);
+
+  assert.equal(high.phase, 'High Tide');
+  assert.equal(low.phase, 'Low Tide');
+  assert.equal(rising.phase, 'Rising Tide');
+  assert.equal(ebbing.phase, 'Ebbing Tide');
+  assert.ok(high.heightMeters > low.heightMeters);
+  assert.ok(high.percent >= 80 && low.percent <= 20);
+  assert.match(rising.nextExtremeLabel, /^(High|Low) ~\d{2}:\d{2}$/);
 });
