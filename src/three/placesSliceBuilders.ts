@@ -154,8 +154,8 @@ function createFoliageGeo(): THREE.BufferGeometry {
     { x: 0.24, y: 0.3, z: 0.2, s: 0.44, tint: 1.08 },
     { x: -0.24, y: 0.28, z: 0.18, s: 0.43, tint: 1.05 },
     { x: -0.02, y: 0.26, z: -0.28, s: 0.42, tint: 1.02 },
-    // tucked-under shadow clump so canopies never read as a floating ball
-    { x: 0.0, y: -0.22, z: 0.0, s: 0.62, tint: 0.8 },
+    // tucked-under shadow clump lifted cleanly so canopies read rich, botanical, never sooty
+    { x: 0.0, y: -0.22, z: 0.0, s: 0.62, tint: 0.89 },
   ];
   const parts = lobes.map((lobe, k) => {
     const geo = new THREE.IcosahedronGeometry(1, 2);
@@ -167,25 +167,23 @@ function createFoliageGeo(): THREE.BufferGeometry {
       const z = pos.getZ(i);
       // Multi-octave lumpy displacement reads as clustered leaves at diorama scale.
       const lump =
-        0.115 * Math.sin(x * 6.1 + y * 4.7 + k * 1.7) +
-        0.075 * Math.cos(z * 7.9 - y * 5.3 + k * 2.3) +
-        0.045 * Math.sin((x + z) * 13.5 + k) +
-        0.028 * Math.sin(x * 23.0 - z * 19.0 + y * 11.0 + k);
+        0.118 * Math.sin(x * 6.1 + y * 4.7 + k * 1.7) +
+        0.078 * Math.cos(z * 7.9 - y * 5.3 + k * 2.3) +
+        0.048 * Math.sin((x + z) * 13.5 + k) +
+        0.03 * Math.sin(x * 23.0 - z * 19.0 + y * 11.0 + k);
       const n = 1 + lump;
       pos.setXYZ(i, x * n, y * n * 0.94, z * n);
 
       // Bake crown light, crevice occlusion and a fine leaf fleck.
       const crown = Math.max(0, y);
-      const crevice = 0.74 + 0.24 * smoothstep(-0.55, 0.55, y);
+      const crevice = 0.8 + 0.2 * smoothstep(-0.55, 0.55, y);
       const fleck =
-        0.14 * Math.sin(x * 31.0 + z * 27.0 + y * 19.0) * Math.sin(z * 23.0 - x * 17.0 + k * 3.1);
-      // Tuned against true 13:00 key light (not the brighter night exposure):
-      // canopy highlights stay olive rather than neon.
-      const shade = lobe.tint * (0.72 + 0.24 * crown + 0.12 * fleck) * crevice;
-      // Greens stay saturated in the shade; highlights lean warm yellow-green.
-      colors[i * 3] = shade * (0.96 + crown * 0.09);
-      colors[i * 3 + 1] = shade * 1.04;
-      colors[i * 3 + 2] = shade * (0.92 - (1 - crown) * 0.06);
+        0.15 * Math.sin(x * 31.0 + z * 27.0 + y * 19.0) * Math.sin(z * 23.0 - x * 17.0 + k * 3.1);
+      // Tuned against true 13:00 key light: sunlit crowns catch golden warmth while lower leaves stay lush olive.
+      const shade = lobe.tint * (0.76 + 0.25 * crown + 0.12 * fleck) * crevice;
+      colors[i * 3] = shade * (0.97 + crown * 0.1);
+      colors[i * 3 + 1] = shade * (1.05 + crown * 0.03);
+      colors[i * 3 + 2] = shade * (0.93 - (1 - crown) * 0.05);
     }
     geo.setAttribute('color', new THREE.BufferAttribute(colors, 3));
     geo.translate(lobe.x, lobe.y, lobe.z);
@@ -986,41 +984,92 @@ function addInstancedTrees(
         }
       }
     } else if (st === 'acacia') {
-      const th = t.scale * 1.45;
-      trunkItems.push({ x: t.x, y: t.y + th * 0.46, z: t.z, sx: t.scale * 0.38, sy: th, r: seedA });
-      // Flat spreading umbrella canopy made of 3 overlapping flat domes
+      const th = t.scale * 1.48;
+      trunkItems.push({
+        x: t.x,
+        y: t.y + th * 0.42,
+        z: t.z,
+        sx: t.scale * 0.4,
+        sy: th * 0.9,
+        r: seedA,
+      });
+      // Three gnarled spreading savannah limbs supporting layered flat-topped umbrella tiers
       for (let k = 0; k < 3; k++) {
-        const ang = seedB * 6.28 + k * 2.1;
-        const off = k === 0 ? 0 : t.scale * 0.48;
+        const ang = seedB * 6.28 + k * 2.09;
+        const off = t.scale * (0.48 + (k % 2) * 0.16);
+        const cx = t.x + Math.cos(ang) * off;
+        const cy = t.y + th + (k === 0 ? 0.018 : -0.012);
+        const cz = t.z + Math.sin(ang) * off;
+        trunkItems.push(
+          addLimb(
+            t.x,
+            t.y + th * 0.56,
+            t.z,
+            cx * 0.92 + t.x * 0.08,
+            cy - t.scale * 0.05,
+            cz * 0.92 + t.z * 0.08,
+            t.scale * 0.14
+          )
+        );
         puffItems.push({
-          x: t.x + Math.cos(ang) * off,
-          y: t.y + th + (k === 0 ? 0.015 : 0),
-          z: t.z + Math.sin(ang) * off,
-          sx: t.scale * (k === 0 ? 1.75 : 1.15),
-          sy: t.scale * 0.2,
-          sz: t.scale * (k === 0 ? 1.65 : 1.1),
-          rx: 0.08,
+          x: cx,
+          y: cy,
+          z: cz,
+          sx: t.scale * (k === 0 ? 1.55 : 1.18),
+          sy: t.scale * 0.21,
+          sz: t.scale * (k === 0 ? 1.48 : 1.12),
+          rx: 0.06,
           ry: ang,
           color: t.color,
         });
       }
+      // Crown apex flat pancake bridging the three boughs
+      puffItems.push({
+        x: t.x,
+        y: t.y + th + t.scale * 0.16,
+        z: t.z,
+        sx: t.scale * 1.65,
+        sy: t.scale * 0.18,
+        sz: t.scale * 1.58,
+        rx: 0.04,
+        ry: seedA * 6.28,
+        color: t.color,
+      });
     } else if (st === 'quiver') {
-      const th = t.scale * 2.2;
-      trunkItems.push({ x: t.x, y: t.y + th * 0.48, z: t.z, sx: t.scale * 0.52, sy: th, r: seedA });
+      const th = t.scale * 2.05;
+      trunkItems.push({
+        x: t.x,
+        y: t.y + th * 0.44,
+        z: t.z,
+        sx: t.scale * 0.56,
+        sy: th * 0.9,
+        r: seedA,
+      });
+      // Dichotomously forked quiver-tree (kokerboom) Y-limbs & five desert rosette leaf tufts
       for (let k = 0; k < 3; k++) {
         const ang = seedA * 6.28 + k * 2.09;
-        const off = t.scale * 0.36;
-        puffItems.push({
-          x: t.x + Math.cos(ang) * off,
-          y: t.y + th + t.scale * 0.14,
-          z: t.z + Math.sin(ang) * off,
-          sx: t.scale * 0.62,
-          sy: t.scale * 0.52,
-          sz: t.scale * 0.62,
-          rx: 0.2,
-          ry: ang,
-          color: t.color,
-        });
+        const forkX = t.x + Math.cos(ang) * t.scale * 0.34;
+        const forkY = t.y + th * 0.96;
+        const forkZ = t.z + Math.sin(ang) * t.scale * 0.34;
+        trunkItems.push(addLimb(t.x, t.y + th * 0.72, t.z, forkX, forkY, forkZ, t.scale * 0.22));
+        for (const sub of [-0.45, 0.45]) {
+          const tipAng = ang + sub;
+          const tipX = forkX + Math.cos(tipAng) * t.scale * 0.24;
+          const tipY = forkY + t.scale * 0.26;
+          const tipZ = forkZ + Math.sin(tipAng) * t.scale * 0.24;
+          trunkItems.push(addLimb(forkX, forkY, forkZ, tipX, tipY, tipZ, t.scale * 0.13));
+          puffItems.push({
+            x: tipX,
+            y: tipY + t.scale * 0.08,
+            z: tipZ,
+            sx: t.scale * 0.48,
+            sy: t.scale * 0.36,
+            sz: t.scale * 0.48,
+            rx: 0.28,
+            ry: tipAng,
+            color: t.color,
+          });
+        }
       }
     }
   }
@@ -1314,13 +1363,31 @@ function makeSafariVehicle(
     });
   });
 
-  // Twin front headlamps
+  // Twin front headlamps + grille nudge-bar + rear-mounted spare tire + roof crossbars
   [-0.021, 0.021].forEach((lx) => {
     const lamp = new THREE.Mesh(shared.boxGeo, headlightMat);
     lamp.scale.set(0.012, 0.008, 0.006);
     lamp.position.set(lx, 0.03, 0.077);
     g.add(lamp);
   });
+  const bullBar = new THREE.Mesh(shared.boxGeo, wheelMat);
+  bullBar.scale.set(0.046, 0.012, 0.005);
+  bullBar.position.set(0, 0.034, 0.08);
+  const spareTire = new THREE.Mesh(shared.cylinderGeo, wheelMat);
+  spareTire.rotation.x = Math.PI * 0.5;
+  spareTire.scale.set(0.016, 0.011, 0.016);
+  spareTire.position.set(0, 0.042, -0.078);
+  const spareHub = new THREE.Mesh(shared.cylinderGeo, canopyMat);
+  spareHub.rotation.x = Math.PI * 0.5;
+  spareHub.scale.set(0.007, 0.012, 0.007);
+  spareHub.position.set(0, 0.042, -0.078);
+  for (const cz of [-0.038, -0.017, 0.004]) {
+    const bar = new THREE.Mesh(shared.boxGeo, wheelMat);
+    bar.scale.set(0.052, 0.0035, 0.0045);
+    bar.position.set(0, 0.08, cz);
+    g.add(bar);
+  }
+  g.add(bullBar, spareTire, spareHub);
 
   poseSliceObjectOnSurface(g, x, y, z, rotY, options);
   return g;
@@ -2188,9 +2255,19 @@ export function buildPlaceSlice(
       wheelhouse.scale.set(0.052, 0.022, 0.036);
       wheelhouse.position.set(0, 0.033, 0.016);
       const canopy = new THREE.Mesh(shared.boxGeo, canopyMat);
-      canopy.scale.set(0.078, 0.012, 0.11);
+      canopy.scale.set(0.078, 0.01, 0.114);
       canopy.position.set(0, 0.056, -0.016);
-      boatGroup.add(hull, deckTrim, wheelhouse, canopy);
+      const canopyTrim = new THREE.Mesh(shared.boxGeo, boatTrimMat);
+      canopyTrim.scale.set(0.082, 0.004, 0.118);
+      canopyTrim.position.set(0, 0.062, -0.016);
+      const roofRaft = new THREE.Mesh(shared.cylinderGeo, boatWhiteMat);
+      roofRaft.rotation.z = Math.PI * 0.5;
+      roofRaft.scale.set(0.009, 0.026, 0.009);
+      roofRaft.position.set(0, 0.069, -0.038);
+      const bowRail = new THREE.Mesh(shared.boxGeo, boatWhiteMat);
+      bowRail.scale.set(0.032, 0.008, 0.004);
+      bowRail.position.set(0, 0.022, 0.068);
+      boatGroup.add(hull, deckTrim, wheelhouse, canopy, canopyTrim, roofRaft, bowRail);
       for (const px of [-0.032, 0.032]) {
         for (const pz of [-0.062, 0.03]) {
           const post = new THREE.Mesh(shared.cylinderGeo, boatTrimMat);
@@ -3422,12 +3499,21 @@ export function buildPlaceSlice(
       diasLantern.position.set(0.24, diasY + 0.148, -0.42);
       root.add(diasTower, diasGallery, diasCap, diasLantern);
 
-      // Rotating lighthouse beam kept cleanly horizontal inside pivot group
+      // Dual-lobe volumetric rotating lighthouse beam (bright focused core + wide scattering haze)
       const beamMat = trackMat(
         new THREE.MeshBasicMaterial({
           color: '#ffe594',
           transparent: true,
-          opacity: 0.22,
+          opacity: 0.18,
+          depthWrite: false,
+          side: THREE.DoubleSide,
+        })
+      );
+      const beamCoreMat = trackMat(
+        new THREE.MeshBasicMaterial({
+          color: '#fff6d1',
+          transparent: true,
+          opacity: 0.32,
           depthWrite: false,
           side: THREE.DoubleSide,
         })
@@ -3435,10 +3521,14 @@ export function buildPlaceSlice(
       const beamPivot = new THREE.Group();
       beamPivot.position.set(-0.34, ly + 0.25, -0.78);
       const beam = new THREE.Mesh(shared.coneGeo, beamMat);
-      beam.scale.set(0.24, 1.32, 0.24);
+      beam.scale.set(0.28, 1.48, 0.28);
       beam.rotation.z = Math.PI * 0.5;
-      beam.position.x = 0.68;
-      beamPivot.add(beam);
+      beam.position.x = 0.74;
+      const beamCore = new THREE.Mesh(shared.coneGeo, beamCoreMat);
+      beamCore.scale.set(0.11, 1.38, 0.11);
+      beamCore.rotation.z = Math.PI * 0.5;
+      beamCore.position.x = 0.69;
+      beamPivot.add(beam, beamCore);
       root.add(beamPivot);
 
       // Keeper cottage + upper cliff lookout deck + coastal granite boulders
@@ -3572,7 +3662,8 @@ export function buildPlaceSlice(
 
       sliceTicks.push((t, lit) => {
         beamPivot.rotation.y = t * 0.95;
-        beamMat.opacity = 0.015 + lit * 0.38;
+        beamMat.opacity = 0.015 + lit * 0.28;
+        beamCoreMat.opacity = 0.02 + lit * 0.44;
       });
     });
   } else if (name === 'Augrabies Falls') {
@@ -3654,6 +3745,8 @@ export function buildPlaceSlice(
         mainCascade.tick(t * 1.1);
         sideCascadeA.tick(t * 1.15 + 0.3);
         sideCascadeB.tick(t * 1.1 + 0.6);
+        const surge = 1 + Math.sin(t * 3.1) * 0.065;
+        foamPool.scale.set(0.28 * surge, 0.028, 0.24 * surge);
       });
 
       // Sculpted rust-granite gorge boulders & Moon Rock dome slabs
@@ -4142,15 +4235,24 @@ export function buildPlaceSlice(
       ferryHull.scale.set(0.092, 0.1, 0.165);
       ferryHull.castShadow = true;
       const ferryDeck = new THREE.Mesh(shared.boxGeo, ferryWhite);
-      ferryDeck.scale.set(0.056, 0.024, 0.086);
+      ferryDeck.scale.set(0.058, 0.024, 0.088);
       ferryDeck.position.set(0, 0.026, -0.012);
+      const ferryUpper = new THREE.Mesh(shared.boxGeo, ferryWhite);
+      ferryUpper.scale.set(0.048, 0.006, 0.062);
+      ferryUpper.position.set(0, 0.039, -0.016);
       const ferryBridge = new THREE.Mesh(shared.boxGeo, shared.vehGlassMat);
       ferryBridge.scale.set(0.044, 0.014, 0.034);
-      ferryBridge.position.set(0, 0.042, 0.004);
+      ferryBridge.position.set(0, 0.046, 0.006);
+      const ferryMast = new THREE.Mesh(shared.cylinderGeo, ferryWhite);
+      ferryMast.scale.set(0.0025, 0.026, 0.0025);
+      ferryMast.position.set(0, 0.062, 0.002);
+      const ferryRadome = new THREE.Mesh(shared.sphereGeo, ferryWhite);
+      ferryRadome.scale.setScalar(0.0055);
+      ferryRadome.position.set(0, 0.074, 0.002);
       const ferryFunnel = new THREE.Mesh(shared.cylinderGeo, ferryFunnelM);
       ferryFunnel.scale.set(0.008, 0.024, 0.008);
-      ferryFunnel.position.set(0, 0.046, -0.034);
-      ferry.add(ferryHull, ferryDeck, ferryBridge, ferryFunnel);
+      ferryFunnel.position.set(0, 0.05, -0.034);
+      ferry.add(ferryHull, ferryDeck, ferryUpper, ferryBridge, ferryMast, ferryRadome, ferryFunnel);
       ferry.position.set(1.18, 0.795, 0.52);
       root.add(ferry);
 
@@ -4713,6 +4815,10 @@ export function buildPlaceSlice(
       splashApron.userData.isMist = true;
       splashApron.userData.noGroundHit = true;
       root.add(splashApron);
+      sliceTicks.push((t) => {
+        const churn = 1 + Math.sin(t * 2.9) * 0.06;
+        splashApron.scale.set(0.26 * churn, 0.025, 0.2 * churn);
+      });
 
       // Fluted Drakensberg Sentinel basalt buttresses embedded flush into the amphitheatre slope
       const basaltColMat = trackMat(
@@ -4833,6 +4939,25 @@ export function buildPlaceSlice(
       barSurf.userData.noGroundHit = true;
       root.add(seaCave, barSurf);
 
+      // Sculpted cambered Bermuda mainsail + foresail jib geometry for Knysna lagoon yachts
+      const sailGeo = (() => {
+        const g = new THREE.PlaneGeometry(1, 1, 6, 8);
+        const pos = g.attributes.position;
+        for (let i = 0; i < pos.count; i++) {
+          const u = pos.getX(i) + 0.5; // 0 = luff (mast edge), 1 = leech (trailing edge)
+          const v = pos.getY(i) + 0.5; // 0 = foot (boom), 1 = head (masthead)
+          const chord = Math.max(0.06, 1 - v * 0.9);
+          const billow = Math.sin(Math.min(1, u / chord) * Math.PI) * Math.sin(v * Math.PI) * 0.24;
+          const x = billow;
+          const y = v;
+          const z = -(u * chord); // trails aft toward -Z from mast
+          pos.setXYZ(i, x, y, z);
+        }
+        g.computeVertexNormals();
+        return g;
+      })();
+      localGeometries.push(sailGeo);
+
       const boats: THREE.Group[] = [];
       [
         [-0.36, -0.68, 0.2],
@@ -4847,19 +4972,28 @@ export function buildPlaceSlice(
         hull.scale.set(0.064, 0.075, 0.125);
         hull.castShadow = true;
         const cabin = new THREE.Mesh(shared.boxGeo, deckM);
-        cabin.scale.set(0.026, 0.016, 0.044);
+        cabin.scale.set(0.028, 0.015, 0.046);
         cabin.position.set(0, 0.018, -0.01);
         const mast = new THREE.Mesh(shared.cylinderGeo, deckM);
-        mast.scale.set(0.003, 0.115, 0.003);
-        mast.position.set(0, 0.068, 0.004);
+        mast.scale.set(0.0028, 0.122, 0.0028);
+        mast.position.set(0, 0.072, 0.005);
+        const spreader = new THREE.Mesh(shared.cylinderGeo, deckM);
+        spreader.rotation.z = Math.PI * 0.5;
+        spreader.scale.set(0.0018, 0.024, 0.0018);
+        spreader.position.set(0, 0.085, 0.005);
         const boom = new THREE.Mesh(shared.cylinderGeo, deckM);
-        boom.scale.set(0.0022, 0.055, 0.0022);
+        boom.scale.set(0.0022, 0.058, 0.0022);
         boom.rotation.x = Math.PI * 0.5;
-        boom.position.set(0, 0.036, -0.022);
-        const sail = new THREE.Mesh(shared.coneGeo, sailM);
-        sail.scale.set(0.038, 0.115, 0.012);
-        sail.position.set(0, 0.082, -0.014);
-        bg.add(hull, cabin, mast, boom, sail);
+        boom.position.set(0, 0.032, -0.023);
+        const mainSail = new THREE.Mesh(sailGeo, sailM);
+        mainSail.scale.set(0.042, 0.098, 0.054);
+        mainSail.position.set(0, 0.032, 0.005);
+        mainSail.castShadow = true;
+        const jibSail = new THREE.Mesh(sailGeo, sailM);
+        jibSail.scale.set(0.024, 0.076, 0.034);
+        jibSail.rotation.y = Math.PI;
+        jibSail.position.set(0, 0.028, 0.008);
+        bg.add(hull, cabin, mast, spreader, boom, mainSail, jibSail);
         root.add(bg);
         boats.push(bg);
       });
@@ -5559,17 +5693,23 @@ export function buildPlaceSlice(
       damTarn.position.set(0.18, hFn(0.18, -0.45) + 0.014, -0.45);
       root.add(cairnBase, cairnCap, damWall, damTarn);
 
-      // Upper & Lower Cableway Stations with panoramic glass bays + overhanging roofs
+      // Upper & Lower Cableway Stations with panoramic glass bays, cantilevered observation deck & overhanging roofs
       const station = new THREE.Mesh(shared.boxGeo, stM);
       station.scale.set(0.22, 0.085, 0.14);
       station.position.set(-0.42, 1.98, 0.36);
+      const stDeck = new THREE.Mesh(shared.boxGeo, cairnM);
+      stDeck.scale.set(0.27, 0.016, 0.19);
+      stDeck.position.set(-0.42, 1.946, 0.38);
+      const stRail = new THREE.Mesh(shared.boxGeo, cableM);
+      stRail.scale.set(0.268, 0.012, 0.005);
+      stRail.position.set(-0.42, 1.964, 0.472);
       const stWin = new THREE.Mesh(shared.boxGeo, warmWindowMat);
       stWin.scale.set(0.18, 0.038, 0.144);
       stWin.position.set(-0.42, 1.99, 0.36);
       const stRoof = new THREE.Mesh(shared.boxGeo, roofStM);
       stRoof.scale.set(0.25, 0.025, 0.17);
       stRoof.position.set(-0.42, 2.03, 0.36);
-      root.add(station, stWin, stRoof);
+      root.add(stDeck, stRail, station, stWin, stRoof);
 
       const lowerSt = new THREE.Mesh(shared.boxGeo, stM);
       lowerSt.scale.set(0.16, 0.065, 0.12);
@@ -5611,20 +5751,37 @@ export function buildPlaceSlice(
       const gondolaB = makeGondola(carBlueM);
       root.add(gondolaA, gondolaB);
 
-      // Iconic Table Mountain "tablecloth" cloud blanket spilling over the central gorge rim (clear of cable station)
+      // Iconic Table Mountain "tablecloth" cloud blanket billowing over the plateau rim & spilling down Platteklip Gorge
       const tableclothPuffs = [];
-      for (let p = 0; p < 11; p++) {
-        const px = -0.26 + p * 0.088;
-        const pz = 0.04 + Math.sin(p * 1.25) * 0.12 + (p % 2) * 0.1;
-        const spill = Math.max(0, pz - 0.16);
+      // Plateau crown billows
+      for (let p = 0; p < 16; p++) {
+        const px = -0.32 + p * 0.068;
+        const pz = -0.02 + Math.sin(p * 1.1) * 0.14 + (p % 2) * 0.08;
+        const edgeFactor = Math.abs(p - 7.5) / 8.0;
         tableclothPuffs.push({
           x: px,
-          y: 2.01 - spill * 0.42 + Math.sin(p * 2.1) * 0.014,
+          y: 2.02 - edgeFactor * 0.04 + Math.sin(p * 2.1) * 0.018,
           z: pz,
-          sx: 0.155 + (p % 3) * 0.016,
-          sy: 0.072 + (p % 2) * 0.012,
-          sz: 0.145 + (p % 4) * 0.012,
-          phase: 2.6 + p * 0.43,
+          sx: (0.15 + (p % 3) * 0.022) * (1 - edgeFactor * 0.16),
+          sy: 0.082 + (p % 2) * 0.016,
+          sz: 0.14 + (p % 4) * 0.016,
+          phase: 2.2 + p * 0.41,
+        });
+      }
+      // Overhanging cascade tongues spilling over the front northern escarpment cliff
+      for (let c = 0; c < 10; c++) {
+        const cx = -0.22 + c * 0.065;
+        const drop = (c % 3) * 0.11 + 0.08;
+        const cz = 0.22 + drop * 0.72;
+        const taper = 1 - (drop / 0.36) * 0.35;
+        tableclothPuffs.push({
+          x: cx,
+          y: 1.98 - drop * 1.18,
+          z: cz,
+          sx: 0.125 * taper,
+          sy: 0.095 * taper,
+          sz: 0.12 * taper,
+          phase: 4.1 + c * 0.57,
         });
       }
       const tablecloth = createCloudPuffMesh(shared, tableclothPuffs);
@@ -5632,15 +5789,26 @@ export function buildPlaceSlice(
       root.add(tablecloth);
 
       const clothPlume = addLocalMistPlume(
-        0.02,
+        0.04,
         2.02,
-        0.26,
-        2.1,
-        0.85,
-        '#f6faff',
-        0.6,
+        0.24,
+        2.25,
+        0.92,
+        '#f8fcff',
+        0.58,
         -0.95,
         0.15
+      );
+      const clothCascadePlume = addLocalMistPlume(
+        0.06,
+        1.78,
+        0.44,
+        1.55,
+        0.78,
+        '#eff6fd',
+        0.44,
+        -1.22,
+        0.05
       );
 
       const trees: TreePlacement[] = [];
@@ -5681,6 +5849,7 @@ export function buildPlaceSlice(
           p0z + (p1z - p0z) * uB
         );
         clothPlume.position.z = 0.26 + Math.sin(t * 0.35) * 0.08;
+        clothCascadePlume.position.z = 0.44 + Math.cos(t * 0.42) * 0.06;
       });
     });
   } else if (name === 'Three Rondavels') {

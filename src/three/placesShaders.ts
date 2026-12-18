@@ -434,9 +434,9 @@ float mNoise(vec2 p) {
 float mFbm(vec2 p) {
   float s = 0.0;
   float a = 0.5;
-  for (int i = 0; i < 3; i++) {
+  for (int i = 0; i < 4; i++) {
     s += a * mNoise(p);
-    p = p * 2.05 + vec2(5.1, 3.7);
+    p = p * 2.04 + vec2(5.1, 3.7);
     a *= 0.5;
   }
   return s;
@@ -447,16 +447,29 @@ void main() {
   if (uDY < 90.0 && vWorldPos.y > uDY && dot(vWorldPos.xz, vWorldPos.xz) < 110.0 && vWorldPos.y < 14.0) discard;
   vec2 c = vUv - 0.5;
   float r = length(c) * 2.0;
-  float radial = 1.0 - smoothstep(0.22, 1.0, r);
-  float spd = 0.14 + uWind * 0.08;
-  vec2 uvDrift = vUv * 3.8 + vec2(uTime * spd, -uTime * 0.09);
-  float wisp = smoothstep(0.28, 0.78, mFbm(uvDrift));
-  float alpha = radial * wisp * uOpacity;
-  if (alpha < 0.01) discard;
-  vec3 nightCol = mix(uTint, vec3(0.22, 0.28, 0.42), clamp(uLit, 0.0, 1.0) * 0.72);
-  vec3 warmCol = mix(nightCol, vec3(1.0, 0.84, 0.68), (1.0 - uSun) * (1.0 - uLit) * 0.42);
+  float radial = 1.0 - smoothstep(0.16, 1.0, r);
+  float spd = 0.16 + uWind * 0.10;
+  vec2 warp = vec2(
+    mFbm(vUv * 2.6 + vec2(uTime * 0.06, 0.0)),
+    mFbm(vUv * 2.6 + vec2(3.4, -uTime * 0.07))
+  ) - 0.5;
+  vec2 uvDrift = vUv * 3.6 + warp * 0.85 + vec2(uTime * spd, -uTime * 0.11);
+  float billow = mFbm(uvDrift);
+  float detail = mFbm(uvDrift * 2.1 - vec2(uTime * 0.14, 0.0));
+  float wisp = smoothstep(0.24, 0.78, billow * 0.72 + detail * 0.28);
+  float alpha = radial * wisp * uOpacity * (0.78 + 0.34 * billow);
+  if (alpha < 0.008) discard;
+
+  vec3 viewDir = normalize(vWorldPos - cameraPosition);
+  float sunCos = max(dot(viewDir, normalize(uVolSunDir)), 0.0);
+  float silverScatter = pow(sunCos, 4.0) * (1.0 - radial * 0.45) * uSun;
+
+  vec3 nightCol = mix(uTint, vec3(0.22, 0.29, 0.44), clamp(uLit, 0.0, 1.0) * 0.72);
+  vec3 warmCol = mix(nightCol, vec3(1.0, 0.86, 0.70), (1.0 - uSun) * (1.0 - uLit) * 0.45);
+  warmCol = mix(warmCol * 0.90, warmCol * 1.12, billow);
+  warmCol += uVolSunColor * silverScatter * 0.42;
   warmCol = plApplyVolumetricFog(warmCol, vWorldPos);
-  gl_FragColor = vec4(warmCol, alpha);
+  gl_FragColor = vec4(warmCol, clamp(alpha, 0.0, 0.88));
   #include <tonemapping_fragment>
   #include <colorspace_fragment>
 }`,
@@ -588,7 +601,7 @@ export function createPlacesVolumetricFogLayer(env: PlacesShaderEnvironment): {
   mesh: THREE.Mesh;
   dispose: () => void;
 } {
-  const geo = new THREE.RingGeometry(1.75, 11.5, 64, 4);
+  const geo = new THREE.RingGeometry(1.75, 19.5, 72, 6);
   geo.rotateX(-Math.PI / 2);
 
   const mat = new THREE.ShaderMaterial({
@@ -639,7 +652,7 @@ float vfNoise(vec2 p) {
 float vfFbm(vec2 p) {
   float s = 0.0;
   float a = 0.5;
-  for (int i = 0; i < 3; i++) {
+  for (int i = 0; i < 4; i++) {
     s += a * vfNoise(p);
     p = p * 2.03 + vec2(9.2, 6.7);
     a *= 0.5;
@@ -652,29 +665,34 @@ void main() {
   float dist = length(rayVec);
   vec3 viewDir = rayVec / max(dist, 0.0001);
 
-  float densityNorm = clamp((uFogDensity - 0.006) / 0.028, 0.14, 1.5);
-  vec2 drift = vec2(uTime * (0.14 + 0.08 * uWind), -uTime * 0.06);
-  float bank = smoothstep(0.24, 0.80, vfFbm(vWorldPos.xz * 0.22 + drift));
+  float densityNorm = clamp((uFogDensity - 0.005) / 0.026, 0.22, 1.65);
+  vec2 driftA = vec2(uTime * (0.12 + 0.07 * uWind), -uTime * 0.05);
+  vec2 driftB = vec2(-uTime * (0.07 + 0.04 * uWind), uTime * 0.04);
+  vec2 warp = vec2(vfFbm(vWorldPos.xz * 0.14 + driftA * 0.4), vfFbm(vWorldPos.xz * 0.14 + driftB * 0.4)) - 0.5;
+  float bankA = smoothstep(0.22, 0.78, vfFbm(vWorldPos.xz * 0.20 + warp * 0.9 + driftA));
+  float bankB = smoothstep(0.28, 0.84, vfFbm(vWorldPos.xz * 0.36 + driftB + 4.7));
+  float bank = bankA * 0.68 + bankB * 0.32;
 
   float radial = length(vWorldPos.xz);
-  float innerFade = smoothstep(2.6, 4.4, radial);
-  float outerFade = 1.0 - smoothstep(5.8, 11.4, radial);
-  float alpha = bank * innerFade * outerFade * 0.10 * densityNorm;
-  if (alpha < 0.005) discard;
+  float innerFade = smoothstep(2.25, 3.8, radial);
+  float outerFade = 1.0 - smoothstep(10.5, 19.2, radial);
+  float horizonVeil = smoothstep(4.2, 12.0, radial) * 0.16;
+  float alpha = (bank * 0.16 + horizonVeil) * innerFade * outerFade * densityNorm;
+  if (alpha < 0.004) discard;
 
-  vec3 baseCol = mix(uFogDeepColor, uFogColor, 0.55);
+  vec3 baseCol = mix(uFogDeepColor, uFogColor, 0.52 + 0.25 * bankA);
   float sunCos = max(dot(viewDir, normalize(uSunDir)), 0.0);
-  float mie = pow(sunCos, 5.0) * 0.38 + pow(sunCos, 16.0) * 0.26;
+  float mie = pow(sunCos, 4.5) * 0.42 + pow(sunCos, 16.0) * 0.28;
   vec3 col = baseCol + uSunColor * mie * (0.35 + 0.65 * uSun);
 
-  gl_FragColor = vec4(col, clamp(alpha, 0.0, 0.42));
+  gl_FragColor = vec4(col, clamp(alpha, 0.0, 0.52));
   #include <tonemapping_fragment>
   #include <colorspace_fragment>
 }`,
   });
 
   const mesh = new THREE.Mesh(geo, mat);
-  mesh.position.y = -0.09;
+  mesh.position.y = -0.1;
   mesh.renderOrder = 0;
   mesh.frustumCulled = false;
 

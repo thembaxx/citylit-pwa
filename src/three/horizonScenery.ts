@@ -12,6 +12,7 @@ export interface HorizonUpdateOptions {
   night: number;
   rain: number;
   studioWeight: number;
+  placesMode?: boolean;
 }
 
 export interface HorizonSceneryController {
@@ -350,21 +351,36 @@ export function createHorizonScenery(scene: THREE.Scene): HorizonSceneryControll
     currentSiteHor.lerp(targetSiteHor, k);
 
     const studioFade = 1 - opts.studioWeight;
+    const isPlaces = Boolean(opts.placesMode);
+    root.position.y = isPlaces ? -0.68 : 0;
+    const placesRidgeMul = isPlaces ? 0.68 : 1.0;
 
     // Blend silhouette hues between sky tint and horizon fog so ridges sit smoothly in distance bands.
     tmpBase.copy(opts.fogColor).lerp(opts.skyColor, 0.2);
     tmpHorizon.copy(opts.fogColor).lerp(opts.skyColor, 0.44);
 
     const layers = [
-      { ring: nearRidge, alpha: 0.52 - opts.night * 0.1, horScale: 1.0, baseLerp: 0.0, haze: 0.06 },
+      {
+        ring: nearRidge,
+        alpha: (0.52 - opts.night * 0.1) * placesRidgeMul,
+        horScale: 1.0,
+        baseLerp: 0.0,
+        haze: isPlaces ? 0.22 : 0.06,
+      },
       {
         ring: midRidge,
-        alpha: 0.34 - opts.night * 0.07,
+        alpha: (0.34 - opts.night * 0.07) * placesRidgeMul,
         horScale: 0.85,
         baseLerp: 0.45,
-        haze: 0.28,
+        haze: isPlaces ? 0.42 : 0.28,
       },
-      { ring: farRidge, alpha: 0.2 - opts.night * 0.05, horScale: 0.7, baseLerp: 0.85, haze: 0.55 },
+      {
+        ring: farRidge,
+        alpha: (0.2 - opts.night * 0.05) * placesRidgeMul,
+        horScale: 0.7,
+        baseLerp: 0.85,
+        haze: isPlaces ? 0.66 : 0.55,
+      },
     ];
 
     for (let i = 0; i < layers.length; i++) {
@@ -390,6 +406,7 @@ export function createHorizonScenery(scene: THREE.Scene): HorizonSceneryControll
     }
 
     // Ground catcher takes subtle rain wetness sheen, ambient sky bounce, & coastal moon track.
+    groundCatcher.visible = !isPlaces;
     tmpGround.copy(opts.fogColor).multiplyScalar(0.32 + (1 - opts.night) * 0.18);
     const targetOpacity = (0.36 + opts.rain * 0.16) * studioFade;
     groundMat.uniforms.uGroundCol.value.lerp(tmpGround, k);
@@ -401,7 +418,7 @@ export function createHorizonScenery(scene: THREE.Scene): HorizonSceneryControll
     groundMat.uniforms.uCoastal.value = currentWeights.coastal;
     groundMat.uniforms.uTime.value = elapsed;
 
-    stageAuraMat.opacity = (0.32 + (1 - opts.night) * 0.08) * studioFade;
+    stageAuraMat.opacity = (isPlaces ? 0.16 : 0.32 + (1 - opts.night) * 0.08) * studioFade;
   };
 
   const dispose = () => {

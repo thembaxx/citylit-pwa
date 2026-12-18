@@ -26,7 +26,7 @@ vec3 plApplyVolumetricFog(vec3 sceneRgb, vec3 worldPos) {
 
   // Analytical exponential height-fog ray integral above slice datum (y = -0.35)
   float y0 = -0.35;
-  float falloff = 0.25;
+  float falloff = 0.24;
   float camH = cameraPosition.y - y0;
   float fragH = worldPos.y - y0;
   float dH = (fragH - camH) * falloff;
@@ -37,30 +37,33 @@ vec3 plApplyVolumetricFog(vec3 sceneRgb, vec3 worldPos) {
   } else {
     heightIntegral = exp(-clamp(camH * falloff, -2.0, 8.0));
   }
-  heightIntegral = clamp(heightIntegral, 0.16, 2.2);
+  heightIntegral = clamp(heightIntegral, 0.16, 2.3);
 
-  // Gentle depth separation ramp across distant ridges & mist plumes
-  float farRamp = smoothstep(nearClear * 0.92, nearClear + 22.0, dist);
-  float rayWisp = 0.88 + 0.12 * sin(worldPos.x * 0.42 + uVolTime * 0.20)
-                       * cos(worldPos.z * 0.38 - uVolTime * 0.16);
+  // Two-octave animated ray wisp modulation for layered valley depth
+  float wispA = sin(worldPos.x * 0.42 + worldPos.y * 0.28 + uVolTime * 0.20)
+              * cos(worldPos.z * 0.38 - uVolTime * 0.16);
+  float wispB = sin(worldPos.x * 0.95 - worldPos.z * 0.85 + uVolTime * 0.28)
+              * cos(worldPos.y * 0.75 + uVolTime * 0.12);
+  float rayWisp = 0.84 + 0.11 * wispA + 0.05 * wispB;
+
+  float farRamp = smoothstep(nearClear * 0.90, nearClear + 20.0, dist);
   float opticalDepth =
-    effDist * uVolFogDensity * (0.52 + 0.85 * heightIntegral) * rayWisp
-    + farRamp * uVolFogDensity * 6.5;
+    effDist * uVolFogDensity * (0.54 + 0.88 * heightIntegral) * rayWisp
+    + farRamp * uVolFogDensity * 7.2;
 
   // Preserve silhouette clarity across the centered slice
   float focusDist = length(worldPos.xz - uVolFocusPos.xz);
-  float focusLens = mix(1.0, smoothstep(1.35, 4.2, focusDist), clamp(uVolFocusClear, 0.0, 1.0) * 0.88);
+  float focusLens = mix(1.0, smoothstep(1.35, 4.1, focusDist), clamp(uVolFocusClear, 0.0, 1.0) * 0.88);
 
-  float fogAmount = clamp((1.0 - exp(-opticalDepth)) * focusLens, 0.0, 0.86);
+  float fogAmount = clamp((1.0 - exp(-opticalDepth)) * focusLens, 0.0, 0.88);
 
-  // Altitude-stratified haze color + forward-scattered Mie solar glow
-  float altMix = smoothstep(-0.3, 2.8, worldPos.y);
+  // Altitude-stratified haze color + aerial blue-shift + dual-lobe Mie solar glow
+  float altMix = smoothstep(-0.35, 2.9, worldPos.y);
   vec3 hazeCol = mix(uVolFogDeepColor, uVolFogColor, altMix);
   float sunCos = max(dot(viewDir, normalize(uVolSunDir)), 0.0);
-  float mie = pow(sunCos, 5.0) * 0.36 + pow(sunCos, 16.0) * 0.28;
-  // Improved: longer forward scatter so sun through fog reads warm and bright.
-  float fwd = pow(sunCos, 4.0) * 0.32;
-  vec3 scattered = hazeCol + uVolSunColor * mie * (0.30 + 0.70 * uVolSun) + uVolSunColor * fwd;
+  float mie = pow(sunCos, 4.0) * 0.38 + pow(sunCos, 16.0) * 0.30;
+  float fwd = pow(sunCos, 2.8) * 0.26;
+  vec3 scattered = hazeCol + uVolSunColor * (mie * (0.30 + 0.70 * uVolSun) + fwd * uVolSun);
 
   return mix(sceneRgb, scattered, fogAmount);
 }

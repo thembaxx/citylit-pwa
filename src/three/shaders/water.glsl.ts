@@ -20,11 +20,16 @@ void main() {
   vDepth = aDepth + tide;
   vShore = aShore;
   vec3 pos = position;
-  float edgeMask = smoothstep(0.018, 0.22, max(0.0, aDepth));
-  float chop = 0.85 + 0.35 * uWind;
-  float wave = sin(pos.x * 5.6 + uTime * 2.2) * 0.011
-             + cos(pos.z * 6.4 - uTime * 1.85) * 0.010
-             + sin((pos.x - pos.z) * 9.2 + uTime * 3.1) * 0.005;
+  float edgeMask = smoothstep(0.015, 0.22, max(0.0, aDepth));
+  float chop = 0.85 + 0.36 * uWind;
+  float phaseA = pos.x * 5.6 + pos.z * 1.4 + uTime * 2.25;
+  float phaseB = pos.z * 6.4 - pos.x * 1.8 - uTime * 1.9;
+  float wave = sin(phaseA) * 0.011
+             + cos(phaseB) * 0.010
+             + sin((pos.x - pos.z) * 9.4 + uTime * 3.1) * 0.005;
+  // Subtle Gerstner horizontal orbital roll keeps crests lively in close-ups
+  float roll = cos(phaseA) * 0.006 * uTurbulence * edgeMask;
+  pos.x += roll;
   pos.y += wave * uTurbulence * chop * edgeMask + tide;
   vLocalPos = pos;
   vec4 wp = modelMatrix * vec4(pos, 1.0);
@@ -150,12 +155,15 @@ void main() {
   float nDotL = max(dot(N, L), 0.0);
   vec3 H = normalize(L + V);
 
-  // --- water body: pale sand glows through the shallows, cobalt in basins --
+  // --- water body: Beer-Lambert spectral absorption over rippled sand & deep cobalt basins --
   float shallowT = smoothstep(0.0, 0.14, depth);
-  float deepT = smoothstep(0.11, 0.55, depth);
-  vec3 seabed = mix(vec3(0.78, 0.70, 0.50), uShallow * 0.95, 0.22);
-  vec3 body = mix(seabed * 0.92, uShallow, smoothstep(0.0, 0.075, depth));
-  body = mix(body, uDeep, deepT);
+  float deepT = smoothstep(0.11, 0.56, depth);
+  float sandRipple = 0.88 + 0.12 * sin(q.x * 26.0 + q.y * 9.0 + wtNoise(q * 6.0) * 2.2);
+  vec3 seabed = mix(vec3(0.82, 0.73, 0.52) * sandRipple, uShallow * 0.96, 0.24);
+  vec3 transmit = exp(-depth * vec3(4.6, 1.45, 0.72) * (1.24 - uClarity * 0.45));
+  vec3 absorbBody = mix(uDeep, uShallow, clamp(transmit.g * 0.7 + transmit.b * 0.3, 0.0, 1.0));
+  vec3 body = mix(seabed, absorbBody, smoothstep(0.0, 0.085, depth));
+  body = mix(body, uDeep, deepT * 0.72);
   // At the confluence the two bodies bleed into one another with a soft,
   // noise-broken edge rather than a hard geometric line.
   body = mix(body, mix(uConfShallow, uConfDeep, deepT), confPatch * 0.82);
@@ -169,7 +177,7 @@ void main() {
   // Wave-crest subsurface turquoise transmission when backlit by low/high sun
   float waveCrest = smoothstep(-0.1, 0.55, h);
   float sssForward = pow(clamp(dot(V, -L + N * 0.45), 0.0, 1.0), 3.0);
-  body += mix(uShallow, vec3(0.34, 0.92, 0.88), 0.35) * sssForward * (0.28 + 0.72 * waveCrest) * (1.0 - deepT * 0.55) * uSun * 0.38;
+  body += mix(uShallow, vec3(0.36, 0.94, 0.90), 0.38) * sssForward * (0.28 + 0.72 * waveCrest) * (1.0 - deepT * 0.55) * uSun * 0.42;
 
   float fresnelSchlick = 0.036 + 0.964 * pow(1.0 - max(dot(N, V), 0.0), 3.7);
   float fresnel = fresnelSchlick * uFresnel;
@@ -198,33 +206,34 @@ void main() {
   col += uSunColor * (specBroad * (0.68 + 0.58 * uSun)
        + specGlint * (0.32 + sparkle * 1.35) * uSun) * uGlint;
 
-  // --- sunlit caustics webbing across the pale sandy bottom ----------------
-  float c1 = wtRidge(q * 7.4 + vec2(uTime * 0.22, -uTime * 0.17));
-  float c2 = wtRidge(q * 9.6 - vec2(uTime * 0.15, uTime * 0.19) + 7.0);
-  float caustic = pow(c1 * c2, 2.6);
-  col += mix(uShallow, vec3(0.88, 1.0, 0.97), 0.45)
-       * caustic * 0.52 * (1.0 - deepT) * (0.35 + 0.65 * uSun) * uCaustic;
+  // --- dual-octave chromatic caustics webbing across pale sandy bottom ----------------
+  float c1 = wtRidge(q * 7.6 + vec2(uTime * 0.22, -uTime * 0.17));
+  float c2 = wtRidge(q * 10.2 - vec2(uTime * 0.16, uTime * 0.20) + 7.0);
+  float cShift = wtRidge(q * 10.2 - vec2(uTime * 0.16, uTime * 0.20) + vec2(7.04, 6.96));
+  float caustic = pow(c1 * c2, 2.5);
+  vec3 causticCol = mix(uShallow, vec3(0.86, 1.0, 0.98), 0.45) * caustic
+                  + vec3(0.08, 0.14, 0.18) * pow(c1 * cShift, 2.7);
+  col += causticCol * 0.58 * (1.0 - deepT) * (0.35 + 0.65 * uSun) * uCaustic;
 
-  // --- layered breakers, shore lip, lacy foam and offshore whitecaps -------
+  // --- layered lacy surf breakers, shore lip & whitecaps -------
   float shore = clamp(vShore, 0.0, 1.0);
-  // Breakers hug the beach: several fine lines close to shore, none mid-lagoon.
+  float foamPorosity = 0.68 + 0.44 * wtFbm(q * 18.5 + vec2(uTime * 0.24, -uTime * 0.18));
   float surfA = smoothstep(0.60, 0.90,
     fract(shore * 9.0 - uTime * 0.55 + wtNoise(q * 3.4) * 0.30))
-    * (1.0 - smoothstep(0.0, 0.48, shore));
+    * (1.0 - smoothstep(0.0, 0.46, shore)) * foamPorosity;
   float surfB = smoothstep(0.72, 0.95,
     fract(shore * 14.0 - uTime * 0.82 + 0.5 + wtNoise(q * 5.2 + 9.0) * 0.24))
-    * (1.0 - smoothstep(0.0, 0.30, shore));
-  float shoreLip = (1.0 - smoothstep(0.0, 0.12, shore))
+    * (1.0 - smoothstep(0.0, 0.28, shore)) * foamPorosity;
+  float shoreLip = (1.0 - smoothstep(0.0, 0.115, shore))
     * (0.68 + 0.32 * wtNoise(q * 19.0 + uTime * 0.6));
-  float lacyFoam = smoothstep(0.52, 0.74, h)
-    * smoothstep(0.58, 0.86, wtFbm(q * 12.0 - vec2(uTime * 0.35, uTime * 0.28)))
-    * 0.20 * uTurbulence;
+  float lacyFoam = smoothstep(0.50, 0.72, h)
+    * smoothstep(0.56, 0.85, wtFbm(q * 12.0 - vec2(uTime * 0.35, uTime * 0.28)))
+    * 0.22 * uTurbulence;
   float whitecaps = smoothstep(0.93, 1.0, wtRidge(q * 6.8 + vec2(uTime * 0.5, uTime * 0.22)))
     * smoothstep(0.35, 0.85, uWind)
     * (1.0 - smoothstep(0.05, 0.5, shore)) * 0.16;
   float rainRipples = uRain * smoothstep(0.72, 0.95,
     sin(q.x * 34.0 + uTime * 15.0) * cos(q.y * 31.0 - uTime * 13.0)) * 0.18;
-  // Turbulent foam at the mixing line and on the crests of the pointer wake.
   float confFoam = confLine
     * smoothstep(0.45, 0.85, wtFbm(q * 14.0 - vec2(uTime * 0.4, uTime * 0.3))) * 0.55;
   float wakeFoam = max(0.0, wakeWave) * 0.42;
@@ -244,7 +253,7 @@ void main() {
 
   // Faint glassy meniscus right at the cutaway block perimeter.
   float rim = smoothstep(1.452, 1.492, max(abs(vLocalPos.x), abs(vLocalPos.z)));
-  col += mix(uShallow, vec3(0.72, 0.97, 1.0), 0.58) * rim * 0.12;
+  col += mix(uShallow, vec3(0.74, 0.98, 1.0), 0.62) * rim * 0.15;
 
   float alpha = mix(uMinAlpha, 0.92, shallowT * 0.30 + deepT * 0.60);
   alpha = clamp(max(alpha, foam * 0.97), uMinAlpha, 0.96);
@@ -335,42 +344,50 @@ void main() {
   );
   col *= 0.92 + 0.12 * sediment;
 
-  // Slow caustic webbing and slanted light shafts through the water column.
+  // Slow caustic webbing and slanted crepuscular light curtains filtering down the water column.
   float caustic = sin(vWorldPos.x * 9.0 + vWorldPos.z * 8.5 + uTime * 1.9) * 0.5 + 0.5;
   caustic *= sin(vUv.y * 16.0 - uTime * 1.4) * 0.5 + 0.5;
-  col += uShallow * caustic * 0.30 * (0.4 + 0.6 * uSun) * vUv.y;
+  col += uShallow * caustic * 0.32 * (0.4 + 0.6 * uSun) * vUv.y;
 
-  float shaft = smoothstep(0.62, 0.98, wwNoise(vec2(
-    vUv.x * 7.0 + uTime * 0.05,
-    vUv.y * 1.4
-  )));
-  col += mix(uShallow, vec3(1.0, 0.94, 0.80), 0.4) * shaft * 0.12 * vUv.y;
+  float slantX = vUv.x * 8.5 + (1.0 - vUv.y) * 2.2 + uTime * 0.08;
+  float shaftA = smoothstep(0.54, 0.95, wwNoise(vec2(slantX, vUv.y * 1.2)));
+  float shaftB = smoothstep(0.58, 0.96, wwNoise(vec2(slantX * 1.6 - 2.3, vUv.y * 1.6 - uTime * 0.04)));
+  col += mix(uShallow, vec3(1.0, 0.94, 0.80), 0.42) * (shaftA * 0.7 + shaftB * 0.45) * 0.16 * pow(vUv.y, 0.85) * (0.35 + 0.65 * uSun);
 
-  // A few rising bubbles clinging to the cut face.
-  vec2 bCell = floor(vec2(vUv.x * 26.0, vUv.y * 13.0));
-  float bSeed = wwHash(bCell);
-  vec2 bLocal = fract(vec2(vUv.x * 26.0, vUv.y * 13.0)) - 0.5;
-  float bubble = step(0.72, bSeed)
-    * (1.0 - smoothstep(0.06, 0.16, length(bLocal + vec2(0.0, sin(uTime * 1.4 + bSeed * 20.0) * 0.18))));
-  col += vec3(0.85, 0.98, 1.0) * bubble * 0.28;
+  // Two tiers of continuously rising micro-bubbles drifting inside the cross-section.
+  vec2 riseUv1 = vec2(vUv.x * 26.0, fract(vUv.y * 11.0 - uTime * 0.38));
+  vec2 bCell1 = vec2(floor(riseUv1.x), floor(vUv.y * 11.0 - uTime * 0.38));
+  float bSeed1 = wwHash(bCell1);
+  vec2 bLocal1 = vec2(fract(riseUv1.x) - 0.5, fract(riseUv1.y) - 0.5);
+  float wobble1 = sin(uTime * 2.4 + bSeed1 * 18.0) * 0.16;
+  float bubble1 = step(0.76, bSeed1) * (1.0 - smoothstep(0.05, 0.15, length(bLocal1 + vec2(wobble1, 0.0))));
 
-  // Aquarium glass-block Fresnel + directional specular sheen along cut water walls.
+  vec2 riseUv2 = vec2(vUv.x * 42.0 + 3.1, fract(vUv.y * 18.0 - uTime * 0.56));
+  vec2 bCell2 = vec2(floor(riseUv2.x), floor(vUv.y * 18.0 - uTime * 0.56));
+  float bSeed2 = wwHash(bCell2 + 17.0);
+  vec2 bLocal2 = vec2(fract(riseUv2.x) - 0.5, fract(riseUv2.y) - 0.5);
+  float bubble2 = step(0.84, bSeed2) * (1.0 - smoothstep(0.04, 0.12, length(bLocal2)));
+  col += vec3(0.88, 0.99, 1.0) * (bubble1 * 0.28 + bubble2 * 0.22);
+
+  // Aquarium glass-block Fresnel + directional specular sheen + beveled corner glint along cut water walls.
   vec3 wallN = normalize(vWorldNorm);
   vec3 wallV = normalize(cameraPosition - vWorldPos);
-  float wallFres = pow(1.0 - clamp(abs(dot(wallN, wallV)), 0.0, 1.0), 3.2);
+  float wallFres = pow(1.0 - clamp(abs(dot(wallN, wallV)), 0.0, 1.0), 3.1);
   vec3 wallH = normalize(normalize(uVolSunDir) + wallV);
   float wallSpec = pow(max(dot(wallN, wallH), 0.0), 96.0);
-  col = mix(col, mix(uSky, vec3(0.86, 0.97, 1.0), 0.38), wallFres * 0.40 * mix(0.45, 1.0, uSun));
-  col += uVolSunColor * wallSpec * 0.28 * (0.3 + 0.7 * uSun);
+  float edgeBead = smoothstep(0.04, 0.0, abs(abs(vUv.x - 0.5) - 0.5));
+  col = mix(col, mix(uSky, vec3(0.86, 0.97, 1.0), 0.38), wallFres * 0.42 * mix(0.45, 1.0, uSun));
+  col += uVolSunColor * wallSpec * 0.32 * (0.3 + 0.7 * uSun);
+  col += vec3(0.68, 0.96, 1.0) * edgeBead * 0.16 * mix(0.4, 1.0, uSun);
 
   // Sandy pale meniscus at the waterline, then deeper blue below.
-  float meniscus = smoothstep(0.94, 1.0, vUv.y);
-  col = mix(col, mix(uSky, vec3(0.88, 0.98, 1.0), 0.7), meniscus * 0.44);
+  float meniscus = smoothstep(0.935, 1.0, vUv.y);
+  col = mix(col, mix(uSky, vec3(0.90, 0.99, 1.0), 0.72), meniscus * 0.48);
   float bed = (1.0 - smoothstep(0.0, 0.16, vUv.y));
   col = mix(col, mix(vec3(0.82, 0.76, 0.58), uShallow * 0.5, 0.35), bed * 0.28);
 
   float alpha = mix(0.40, 0.82, depthMix) * (1.12 - uClarity * 0.30);
-  alpha = clamp(max(alpha, max(meniscus * 0.62, wallFres * 0.22)), 0.32, 0.88);
+  alpha = clamp(max(alpha, max(meniscus * 0.64, wallFres * 0.24)), 0.32, 0.88);
 
   col = plApplyVolumetricFog(col, vWorldPos);
 

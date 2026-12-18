@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
-import { WU } from './shaders';
+import { getSoftTexture, WU } from './shaders';
 
 export interface KitTrackers {
   boxGeo: THREE.BufferGeometry;
@@ -800,7 +800,12 @@ export function buildAnimatedCascade(
   tex.needsUpdate = true;
   tex.repeat.set(Math.max(1, width * 4), Math.max(1, height * 2));
 
-  const geo = new THREE.PlaneGeometry(width, height, 4, 10);
+  const texInner = getWaterfallTexture().clone();
+  texInner.needsUpdate = true;
+  texInner.repeat.set(Math.max(1.2, width * 5.2), Math.max(1.2, height * 2.4));
+  texInner.offset.x = 0.37;
+
+  const geo = new THREE.PlaneGeometry(width, height, 6, 14);
   const pos = geo.attributes.position;
   for (let i = 0; i < pos.count; i++) {
     const vy = pos.getY(i);
@@ -818,15 +823,15 @@ export function buildAnimatedCascade(
     color: tint,
     emissive: '#8dd4e8',
     emissiveIntensity: 0.24,
-    roughness: 0.2,
-    envMapIntensity: 1.35,
+    roughness: 0.18,
+    envMapIntensity: 1.38,
     transparent: true,
     opacity,
     side: THREE.DoubleSide,
     depthWrite: false,
   });
   mat.userData.noMicroDetail = true;
-  mat.customProgramCacheKey = () => 'places_cascade_v1';
+  mat.customProgramCacheKey = () => 'places_cascade_v2';
   mat.onBeforeCompile = (shader) => {
     shader.uniforms.uCasTime = WU.t;
     shader.uniforms.uCasSun = WU.sun;
@@ -848,7 +853,7 @@ float pcNoise(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);float a=fract(s
 {
   float rX = sin(vCasUv.x * 46.0 + pcNoise(vec2(vCasUv.x * 9.0, vCasUv.y * 14.0 + uCasTime * 3.8)) * 3.2);
   float rY = cos(vCasUv.y * 32.0 + uCasTime * 10.5 + sin(vCasUv.x * 18.0) * 1.6);
-  normal = normalize(normal + vec3(rX * 0.13, rY * 0.09, 0.0));
+  normal = normalize(normal + vec3(rX * 0.14, rY * 0.10, 0.0));
 }`
       )
       .replace(
@@ -856,23 +861,30 @@ float pcNoise(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);float a=fract(s
         `#include <roughnessmap_fragment>
 {
   float froth = smoothstep(0.42, 0.88, pcNoise(vec2(vCasUv.x * 14.0, vCasUv.y * 9.0 + uCasTime * 3.2)));
-  roughnessFactor = mix(0.11, 0.34, froth);
+  roughnessFactor = mix(0.10, 0.32, froth);
 }`
       )
       .replace(
         '#include <opaque_fragment>',
         `{
-  float sA = 0.5 + 0.5 * sin(vCasUv.x * 38.0 + pcNoise(vec2(vCasUv.x * 6.0, vCasUv.y * 10.0 + uCasTime * 2.4)) * 2.6);
+  float sA = 0.5 + 0.5 * sin(vCasUv.x * 38.0 + pcNoise(vec2(vCasUv.x * 6.0, vCasUv.y * 10.0 + uCasTime * 2.4)) * 2.8);
+  float sB = 0.5 + 0.5 * sin(vCasUv.x * 74.0 - uCasTime * 1.9);
   float flow = 0.5 + 0.5 * sin(vCasUv.y * 24.0 + uCasTime * 9.5 + sA * 3.0);
-  float crest = smoothstep(0.78, 0.98, vCasUv.y);
-  float plunge = 1.0 - smoothstep(0.0, 0.28, vCasUv.y);
-  outgoingLight = mix(outgoingLight, vec3(0.94, 0.98, 1.0), (flow * 0.38 + crest * 0.28) * mix(0.45, 1.0, uCasSun));
-  outgoingLight += vec3(0.12, 0.16, 0.18) * plunge * mix(0.40, 1.0, uCasSun);
+  float crest = smoothstep(0.76, 0.98, vCasUv.y);
+  float plunge = 1.0 - smoothstep(0.0, 0.32, vCasUv.y);
+  outgoingLight = mix(outgoingLight, vec3(0.95, 0.99, 1.0), (flow * 0.40 + sB * 0.14 + crest * 0.30) * mix(0.45, 1.0, uCasSun));
+  outgoingLight += vec3(0.14, 0.18, 0.21) * plunge * mix(0.40, 1.0, uCasSun);
 }
 #include <opaque_fragment>`
       );
   };
   kit.localMaterials.push(mat);
+
+  const veilMat = mat.clone();
+  veilMat.map = texInner;
+  veilMat.emissiveMap = texInner;
+  veilMat.opacity = Math.min(0.72, opacity * 0.65);
+  kit.localMaterials.push(veilMat);
 
   const mesh = new THREE.Mesh(geo, mat);
   mesh.position.set(x, y, z);
@@ -881,8 +893,41 @@ float pcNoise(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);float a=fract(s
   mesh.userData.isMist = true;
   mesh.userData.noGroundHit = true;
 
+  // Slightly proud frothy curtain adds depth parallax over the core sheet
+  const veilMesh = new THREE.Mesh(geo, veilMat);
+  veilMesh.position.set(0, 0.005, 0.014);
+  veilMesh.scale.set(0.92, 0.98, 1);
+  veilMesh.renderOrder = 4;
+  veilMesh.userData.isMist = true;
+  veilMesh.userData.noGroundHit = true;
+  mesh.add(veilMesh);
+
+  // Churning aerated splash crown at the waterfall plunge pool
+  const splashGeo = new THREE.RingGeometry(width * 0.28, width * 0.78, 20);
+  splashGeo.rotateX(-Math.PI / 2);
+  kit.localGeometries.push(splashGeo);
+  const splashMat = new THREE.MeshBasicMaterial({
+    map: getSoftTexture(),
+    color: '#e8f9ff',
+    transparent: true,
+    opacity: 0.62,
+    depthWrite: false,
+    side: THREE.DoubleSide,
+  });
+  kit.localMaterials.push(splashMat);
+  const splashRing = new THREE.Mesh(splashGeo, splashMat);
+  splashRing.position.set(0, -height * 0.47, depthBend * 0.95);
+  splashRing.renderOrder = 4;
+  splashRing.userData.isMist = true;
+  splashRing.userData.noGroundHit = true;
+  mesh.add(splashRing);
+
   const tick = (elapsed: number) => {
     tex.offset.y = (elapsed * 0.95) % 1;
+    texInner.offset.y = (elapsed * 1.28) % 1;
+    const pulse = 1 + 0.14 * Math.sin(elapsed * 5.2);
+    splashRing.scale.set(pulse, 1, pulse * 0.85);
+    splashMat.opacity = 0.46 + 0.18 * Math.sin(elapsed * 4.4);
   };
   return { mesh, tick };
 }

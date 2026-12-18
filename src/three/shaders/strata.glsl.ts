@@ -44,43 +44,46 @@ float plStrataRelief(float horizCoord, float posY, float topY, float span, vec2 
   float warp = (clNoise2(vec2(horizCoord * 1.4, posY * 1.6)) - 0.5) * 0.20
              + (clNoise2(vec2(xz.x * 0.5 + xz.y * 0.35, posY * 0.7)) - 0.5) * 0.10;
   float layer = clamp(layerT + warp, 0.0, 1.0);
-  // Sedimentary shelves + recessed horizon contact seams + vertical cleavage fissures.
+  // Sedimentary shelves + cross-bedding micro-striations + recessed contact seams + vertical cleavage fissures.
   float lamination = sin(
-    layer * 148.0 + horizCoord * 2.4
-    + clNoise2(vec2(horizCoord * 2.6, posY * 3.4)) * 3.4
-  ) * 0.042;
-  float shelfStep = smoothstep(0.40, 0.47, layer) * 0.06
-                  + smoothstep(0.63, 0.70, layer) * 0.055;
+    layer * 156.0 + horizCoord * 2.4
+    + clNoise2(vec2(horizCoord * 2.8, posY * 3.6)) * 3.5
+  ) * 0.044;
+  float crossBed = sin(layer * 310.0 + horizCoord * 6.5) * 0.015;
+  float shelfStep = smoothstep(0.39, 0.47, layer) * 0.068
+                  + smoothstep(0.62, 0.70, layer) * 0.062;
   float contact = (1.0 - smoothstep(0.0, 0.020, abs(layer - 0.175)))
                 + (1.0 - smoothstep(0.0, 0.020, abs(layer - 0.44)))
                 + (1.0 - smoothstep(0.0, 0.020, abs(layer - 0.66)));
-  float fissure = smoothstep(0.88, 0.99, clNoise2(vec2(horizCoord * 6.4 + posY * 1.4, posY * 2.5)));
-  float pebbles = smoothstep(0.66, 0.90, clNoise2(vec2(horizCoord * 16.0, posY * 20.0)));
-  return lamination + shelfStep - contact * 0.075 - fissure * 0.11 + pebbles * 0.035;
+  float fissure = smoothstep(0.87, 0.99, clNoise2(vec2(horizCoord * 6.4 + posY * 1.4, posY * 2.5)));
+  float pebbles = smoothstep(0.65, 0.90, clNoise2(vec2(horizCoord * 16.5, posY * 20.5)));
+  return lamination + crossBed + shelfStep - contact * 0.08 - fissure * 0.115 + pebbles * 0.038;
 }
 
 float plTopRelief(vec2 xz) {
   float broad = clNoise2(xz * 3.8);
-  float fine = clNoise2(xz * 18.5);
-  float micro = clNoise2(xz * 44.0);
-  return broad * 0.14 + fine * 0.042 + micro * 0.014;
+  float fine = clNoise2(xz * 19.5);
+  float micro = clNoise2(xz * 46.0);
+  float pebbleDust = smoothstep(0.72, 0.94, clNoise2(xz * 78.0));
+  return broad * 0.145 + fine * 0.048 + micro * 0.018 + pebbleDust * 0.012;
 }
 
 float plCliffRelief(vec3 wp) {
   float bedWarp = clNoise2(wp.xz * 2.1 + vec2(wp.y * 0.4, -wp.y * 0.3)) * 0.24;
-  float shelves = sin((wp.y + bedWarp) * 26.0) * 0.042 + sin((wp.y + bedWarp * 0.6) * 58.0) * 0.018;
-  float cracks = smoothstep(0.82, 0.98, clNoise2(vec2(wp.x * 6.5 + wp.z * 5.8, wp.y * 2.4)));
-  float scree = clNoise2(wp.xz * 22.0 + wp.y * 9.5) * 0.024;
-  return shelves - cracks * 0.065 + scree;
+  float shelves = sin((wp.y + bedWarp) * 26.0) * 0.046 + sin((wp.y + bedWarp * 0.6) * 62.0) * 0.022;
+  float cracks = smoothstep(0.80, 0.97, clNoise2(vec2(wp.x * 6.8 + wp.z * 5.9, wp.y * 2.5)));
+  float microJoint = smoothstep(0.78, 0.96, clNoise2(vec2(wp.x * 15.0 - wp.z * 11.0, wp.y * 7.0)));
+  float scree = clNoise2(wp.xz * 24.0 + wp.y * 10.0) * 0.026;
+  return shelves - cracks * 0.072 - microJoint * 0.024 + scree;
 }
 
 float plShoreWetness(vec3 wp) {
   if (uWaterY < -5.0) return 0.0;
-  float n = (clNoise2(wp.xz * 7.8) - 0.5) * 0.045;
+  float n = (clNoise2(wp.xz * 7.8) - 0.5) * 0.048;
   float rel = wp.y - (uWaterY + n);
-  float aboveBand = 1.0 - smoothstep(0.0, 0.115, max(0.0, rel));
-  float belowBed = smoothstep(-0.35, -0.01, rel);
-  return clamp(aboveBand * mix(0.65, 1.0, belowBed), 0.0, 1.0);
+  float aboveBand = 1.0 - smoothstep(0.0, 0.135, max(0.0, rel));
+  float belowBed = smoothstep(-0.36, -0.01, rel);
+  return clamp(aboveBand * mix(0.68, 1.0, belowBed), 0.0, 1.0);
 }
 `;
 
@@ -199,27 +202,27 @@ export const STRATA_COLOR_FRAGMENT = /* glsl */ `
     float slopeHint = clamp(1.0 - vPlaceNorm.y, 0.0, 1.0);
     float cliffMask = smoothstep(0.16, 0.44, slopeHint);
 
-    diffuseColor.rgb *= 0.87 + 0.22 * broad + (fine - 0.5) * 0.10 + (micro - 0.5) * 0.05;
+    diffuseColor.rgb *= 0.88 + 0.22 * broad + (fine - 0.5) * 0.11 + (micro - 0.5) * 0.06;
     // Sandy pale patches and darker damp soil mottle the ground plane.
-    float sandPatches = smoothstep(0.62, 0.86, clFbm2(vPlacePos.xz * 5.1 + 4.0));
-    diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb * vec3(1.16, 1.10, 0.90), sandPatches * 0.34 * (1.0 - cliffMask));
+    float sandPatches = smoothstep(0.60, 0.85, clFbm2(vPlacePos.xz * 5.1 + 4.0));
+    diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb * vec3(1.17, 1.11, 0.90), sandPatches * 0.36 * (1.0 - cliffMask));
     // Exposed sedimentary rock shelves, bedding ledges & fracture shadow on steep cliff slopes.
     if (cliffMask > 0.01) {
       float rockBand = 0.5 + 0.5 * sin(vPlacePos.y * 26.0 + clNoise2(vPlacePos.xz * 2.4) * 5.2);
-      float rockFracture = smoothstep(0.82, 0.97, clNoise2(vec2(vPlacePos.x * 6.5 + vPlacePos.z * 5.8, vPlacePos.y * 2.4)));
-      float rockScree = clNoise2(vPlacePos.xz * 22.0 + vPlacePos.y * 9.5);
-      vec3 weatheredRock = diffuseColor.rgb * mix(0.84, 1.14, rockBand) * (0.90 + rockScree * 0.20);
-      weatheredRock *= 1.0 - rockFracture * 0.26;
+      float rockFracture = smoothstep(0.80, 0.97, clNoise2(vec2(vPlacePos.x * 6.8 + vPlacePos.z * 5.9, vPlacePos.y * 2.5)));
+      float rockScree = clNoise2(vPlacePos.xz * 24.0 + vPlacePos.y * 10.0);
+      vec3 weatheredRock = diffuseColor.rgb * mix(0.85, 1.15, rockBand) * (0.90 + rockScree * 0.22);
+      weatheredRock *= 1.0 - rockFracture * 0.24;
       // Subtle sun-baked warm sandstone/lichen highlights on upward-facing cliff ledges.
-      float lichen = smoothstep(0.72, 0.94, clNoise2(vPlacePos.xz * 11.0 + vPlacePos.y * 4.0));
-      weatheredRock = mix(weatheredRock, weatheredRock * vec3(1.12, 1.06, 0.90), lichen * 0.35);
+      float lichen = smoothstep(0.70, 0.93, clNoise2(vPlacePos.xz * 11.5 + vPlacePos.y * 4.2));
+      weatheredRock = mix(weatheredRock, weatheredRock * vec3(1.14, 1.07, 0.90), lichen * 0.38);
       diffuseColor.rgb = mix(diffuseColor.rgb, weatheredRock, cliffMask);
     }
-    diffuseColor.rgb *= 1.0 - slopeHint * 0.14 * (1.0 - fine);
-    diffuseColor.rgb *= 1.0 - (sprinkle - 0.5) * 0.06;
+    diffuseColor.rgb *= 1.0 - slopeHint * 0.12 * (1.0 - fine);
+    diffuseColor.rgb *= 1.0 - (sprinkle - 0.5) * 0.065;
     // Capillary damp shoreline band hugging the water level darkens sand & stone organically.
     float shoreWet = plShoreWetness(vPlacePos);
-    diffuseColor.rgb *= 1.0 - shoreWet * 0.25;
+    diffuseColor.rgb *= 1.0 - shoreWet * 0.28;
     diffuseColor.rgb *= 1.0 - uRN * 0.14;
     // Seasonally morph the living ground cover while steep cliffs & underwater sand stay geological.
     float foliageMask = clamp((1.0 - cliffMask * 0.85) * (1.0 - shoreWet * 0.75), 0.12, 1.0);
@@ -248,8 +251,8 @@ export const STRATA_NORMAL_FRAGMENT = /* glsl */ `
 
     vec3 worldGrad = horizAxis * ((hx - h0) / eps) + vec3(0.0, (hy - h0) / eps, 0.0);
     float gLen = length(worldGrad);
-    worldGrad = worldGrad / (1.0 + 0.35 * gLen);
-    normal = normalize(normal - (viewMatrix * vec4(worldGrad, 0.0)).xyz * 0.080);
+    worldGrad = worldGrad / (1.0 + 0.32 * gLen);
+    normal = normalize(normal - (viewMatrix * vec4(worldGrad, 0.0)).xyz * 0.088);
   } else {
     float slopeHint = clamp(1.0 - vPlaceNorm.y, 0.0, 1.0);
     float cliffMask = smoothstep(0.16, 0.44, slopeHint);
@@ -273,10 +276,10 @@ export const STRATA_NORMAL_FRAGMENT = /* glsl */ `
     float puddle = smoothstep(0.46, 0.72, clNoise2(vPlacePos.xz * 3.2))
                  * smoothstep(0.85, 0.98, vPlaceNorm.y);
     float shoreWet = plShoreWetness(vPlacePos);
-    float wetFlatten = max(clamp(uRN * (0.45 + 0.55 * puddle), 0.0, 0.95), shoreWet * 0.72);
-    float reliefWeight = mix(0.078, 0.115, cliffMask) * (1.0 - wetFlatten);
+    float wetFlatten = max(clamp(uRN * (0.45 + 0.55 * puddle), 0.0, 0.95), shoreWet * 0.76);
+    float reliefWeight = mix(0.084, 0.128, cliffMask) * (1.0 - wetFlatten);
     float gLen = length(worldGrad);
-    worldGrad = worldGrad / (1.0 + 0.25 * gLen);
+    worldGrad = worldGrad / (1.0 + 0.24 * gLen);
     normal = normalize(normal - (viewMatrix * vec4(worldGrad, 0.0)).xyz * reliefWeight);
   }
 }
@@ -300,11 +303,11 @@ export const STRATA_ROUGHNESS_FRAGMENT = /* glsl */ `
       layer * 90.0 + clNoise2(vec2(horizCoord * 3.0, vPlacePos.y * 2.5)) * 3.4
     ));
     // Compact lower bedrock & damp shale read slightly satin; upper sand stays chalk-matte.
-    float baseRough = mix(0.95, 0.74, smoothstep(0.55, 0.92, layer));
-    float mineralRough = mix(baseRough, 0.42, quartz * 0.65);
-    roughnessFactor = mix(roughnessFactor, mineralRough, 0.72);
+    float baseRough = mix(0.96, 0.70, smoothstep(0.52, 0.92, layer));
+    float mineralRough = mix(baseRough, 0.36, quartz * 0.68);
+    roughnessFactor = mix(roughnessFactor, mineralRough, 0.74);
   } else {
-    float grain = clNoise2(vPlacePos.xz * 18.5);
+    float grain = clNoise2(vPlacePos.xz * 19.5);
     float slopeHint = clamp(1.0 - vPlaceNorm.y, 0.0, 1.0);
     float cliffMask = smoothstep(0.16, 0.44, slopeHint);
     float rockCleav = smoothstep(0.72, 0.96, sin(vPlacePos.y * 26.0 + clNoise2(vPlacePos.xz * 2.4) * 5.2) * 0.5 + 0.5);
@@ -312,10 +315,10 @@ export const STRATA_ROUGHNESS_FRAGMENT = /* glsl */ `
                  * smoothstep(0.85, 0.98, vPlaceNorm.y);
     float shoreWet = plShoreWetness(vPlacePos);
     float dryVar = clamp(roughnessFactor * (0.90 + 0.16 * grain), 0.62, 0.98);
-    float cliffRough = mix(0.84, 0.60, rockCleav * 0.55);
+    float cliffRough = mix(0.84, 0.56, rockCleav * 0.60);
     float surfaceRough = mix(dryVar, cliffRough, cliffMask);
-    float wetMix = max(clamp(uRN * (0.45 + 0.55 * puddle), 0.0, 0.94), shoreWet * 0.88);
-    roughnessFactor = mix(surfaceRough, 0.12, wetMix);
+    float wetMix = max(clamp(uRN * (0.48 + 0.52 * puddle), 0.0, 0.95), shoreWet * 0.92);
+    roughnessFactor = mix(surfaceRough, 0.09, wetMix);
   }
 }
 `;

@@ -435,6 +435,9 @@ function openRoom(
   bx(s, floor, cx, 0.05, 0.5, 2.02, 0.1, 2.02);
   bx(s, wall, -0.48, top * 0.5, 0.5, 0.12, top, 2.02);
   bx(s, wall, 0.5, top * 0.5, -0.48, 2.02, top, 0.12);
+  // Subtle dado / baseboard skirting along open interior walls
+  bx(s, trim, -0.415, 0.12, 0.5, 0.02, 0.045, 2.0);
+  bx(s, trim, 0.5, 0.12, -0.415, 2.0, 0.045, 0.02);
   bx(s, trim, -0.42, top + 0.03, 0.5, 0.24, 0.06, 2.1);
   bx(s, trim, 0.5, top + 0.03, -0.42, 2.1, 0.06, 0.24);
 }
@@ -447,6 +450,9 @@ function compactShell(s: InteriorScope, roof: RoofKind): void {
   bx(s, mats.floor, 0, 0.05, 0, span, 0.1, span);
   bx(s, mats.wall, -h, height * 0.5, 0, wallT, height, span);
   bx(s, mats.wall, 0, height * 0.5, -h, span, height, wallT);
+  // Clean baseboard skirting + corner post anchor
+  bx(s, mats.trim, -h + wallT * 0.6, 0.115, 0, 0.018, 0.04, span * 0.96);
+  bx(s, mats.trim, 0, 0.115, -h + wallT * 0.6, span * 0.96, 0.04, 0.018);
   bx(s, mats.trim, -h + wallT, height + 0.03, 0, 0.18, 0.05, span);
   bx(s, mats.trim, 0, height + 0.03, -h + wallT, span, 0.05, 0.18);
 
@@ -509,7 +515,9 @@ function fBench(s: InteriorScope, count = 2): void {
 
 function fTable(s: InteriorScope, chairs = 2): void {
   const z = s.span * 0.05;
-  bx(s, s.mats.dark, 0, 0.34, z, s.span * 0.44, 0.04, s.span * 0.26);
+  bx(s, s.mats.trim, 0, 0.34, z, s.span * 0.44, 0.036, s.span * 0.26);
+  // Tabletop lantern / vessel prop
+  cy(s, s.mats.glow, 0.04, 0.382, z, 0.02, 0.046, 0.02);
   for (const ox of [-0.16, 0.16]) {
     for (const oz of [-0.09, 0.09]) {
       bx(s, s.mats.dark, ox, 0.18, z + oz, 0.035, 0.28, 0.035);
@@ -545,7 +553,26 @@ function fTelescope(s: InteriorScope): void {
 
 function fMapBoard(s: InteriorScope): void {
   const z = -s.span * 0.5 + 0.1;
-  bx(s, s.mats.dark, -s.span * 0.12, s.height * 0.58, z, s.span * 0.42, s.height * 0.4, 0.025);
+  bx(
+    s,
+    s.mats.trim,
+    -s.span * 0.12,
+    s.height * 0.58,
+    z - 0.005,
+    s.span * 0.45,
+    s.height * 0.43,
+    0.02
+  );
+  bx(
+    s,
+    s.mats.dark,
+    -s.span * 0.12,
+    s.height * 0.58,
+    z + 0.006,
+    s.span * 0.4,
+    s.height * 0.37,
+    0.016
+  );
   for (let i = 0; i < 3; i++) {
     bx(
       s,
@@ -566,6 +593,7 @@ function fLanterns(s: InteriorScope, count = 2): void {
     const z = s.span * 0.34;
     cy(s, s.mats.dark, x, 0.3, z, 0.018, 0.5, 0.018);
     sp(s, s.mats.glow, x, 0.58, z, 0.055, 0.075, 0.055);
+    co(s, s.mats.dark, x, 0.635, z, 0.055, 0.036, 0.055);
   }
 }
 

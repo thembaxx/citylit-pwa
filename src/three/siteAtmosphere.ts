@@ -166,7 +166,304 @@ export function createAtmosphereScene(scene: THREE.Scene): AtmosphereSceneContro
   root.name = 'site-atmosphere';
   scene.add(root);
 
-  const layers: AtmosphereLayer[] = [];
+  const LAYER_SPECS: Array<LayerSpec & { color: string }> = [
+    // Ridge fog: stratified low cloud banks hugging escarpments and kloofs
+    {
+      effect: 'ridgeFog',
+      radius: 5.8,
+      height: 2.3,
+      y: 0.45,
+      base: 0.34,
+      density: 1.0,
+      spin: 0.012,
+      seed: 1.1,
+      mode: 0,
+      additive: false,
+      color: '#dce8f6',
+    },
+    {
+      effect: 'ridgeFog',
+      radius: 8.6,
+      height: 3.1,
+      y: 0.72,
+      base: 0.25,
+      density: 0.85,
+      spin: -0.008,
+      seed: 2.7,
+      mode: 0,
+      additive: false,
+      color: '#cbdcf0',
+    },
+    {
+      effect: 'ridgeFog',
+      radius: 12.2,
+      height: 4.0,
+      y: 1.05,
+      base: 0.18,
+      density: 0.72,
+      spin: 0.005,
+      seed: 4.3,
+      mode: 0,
+      additive: false,
+      color: '#b8cee6',
+    },
+    // Sea mist: luminous cool ocean brine and spindrift skimming coastal headlands
+    {
+      effect: 'seaMist',
+      radius: 6.2,
+      height: 2.0,
+      y: 0.25,
+      base: 0.36,
+      density: 1.05,
+      spin: 0.018,
+      seed: 5.4,
+      mode: 0,
+      additive: false,
+      color: '#dff0fa',
+    },
+    {
+      effect: 'seaMist',
+      radius: 9.8,
+      height: 2.8,
+      y: 0.55,
+      base: 0.24,
+      density: 0.88,
+      spin: -0.011,
+      seed: 7.2,
+      mode: 0,
+      additive: false,
+      color: '#c6e2f4',
+    },
+    // Waterfall spray mist: sunlit ascending aerosol veils
+    {
+      effect: 'sprayMist',
+      radius: 4.9,
+      height: 2.6,
+      y: 0.55,
+      base: 0.38,
+      density: 1.12,
+      spin: 0.022,
+      seed: 3.8,
+      mode: 1,
+      additive: true,
+      color: '#eaf6ff',
+    },
+    {
+      effect: 'sprayMist',
+      radius: 7.4,
+      height: 3.3,
+      y: 0.9,
+      base: 0.24,
+      density: 0.9,
+      spin: -0.015,
+      seed: 6.1,
+      mode: 1,
+      additive: true,
+      color: '#d4ecfc',
+    },
+    // Desert thermal heat haze: ascending warm mirage shimmer ribbons
+    {
+      effect: 'heatHaze',
+      radius: 5.5,
+      height: 2.4,
+      y: 0.4,
+      base: 0.26,
+      density: 1.0,
+      spin: 0.014,
+      seed: 8.5,
+      mode: 2,
+      additive: true,
+      color: '#ffdca8',
+    },
+    {
+      effect: 'heatHaze',
+      radius: 8.2,
+      height: 3.0,
+      y: 0.7,
+      base: 0.17,
+      density: 0.85,
+      spin: -0.009,
+      seed: 9.9,
+      mode: 2,
+      additive: true,
+      color: '#ffc984',
+    },
+    // Savannah / Karoo dust haze: warm ochre suspended thermals
+    {
+      effect: 'dustHaze',
+      radius: 6.4,
+      height: 2.2,
+      y: 0.35,
+      base: 0.28,
+      density: 0.95,
+      spin: 0.013,
+      seed: 11.2,
+      mode: 0,
+      additive: false,
+      color: '#dec29a',
+    },
+    {
+      effect: 'dustHaze',
+      radius: 10.2,
+      height: 3.1,
+      y: 0.75,
+      base: 0.19,
+      density: 0.8,
+      spin: -0.007,
+      seed: 13.7,
+      mode: 0,
+      additive: false,
+      color: '#cdb089',
+    },
+    // Urban haze: golden-amber afternoon basin inversion veil
+    {
+      effect: 'urbanSmog',
+      radius: 6.8,
+      height: 2.4,
+      y: 0.6,
+      base: 0.25,
+      density: 0.9,
+      spin: 0.009,
+      seed: 15.1,
+      mode: 0,
+      additive: false,
+      color: '#cbd4e0',
+    },
+    {
+      effect: 'urbanSmog',
+      radius: 10.6,
+      height: 3.4,
+      y: 1.0,
+      base: 0.18,
+      density: 0.78,
+      spin: -0.006,
+      seed: 17.3,
+      mode: 0,
+      additive: false,
+      color: '#d8c9bc',
+    },
+  ];
+
+  const layers: AtmosphereLayer[] = LAYER_SPECS.map((spec) => {
+    const geo = new THREE.CylinderGeometry(
+      spec.radius,
+      spec.radius * 1.04,
+      spec.height,
+      48,
+      4,
+      true
+    );
+    const mat = new THREE.ShaderMaterial({
+      transparent: true,
+      depthWrite: false,
+      side: THREE.DoubleSide,
+      blending: spec.additive ? THREE.AdditiveBlending : THREE.NormalBlending,
+      uniforms: {
+        uTime: { value: 0 },
+        uOpacity: { value: 0 },
+        uDensity: { value: spec.density },
+        uWind: { value: 1 },
+        uColor: { value: new THREE.Color(spec.color) },
+        uSeed: { value: spec.seed },
+        uMode: { value: spec.mode },
+      },
+      vertexShader: /* glsl */ `
+        varying vec2 vUv;
+        varying vec3 vWorldPos;
+        varying vec3 vWorldNorm;
+        void main() {
+          vUv = uv;
+          vec4 wp = modelMatrix * vec4(position, 1.0);
+          vWorldPos = wp.xyz;
+          vWorldNorm = normalize(mat3(modelMatrix) * normal);
+          gl_Position = projectionMatrix * viewMatrix * wp;
+        }
+      `,
+      fragmentShader: /* glsl */ `
+        uniform float uTime, uOpacity, uDensity, uWind, uSeed, uMode;
+        uniform vec3 uColor;
+        varying vec2 vUv;
+        varying vec3 vWorldPos;
+        varying vec3 vWorldNorm;
+
+        float aHash(vec2 p) {
+          return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453123);
+        }
+        float aNoise(vec2 p) {
+          vec2 i = floor(p);
+          vec2 f = fract(p);
+          f = f * f * (3.0 - 2.0 * f);
+          return mix(
+            mix(aHash(i), aHash(i + vec2(1.0, 0.0)), f.x),
+            mix(aHash(i + vec2(0.0, 1.0)), aHash(i + vec2(1.0, 1.0)), f.x),
+            f.y
+          );
+        }
+        float aFbm(vec2 p) {
+          float s = 0.0;
+          float a = 0.5;
+          for (int i = 0; i < 4; i++) {
+            s += a * aNoise(p);
+            p = p * 2.04 + vec2(5.2, 3.1);
+            a *= 0.5;
+          }
+          return s;
+        }
+
+        void main() {
+          if (uOpacity < 0.004) discard;
+          float ang = atan(vWorldPos.z, vWorldPos.x);
+          vec3 V = normalize(cameraPosition - vWorldPos);
+          vec3 N = normalize(vWorldNorm);
+          // Fade out harsh silhouette seams where the cylinder curves away from view
+          float viewMask = pow(abs(dot(N, V)), 0.82);
+          float vertMask = smoothstep(0.0, 0.30, vUv.y) * (1.0 - smoothstep(0.55, 1.0, vUv.y));
+
+          float drift = uTime * (0.045 + 0.028 * uWind);
+          vec2 coord;
+          float wisp;
+          if (uMode > 1.5) {
+            // Rising heat haze shimmer columns
+            coord = vec2(ang * 3.8 + sin(vUv.y * 5.0 - uTime * 1.4) * 0.45, vUv.y * 2.4 - uTime * 0.38 + uSeed);
+            wisp = smoothstep(0.32, 0.82, aFbm(coord));
+            float ripple = 0.5 + 0.5 * sin(vUv.y * 26.0 - uTime * 4.2 + aNoise(coord) * 4.0);
+            wisp *= 0.65 + 0.35 * ripple;
+          } else if (uMode > 0.5) {
+            // Spray mist turbulent ascending plumes
+            coord = vec2(ang * 3.2 - drift * 0.8 + uSeed, vUv.y * 2.8 - uTime * 0.24);
+            wisp = smoothstep(0.28, 0.78, aFbm(coord));
+          } else {
+            // Stratified ridge fog / sea mist / dust ribbons
+            coord = vec2(ang * 2.4 + drift + uSeed, vUv.y * 1.9 + sin(ang * 2.0 + uSeed) * 0.25);
+            float nA = aFbm(coord * uDensity);
+            float nB = aFbm(coord * 1.85 - vec2(drift * 0.7, 0.0) + 4.3);
+            wisp = smoothstep(0.30, 0.80, nA * 0.64 + nB * 0.36);
+          }
+
+          float alpha = uOpacity * vertMask * viewMask * wisp;
+          if (alpha < 0.005) discard;
+          gl_FragColor = vec4(uColor, clamp(alpha, 0.0, 0.72));
+        }
+      `,
+    });
+    mat.userData.noDissolve = true;
+    const mesh = new THREE.Mesh(geo, mat);
+    mesh.position.y = spec.y;
+    mesh.renderOrder = 1;
+    mesh.frustumCulled = false;
+    mesh.visible = false;
+    mesh.userData.noDissolve = true;
+    mesh.userData.noShadow = true;
+    mesh.userData.cannotReceiveAO = true;
+    root.add(mesh);
+    return {
+      effect: spec.effect,
+      mesh,
+      mat,
+      spec,
+      tint: new THREE.Color(spec.color),
+    };
+  });
 
   const wildlifeCount = 36;
   const wildlifeSeeds = new Float32Array(wildlifeCount * 4);

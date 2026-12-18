@@ -3895,19 +3895,27 @@ export class CitylitEngine {
     this.weather.rainLines.visible = false;
     this.weather.stormCurtain.visible = false;
     this.windParticles.setHidden(true);
-    this.horizon.setHidden(true);
-    this.atmosphere.setHidden(true);
+    this.horizon.setHidden(false);
+    this.atmosphere.setHidden(false);
+    this.atmosphere.root.scale.setScalar(0.55);
+    this.atmosphere.root.position.set(0, -0.1, 0);
     ambientAudio.setSpatialActive(true);
     this.controls.enabled = false;
     this.controls.autoRotate = false;
     this.places.open(visited, province, activeLandmarkIndex ?? this.activeIndex);
     const info = this.places.getSelectedInfo();
     this.lastPlaceSliceIndex = info.sliceIndex;
-    const lm = LANDMARKS[info.landmarkIndex];
+    const lm = LANDMARKS[info.landmarkIndex] ?? LANDMARKS[this.activeIndex] ?? LANDMARKS[0];
     ambientAudio.setSiteProfile(
       (this.currentGroup?.userData.audioProfile as AmbientSiteProfile | undefined) ?? null
     );
-    if (lm) this.atmosphere.setSite({ key: lm.k, biome: lm.biome });
+    if (lm) {
+      const visual = getSiteVisualProfile(lm.k, lm.biome);
+      this.atmosphere.setSite({ key: lm.k, biome: lm.biome });
+      this.horizon.setBiome(lm.biome);
+      this.horizon.setSiteTint(visual.skyHorizonTint);
+      this.weather.setSiteSkyTint(visual.skyTopTint, visual.skyHorizonTint);
+    }
     ambientAudio.playSfx('open');
     if (!this.isSoftwareGl) {
       this.renderer.shadowMap.needsUpdate = true;
@@ -3937,7 +3945,9 @@ export class CitylitEngine {
     this.weather.stormCurtain.visible = true;
     this.weather.clouds.visible = true;
     this.weather.groundShadow.visible = true;
+    this.atmosphere.root.scale.setScalar(1);
     this.atmosphere.root.position.set(0, 0, 0);
+    this.horizon.root.position.y = 0;
     this.heroRoot.visible = true;
     if (this.cutawayActive) this.applyCutawayAmount(this.cutawayAmount);
     this.updatePlinthVisibility();
@@ -3949,7 +3959,11 @@ export class CitylitEngine {
     this.daylightBirds.setHidden(false);
     this.updateDaylightBirds(0, true);
     const lm = LANDMARKS[this.activeIndex];
+    const visual = getSiteVisualProfile(lm.k, lm.biome);
     this.atmosphere.setSite({ key: lm.k, biome: lm.biome });
+    this.horizon.setBiome(lm.biome);
+    this.horizon.setSiteTint(visual.skyHorizonTint);
+    this.weather.setSiteSkyTint(visual.skyTopTint, visual.skyHorizonTint);
     ambientAudio.setSiteProfile(
       (this.currentGroup?.userData.audioProfile as AmbientSiteProfile | undefined) ?? null
     );
@@ -5581,6 +5595,43 @@ export class CitylitEngine {
           // Explorer slices have no landmark index; keep the ambient bed of the
           // current diorama so the Places stage never crashes on a missing entry.
           const lm = LANDMARKS[sel.landmarkIndex] ?? LANDMARKS[this.activeIndex] ?? LANDMARKS[0];
+          if (sliceChanged && lm) {
+            const visual = getSiteVisualProfile(lm.k, lm.biome);
+            this.atmosphere.setSite({ key: lm.k, biome: lm.biome });
+            this.horizon.setBiome(lm.biome);
+            this.horizon.setSiteTint(visual.skyHorizonTint);
+            this.weather.setSiteSkyTint(visual.skyTopTint, visual.skyHorizonTint);
+          }
+
+          const placesFog = this.scene.fog;
+          const placesFogColor =
+            placesFog instanceof THREE.FogExp2
+              ? placesFog.color
+              : (this.scene.background as THREE.Color);
+          const placesStudio = this.isStudio() ? 1 : 0;
+          this.atmosphere.update(simDt, this.elapsed, {
+            qualityIndex: this.qualityIndex,
+            motionScale: this.motionScale,
+            night: this.weather.current.night,
+            rain: this.weather.current.rain,
+            fog: this.weather.current.fog,
+            cover: this.weather.current.cover,
+            wind: this.weather.current.wind,
+            fogColor: placesFogColor,
+            studioWeight: placesStudio,
+          });
+          this.horizon.update(simDt, this.motionScale, {
+            fogColor: placesFogColor,
+            skyColor: this.weather.skyTopColor,
+            sunGlow: this.weather.sunGlowColor,
+            pollutionTint: this.pollutionTintCol,
+            hor: WU.sunHor.value,
+            night: this.weather.current.night,
+            rain: this.weather.current.rain,
+            studioWeight: placesStudio,
+            placesMode: true,
+          });
+
           this.places.camera.updateMatrixWorld();
           audioRight.setFromMatrixColumn(this.places.camera.matrixWorld, 0).normalize();
           audioForward.setFromMatrixColumn(this.places.camera.matrixWorld, 2).normalize().negate();

@@ -37,7 +37,7 @@ const MiniatureShader = {
     uShadowTint: { value: new THREE.Vector3(0.95, 0.98, 1.06) },
     uHighlightTint: { value: new THREE.Vector3(1.05, 1.01, 0.95) },
     uNightFactor: { value: 0.0 },
-    uClarity: { value: 0.22 },
+    uClarity: { value: 0.25 },
     // Sun glow / god-rays. All uniforms are written by the engine only when the
     // sky changes; the shader branch is skipped entirely when strength is 0
     // (Balanced/Low), so this adds no work on lower tiers and no new program.
@@ -127,7 +127,7 @@ const MiniatureShader = {
       // the loop off entirely on Balanced/Low.
       if (uGodRayStrength > 0.001 && uSunVisibility > 0.001) {
         vec2 toSun = uSunUv - vUv;
-        vec2 stepUv = toSun * (0.16 / 12.0);
+        vec2 stepUv = toSun * (0.20 / 12.0);
         float rayJitter = fract(sin(dot(vUv * uResolution, vec2(12.9898, 78.233))) * 43758.5453);
         vec2 rayUv = vUv + stepUv * rayJitter;
         float shafts = 0.0;
@@ -135,10 +135,10 @@ const MiniatureShader = {
           rayUv += stepUv;
           vec3 sampleCol = texture2D(tDiffuse, clamp(rayUv, 0.001, 0.999)).rgb;
           float l = dot(sampleCol, vec3(0.2126, 0.7152, 0.0722));
-          shafts += smoothstep(0.9, 2.6, l);
+          shafts += smoothstep(0.85, 2.5, l);
         }
         shafts /= 12.0;
-        float nearSun = 1.0 - smoothstep(0.05, 0.75, length(toSun));
+        float nearSun = 1.0 - smoothstep(0.05, 0.80, length(toSun));
         base.rgb += uRayTint * shafts * nearSun * uSunVisibility * uGodRayStrength;
       }
 
@@ -151,7 +151,7 @@ const MiniatureShader = {
       // visible seam; below 0.02 stay exactly on the full-resolution source.
       vec4 col = mix(base, blurSample, smoothstep(0.02, 0.08, blurAmt));
 
-      if (blurAmt <= 0.02 && uClarity > 0.005) {
+      if (blurAmt <= 0.025 && uClarity > 0.005) {
         // Fast 4-tap focal micro-clarity inside the sharp plane so fine stonework, leaves,
         // and architectural moldings stay razor-crisp against the soft bokeh fringe.
         vec2 stepUv = 1.0 / max(uResolution, vec2(1.0));
@@ -161,7 +161,7 @@ const MiniatureShader = {
           texture2D(tDiffuse, clamp(vUv + vec2(0.0, stepUv.y), 0.001, 0.999)).rgb +
           texture2D(tDiffuse, clamp(vUv - vec2(0.0, stepUv.y), 0.001, 0.999)).rgb;
         vec3 detail = col.rgb - nSum * 0.25;
-        float focusMask = 1.0 - smoothstep(0.0, 0.02, blurAmt);
+        float focusMask = 1.0 - smoothstep(0.0, 0.025, blurAmt);
         col.rgb = max(vec3(0.0), col.rgb + detail * (uClarity * focusMask));
       }
 

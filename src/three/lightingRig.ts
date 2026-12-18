@@ -16,10 +16,10 @@ export function configureDioramaShadow(light: THREE.DirectionalLight): void {
   cam.near = 0.5;
   cam.far = 60;
   cam.updateProjectionMatrix();
-  light.shadow.bias = -0.00028;
-  light.shadow.normalBias = 0.022;
-  // Soft miniature penumbra balanced against high-res PCF maps for crisp contact shadows.
-  light.shadow.radius = 4.2;
+  light.shadow.bias = -0.00024;
+  light.shadow.normalBias = 0.015;
+  // Crisp miniature penumbra balanced against 4096 PCF maps for sharp architectural contact shadows.
+  light.shadow.radius = 3.6;
   light.shadow.intensity = 0.66;
 }
 
@@ -55,7 +55,7 @@ export function updateShadowMood(
   const outdoorIntensity =
     THREE.MathUtils.lerp(0.68, 0.44, THREE.MathUtils.clamp(night, 0, 1)) - hor * 0.06;
   const targetIntensity = THREE.MathUtils.lerp(outdoorIntensity, 0.5, studioWeight);
-  const targetRadius = THREE.MathUtils.lerp(4.0 + hor * 0.7 + night * 0.6, 5.0, studioWeight);
+  const targetRadius = THREE.MathUtils.lerp(3.5 + hor * 0.68 + night * 0.58, 4.6, studioWeight);
   light.shadow.intensity += (targetIntensity - light.shadow.intensity) * k;
   light.shadow.radius += (targetRadius - light.shadow.radius) * k;
 }

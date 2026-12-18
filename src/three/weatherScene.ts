@@ -138,16 +138,28 @@ export function createWeatherScene(scene: THREE.Scene): WeatherSceneController {
       }
       void main() {
         float y = clamp(v.y, 0.0, 1.0);
-        vec3 botBlend = mix(bot, uSiteHor * (0.28 + (1.0 - nt) * 0.44), uSiteWeight * 0.65);
-        vec3 col = mix(botBlend, top, pow(y, 0.55));
+        float down = clamp(-v.y, 0.0, 1.0);
+        vec3 botBlend = mix(bot, uSiteHor * (0.30 + (1.0 - nt) * 0.46), uSiteWeight * 0.72);
+        vec3 abyssDay = mix(top * 0.44, botBlend * 0.76, 0.58);
+        vec3 abyssNight = mix(vec3(0.035, 0.055, 0.115), botBlend * 0.65, 0.45);
+        vec3 deepAbyss = mix(abyssDay, abyssNight, nt);
+        vec3 lowerCol = mix(botBlend, deepAbyss, pow(down, 0.68));
+        if (v.y < 0.04) {
+          float hazeLayer = fbm(v.xz / (down + 0.35) * 0.85 + vec2(t * 0.008, -t * 0.005));
+          float bandWeight = smoothstep(0.06, -0.06, v.y) * (1.0 - smoothstep(0.32, 0.92, down));
+          vec3 valleyMistCol = mix(botBlend, uSiteHor * (0.45 + 0.40 * (1.0 - nt)), 0.38);
+          lowerCol = mix(lowerCol, valleyMistCol, hazeLayer * bandWeight * 0.32);
+        }
+        vec3 upperCol = mix(botBlend, top, pow(y, 0.55));
+        vec3 col = v.y >= 0.0 ? upperCol : lowerCol;
         vec3 d = normalize(v), sd = normalize(sunDir);
         float sdDot = max(0.0, dot(d, sd));
         float sunUp = smoothstep(-0.02, 0.08, sd.y);
-        float horMask = smoothstep(-0.22, 0.02, v.y);
+        float horMask = smoothstep(-0.34, 0.03, v.y);
 
         // Subtle atmospheric horizon scattering belt so foreground dioramas pop cleanly.
-        float horBand = pow(1.0 - y, 5.2) * horMask;
-        col += mix(uSiteHor * 0.22, glow * 0.32, hor) * horBand * (1.0 - nt * 0.55) * uSiteWeight;
+        float horBand = pow(1.0 - max(y, down * 0.55), 4.6) * horMask;
+        col += mix(uSiteHor * 0.24, glow * 0.34, hor) * horBand * (1.0 - nt * 0.52) * uSiteWeight;
 
         // Clear-night Milky Way dust diagonal & gentle upper-sky airglow.
         if (nt > 0.04 && v.y > 0.02) {
@@ -270,13 +282,15 @@ export function createWeatherScene(scene: THREE.Scene): WeatherSceneController {
       varying vec2 vUv;
       varying vec3 vWorldPos;
       varying vec3 vWorldNormal;
+      ${SKY_NOISE_GLSL}
       void main() {
         vec3 N = normalize(vWorldNormal);
         vec3 V = normalize(cameraPosition - vWorldPos);
-        float edge = pow(abs(dot(N, V)), 1.45);
+        float edge = pow(abs(dot(N, V)), 1.55);
         float vert = sin(vUv.y * 3.14159265);
-        float shimmer = 0.86 + 0.14 * sin(vUv.x * 18.8495 + uTime * 0.45);
-        float a = uOpacity * edge * pow(max(0.0, vert), 1.35) * shimmer;
+        float beamFbm = fbm(vec2(vUv.x * 7.5 + uTime * 0.04, vUv.y * 1.4 - uTime * 0.03));
+        float streak = smoothstep(0.28, 0.86, beamFbm);
+        float a = uOpacity * edge * pow(max(0.0, vert), 1.35) * (0.42 + 0.72 * streak);
         if (a < 0.002) discard;
         gl_FragColor = vec4(uColor, a);
       }
@@ -650,28 +664,30 @@ export function createWeatherScene(scene: THREE.Scene): WeatherSceneController {
 
         float ndl = clamp(dot(Np, L) * 0.5 + 0.5, 0.0, 1.0);
         float topness = clamp(Np.y * 0.5 + 0.5, 0.0, 1.0);
+        float facing = max(dot(N, V), 0.0);
+        float powder = 1.0 - exp(-clamp(facing * 0.75 + 0.25, 0.05, 1.0) * 2.6);
 
-        vec3 stormShade = mix(vec3(0.56, 0.63, 0.75), vec3(0.26, 0.30, 0.39), uStorm * 0.85);
-        vec3 shadeLow = mix(stormShade, uSky, 0.38);
+        vec3 stormShade = mix(vec3(0.54, 0.62, 0.75), vec3(0.26, 0.30, 0.39), uStorm * 0.85);
+        vec3 shadeLow = mix(stormShade, uSky, 0.40);
         vec3 shadeMid = mix(uTint, uSky * 1.15, 0.22);
-        vec3 shadeTop = mix(uTint, uSunColor, 0.24 * uSun);
+        vec3 shadeTop = mix(uTint, uSunColor, 0.26 * uSun);
 
-        vec3 col = mix(shadeLow, shadeMid, smoothstep(0.12, 0.62, topness * 0.58 + ndl * 0.48));
-        col = mix(col, shadeTop * mix(0.96, 1.12, uSun), smoothstep(0.54, 0.96, ndl * 0.62 + topness * 0.44));
+        vec3 col = mix(shadeLow, shadeMid, smoothstep(0.10, 0.60, topness * 0.56 + ndl * 0.50));
+        col = mix(col, shadeTop * mix(0.96, 1.14, uSun), smoothstep(0.52, 0.96, ndl * 0.62 + topness * 0.44));
+        col *= mix(0.86, 1.12, pow(ndl, 1.15) * (0.55 + 0.45 * powder));
 
         // Mie forward-scattered silver-lining glow around backlit cloud rims.
-        float facing = max(dot(N, V), 0.0);
-        float forwardScatter = pow(max(dot(-V, L), 0.0), 4.0) * (1.0 - facing * 0.72);
-        col += mix(uSky, uSunColor, 0.75) * forwardScatter * (0.28 + 0.42 * uSun) * (1.0 - uNight * 0.75);
+        float forwardScatter = pow(max(dot(-V, L), 0.0), 3.6) * (1.0 - facing * 0.68);
+        col += mix(uSky, uSunColor, 0.78) * forwardScatter * (0.30 + 0.46 * uSun) * (1.0 - uNight * 0.75);
 
         // Night clouds shift cool slate-blue under moonlight.
         col = mix(col, col * vec3(0.45, 0.54, 0.76), uNight * 0.72);
 
         // Soft noise-eroded silhouette eliminates translucent overlapping oval rings.
         float cauli = fbm(vWorldPos.xz * 0.68 + vec2(vWorldPos.y * 0.55, uTime * 0.018)) - 0.5;
-        float distFade = 1.0 - smoothstep(24.0, 42.0, length(vWorldPos.xz));
-        float softFacing = pow(facing, 1.38);
-        float edgeAlpha = smoothstep(0.14, 0.80, softFacing + cauli * 0.42);
+        float distFade = 1.0 - smoothstep(24.0, 44.0, length(vWorldPos.xz));
+        float softFacing = pow(facing, 1.32);
+        float edgeAlpha = smoothstep(0.12, 0.78, softFacing + cauli * 0.46);
         float alpha = edgeAlpha * uOpacity * (0.45 + 0.55 * distFade);
         if (alpha < 0.015) discard;
 
@@ -695,26 +711,41 @@ export function createWeatherScene(scene: THREE.Scene): WeatherSceneController {
   }
   const cloudSpecs: CloudSpec[] = [];
   let totalCloudPuffs = 0;
-  for (let i = 0; i < 14; i++) {
-    const k = 3 + (i % 3);
-    const a = i * 0.45;
-    const rad = 16 + (i % 4) * 5;
+  for (let i = 0; i < 16; i++) {
+    const k = 3 + (i % 4);
+    const a = i * 0.41;
+    const rad = 16 + (i % 5) * 4.5;
     const puffs: CloudSpec['puffs'] = [];
     for (let j = 0; j < k; j++) {
-      const pu = 1 + ((i + j) % 3) * 0.4;
+      const pu = 1 + ((i + j) % 3) * 0.38;
       puffs.push({
-        ox: (j - 1) * 1.15,
-        oy: (j % 2) * 0.28,
-        oz: (((i * j) % 3) - 1) * 0.45,
+        ox: (j - 1.2) * 1.12,
+        oy: (j % 2) * 0.32 + (j === 1 ? 0.24 : 0),
+        oz: (((i * j) % 3) - 1) * 0.48,
         sx: 1.65 * pu,
-        sy: 0.68 * pu,
-        sz: 1.25 * pu,
+        sy: 0.72 * pu,
+        sz: 1.28 * pu,
       });
     }
     totalCloudPuffs += k;
-    cloudSpecs.push({ a, r: rad, y: 11.4 + (i % 4) * 2.2, s: 0.015 + (i % 3) * 0.01, puffs });
+    cloudSpecs.push({ a, r: rad, y: 11.2 + (i % 4) * 2.2, s: 0.014 + (i % 3) * 0.01, puffs });
   }
-  const cloudPuffGeo = new THREE.SphereGeometry(1, 14, 10);
+  const cloudPuffGeo = new THREE.SphereGeometry(1, 20, 14);
+  {
+    const cPos = cloudPuffGeo.attributes.position;
+    for (let vi = 0; vi < cPos.count; vi++) {
+      const px = cPos.getX(vi);
+      const py = cPos.getY(vi);
+      const pz = cPos.getZ(vi);
+      const cauli =
+        1 +
+        0.18 * Math.sin(px * 3.6 + pz * 2.3) * Math.cos(py * 3.1 - px * 2.0) +
+        0.09 * Math.sin(pz * 5.4 + py * 4.1);
+      const fy = py < -0.15 ? py * 0.62 - 0.05 : py * (0.95 + 0.16 * Math.abs(Math.sin(px * 3.1)));
+      cPos.setXYZ(vi, px * cauli, fy, pz * cauli);
+    }
+    cloudPuffGeo.computeVertexNormals();
+  }
   const clouds = new THREE.InstancedMesh(cloudPuffGeo, cloudMat, totalCloudPuffs);
   clouds.castShadow = false;
   clouds.receiveShadow = false;

@@ -728,13 +728,16 @@ float cA=wCaustic(q*0.85,t);
 // Counter-scroll: second layer moves in the negative-time direction so the
 // two layers interfere destructively, producing the characteristic caustic flicker.
 float cB=wCaustic(q*1.32+vec2(2.3,-1.6),-t*0.78);
+float cDisp=wCaustic(q*1.32+vec2(2.34,-1.56),-t*0.78);
 float caustic=(cA*0.65+cB*0.55)*(0.38+0.62*shallowMask)*(smoothstep(0.15,0.95,uSI)+0.10*uHorW);
-outgoingLight+=mix(vec3(0.42,0.88,0.95),vec3(1.0,0.84,0.52),uHorW*0.6)*caustic*0.26;
-// Crest foam + shoreline rim foam near the cut wall
+outgoingLight+=mix(vec3(0.42,0.88,0.95),vec3(1.0,0.84,0.52),uHorW*0.6)*caustic*0.28
+             +vec3(0.06,0.10,0.14)*cDisp*(0.25+0.45*shallowMask)*uSI;
+// Crest foam + lacy aerated shoreline rim foam near the cut wall
+float foamLace=0.66+0.46*wFbm(q*9.0+vec2(t*0.3,-t*0.25));
 float shoreNoise=wNoise(q*4.5+vec2(t*0.6,-t*0.45));
-float shoreFoam=smoothstep(6.7,8.05,rEdge)*smoothstep(0.32,0.75,shoreNoise+sin(t*1.8)*0.12);
-float crest=smoothstep(.58,.95,h*.5+.5);
-outgoingLight+=vec3(.88,.97,1.)*(crest*(.20+min(2.0,uWdW)*.08)+shoreFoam*.34);
+float shoreFoam=smoothstep(6.7,8.05,rEdge)*smoothstep(0.32,0.75,shoreNoise+sin(t*1.8)*0.12)*foamLace;
+float crest=smoothstep(.58,.95,h*.5+.5)*foamLace;
+outgoingLight+=vec3(.90,.98,1.)*(crest*(.22+min(2.0,uWdW)*.08)+shoreFoam*.38);
 // Expanding raindrop splash rings on water surface
 if(uRN>0.05){
   outgoingLight+=vec3(.82,.92,1.)*wRainRing(q,t)*uRN*0.28;
@@ -753,7 +756,7 @@ if(moonVis>0.01){
       );
     applyDissolveToShader(shader);
   };
-  mat.customProgramCacheKey = () => `water_v10_${flowXG}_${flowZG}_${flowSpeedG}`;
+  mat.customProgramCacheKey = () => `water_v11_${flowXG}_${flowZG}_${flowSpeedG}`;
   return mat;
 }
 
@@ -817,21 +820,22 @@ float cNoise(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);float a=fract(si
       .replace(
         '#include <opaque_fragment>',
         `{
-  float streakA=sin(vWU.x*38.0+cNoise(vec2(vWU.x*6.0,vWU.y*10.0+uWT*2.4))*2.6)*.5+.5;
-  float streakB=sin(vWU.x*76.0-uWT*1.5)*.5+.5;
+  float streakA=sin(vWU.x*38.0+cNoise(vec2(vWU.x*6.0,vWU.y*10.0+uWT*2.4))*2.8)*.5+.5;
+  float streakB=sin(vWU.x*76.0-uWT*1.7+cNoise(vec2(vWU.x*11.0,vWU.y*14.0+uWT*3.1))*1.8)*.5+.5;
+  float eddy=cNoise(vec2(vWU.x*14.0,vWU.y*10.0+uWT*4.2));
   float flow=sin(vWU.y*24.0+uWT*9.5+streakA*3.2)*.5+.5;
-  float froth=clamp(flow*0.52+streakA*0.26+streakB*0.14,0.0,1.0);
-  float crestLip=smoothstep(0.76,0.98,vWU.y);
-  float plungeMist=1.0-smoothstep(0.0,0.28,vWU.y);
+  float froth=clamp(flow*0.46+streakA*0.24+streakB*0.16+eddy*0.20,0.0,1.0);
+  float crestLip=smoothstep(0.74,0.98,vWU.y);
+  float plungeMist=1.0-smoothstep(0.0,0.32,vWU.y);
   float midCore=smoothstep(0.02,0.18,vWU.y)*smoothstep(0.98,0.82,vWU.y);
-  outgoingLight=mix(outgoingLight,vec3(0.93,0.97,1.0),froth*0.58+crestLip*0.26);
-  outgoingLight+=vec3(0.14,0.18,0.20)*plungeMist+vec3(0.06,0.08,0.09)*(1.0-midCore);
+  outgoingLight=mix(outgoingLight,vec3(0.94,0.98,1.0),froth*0.62+crestLip*0.28);
+  outgoingLight+=vec3(0.16,0.20,0.22)*plungeMist+vec3(0.07,0.09,0.10)*(1.0-midCore);
 }
 #include <opaque_fragment>`
       );
     applyDissolveToShader(shader);
   };
-  mat.customProgramCacheKey = () => 'cascade_v3';
+  mat.customProgramCacheKey = () => 'cascade_v4';
   return mat;
 }
 

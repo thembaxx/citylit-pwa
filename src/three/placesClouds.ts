@@ -23,6 +23,24 @@ export interface CloudPuffInstance {
   phase: number;
 }
 
+function sculptCloudPuffGeo(baseGeo: THREE.BufferGeometry): THREE.BufferGeometry {
+  const g = baseGeo.clone();
+  const pos = g.attributes.position;
+  for (let i = 0; i < pos.count; i++) {
+    const x = pos.getX(i);
+    const y = pos.getY(i);
+    const z = pos.getZ(i);
+    // Multi-lobe cauliflower displacement with flat base shelf
+    const lobeA = Math.sin(x * 3.4 + z * 2.1 + 0.4) * Math.cos(y * 3.2 - z * 1.9);
+    const lobeB = Math.sin(z * 5.2 - x * 4.3 + y * 3.8);
+    const bump = 1.0 + 0.2 * lobeA + 0.11 * lobeB;
+    const flatY = y < -0.18 ? y * 0.64 - 0.06 : y * (0.94 + 0.18 * Math.max(0, lobeA));
+    pos.setXYZ(i, x * bump, flatY, z * bump);
+  }
+  g.computeVertexNormals();
+  return g;
+}
+
 /**
  * Build one instanced cloud puff mesh from a set of puff transforms. Each puff
  * gets a per-instance phase so the cloud shader can drift and bob on the GPU.
@@ -31,7 +49,7 @@ export function createCloudPuffMesh(
   shared: CloudAssets,
   puffs: ReadonlyArray<CloudPuffInstance>
 ): THREE.InstancedMesh {
-  const puffGeo = shared.sphereGeo.clone();
+  const puffGeo = sculptCloudPuffGeo(shared.sphereGeo);
   const phases = new Float32Array(puffs.length);
   for (let i = 0; i < puffs.length; i++) phases[i] = puffs[i].phase;
   puffGeo.setAttribute('aPhase', new THREE.InstancedBufferAttribute(phases, 1));
