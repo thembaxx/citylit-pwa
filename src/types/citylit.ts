@@ -300,6 +300,7 @@ export interface CoastalTideState {
   readonly phase: CoastalTidePhase;
   readonly rising: boolean;
   readonly nextExtremeLabel: string;
+  readonly tidalKind?: 'Spring Tide' | 'Neap Tide' | 'Moderate Tide';
 }
 
 export type LandmarkPassportStatus = 'none' | 'wishlist' | 'visited';

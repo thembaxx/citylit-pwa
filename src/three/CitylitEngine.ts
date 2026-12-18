@@ -52,6 +52,7 @@ import {
   computeFoliageWindStrength,
   isDaylightForBirds,
 } from '../lib/foliageWind';
+import { computeLunarPhase, type MoonPhaseInfo } from '../lib/lunarPhase';
 import { getSeasonMonth, setSeasonMonth as setFoliageSeasonMonth } from '../lib/season';
 import { computeCoastalTideOffset } from '../lib/tide';
 import { resolveTheme } from '../lib/theme';
@@ -100,6 +101,11 @@ import {
   type MiniaturePass,
   type MiniatureTuning,
 } from './postfx';
+import {
+  createCoastalTideIndicator,
+  findCoastalTideAnchor,
+  type CoastalTideIndicatorHandle,
+} from './coastalMarineEffects';
 import {
   configureTextureQuality,
   getSoftTexture,
@@ -396,6 +402,8 @@ export class CitylitEngine {
   private outgoingNightEmissives: NightEmissiveSet | null = null;
   private coastalWaterMeshes: Array<{ mesh: THREE.Object3D; baseY: number }> = [];
   private coastalTideOffset = 0;
+  private coastalTideIndicator: CoastalTideIndicatorHandle | null = null;
+  private lunarPhaseInfo: MoonPhaseInfo = computeLunarPhase(2026, 6, 15);
   private readonly daylightBirds: DaylightBirdsController;
   /** Per-biome lamp colour temperature, refreshed on each landmark switch. */
   private readonly streetLampTint = new THREE.Color('#ffd280');
@@ -1962,9 +1970,12 @@ export class CitylitEngine {
    */
   private collectCoastalWaterSurfaces(group: THREE.Object3D | null): void {
     this.coastalWaterMeshes = [];
+    this.coastalTideIndicator = null;
     if (!group || !this.isCoastalLandmark(group)) return;
+    const pureWaterMeshes: THREE.Mesh[] = [];
     group.traverse((obj) => {
       if (!(obj instanceof THREE.Mesh)) return;
+      if (obj.userData.isCoastalTideIndicator) return;
       let isWater = obj.userData.isWaterSurface === true || obj.userData.tracksCoastalTide === true;
       if (!isWater) {
         const mats = Array.isArray(obj.material) ? obj.material : [obj.material];
@@ -1980,22 +1991,59 @@ export class CitylitEngine {
       const baseY = typeof storedBase === 'number' ? storedBase : obj.position.y;
       obj.userData.baseWaterY = baseY;
       this.coastalWaterMeshes.push({ mesh: obj, baseY });
+      if (obj.userData.isWaterSurface === true) {
+        pureWaterMeshes.push(obj);
+      }
     });
+
+    const cachedIndicator = group.userData.coastalTideIndicator as
+      | CoastalTideIndicatorHandle
+      | undefined;
+    if (cachedIndicator) {
+      this.coastalTideIndicator = cachedIndicator;
+      return;
+    }
+
+    const probeMeshes =
+      pureWaterMeshes.length > 0
+        ? pureWaterMeshes
+        : this.coastalWaterMeshes
+            .map((entry) => entry.mesh)
+            .filter((m): m is THREE.Mesh => m instanceof THREE.Mesh);
+    const anchor = findCoastalTideAnchor(group, probeMeshes);
+    if (anchor) {
+      const handle = createCoastalTideIndicator(anchor.waterY);
+      handle.group.position.set(anchor.x, 0, anchor.z);
+      // Orient tide scale face outward toward camera foreground
+      handle.group.rotation.y = Math.atan2(anchor.x, Math.max(2.5, anchor.z + 2.5));
+      group.add(handle.group);
+      group.userData.coastalTideIndicator = handle;
+      this.coastalTideIndicator = handle;
+    }
   }
 
   /**
    * Subtly oscillate water surface meshes on coastal landmarks across the
-   * 24-hour cycle to simulate semidiurnal tides and gentle ocean breathing.
+   * 24-hour cycle to simulate semidiurnal tides, spring/neap lunar range, and
+   * drive the 3D harbour tide gauge + buoy indicator.
    */
   updateCoastalTide(dt = 0, immediate = false): void {
     if (this.coastalWaterMeshes.length === 0) {
       this.coastalTideOffset = 0;
       WU.coastalTide.value = 0;
+      if (this.coastalTideIndicator) {
+        this.coastalTideIndicator.group.visible = false;
+      }
       return;
     }
     const target = this.isStudio()
       ? 0
-      : computeCoastalTideOffset(this.weather.current.timeOfDay, this.shaderTime, this.motionScale);
+      : computeCoastalTideOffset(
+          this.weather.current.timeOfDay,
+          this.shaderTime,
+          this.motionScale,
+          this.lunarPhaseInfo.tidalRangeMultiplier
+        );
     const rate = immediate || this.motionScale === 0 ? 1 : Math.min(1, dt * 4.5);
     this.coastalTideOffset = immediate
       ? target
@@ -2006,6 +2054,17 @@ export class CitylitEngine {
       if (entry.mesh.userData.shaderHandlesTide) continue;
       entry.mesh.position.y = entry.baseY + this.coastalTideOffset;
     }
+    this.coastalTideIndicator?.update({
+      tideOffset: this.coastalTideOffset,
+      lunar: this.lunarPhaseInfo,
+      elapsed: this.shaderTime,
+      nightStrength: WU.lit.value,
+      moonRadiance: WU.moonRadiance.value,
+      isStudio: this.isStudio(),
+      dt,
+      motionScale: this.motionScale,
+      immediate,
+    });
   }
 
   private isDaylightBirdsActive(): boolean {
@@ -2616,6 +2675,13 @@ export class CitylitEngine {
   }
 
   private disposeTransientResources(root: THREE.Object3D): void {
+    const tideIndicator = root.userData.coastalTideIndicator as
+      | CoastalTideIndicatorHandle
+      | undefined;
+    if (tideIndicator) {
+      tideIndicator.dispose();
+      delete root.userData.coastalTideIndicator;
+    }
     root.traverse((obj) => {
       if (obj instanceof THREE.Mesh || obj instanceof THREE.Points || obj instanceof THREE.Line) {
         const geo = obj.geometry;
@@ -3738,6 +3804,13 @@ export class CitylitEngine {
   setSkyEvent(event: SkyEvent | null): void {
     this.lastInteractAt = this.elapsed;
     this.weather.setSkyEvent(event);
+  }
+
+  /** Sync astronomical lunar phase, marine moon radiance, and spring/neap tidal range. */
+  setLunarDate(year: number, month: number, day: number): void {
+    this.lunarPhaseInfo = computeLunarPhase(year, month, day);
+    this.weather.setLunarDate(year, month, day);
+    this.updateCoastalTide(0, true);
   }
 
   /** Amplify the scene for a real-condition weather moment at this landmark. */
@@ -5991,9 +6064,11 @@ export class CitylitEngine {
           this.nightAccentLight.intensity +=
             (secondaryGoal - this.nightAccentLight.intensity) * ptLerp;
 
-          // Moonlight
-          const moonOpacity = (this.weather.moonDisc.material as THREE.MeshBasicMaterial).opacity;
-          const moonGoal = moonOpacity * nightVal * 0.5 * (1 - this.studioWeight);
+          // Moonlight scaled dynamically by astronomical lunar phase radiance
+          const moonOpacity = (this.weather.moonDisc.material as { opacity: number }).opacity;
+          const moonRad = WU.moonRadiance.value;
+          const moonGoal =
+            moonOpacity * nightVal * (0.16 + 0.56 * moonRad) * (1 - this.studioWeight);
           this.moonLight.intensity += (moonGoal - this.moonLight.intensity) * ptLerp;
           if (this.weather.moonDisc.position.lengthSq() > 0.001) {
             this.moonLight.position
@@ -6291,6 +6366,7 @@ export class CitylitEngine {
     this.activeHoverMeshes.length = 0;
     this.streetLampAnchors.length = 0;
     this.coastalWaterMeshes.length = 0;
+    this.coastalTideIndicator = null;
     this.currentNightEmissives = null;
     this.outgoingNightEmissives = null;
     this.currentDynamic = null;

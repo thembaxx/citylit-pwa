@@ -464,6 +464,7 @@ function createHeroWaterTopMaterial(spec: PlinthSiteSpec): THREE.ShaderMaterial 
       uWind: WU.wind,
       uDY: WU.dy,
       uTide: w.tracksTide ? WU.coastalTide : { value: 0 },
+      uMoonRad: WU.moonRadiance,
       uWake: WU.wake,
       uWakeStrength: WU.wakeStrength,
       uShallow: { value: new THREE.Color(w.shallowColor) },
@@ -506,7 +507,7 @@ void main() {
 }`,
     fragmentShader: /* glsl */ `
 #include <clipping_planes_pars_fragment>
-uniform float uTime, uSun, uHor, uRain, uWind, uDY;
+uniform float uTime, uSun, uHor, uRain, uWind, uDY, uMoonRad;
 uniform float uFoamStrength, uTurbulence, uClarity, uCaustic, uGlint;
 uniform vec3 uSky, uShallow, uDeep, uWake;
 uniform float uWakeStrength;
@@ -606,6 +607,16 @@ void main() {
   float meniscus = smoothstep(0.84, 1.0, vEdge);
   col += mix(uShallow, vec3(0.76, 0.96, 1.0), 0.62) * meniscus * 0.22;
 
+  // Nocturnal moon-phase radiance: silver glint track + lunar shore shimmer
+  float moonVis = smoothstep(0.42, 0.04, uSun) * (1.0 - uRain * 0.68);
+  if (moonVis > 0.01) {
+    float mRad = clamp(uMoonRad, 0.12, 1.0);
+    float mGlint = pow(hwNoise(q * 6.4 + vec2(-uTime * 0.85, uTime * 0.72)), 11.0) * smoothstep(-0.1, 0.55, h);
+    float mPath = pow(max(0.0, dot(normalize(q + vec2(0.0001)), normalize(vec2(-0.52, -0.85)))), 3.0);
+    col += vec3(0.76, 0.90, 1.0) * (mGlint * (0.24 + 0.90 * mRad) + mPath * 0.26 * mRad) * moonVis;
+    col += vec3(0.36, 0.78, 0.90) * foam * moonVis * (0.18 + 0.52 * mRad);
+  }
+
   float alpha = mix(0.28, 0.88, shallowT * 0.32 + deepT * 0.56) * (1.12 - uClarity * 0.28);
   alpha = clamp(max(alpha, max(foam * 0.94, meniscus * 0.68)), 0.26, 0.92);
 
@@ -636,6 +647,7 @@ function createHeroWaterWallMaterial(spec: PlinthSiteSpec): THREE.ShaderMaterial
       uSky: WU.sky,
       uDY: WU.dy,
       uTide: w.tracksTide ? WU.coastalTide : { value: 0 },
+      uMoonRad: WU.moonRadiance,
       uShallow: { value: new THREE.Color(w.shallowColor) },
       uDeep: { value: new THREE.Color(w.deepColor) },
       uClarity: { value: w.clarity },
@@ -661,7 +673,7 @@ void main() {
 }`,
     fragmentShader: /* glsl */ `
 #include <clipping_planes_pars_fragment>
-uniform float uTime, uSun, uClarity, uDY;
+uniform float uTime, uSun, uClarity, uDY, uMoonRad;
 uniform vec3 uSky, uShallow, uDeep;
 varying vec2 vUv;
 varying vec3 vWorldPos;
@@ -704,9 +716,15 @@ void main() {
   float wallFres = pow(1.0 - clamp(abs(dot(wallN, wallV)), 0.0, 1.0), 3.1);
   col = mix(col, mix(uSky, vec3(0.86, 0.97, 1.0), 0.38), wallFres * 0.38 * mix(0.45, 1.0, uSun));
 
+  // Nocturnal moonlit upper-column radiance & cutaway high-water datum indicator line
+  float nightMoon = smoothstep(0.42, 0.04, uSun) * clamp(uMoonRad, 0.12, 1.0);
+  col += vec3(0.56, 0.80, 1.0) * caustic * 0.28 * nightMoon * vUv.y;
+  float datumTick = smoothstep(0.018, 0.0, abs(vUv.y - 0.82)) * 0.22;
+  col += mix(vec3(0.70, 0.92, 1.0), vec3(0.95, 0.84, 0.55), 0.25) * datumTick;
+
   // Bright glass waterline meniscus and subtle pale sandy bed seam
   float meniscus = smoothstep(0.92, 1.0, vUv.y);
-  col = mix(col, mix(uSky, vec3(0.86, 0.96, 0.98), 0.7), meniscus * 0.48);
+  col = mix(col, mix(uSky, vec3(0.86, 0.96, 0.98), 0.7), meniscus * (0.48 + 0.24 * nightMoon));
   float bed = 1.0 - smoothstep(0.0, 0.16, vUv.y);
   col = mix(col, mix(vec3(0.78, 0.72, 0.56), uShallow * 0.5, 0.35), bed * 0.26);
 

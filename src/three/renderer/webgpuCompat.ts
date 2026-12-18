@@ -459,6 +459,39 @@ export function createWebGPUCompat(webgpu: WebGPUModule, tsl: TSLModule): WebGPU
     return material;
   }
 
+  /** TSL parity for astronomical moon phase disc & lunar eclipse terminator (`weatherScene.ts`). */
+  function tryMoonDisc(src: THREE.ShaderMaterial): THREE.Material | null {
+    if (src.userData.citylitCompat !== 'moonDisc') return null;
+    const u = src.uniforms;
+    const color = uniformColor(src, u.uColor, '#eef4ff');
+    const eclipseColor = uniformColor(src, u.uEclipseColor, '#b84b36');
+    const opacity = uniformNumber(src, u.uOpacity, 0);
+    const phase = uniformNumber(src, u.uPhase, 0.5);
+    const radiance = uniformNumber(src, u.uRadiance, 0.75);
+    const eclipse = uniformNumber(src, u.uEclipse, 0);
+
+    const n = tsl.normalize(tsl.normalView);
+    const angle = phase.mul(6.2831853);
+    const lightDir = tsl.normalize(
+      tsl.vec3(angle.sin().negate(), angle.sin().mul(0.14), angle.cos().negate())
+    );
+    const sunlit = tsl.smoothstep(-0.08, 0.12, tsl.dot(n, lightDir));
+    const litCol = tsl.mix(color.rgb, eclipseColor.rgb, eclipse);
+    const earthshine = color.rgb.mul(tsl.vec3(0.14, 0.17, 0.24));
+    const limb = tsl.smoothstep(0, 0.42, tsl.clamp(n.z, 0, 1));
+
+    const material = new webgpu.MeshBasicNodeMaterial();
+    material.colorNode = tsl
+      .mix(earthshine, litCol, sunlit)
+      .mul(limb.mul(0.28).add(0.72))
+      .mul(radiance.mul(0.25).add(0.85));
+    material.opacityNode = tsl.clamp(opacity.mul(tsl.max(sunlit, 0.35).mul(0.72).add(0.28)), 0, 1);
+    material.transparent = true;
+    material.depthWrite = false;
+    material.toneMapped = src.toneMapped;
+    return material;
+  }
+
   /** Stage ground catcher: radial fade plus moonlit/golden ripple sheen. */
   function tryGroundSheen(src: THREE.ShaderMaterial): THREE.Material | null {
     const u = src.uniforms;
@@ -471,6 +504,7 @@ export function createWebGPUCompat(webgpu: WebGPUModule, tsl: TSLModule): WebGPU
     const rain = uniformNumber(src, u.uRain, 0);
     const coastal = uniformNumber(src, u.uCoastal, 0);
     const time = uniformNumber(src, u.uTime, 0);
+    const moonRad = uniformNumber(src, u.uMoonRad, 0.75);
 
     const r = tsl.uv().sub(0.5).mul(2).length();
     const inside = tsl.float(1).sub(tsl.step(1, r));
@@ -495,9 +529,10 @@ export function createWebGPUCompat(webgpu: WebGPUModule, tsl: TSLModule): WebGPU
       glow,
       golden.mul(tsl.float(1).sub(night.mul(0.6)))
     );
+    const lunarBoost = tsl.clamp(moonRad, 0.12, 1).mul(0.42).add(0.1);
     const sheenAmount = sheen
       .mul(waterMix)
-      .mul(night.mul(0.28).add(golden.mul(0.36)).add(rain.mul(0.18)));
+      .mul(night.mul(lunarBoost).add(golden.mul(0.36)).add(rain.mul(0.18)));
 
     const material = new webgpu.MeshBasicNodeMaterial();
     material.colorNode = ground.rgb.add(sheenColor.mul(sheenAmount).mul(1.4));
@@ -513,7 +548,7 @@ export function createWebGPUCompat(webgpu: WebGPUModule, tsl: TSLModule): WebGPU
     return material;
   }
 
-  /** Simplified TSL water: depth-tinted shallow/deep blend + Fresnel + gentle waves. */
+  /** Simplified TSL water: depth-tinted shallow/deep blend + Fresnel + tide lift + lunar shimmer. */
   function tryWaterMaterial(src: THREE.ShaderMaterial): THREE.Material | null {
     const u = src.uniforms;
     if (!u.uShallow || !u.uDeep || !u.uTime) return null;
@@ -523,28 +558,42 @@ export function createWebGPUCompat(webgpu: WebGPUModule, tsl: TSLModule): WebGPU
     const wind = u.uWind ? uniformNumber(src, u.uWind, 0) : null;
     const minAlpha = u.uMinAlpha ? uniformNumber(src, u.uMinAlpha, 0.32) : null;
     const sun = u.uSun ? uniformNumber(src, u.uSun, 0) : null;
+    const tide = u.uTide ? uniformNumber(src, u.uTide, 0) : null;
+    const moonRad = u.uMoonRad ? uniformNumber(src, u.uMoonRad, 0.75) : null;
 
     const local = tsl.positionLocal;
-    const displaced = wind
-      ? tsl.vec3(
-          local.x,
-          local.y.add(
-            tsl
-              .sin(local.x.mul(2).add(time.mul(1.3)))
-              .mul(wind)
-              .mul(0.02)
-          ),
-          local.z
-        )
-      : local;
+    let yDisp = local.y;
+    if (wind) {
+      yDisp = yDisp.add(
+        tsl
+          .sin(local.x.mul(2).add(time.mul(1.3)))
+          .mul(wind)
+          .mul(0.02)
+      );
+    }
+    if (tide) {
+      yDisp = yDisp.add(tide);
+    }
+    const displaced = wind || tide ? tsl.vec3(local.x, yDisp, local.z) : local;
     const facing = tsl.abs(tsl.dot(tsl.normalView, tsl.positionViewDirection));
     const fresnel = tsl.pow(tsl.float(1).sub(facing), 3);
     const base = tsl.mix(deep.rgb, shallow.rgb, fresnel.mul(0.7).add(0.2));
-    const color = sun ? base.add(shallow.rgb.mul(sun).mul(fresnel).mul(0.15)) : base;
+    let color = sun ? base.add(shallow.rgb.mul(sun).mul(fresnel).mul(0.15)) : base;
+    if (moonRad && sun) {
+      const moonVis = tsl.smoothstep(0.42, 0.04, sun);
+      color = color.add(
+        tsl
+          .vec3(0.68, 0.86, 1)
+          .mul(fresnel)
+          .mul(moonVis)
+          .mul(tsl.clamp(moonRad, 0.12, 1))
+          .mul(0.28)
+      );
+    }
     const opacity = (minAlpha ?? tsl.float(0.32)).add(fresnel.mul(0.35));
 
     const material = new webgpu.MeshBasicNodeMaterial();
-    if (wind) material.positionNode = displaced;
+    if (wind || tide) material.positionNode = displaced;
     material.colorNode = color;
     material.opacityNode = opacity;
     material.transparent = src.transparent;
@@ -906,6 +955,7 @@ export function createWebGPUCompat(webgpu: WebGPUModule, tsl: TSLModule): WebGPU
       tryGlobeOcean(src) ??
       tryGlobeAtmosphere(src) ??
       trySkyMaterial(src) ??
+      tryMoonDisc(src) ??
       tryHeroClouds(src) ??
       trySunShafts(src) ??
       trySiteAtmosphere(src) ??

@@ -76,6 +76,7 @@ function createHorizonRing(
       uAlpha: { value: layerAlpha },
       uHaze: { value: 0 },
       uPollution: WU.pollution,
+      uMoonRad: WU.moonRadiance,
       uPolCol: { value: new THREE.Color('#ff9a52') },
     },
     vertexShader: /* glsl */ `
@@ -141,6 +142,7 @@ function createHorizonRing(
       uniform float uAlpha;
       uniform float uHaze;
       uniform float uPollution;
+      uniform float uMoonRad;
       uniform vec3 uPolCol;
       varying float vElev;
       varying float vAngle;
@@ -157,16 +159,16 @@ function createHorizonRing(
         vec3 col = mix(horC * 0.92, base, smoothstep(0.08, 0.72, verticalT));
         col *= mix(0.95, 1.04, ridgeBand * (1.0 - uHaze * 0.65));
 
-        // Soft upper-crest rim glow (golden dusk & silver moonlight catchlight)
+        // Soft upper-crest rim glow (golden dusk & lunar-phase silver moonlight catchlight)
         float crestRim = smoothstep(0.58, 0.98, vElev) * smoothstep(0.22, 0.85, vCrest);
         col += uGlowCol * uHor * (0.18 + 0.34 * crestRim);
-        col += vec3(0.42, 0.58, 0.88) * uNight * crestRim * 0.14;
+        col += vec3(0.42, 0.58, 0.88) * uNight * crestRim * (0.06 + 0.14 * uMoonRad);
 
-        // Distant coastal sea horizon shimmer + urban harbour sky-glow
+        // Distant coastal sea horizon shimmer + lunar-radiance moonlit belt
         if (uWeights.z > 0.2) {
           float seaBelt = (1.0 - smoothstep(0.04, 0.26, vElev)) * smoothstep(-1.35, -0.7, vWorldPos.y);
           float shimmer = 0.5 + 0.5 * sin(vAngle * 24.0 + uTime * 1.1 + uSeed);
-          col += mix(uGlowCol, vec3(0.74, 0.89, 1.0), uNight * 0.72) * seaBelt * shimmer * uWeights.z * (0.12 + uHor * 0.24 + uNight * 0.12);
+          col += mix(uGlowCol, vec3(0.74, 0.89, 1.0), uNight * 0.78) * seaBelt * shimmer * uWeights.z * (0.10 + uHor * 0.24 + uNight * (0.04 + 0.18 * uMoonRad));
         }
         if (uNight > 0.12 && (uWeights.w > 0.15 || uWeights.z > 0.35)) {
           float belt = smoothstep(-1.35, -0.5, vWorldPos.y) * (1.0 - smoothstep(0.05, 0.42, vElev));
@@ -240,6 +242,7 @@ export function createHorizonScenery(scene: THREE.Scene): HorizonSceneryControll
       uRain: { value: 0 },
       uCoastal: { value: 0 },
       uTime: { value: 0 },
+      uMoonRad: WU.moonRadiance,
     },
     vertexShader: /* glsl */ `
       varying vec2 vUv;
@@ -253,7 +256,7 @@ export function createHorizonScenery(scene: THREE.Scene): HorizonSceneryControll
     `,
     fragmentShader: /* glsl */ `
       uniform vec3 uGroundCol, uGlowCol;
-      uniform float uOpacity, uNight, uHor, uRain, uCoastal, uTime;
+      uniform float uOpacity, uNight, uHor, uRain, uCoastal, uTime, uMoonRad;
       varying vec2 vUv;
       varying vec3 vWorldPos;
       void main() {
@@ -272,7 +275,8 @@ export function createHorizonScenery(scene: THREE.Scene): HorizonSceneryControll
           float rippleFine = 0.5 + 0.5 * cos(vWorldPos.x * 5.1 - vWorldPos.z * 4.4 + uTime * 1.9);
           float sheen = trackAlign * (ripple * 0.6 + rippleFine * 0.4) * smoothstep(0.34, 0.56, r) * (1.0 - r);
           vec3 sheenCol = mix(vec3(0.68, 0.84, 1.0), uGlowCol, uHor * (1.0 - uNight * 0.6));
-          float sheenAmt = sheen * waterMix * (0.28 * uNight + 0.36 * uHor + 0.18 * uRain);
+          float lunarBoost = 0.10 + 0.42 * clamp(uMoonRad, 0.12, 1.0);
+          float sheenAmt = sheen * waterMix * (lunarBoost * uNight + 0.36 * uHor + 0.18 * uRain);
           col += sheenCol * sheenAmt * 1.4;
           alpha += sheenAmt * 0.35;
         }

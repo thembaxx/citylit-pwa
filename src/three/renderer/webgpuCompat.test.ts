@@ -149,3 +149,52 @@ test('createWebGPUCompat converts siteAtmosphere, wildlife points, and sliceMist
   compat.syncUniforms();
   compat.dispose();
 });
+
+test('createWebGPUCompat converts moonDisc and lunar-radiance tidal water materials', async () => {
+  const [webgpu, tsl] = await Promise.all([import('three/webgpu'), import('three/tsl')]);
+  const compat = createWebGPUCompat(webgpu, tsl);
+
+  const moonMat = new THREE.ShaderMaterial({
+    transparent: true,
+    depthWrite: false,
+    uniforms: {
+      uColor: { value: new THREE.Color('#eef4ff') },
+      uEclipseColor: { value: new THREE.Color('#b84b36') },
+      uOpacity: { value: 0.9 },
+      uPhase: { value: 0.5 },
+      uRadiance: { value: 1.0 },
+      uEclipse: { value: 0 },
+    },
+  });
+  moonMat.userData.citylitCompat = 'moonDisc';
+  const moonMesh = new THREE.Mesh(new THREE.SphereGeometry(1, 12, 8), moonMat);
+
+  const waterMat = new THREE.ShaderMaterial({
+    transparent: true,
+    depthWrite: false,
+    uniforms: {
+      uShallow: { value: new THREE.Color('#4aa8b8') },
+      uDeep: { value: new THREE.Color('#133a52') },
+      uTime: { value: 0 },
+      uSun: { value: 0.05 },
+      uTide: { value: 0.03 },
+      uMoonRad: { value: 0.95 },
+    },
+  });
+  const waterMesh = new THREE.Mesh(new THREE.PlaneGeometry(4, 4), waterMat);
+
+  const root = new THREE.Group();
+  root.add(moonMesh, waterMesh);
+  compat.adaptScene(root);
+
+  assert.equal(moonMesh.material instanceof webgpu.MeshBasicNodeMaterial, true);
+  assert.equal(waterMesh.material instanceof webgpu.MeshBasicNodeMaterial, true);
+  const waterNode = waterMesh.material as unknown as InstanceType<
+    typeof webgpu.MeshBasicNodeMaterial
+  >;
+  assert.ok(waterNode.positionNode);
+  assert.ok(waterNode.colorNode);
+
+  compat.syncUniforms();
+  compat.dispose();
+});

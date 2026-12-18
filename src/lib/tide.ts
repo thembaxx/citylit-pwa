@@ -16,7 +16,12 @@ export const TIDE_CENTER_OFFSET = 0.017;
 export const TIDE_HALF_AMPLITUDE = 0.028;
 export const TIDE_WAVE_AMPLITUDE = 0.004;
 
-export function computeCoastalTideOffset(hour: number, wavePhaseSec = 0, waveScale = 0): number {
+export function computeCoastalTideOffset(
+  hour: number,
+  wavePhaseSec = 0,
+  waveScale = 0,
+  tidalRangeScale = 1
+): number {
   const h = Number.isFinite(hour) ? ((hour % 24) + 24) % 24 : 12;
   // Semidiurnal primary wave (2 cycles per 24h; high tides around 06:30 & 18:30)
   const semidiurnal = Math.sin(((h - 3.5) / 12) * Math.PI * 2);
@@ -24,13 +29,18 @@ export function computeCoastalTideOffset(hour: number, wavePhaseSec = 0, waveSca
   const diurnal = 0.16 * Math.sin(((h - 5) / 24) * Math.PI * 2);
   const tideNorm = Math.max(-1, Math.min(1, (semidiurnal + diurnal) / 1.16));
 
+  const rangeScale = Math.max(
+    0.7,
+    Math.min(1.25, Number.isFinite(tidalRangeScale) ? tidalRangeScale : 1)
+  );
   const clampedScale = Math.max(0, Math.min(1, Number.isFinite(waveScale) ? waveScale : 0));
   const swell =
     clampedScale > 0 && Number.isFinite(wavePhaseSec)
       ? TIDE_WAVE_AMPLITUDE * Math.sin(wavePhaseSec * 0.95) * clampedScale
       : 0;
 
-  return TIDE_CENTER_OFFSET + tideNorm * TIDE_HALF_AMPLITUDE + swell;
+  // Guard lower bound at -0.015 so even Spring low tide + trough swell stays above plinth rim (y = 0.04)
+  return Math.max(-0.015, TIDE_CENTER_OFFSET + tideNorm * TIDE_HALF_AMPLITUDE * rangeScale + swell);
 }
 
 const TIDE_EXTREMES: readonly { readonly hour: number; readonly kind: 'High' | 'Low' }[] = [
@@ -46,13 +56,18 @@ function formatHourShort(hour: number): string {
   return `${String(h).padStart(2, '0')}:${String(m).padStart(2, '0')}`;
 }
 
-export function getCoastalTideState(hour: number): CoastalTideState {
+export function getCoastalTideState(hour: number, tidalRangeScale = 1): CoastalTideState {
   const h = Number.isFinite(hour) ? ((hour % 24) + 24) % 24 : 12;
-  const offsetM = computeCoastalTideOffset(h, 0, 0);
-  const minOffset = TIDE_CENTER_OFFSET - TIDE_HALF_AMPLITUDE;
-  const span = TIDE_HALF_AMPLITUDE * 2;
+  const rangeScale = Math.max(
+    0.7,
+    Math.min(1.25, Number.isFinite(tidalRangeScale) ? tidalRangeScale : 1)
+  );
+  const offsetM = computeCoastalTideOffset(h, 0, 0, rangeScale);
+  const minOffset = Math.max(-0.015, TIDE_CENTER_OFFSET - TIDE_HALF_AMPLITUDE * rangeScale);
+  const maxOffset = TIDE_CENTER_OFFSET + TIDE_HALF_AMPLITUDE * rangeScale;
+  const span = Math.max(1e-5, maxOffset - minOffset);
   const norm = Math.max(0, Math.min(1, (offsetM - minOffset) / span));
-  const nextOffset = computeCoastalTideOffset((h + 0.15) % 24, 0, 0);
+  const nextOffset = computeCoastalTideOffset((h + 0.15) % 24, 0, 0, rangeScale);
   const rising = nextOffset >= offsetM;
 
   let phase: CoastalTidePhase;
@@ -76,12 +91,19 @@ export function getCoastalTideState(hour: number): CoastalTideState {
     }
   }
 
+  const heightMeters = Number(
+    Math.max(0.18, Math.min(2.55, 1.25 + (norm * 2 - 1) * 0.9 * rangeScale)).toFixed(2)
+  );
+  const tidalKind: CoastalTideState['tidalKind'] =
+    rangeScale >= 1.11 ? 'Spring Tide' : rangeScale <= 0.9 ? 'Neap Tide' : 'Moderate Tide';
+
   return {
     offsetM,
-    heightMeters: Number((0.35 + norm * 1.8).toFixed(2)),
+    heightMeters,
     percent: Math.round(norm * 100),
     phase,
     rising,
     nextExtremeLabel: `${bestExtreme.kind} ~${formatHourShort(bestExtreme.hour)}`,
+    tidalKind,
   };
 }

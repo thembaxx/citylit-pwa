@@ -41,6 +41,10 @@ export const WU = {
   dy: { value: 100 },
   /** Shared semidiurnal coastal tide offset driven by CitylitEngine. */
   coastalTide: { value: 0 },
+  /** Synodic lunar phase [0..1) where 0 = New Moon, 0.5 = Full Moon. */
+  moonPhase: { value: 0.5 },
+  /** Nocturnal lunar radiance [0.14..1.0] driving moon-glint & marine shimmer. */
+  moonRadiance: { value: 0.75 },
 };
 
 export function applyDissolveToShader(
@@ -633,6 +637,7 @@ export function waterize(
     shader.uniforms.uRN = WU.rain;
     shader.uniforms.uWdW = WU.wind;
     shader.uniforms.uWdDir = WU.windDir;
+    shader.uniforms.uMoonRad = WU.moonRadiance;
     shader.vertexShader = shader.vertexShader
       .replace('#include <common>', '#include <common>\nvarying vec3 vW;')
       .replace(
@@ -648,7 +653,7 @@ vW=(modelMatrix*vec4(transformed,1.)).xyz;
       .replace(
         '#include <common>',
         `#include <common>
-varying vec3 vW;uniform float uWT,uSI,uHorW,uRN,uWdW;uniform vec2 uWdDir;uniform vec3 uSky;
+varying vec3 vW;uniform float uWT,uSI,uHorW,uRN,uWdW,uMoonRad;uniform vec2 uWdDir;uniform vec3 uSky;
 float wHash(vec2 p){return fract(sin(dot(p,vec2(127.1,311.7)))*43758.5453);}
 float wNoise(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);return mix(mix(wHash(i),wHash(i+vec2(1.,0.)),f.x),mix(wHash(i+vec2(0.,1.)),wHash(i+vec2(1.,1.)),f.x),f.y);}
 float wFbm(vec2 p){float a=.5,s=0.;for(int i=0;i<3;i++){s+=a*wNoise(p);p=p*2.07+vec2(13.,7.);a*=.5;}return s;}
@@ -745,18 +750,23 @@ if(uRN>0.05){
 float glint=pow(wNoise(q*7.+vec2(t*1.4,-t*1.1)),16.);
 vec3 glintCol=mix(vec3(1.,.96,.84),vec3(1.,.74,.36),uHorW*.72);
 outgoingLight+=glintCol*glint*(.88+.52*uHorW)*uSI;
-// Night moonlight silver sparkle across gentle wave crests
+// Night moonlight silver sparkle + moon-phase ocean shimmer path across wave crests
 float moonVis=smoothstep(0.38,0.04,uSI)*(1.0-uRN*0.7);
 if(moonVis>0.01){
-  float mGlint=pow(wNoise(q*5.8+vec2(-t*0.95,t*0.85)),13.)*smoothstep(0.38,0.85,h*0.5+0.5);
-  outgoingLight+=vec3(0.76,0.88,1.0)*mGlint*moonVis*0.52;
+  float mRad=clamp(uMoonRad,0.12,1.0);
+  float mGlint=pow(wNoise(q*5.8+vec2(-t*0.95,t*0.85)),12.)*smoothstep(0.36,0.85,h*0.5+0.5);
+  float mPath=pow(max(0.,dot(normalize(vec2(q.x,q.y)+vec2(0.0001)),normalize(vec2(-0.52,-0.85)))),3.0);
+  float mRipple=pow(wNoise(q*3.4+vec2(t*0.42,-t*0.52)),2.6);
+  outgoingLight+=vec3(0.76,0.89,1.0)*mGlint*moonVis*(0.24+0.92*mRad);
+  outgoingLight+=vec3(0.56,0.78,0.98)*mPath*mRipple*moonVis*mRad*0.30;
+  outgoingLight+=vec3(0.38,0.78,0.88)*shoreFoam*moonVis*(0.20+0.55*mRad);
 }
 }
 #include <opaque_fragment>`
       );
     applyDissolveToShader(shader);
   };
-  mat.customProgramCacheKey = () => `water_v11_${flowXG}_${flowZG}_${flowSpeedG}`;
+  mat.customProgramCacheKey = () => `water_v12_${flowXG}_${flowZG}_${flowSpeedG}`;
   return mat;
 }
 

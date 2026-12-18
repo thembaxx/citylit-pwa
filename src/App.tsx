@@ -977,7 +977,8 @@ export function App() {
     if (!booted) return;
     engineRef.current?.setSkyEvent(skyEvent);
     engineRef.current?.setWeatherMoment(weatherMoment);
-  }, [skyEvent, weatherMoment, booted]);
+    engineRef.current?.setLunarDate(calendarYear, month, calendarDay);
+  }, [skyEvent, weatherMoment, calendarYear, month, calendarDay, booted]);
 
   useEffect(() => {
     timeHourRef.current = timeHour;
@@ -2121,6 +2122,8 @@ export function App() {
           onToggleStargazing={() => setStargazingActive((v) => !v)}
           activeTimeHour={timeHour}
           month={month}
+          calendarYear={calendarYear}
+          calendarDay={calendarDay}
           passportStatus={
             passportStatuses[displayIndex] ?? (visited.has(displayIndex) ? 'visited' : 'none')
           }

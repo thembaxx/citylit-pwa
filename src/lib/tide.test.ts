@@ -56,3 +56,16 @@ test('getCoastalTideState classifies high, low, rising, and ebbing phases with b
   assert.ok(high.percent >= 80 && low.percent <= 20);
   assert.match(rising.nextExtremeLabel, /^(High|Low) ~\d{2}:\d{2}$/);
 });
+
+test('spring and neap lunar multipliers scale tidal range safely above the plinth rim', () => {
+  const springHigh = getCoastalTideState(6.5, 1.24);
+  const neapHigh = getCoastalTideState(6.5, 0.78);
+  assert.equal(springHigh.tidalKind, 'Spring Tide');
+  assert.equal(neapHigh.tidalKind, 'Neap Tide');
+  assert.ok(springHigh.heightMeters > neapHigh.heightMeters);
+
+  for (let h = 0; h < 24; h += 0.5) {
+    const y = computeCoastalTideOffset(h, 2.5, 1, 1.24);
+    assert.ok(0.06 + y > 0.04, `expected 0.06 + ${y} > 0.04 at h=${h}`);
+  }
+});

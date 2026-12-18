@@ -279,6 +279,7 @@ export function createCutawayWaterTopMaterial(
       uCaustic: { value: opts.caustic ?? 1.0 },
       uFresnel: { value: opts.fresnel ?? 1.0 },
       uMinAlpha: { value: opts.minAlpha ?? 0.32 },
+      uMoonRad: WU.moonRadiance,
       // Tide, confluence and pointer wake default to no-ops so existing sites
       // keep their exact look. The wake uniforms are shared by reference with WU.
       uTideAmp: { value: opts.tide?.amplitude ?? 0 },
@@ -332,6 +333,7 @@ export function createCutawayWaterWallMaterial(
       uTime: WU.t,
       uDY: WU.dy,
       uSun: WU.sun,
+      uMoonRad: WU.moonRadiance,
       uSky: WU.sky,
       uShallow: { value: new THREE.Color(opts.shallowColor) },
       uDeep: { value: new THREE.Color(opts.deepColor) },

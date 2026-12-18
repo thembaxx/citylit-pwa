@@ -2,6 +2,7 @@ import { BookmarkSimple, CheckCircle, MoonStars, Waves } from '@phosphor-icons/r
 import { m } from 'motion/react';
 import { ambientAudio } from '../audio/ambientAudio';
 import { getVisibleConstellations } from '../lib/constellations';
+import { computeLunarPhase } from '../lib/lunarPhase';
 import { PRESS_SCALE } from '../lib/motion';
 import { getCoastalTideState } from '../lib/tide';
 import type { LandmarkBiome, LandmarkPassportStatus } from '../types/citylit';
@@ -93,26 +94,56 @@ export function CutawayDepthStrip({
 export function CoastalTideBadge({
   biome,
   activeTimeHour,
+  calendarYear = 2026,
+  month = 6,
+  calendarDay = 15,
 }: {
   biome: LandmarkBiome;
   activeTimeHour: number;
+  calendarYear?: number;
+  month?: number;
+  calendarDay?: number;
 }) {
   if (biome !== 'coastal') return null;
-  const tide = getCoastalTideState(activeTimeHour);
+  const lunar = computeLunarPhase(calendarYear, month, calendarDay);
+  const tide = getCoastalTideState(activeTimeHour, lunar.tidalRangeMultiplier);
+  const moonPct = Math.round(lunar.illumination * 100);
 
   return (
     <div
       role="status"
-      aria-label={`Tide state: ${tide.phase}, ${tide.heightMeters} metres, ${tide.nextExtremeLabel}`}
-      className="mt-2 flex items-center justify-between gap-2 px-2.5 py-1.5 rounded-xl bg-sky-500/10 border border-sky-400/25 text-[11px]"
+      aria-label={`Tide state: ${tide.phase}, ${tide.heightMeters} metres, ${tide.tidalKind ?? ''}, ${lunar.phaseName} ${moonPct}%`}
+      className="mt-2 px-2.5 py-1.5 rounded-xl bg-sky-500/10 border border-sky-400/25 text-[11px] space-y-1"
     >
-      <span className="inline-flex items-center gap-1.5 text-sky-200 font-medium">
-        <Waves size={13} weight="fill" className="text-sky-400 shrink-0" />
-        <span>{tide.phase}</span>
-      </span>
-      <span className="font-mono tabular-nums text-[10.5px] text-[#d6d1c6]">
-        {tide.heightMeters.toFixed(2)} m · {tide.percent}% · {tide.nextExtremeLabel}
-      </span>
+      <div className="flex items-center justify-between gap-2">
+        <span className="inline-flex items-center gap-1.5 text-sky-200 font-medium">
+          <Waves size={13} weight="fill" className="text-sky-400 shrink-0" />
+          <span>{tide.phase}</span>
+          <span className="text-[9.5px] text-sky-300/80 uppercase tracking-wide">
+            {tide.rising ? '↑' : '↓'} {tide.tidalKind}
+          </span>
+        </span>
+        <span className="font-mono tabular-nums text-[10.5px] text-[#e8eff7]">
+          {tide.heightMeters.toFixed(2)} m · {tide.percent}%
+        </span>
+      </div>
+      <div className="h-1 w-full rounded-full bg-sky-950/70 overflow-hidden">
+        <div
+          className="h-full rounded-full bg-gradient-to-r from-teal-400 via-sky-300 to-indigo-300 transition-[width] duration-300"
+          style={{ width: `${tide.percent}%` }}
+        />
+      </div>
+      <div className="flex items-center justify-between gap-2 text-[10px] text-[#c7d3e0]">
+        <span className="inline-flex items-center gap-1 truncate">
+          <MoonStars size={11} weight="fill" className="text-indigo-300 shrink-0" />
+          <span>
+            {lunar.phaseName} · {moonPct}%
+          </span>
+        </span>
+        <span className="font-mono tabular-nums text-[#b5c2d1] shrink-0">
+          {tide.nextExtremeLabel}
+        </span>
+      </div>
     </div>
   );
 }

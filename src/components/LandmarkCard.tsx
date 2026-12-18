@@ -108,6 +108,8 @@ interface LandmarkCardProps {
   onToggleStargazing?: () => void;
   activeTimeHour?: number;
   month?: number;
+  calendarYear?: number;
+  calendarDay?: number;
   passportStatus?: LandmarkPassportStatus;
   onSetPassportStatus?: (status: LandmarkPassportStatus) => void;
 }
@@ -157,6 +159,8 @@ export const LandmarkCard = memo(function LandmarkCard({
   onToggleStargazing,
   activeTimeHour = 12,
   month = 6,
+  calendarYear = 2026,
+  calendarDay = 15,
   passportStatus = 'none',
   onSetPassportStatus,
 }: LandmarkCardProps) {
@@ -728,7 +732,13 @@ export const LandmarkCard = memo(function LandmarkCard({
             <CutawayDepthStrip depthRatio={cutawayDepth} onChangeDepth={onChangeCutawayDepth} />
           )}
 
-          <CoastalTideBadge biome={lm.biome} activeTimeHour={activeTimeHour} />
+          <CoastalTideBadge
+            biome={lm.biome}
+            activeTimeHour={activeTimeHour}
+            calendarYear={calendarYear}
+            month={month}
+            calendarDay={calendarDay}
+          />
 
           {onToggleStargazing && (
             <StargazingControlAndSky

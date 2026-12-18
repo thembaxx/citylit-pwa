@@ -51,6 +51,7 @@ uniform float uGlint;
 uniform float uCaustic;
 uniform float uFresnel;
 uniform float uMinAlpha;
+uniform float uMoonRad;
 uniform vec3 uSky;
 uniform vec3 uSunDir;
 uniform vec3 uSunColor;
@@ -255,6 +256,16 @@ void main() {
   float rim = smoothstep(1.452, 1.492, max(abs(vLocalPos.x), abs(vLocalPos.z)));
   col += mix(uShallow, vec3(0.74, 0.98, 1.0), 0.62) * rim * 0.15;
 
+  // Moon-phase nocturnal radiance: silver glint path + faint shoreline shimmer
+  float moonVis = smoothstep(0.42, 0.04, uSun) * (1.0 - uRain * 0.68);
+  if (moonVis > 0.01) {
+    float mRad = clamp(uMoonRad, 0.12, 1.0);
+    float mGlint = pow(wtNoise(q * 22.0 + vec2(-uTime * 1.1, uTime * 0.9)), 10.0) * smoothstep(-0.1, 0.55, h);
+    float mPath = pow(max(0.0, dot(normalize(vLocalPos.xz + vec2(0.0001)), normalize(vec2(-0.52, -0.85)))), 3.0);
+    col += vec3(0.76, 0.90, 1.0) * (mGlint * (0.24 + 0.92 * mRad) + mPath * 0.28 * mRad) * moonVis;
+    col += vec3(0.36, 0.78, 0.90) * foam * moonVis * (0.18 + 0.50 * mRad);
+  }
+
   float alpha = mix(uMinAlpha, 0.92, shallowT * 0.30 + deepT * 0.60);
   alpha = clamp(max(alpha, foam * 0.97), uMinAlpha, 0.96);
 
@@ -293,6 +304,7 @@ export const WATER_WALL_FRAGMENT = /* glsl */ `
 uniform float uTime;
 uniform float uDY;
 uniform float uSun;
+uniform float uMoonRad;
 uniform vec3 uSky;
 uniform vec3 uShallow;
 uniform vec3 uDeep;
@@ -380,9 +392,15 @@ void main() {
   col += uVolSunColor * wallSpec * 0.32 * (0.3 + 0.7 * uSun);
   col += vec3(0.68, 0.96, 1.0) * edgeBead * 0.16 * mix(0.4, 1.0, uSun);
 
+  // Moonlit column caustics & cutaway tidal datum hairline
+  float nightMoon = smoothstep(0.42, 0.04, uSun) * clamp(uMoonRad, 0.12, 1.0);
+  col += vec3(0.56, 0.80, 1.0) * caustic * 0.28 * nightMoon * vUv.y;
+  float datumTick = smoothstep(0.016, 0.0, abs(vUv.y - 0.82)) * 0.20;
+  col += vec3(0.74, 0.94, 1.0) * datumTick;
+
   // Sandy pale meniscus at the waterline, then deeper blue below.
   float meniscus = smoothstep(0.935, 1.0, vUv.y);
-  col = mix(col, mix(uSky, vec3(0.90, 0.99, 1.0), 0.72), meniscus * 0.48);
+  col = mix(col, mix(uSky, vec3(0.90, 0.99, 1.0), 0.72), meniscus * (0.48 + 0.24 * nightMoon));
   float bed = (1.0 - smoothstep(0.0, 0.16, vUv.y));
   col = mix(col, mix(vec3(0.82, 0.76, 0.58), uShallow * 0.5, 0.35), bed * 0.28);
 

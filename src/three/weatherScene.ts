@@ -5,6 +5,7 @@ import {
   equatorialToSkyVec3,
   SOUTHERN_CONSTELLATIONS,
 } from '../lib/constellations';
+import { computeLunarPhase } from '../lib/lunarPhase';
 import { monthToSeasonWeights, type SeasonWeights } from '../lib/season';
 import { southernSunDirection } from '../lib/solarPosition';
 import { resolveTheme } from '../lib/theme';
@@ -66,6 +67,8 @@ export interface WeatherSceneController {
   setSkyCloudsEnabled: (enabled: boolean) => void;
   /** Drive the dated sky calendar (meteor showers, eclipses, comets). */
   setSkyEvent: (event: SkyEvent | null) => void;
+  /** Drive astronomical moon phase, radiance, and lunar tidal modulation. */
+  setLunarDate: (year: number, month: number, day: number) => void;
   /** Amplify the scene for a place-specific, observation-driven weather moment. */
   setWeatherMoment: (moment: WeatherMoment | null) => void;
   triggerRainbow: (duration?: number) => void;
@@ -450,14 +453,57 @@ export function createWeatherScene(scene: THREE.Scene): WeatherSceneController {
   const sunDisc = new THREE.Mesh(new THREE.SphereGeometry(2.1, 16, 12), sunMat);
   root.add(sunDisc);
 
-  const moonMat = new THREE.MeshBasicMaterial({
-    color: '#eaf1ff',
-    fog: false,
+  const moonMat = new THREE.ShaderMaterial({
     transparent: true,
-    opacity: 0,
     depthWrite: false,
+    fog: false,
+    uniforms: {
+      uColor: { value: new THREE.Color('#eef4ff') },
+      uEclipseColor: { value: new THREE.Color('#b84b36') },
+      uOpacity: { value: 0 },
+      uPhase: WU.moonPhase,
+      uRadiance: WU.moonRadiance,
+      uEclipse: { value: 0 },
+    },
+    vertexShader: /* glsl */ `
+      varying vec3 vViewN;
+      varying vec3 vLocalP;
+      void main() {
+        vLocalP = position;
+        vViewN = normalize(normalMatrix * normal);
+        gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+      }
+    `,
+    fragmentShader: /* glsl */ `
+      uniform vec3 uColor, uEclipseColor;
+      uniform float uOpacity, uPhase, uRadiance, uEclipse;
+      varying vec3 vViewN;
+      varying vec3 vLocalP;
+      float mNoise(vec2 p) {
+        return sin(p.x * 4.7 + sin(p.y * 3.9)) * 0.5 + 0.5;
+      }
+      void main() {
+        vec3 n = normalize(vViewN);
+        float angle = uPhase * 6.2831853;
+        // Southern Hemisphere sky waxing: left limb illuminates first, full at 0.5
+        vec3 lightDir = normalize(vec3(-sin(angle), 0.14 * sin(angle), -cos(angle)));
+        float ndl = dot(n, lightDir);
+        float sunlit = smoothstep(-0.08, 0.12, ndl);
+        float maria = 0.86 + 0.14 * mNoise(vLocalP.xy * 2.6 + vLocalP.z * 1.9);
+        vec3 litCol = mix(uColor, uEclipseColor, uEclipse) * maria;
+        vec3 earthshine = uColor * vec3(0.14, 0.17, 0.24) * (1.0 - 0.5 * uEclipse);
+        float limb = smoothstep(0.0, 0.42, clamp(n.z, 0.0, 1.0));
+        vec3 finalCol = mix(earthshine, litCol, sunlit) * (0.72 + 0.28 * limb) * (0.85 + 0.25 * uRadiance);
+        float alpha = clamp(uOpacity * (0.28 + 0.72 * max(sunlit, 0.35)), 0.0, 1.0);
+        if (alpha < 0.004) discard;
+        gl_FragColor = vec4(finalCol, alpha);
+      }
+    `,
   });
-  const moonDisc = new THREE.Mesh(new THREE.SphereGeometry(1.1, 16, 12), moonMat);
+  moonMat.opacity = 0;
+  moonMat.userData.citylitCompat = 'moonDisc';
+  moonMat.userData.noDissolve = true;
+  const moonDisc = new THREE.Mesh(new THREE.SphereGeometry(1.15, 24, 18), moonMat);
   root.add(moonDisc);
 
   const moonHaloMat = new THREE.SpriteMaterial({
@@ -1038,6 +1084,12 @@ export function createWeatherScene(scene: THREE.Scene): WeatherSceneController {
     meteorTimer = Math.min(meteorTimer, 0.4 + Math.random() * 1.2);
   };
 
+  const setLunarDate = (year: number, month: number, day: number) => {
+    const info = computeLunarPhase(year, month, day);
+    WU.moonPhase.value = info.phase;
+    WU.moonRadiance.value = info.radiance;
+  };
+
   const setWeatherMoment = (moment: WeatherMoment | null) => {
     activeWeatherMoment = moment;
   };
@@ -1152,7 +1204,11 @@ export function createWeatherScene(scene: THREE.Scene): WeatherSceneController {
     const moonTargetOpacity =
       THREE.MathUtils.smoothstep(day, 0.72, 0.18) * (1 - current.cover * 0.75) * (1 - wStudio);
     moonMat.opacity += (moonTargetOpacity - moonMat.opacity) * skyLerp;
-    moonHaloMat.opacity = moonMat.opacity * 0.36;
+    moonMat.uniforms.uOpacity.value = moonMat.opacity;
+    const moonRad = WU.moonRadiance.value;
+    moonHaloMat.opacity = moonMat.opacity * (0.1 + 0.36 * moonRad);
+    const haloScale = 7.4 + 3.4 * moonRad;
+    moonHalo.scale.set(haloScale, haloScale, 1);
     moonDisc.visible = wStudio < 0.99 && moonMat.opacity > 0.005;
 
     // Dated eclipses: the moon reddens, the sun gains a dark silhouette and a
@@ -1171,7 +1227,8 @@ export function createWeatherScene(scene: THREE.Scene): WeatherSceneController {
     } else {
       coronaMat.opacity = 0;
     }
-    moonMat.color.copy(moonBaseColor).lerp(lunarEclipseColor, lunarEclipse * moonMat.opacity);
+    moonMat.uniforms.uEclipse.value = lunarEclipse * moonMat.opacity;
+    moonMat.uniforms.uColor.value.copy(moonBaseColor);
     moonHaloMat.color.copy(moonBaseColor).lerp(lunarEclipseColor, lunarEclipse * 0.6);
 
     if (current.storm > 0.4) {
@@ -1607,6 +1664,7 @@ export function createWeatherScene(scene: THREE.Scene): WeatherSceneController {
     setSiteSkyTint,
     setSkyCloudsEnabled,
     setSkyEvent,
+    setLunarDate,
     setWeatherMoment,
     triggerRainbow,
     setStargazing,
