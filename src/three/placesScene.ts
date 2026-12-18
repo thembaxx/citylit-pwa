@@ -16,7 +16,7 @@ import {
 } from './placesSliceBuilders';
 import { getBrushedNormalTexture, getBrushedRoughnessTexture, getSoftTexture, WU } from './shaders';
 import { createDissolveDustRig } from './engine/dissolveDust';
-import { HIGHLIGHT_COLORS, HIGHLIGHT_FOCUS } from '../lib/placeEditorial';
+import { getSliceHighlightFocus, HIGHLIGHT_COLORS, HIGHLIGHT_FOCUS } from '../lib/placeEditorial';
 import type { OsmPlaceData } from '../services/osmService';
 import { createOsmSlice } from './osmSlice';
 
@@ -64,6 +64,14 @@ export interface PlacesController {
   getSelectedInfo: () => PlacesSelectionInfo;
   /** Spring the camera onto one of the editorial highlight markers. */
   focusHighlight: (index: number) => void;
+  /** Step forward or back across the active slice's editorial hotspots. */
+  stepHighlight: (dir: 1 | -1) => number;
+  /** Toggle guided hotspot camera tour across the current slice. */
+  setTourActive: (active: boolean) => void;
+  isTourActive: () => boolean;
+  setOnTourStateChange: (
+    cb: ((state: { highlightIndex: number | null; active: boolean }) => void) | null
+  ) => void;
   /** True while a slice's dust-dissolve switch is still running. */
   isTransitioning: () => boolean;
   /** Low, front-on camera that reads the geological cut face of the slice. */
@@ -264,8 +272,10 @@ export function createPlacesScene(
   markerGroup.visible = false;
   const markerHalos: THREE.Mesh[] = [];
   const markerStems: THREE.Mesh[] = [];
+  const markerBaseY = new Float32Array(HIGHLIGHT_FOCUS.length);
   const markerScales = new Float32Array(HIGHLIGHT_FOCUS.length).fill(1);
   const markerMeshes = HIGHLIGHT_FOCUS.map((focus, index) => {
+    markerBaseY[index] = focus[1];
     const colorMat = markerMats[index % markerMats.length];
     const haloMat = markerHaloMats[index % markerHaloMats.length];
     const marker = new THREE.Mesh(markerGeo, colorMat);
@@ -353,6 +363,12 @@ export function createPlacesScene(
   let osmSliceIndex: number | null = null;
   let hoveredSliceIndex: number | null = null;
   let hoveredHighlightIndex: number | null = null;
+  let activeHighlightIndex: number | null = null;
+  let sliceTourActive = false;
+  let sliceTourTimer = 0;
+  let onTourStateChange:
+    | ((state: { highlightIndex: number | null; active: boolean }) => void)
+    | null = null;
   let visitedSet = new Set<number>();
   let weatherMode: PlacesWeatherMode = 'auto';
   let sectionActive = false;
@@ -423,6 +439,11 @@ export function createPlacesScene(
 
   const onControlsStart = () => {
     hasFlyGoal = false;
+    if (sliceTourActive) {
+      sliceTourActive = false;
+      sliceTourTimer = 0;
+      onTourStateChange?.({ highlightIndex: activeHighlightIndex, active: false });
+    }
   };
   controls.addEventListener('start', onControlsStart);
 
@@ -489,10 +510,22 @@ export function createPlacesScene(
     }
   };
 
+  const syncMarkersForLandmark = (landmarkIndex: number) => {
+    const foci = getSliceHighlightFocus(landmarkIndex);
+    for (let m = 0; m < markerMeshes.length; m++) {
+      const f = foci[m] ?? HIGHLIGHT_FOCUS[m];
+      markerBaseY[m] = f[1];
+      markerMeshes[m].position.set(f[0], f[1], f[2]);
+      markerStems[m].position.set(f[0], f[1] - 0.08, f[2]);
+      markerHalos[m].position.set(f[0], f[1] - 0.16, f[2]);
+    }
+  };
+
   const applyActiveSlice = (nextIndex: number, animateEntrance: boolean) => {
     if (nextIndex < 0 || nextIndex >= sliceSlots.length) return;
     ensureSliceBuilt(nextIndex);
     visibleSliceIndex = nextIndex;
+    syncMarkersForLandmark(sliceSlots[nextIndex].spec.landmarkIndex);
     for (let i = 0; i < sliceSlots.length; i++) {
       const s = sliceSlots[i].built;
       if (!s) continue;
@@ -512,6 +545,12 @@ export function createPlacesScene(
     selectedSliceIndex = nextIndex;
     env.activeSliceIndex.value = nextIndex;
     hoveredSliceIndex = null;
+    activeHighlightIndex = null;
+    if (sliceTourActive) {
+      sliceTourActive = false;
+      sliceTourTimer = 0;
+      onTourStateChange?.({ highlightIndex: null, active: false });
+    }
     // Build immediately or when reduced motion swaps instantly so selection metadata is ready.
     if (lastMotionScale === 0) {
       cancelSliceDissolve();
@@ -567,6 +606,7 @@ export function createPlacesScene(
       landmarkIndex: slot.spec.landmarkIndex,
       province: slot.spec.province,
       subtitle: slot.spec.subtitle,
+      ...(activeHighlightIndex !== null ? { highlightIndex: activeHighlightIndex } : {}),
       explorer:
         slot.spec.landmarkIndex < 0
           ? {
@@ -701,30 +741,78 @@ export function createPlacesScene(
     sectionActive = false;
     hoveredSliceIndex = null;
     hoveredHighlightIndex = null;
+    activeHighlightIndex = null;
+    sliceTourActive = false;
+    sliceTourTimer = 0;
     hasFlyGoal = false;
   };
 
   const resetOverview = () => {
+    activeHighlightIndex = null;
+    sliceTourActive = false;
+    sliceTourTimer = 0;
+    onTourStateChange?.({ highlightIndex: null, active: false });
     flyGoalTargetVec.copy(HERO_TARGET);
     flyGoalCamVec.copy(HERO_CAM);
     hasFlyGoal = true;
   };
 
   const focusHighlight = (index: number) => {
-    const focus = HIGHLIGHT_FOCUS[index];
+    const slot = sliceSlots[selectedSliceIndex] ?? sliceSlots[0];
+    const foci = getSliceHighlightFocus(slot.spec.landmarkIndex);
+    const focus = foci[index] ?? HIGHLIGHT_FOCUS[index];
     if (!focus || !isOpen) return;
+    activeHighlightIndex = index;
+    sliceTourTimer = 0;
     sectionActive = false;
     // Keep the offset just beyond OrbitControls.minDistance so the damping
-    // pass never fights the fly goal.
+    // pass never fights the fly goal; swing slightly inward for edge hotspots.
+    const camX = focus[0] + (focus[0] > 0.65 ? -1.4 : 1.75);
+    const camZ = focus[2] + (focus[2] > 0.55 ? 2.15 : 2.65);
     flyGoalTargetVec.set(focus[0], focus[1], focus[2]);
-    flyGoalCamVec.set(focus[0] + 1.8, focus[1] + 1.05, focus[2] + 2.7);
+    flyGoalCamVec.set(camX, focus[1] + 1.05, camZ);
     hasFlyGoal = true;
+  };
+
+  const stepHighlight = (dir: 1 | -1): number => {
+    const count = HIGHLIGHT_FOCUS.length;
+    const next =
+      activeHighlightIndex === null
+        ? dir > 0
+          ? 0
+          : count - 1
+        : (activeHighlightIndex + dir + count) % count;
+    focusHighlight(next);
+    return next;
+  };
+
+  const setTourActive = (active: boolean) => {
+    if (!isOpen) return;
+    sliceTourActive = active;
+    sliceTourTimer = 0;
+    if (active) {
+      const startIdx = activeHighlightIndex ?? 0;
+      focusHighlight(startIdx);
+      onTourStateChange?.({ highlightIndex: startIdx, active: true });
+    } else {
+      onTourStateChange?.({ highlightIndex: activeHighlightIndex, active: false });
+    }
+  };
+
+  const isTourActive = () => sliceTourActive;
+
+  const setOnTourStateChange = (
+    cb: ((state: { highlightIndex: number | null; active: boolean }) => void) | null
+  ) => {
+    onTourStateChange = cb;
   };
 
   const setSectionView = (active: boolean) => {
     if (!isOpen) return;
     sectionActive = active;
     if (active) {
+      sliceTourActive = false;
+      onTourStateChange?.({ highlightIndex: activeHighlightIndex, active: false });
       flyGoalTargetVec.set(0, 0.72, 0);
       flyGoalCamVec.set(0.6, 1.15, 5.3);
       hasFlyGoal = true;
@@ -819,6 +907,15 @@ export function createPlacesScene(
     if (!isOpen) return;
     lastMotionScale = motionScale;
     stepSliceDissolve(dt, elapsed);
+
+    if (sliceTourActive && switchPhase === 0) {
+      sliceTourTimer += Math.max(0, dt);
+      if (sliceTourTimer >= 5.5) {
+        sliceTourTimer = 0;
+        const nextStop = stepHighlight(1);
+        onTourStateChange?.({ highlightIndex: nextStop, active: true });
+      }
+    }
 
     // Smooth camera reset / focus fly interpolation
     if (hasFlyGoal) {
@@ -966,28 +1063,36 @@ export function createPlacesScene(
       rimMat.emissiveIntensity += (targetEmissive - rimMat.emissiveIntensity) * ringLerp;
     }
 
-    // Reveal editorial marker gently only when hovered; keep unobtrusive reticle ring at rest
+    // Subtle ambient discoverability at rest; boost glow + float when hovered or active
     const safeDtMarkers = Math.max(0, dt);
     for (let m = 0; m < markerMeshes.length; m++) {
       const hoveredMarker = hoveredHighlightIndex === m;
-      const targetS = hoveredMarker ? 1.28 : 0.72;
+      const activeMarker = activeHighlightIndex === m;
+      const highlighted = hoveredMarker || activeMarker;
+      const targetS = activeMarker ? 1.38 : hoveredMarker ? 1.24 : 0.78;
       const prevS = markerScales[m];
       const sVal =
         motionScale === 0 ? targetS : THREE.MathUtils.damp(prevS, targetS, 12, safeDtMarkers);
       markerScales[m] = sVal;
+      const bob = motionScale === 0 ? 0 : Math.sin(animTime * 2.2 + m * 1.1) * 0.016;
+      markerMeshes[m].position.y = markerBaseY[m] + bob;
+      markerStems[m].position.y = markerBaseY[m] - 0.08 + bob * 0.5;
       if (Math.abs(sVal - prevS) > 2e-4 || Math.abs(targetS - sVal) > 2e-4) {
         markerMeshes[m].scale.setScalar(sVal);
         markerStems[m].scale.setScalar(sVal);
       }
-      const pulse = motionScale === 0 ? 1 : 1 + 0.06 * Math.sin(animTime * 2.4 + m * 0.9);
+      const pulse =
+        motionScale === 0
+          ? 1
+          : 1 + (highlighted ? 0.12 : 0.06) * Math.sin(animTime * 2.6 + m * 0.9);
       markerHalos[m].scale.setScalar(sVal * pulse);
       const mMat = markerMats[m % markerMats.length];
-      const targetMatOp = hoveredMarker ? 0.92 : 0.0;
+      const targetMatOp = highlighted ? 0.96 : 0.36;
       if (Math.abs(targetMatOp - mMat.opacity) > 2e-4) {
         mMat.opacity += (targetMatOp - mMat.opacity) * ringLerp;
       }
       const haloMat = markerHaloMats[m];
-      const targetHaloOp = hoveredMarker ? 0.85 : 0.14;
+      const targetHaloOp = highlighted ? 0.9 : 0.28;
       if (Math.abs(targetHaloOp - haloMat.opacity) > 2e-4) {
         haloMat.opacity += (targetHaloOp - haloMat.opacity) * ringLerp;
       }
@@ -1057,6 +1162,10 @@ export function createPlacesScene(
     pickAt,
     getSelectedInfo,
     focusHighlight,
+    stepHighlight,
+    setTourActive,
+    isTourActive,
+    setOnTourStateChange,
     setSectionView,
     isSectionView,
     zoomBy,

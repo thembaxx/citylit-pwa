@@ -2,13 +2,16 @@ import { useCallback, useMemo, type Dispatch, type RefObject, type SetStateActio
 import { ambientAudio } from '../audio/ambientAudio';
 import type { MyCitylitTab } from '../components/MyCitylitSheet';
 import type { CitylitEngine } from '../three/CitylitEngine';
+import type { PlacesSelectionInfo } from '../three/placesScene';
 import type { CameraPreset, CitylitSettings, NoteCategory } from '../types/citylit';
 
 interface ChromeCallbacksDeps {
   displayIndex: number;
   engineRef: RefObject<CitylitEngine | null>;
   setSettings: Dispatch<SetStateAction<CitylitSettings>>;
+  setZenMode: Dispatch<SetStateAction<boolean>>;
   setTodOpen: Dispatch<SetStateAction<boolean>>;
+  setWeatherExpanded: Dispatch<SetStateAction<boolean>>;
   setInstantOpen: Dispatch<SetStateAction<boolean>>;
   setSearchOpen: Dispatch<SetStateAction<boolean>>;
   setMyCitylitTab: Dispatch<SetStateAction<MyCitylitTab>>;
@@ -20,6 +23,8 @@ interface ChromeCallbacksDeps {
   setPendingDropPos: Dispatch<SetStateAction<[number, number, number] | null>>;
   setInfoOpen: Dispatch<SetStateAction<boolean>>;
   setGalleryOpen: Dispatch<SetStateAction<boolean>>;
+  setSelectedPlace: Dispatch<SetStateAction<PlacesSelectionInfo | null>>;
+  setPlacesTourActive: Dispatch<SetStateAction<boolean>>;
   showToast: (msg: string) => void;
   selectLandmark: (idx: number) => void;
   toggleFavorite: (idx: number) => void;
@@ -44,7 +49,9 @@ export function useChromeCallbacks(deps: ChromeCallbacksDeps) {
     displayIndex,
     engineRef,
     setSettings,
+    setZenMode,
     setTodOpen,
+    setWeatherExpanded,
     setInstantOpen,
     setSearchOpen,
     setMyCitylitTab,
@@ -56,6 +63,8 @@ export function useChromeCallbacks(deps: ChromeCallbacksDeps) {
     setPendingDropPos,
     setInfoOpen,
     setGalleryOpen,
+    setSelectedPlace,
+    setPlacesTourActive,
     showToast,
     selectLandmark,
     toggleFavorite,
@@ -75,22 +84,41 @@ export function useChromeCallbacks(deps: ChromeCallbacksDeps) {
     setSettings((prev) => ({ ...prev, scaleMode: !prev.scaleMode }));
   }, [setSettings]);
 
+  const onToggleZen = useCallback(() => {
+    ambientAudio.playUi('toggle');
+    setWeatherExpanded(false);
+    setTodOpen(false);
+    setInfoOpen(false);
+    setZenMode((prev) => !prev);
+  }, [setInfoOpen, setTodOpen, setWeatherExpanded, setZenMode]);
+
   const onToggleTod = useCallback(() => {
     setTodOpen((v) => {
-      ambientAudio.playUi(v ? 'close' : 'open');
-      return !v;
+      const next = !v;
+      ambientAudio.playUi(next ? 'open' : 'close');
+      if (next) {
+        setWeatherExpanded(false);
+        setInfoOpen(false);
+      }
+      return next;
     });
-  }, [setTodOpen]);
+  }, [setInfoOpen, setTodOpen, setWeatherExpanded]);
 
   const onOpenSearch = useCallback(() => {
+    setWeatherExpanded(false);
+    setTodOpen(false);
+    setInfoOpen(false);
     setInstantOpen(false);
     setSearchOpen(true);
-  }, [setInstantOpen, setSearchOpen]);
+  }, [setInfoOpen, setInstantOpen, setSearchOpen, setTodOpen, setWeatherExpanded]);
 
   const onOpenMyCitylit = useCallback(() => {
+    setWeatherExpanded(false);
+    setTodOpen(false);
+    setInfoOpen(false);
     setMyCitylitTab('plan');
     setMyCitylitOpen(true);
-  }, [setMyCitylitTab, setMyCitylitOpen]);
+  }, [setInfoOpen, setMyCitylitOpen, setMyCitylitTab, setTodOpen, setWeatherExpanded]);
 
   const onToggleCompact = useCallback(() => {
     ambientAudio.playUi('toggle');
@@ -178,7 +206,11 @@ export function useChromeCallbacks(deps: ChromeCallbacksDeps) {
     (noteId: string) => handleFocusNote(noteId, displayIndex),
     [handleFocusNote, displayIndex]
   );
-  const onOpenInfo = useCallback(() => setInfoOpen(true), [setInfoOpen]);
+  const onOpenInfo = useCallback(() => {
+    setWeatherExpanded(false);
+    setTodOpen(false);
+    setInfoOpen(true);
+  }, [setInfoOpen, setTodOpen, setWeatherExpanded]);
   const onOpenGallery = useCallback(() => setGalleryOpen(true), [setGalleryOpen]);
   const onOpenPostcard = useCallback(
     () => handleOpenPostcard(displayIndex),
@@ -197,9 +229,40 @@ export function useChromeCallbacks(deps: ChromeCallbacksDeps) {
     [engineRef]
   );
 
+  const onFocusHighlight = useCallback(
+    (highlightIndex: number) => {
+      engineRef.current?.places.focusHighlight(highlightIndex);
+      setSelectedPlace((prev) => (prev ? { ...prev, highlightIndex } : prev));
+    },
+    [engineRef, setSelectedPlace]
+  );
+
+  const onStepHighlight = useCallback(
+    (dir: 1 | -1) => {
+      const idx = engineRef.current?.places.stepHighlight(dir);
+      if (idx !== undefined) {
+        setSelectedPlace((prev) => (prev ? { ...prev, highlightIndex: idx } : prev));
+      }
+    },
+    [engineRef, setSelectedPlace]
+  );
+
+  const onTogglePlacesTour = useCallback(() => {
+    const places = engineRef.current?.places;
+    if (!places) return;
+    const next = !places.isTourActive();
+    places.setTourActive(next);
+    setPlacesTourActive(next);
+  }, [engineRef, setPlacesTourActive]);
+
   const topBarCallbacks = useMemo(
-    () => ({ onToggleScale, onToggleTod, onOpenSearch, onOpenMyCitylit }),
-    [onToggleScale, onToggleTod, onOpenSearch, onOpenMyCitylit]
+    () => ({ onToggleScale, onToggleZen, onToggleTod, onOpenSearch, onOpenMyCitylit }),
+    [onToggleScale, onToggleZen, onToggleTod, onOpenSearch, onOpenMyCitylit]
+  );
+
+  const placesCallbacks = useMemo(
+    () => ({ onFocusHighlight, onStepHighlight, onTogglePlacesTour }),
+    [onFocusHighlight, onStepHighlight, onTogglePlacesTour]
   );
 
   const cardCallbacks = useMemo(
@@ -255,5 +318,5 @@ export function useChromeCallbacks(deps: ChromeCallbacksDeps) {
     ]
   );
 
-  return { topBarCallbacks, cardCallbacks };
+  return { topBarCallbacks, cardCallbacks, placesCallbacks, onToggleZen };
 }

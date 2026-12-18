@@ -62,3 +62,90 @@ test('createWebGPUCompat converts micro-detail MeshStandardMaterials to TSL node
     setMicroDetailEnabled(prev);
   }
 });
+
+test('createWebGPUCompat converts siteAtmosphere, wildlife points, and sliceMist shaders to TSL node materials', async () => {
+  const [webgpu, tsl] = await Promise.all([import('three/webgpu'), import('three/tsl')]);
+  const compat = createWebGPUCompat(webgpu, tsl);
+
+  const atmoMat = new THREE.ShaderMaterial({
+    transparent: true,
+    depthWrite: false,
+    uniforms: {
+      uTime: { value: 0 },
+      uOpacity: { value: 0.25 },
+      uDensity: { value: 1 },
+      uWind: { value: 1 },
+      uColor: { value: new THREE.Color('#dce8f6') },
+      uSeed: { value: 1.1 },
+      uMode: { value: 0 },
+    },
+  });
+  atmoMat.userData.citylitCompat = 'siteAtmosphere';
+  const atmoMesh = new THREE.Mesh(new THREE.CylinderGeometry(5, 5, 2, 8, 1, true), atmoMat);
+
+  const wildlifeMat = new THREE.ShaderMaterial({
+    transparent: true,
+    depthWrite: false,
+    uniforms: {
+      uTime: { value: 0 },
+      uOpacity: { value: 0.65 },
+      uMode: { value: 1 },
+      uNight: { value: 0 },
+      uWind: { value: 1 },
+      uPointScale: { value: 180 },
+    },
+  });
+  wildlifeMat.userData.citylitCompat = 'atmosphereWildlife';
+  const wildlifeGeo = new THREE.BufferGeometry()
+    .setAttribute('position', new THREE.BufferAttribute(new Float32Array(6), 3))
+    .setAttribute(
+      'aSeed',
+      new THREE.BufferAttribute(new Float32Array([0, 1, 0.5, 0.2, 1, 2, 0.6, 0.4]), 4)
+    );
+  const wildlifePoints = new THREE.Points(wildlifeGeo, wildlifeMat);
+
+  const mistMat = new THREE.ShaderMaterial({
+    transparent: true,
+    depthWrite: false,
+    uniforms: {
+      uTime: { value: 0 },
+      uWind: { value: 0.7 },
+      uSun: { value: 1 },
+      uLit: { value: 0 },
+      uTint: { value: new THREE.Color('#eef6fc') },
+      uOpacity: { value: 0.45 },
+      uVolSunDir: { value: new THREE.Vector3(0.4, 0.8, 0.4).normalize() },
+      uVolSunColor: { value: new THREE.Color('#fff2d6') },
+    },
+  });
+  mistMat.userData.citylitCompat = 'sliceMist';
+  const mistMesh = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), mistMat);
+
+  const root = new THREE.Group();
+  root.add(atmoMesh, wildlifePoints, mistMesh);
+
+  compat.adaptScene(root);
+
+  assert.equal(atmoMesh.material instanceof webgpu.MeshBasicNodeMaterial, true);
+  assert.ok(
+    (atmoMesh.material as unknown as InstanceType<typeof webgpu.MeshBasicNodeMaterial>).opacityNode
+  );
+
+  assert.equal(wildlifePoints.material instanceof webgpu.PointsNodeMaterial, true);
+  const ptsMat = wildlifePoints.material as unknown as InstanceType<
+    typeof webgpu.PointsNodeMaterial
+  >;
+  assert.ok(ptsMat.positionNode);
+  assert.ok(ptsMat.opacityNode);
+
+  assert.equal(mistMesh.material instanceof webgpu.MeshBasicNodeMaterial, true);
+  const mistNode = mistMesh.material as unknown as InstanceType<
+    typeof webgpu.MeshBasicNodeMaterial
+  >;
+  assert.ok(mistNode.colorNode);
+  assert.ok(mistNode.opacityNode);
+
+  atmoMat.uniforms.uOpacity.value = 0.6;
+  compat.syncUniforms();
+  compat.dispose();
+});

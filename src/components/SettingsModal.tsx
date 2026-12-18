@@ -4,6 +4,7 @@ import { PRESS_SCALE } from '../lib/motion';
 import { resolveTheme } from '../lib/theme';
 import { detectNativeHost } from '../three/cinematic/nativeHost';
 import type { PruneAssetCacheResult } from '../services/assetCacheService';
+import type { RestoreBackupResult } from '../services/appStorage';
 import type {
   CitylitSettings,
   FpsCapSetting,
@@ -13,6 +14,7 @@ import type {
   ThemeSetting,
 } from '../types/citylit';
 import { AtmosphereSection } from './settings/AtmosphereSection';
+import { BackupRestoreSection } from './settings/BackupRestoreSection';
 import { OfflineCacheSection } from './settings/OfflineCacheSection';
 import { AudioPreferencesSection, SceneLayersSection } from './settings/SettingsSections';
 import { AdaptiveDialog } from './ui/AdaptiveDialog';
@@ -29,6 +31,7 @@ interface SettingsModalProps {
   onUpdate: (next: Partial<CitylitSettings>) => void;
   onRequestTilt: () => Promise<boolean>;
   onCachePruned?: (result: PruneAssetCacheResult) => void;
+  onBackupRestored?: (result: RestoreBackupResult) => void;
   onClose: () => void;
 }
 
@@ -68,6 +71,7 @@ export function SettingsModal({
   onUpdate,
   onRequestTilt,
   onCachePruned,
+  onBackupRestored,
   onClose,
 }: SettingsModalProps) {
   const nativeHost = detectNativeHost();
@@ -220,6 +224,7 @@ export function SettingsModal({
           reducedMotion={reducedMotion}
           onPruned={onCachePruned}
         />
+        <BackupRestoreSection reducedMotion={reducedMotion} onBackupRestored={onBackupRestored} />
       </div>
     </AdaptiveDialog>
   );

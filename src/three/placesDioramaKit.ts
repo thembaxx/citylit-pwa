@@ -553,6 +553,12 @@ export function buildNileCrocodile(
     }
   }
 
+  g.userData.animate = (t: number) => {
+    tail.rotation.z = 0.14 + Math.sin(t * 1.35) * 0.09;
+    torso.scale.y = 0.011 + Math.sin(t * 2.1) * 0.0008;
+    head.position.y = 0.012 + Math.sin(t * 1.6) * 0.0009;
+  };
+
   return g;
 }
 

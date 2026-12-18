@@ -19,8 +19,11 @@ export function PlacesSliceCard({
   currentPosInFilter,
   totalInFilter,
   sectionActive,
+  tourActive,
   reducedMotion,
   onFocusHighlight,
+  onStepHighlight,
+  onToggleTour,
   onStepSlice,
   onToggleSection,
   onOpenLandmark,
@@ -34,8 +37,11 @@ export function PlacesSliceCard({
   currentPosInFilter: number;
   totalInFilter: number;
   sectionActive: boolean;
+  tourActive: boolean;
   reducedMotion: boolean;
   onFocusHighlight: (index: number) => void;
+  onStepHighlight: (dir: 1 | -1) => void;
+  onToggleTour: () => void;
   onStepSlice: (dir: 1 | -1) => void;
   onToggleSection: () => void;
   onOpenLandmark: (landmarkIndex: number) => void;
@@ -88,7 +94,11 @@ export function PlacesSliceCard({
               )}
               <EditorialMarkers
                 editorial={editorial}
+                activeHighlightIndex={selectedPlace.highlightIndex ?? null}
+                tourActive={tourActive}
                 onFocusHighlight={onFocusHighlight}
+                onStepHighlight={onStepHighlight}
+                onToggleTour={onToggleTour}
                 reducedMotion={reducedMotion}
               />
             </>

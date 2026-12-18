@@ -305,6 +305,9 @@ export function createLazyPlacesController(
   let desiredLandmarkIndex: number | undefined;
   let desiredWeatherMode: PlacesWeatherMode = 'auto';
   let desiredSection = false;
+  let desiredTourStateChange:
+    | ((state: { highlightIndex: number | null; active: boolean }) => void)
+    | null = null;
   let pendingOsm: OsmPlaceData | null = null;
 
   const computePendingSelection = (): PlacesSelectionInfo => {
@@ -353,6 +356,7 @@ export function createLazyPlacesController(
           rootGroup.add(ctrl.group);
           real = ctrl;
           ctrl.setWeatherMode(desiredWeatherMode);
+          if (desiredTourStateChange) ctrl.setOnTourStateChange(desiredTourStateChange);
           if (desiredOpen) {
             rootGroup.visible = true;
             ctrl.open(desiredVisited, desiredProvince, desiredLandmarkIndex);
@@ -517,6 +521,15 @@ export function createLazyPlacesController(
     getSelectedInfo: () => (real ? real.getSelectedInfo() : computePendingSelection()),
     focusHighlight: (index) => {
       real?.focusHighlight(index);
+    },
+    stepHighlight: (dir) => (real ? real.stepHighlight(dir) : 0),
+    setTourActive: (active) => {
+      real?.setTourActive(active);
+    },
+    isTourActive: () => (real ? real.isTourActive() : false),
+    setOnTourStateChange: (cb) => {
+      desiredTourStateChange = cb;
+      real?.setOnTourStateChange(cb);
     },
     isTransitioning: () => (real ? real.isTransitioning() : false),
     setSectionView: (active) => {

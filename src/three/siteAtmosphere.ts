@@ -447,6 +447,7 @@ export function createAtmosphereScene(scene: THREE.Scene): AtmosphereSceneContro
       `,
     });
     mat.userData.noDissolve = true;
+    mat.userData.citylitCompat = 'siteAtmosphere';
     const mesh = new THREE.Mesh(geo, mat);
     mesh.position.y = spec.y;
     mesh.renderOrder = 1;
@@ -568,6 +569,7 @@ export function createAtmosphereScene(scene: THREE.Scene): AtmosphereSceneContro
     `,
   });
   wildlifeMat.userData.noDissolve = true;
+  wildlifeMat.userData.citylitCompat = 'atmosphereWildlife';
   const wildlifePoints = new THREE.Points(wildlifeGeo, wildlifeMat);
   wildlifePoints.frustumCulled = false;
   wildlifePoints.renderOrder = 2;

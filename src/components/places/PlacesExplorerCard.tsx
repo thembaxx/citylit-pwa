@@ -51,6 +51,7 @@ export function PlacesExplorerCard({
               </p>
               <EditorialMarkers
                 editorial={editorial}
+                activeHighlightIndex={selectedPlace.highlightIndex ?? null}
                 onFocusHighlight={onFocusHighlight}
                 reducedMotion={reducedMotion}
               />

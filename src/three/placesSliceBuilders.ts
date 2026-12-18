@@ -2216,22 +2216,24 @@ export function buildPlaceSlice(
         });
         return hg;
       });
-      [
-        [0.24, -0.18, 0.6],
-        [0.32, 0.46, -0.35],
-      ].forEach(([cx, cz, rot]) => {
-        root.add(
-          buildNileCrocodile(
-            kit,
-            crocMat,
-            crocRidgeMat,
-            cx,
-            Math.max(0.822, hFn(cx, cz) + 0.004),
-            cz,
-            rot,
-            1.15
-          )
+      const sliceCrocs = (
+        [
+          [0.24, -0.18, 0.6],
+          [0.32, 0.46, -0.35],
+        ] as const
+      ).map(([cx, cz, rot]) => {
+        const croc = buildNileCrocodile(
+          kit,
+          crocMat,
+          crocRidgeMat,
+          cx,
+          Math.max(0.822, hFn(cx, cz) + 0.004),
+          cz,
+          rot,
+          1.15
         );
+        root.add(croc);
+        return croc;
       });
 
       const boatGroup = new THREE.Group();
@@ -2296,6 +2298,9 @@ export function buildPlaceSlice(
         boatGroup.rotation.z = Math.sin(t * 1.7) * 0.035;
         sliceHippos.forEach((hg, i) => {
           hg.userData.animate?.(t * 0.9 + i * 1.3, false);
+        });
+        sliceCrocs.forEach((cg, i) => {
+          cg.userData.animate?.(t + i * 1.7);
         });
       });
     });
@@ -6375,6 +6380,139 @@ export function buildPlaceSlice(
     terrainNormalSink = null;
     roadRibbonSink = null;
   }
+
+  const SOARING_BIRDS_BY_SLICE: Record<
+    string,
+    { x: number; y: number; z: number; rx: number; rz: number; count: number; color: string }
+  > = {
+    'Table Mountain': {
+      x: -0.04,
+      y: 2.38,
+      z: 0.12,
+      rx: 0.92,
+      rz: 0.72,
+      count: 4,
+      color: '#edf2f7',
+    },
+    'Cape Point Lighthouse': {
+      x: -0.1,
+      y: 2.16,
+      z: -0.24,
+      rx: 0.86,
+      rz: 0.86,
+      count: 5,
+      color: '#f3f6fa',
+    },
+    'Three Rondavels': {
+      x: 0.0,
+      y: 2.36,
+      z: -0.18,
+      rx: 1.02,
+      rz: 0.84,
+      count: 4,
+      color: '#4d3e31',
+    },
+    'Drakensberg Amphitheatre': {
+      x: -0.08,
+      y: 2.34,
+      z: -0.2,
+      rx: 1.0,
+      rz: 0.86,
+      count: 4,
+      color: '#43382d',
+    },
+    'Storms River Mouth': {
+      x: 0.05,
+      y: 1.98,
+      z: 0.24,
+      rx: 0.88,
+      rz: 0.72,
+      count: 4,
+      color: '#f1f5f9',
+    },
+    'Knysna Heads': { x: 0.0, y: 1.96, z: -0.1, rx: 0.94, rz: 0.82, count: 4, color: '#f0f5fa' },
+    'Augrabies Falls': {
+      x: 0.05,
+      y: 1.98,
+      z: -0.08,
+      rx: 0.88,
+      rz: 0.76,
+      count: 3,
+      color: '#5b4b3c',
+    },
+    'Boulders Beach': { x: 0.12, y: 1.88, z: 0.1, rx: 0.86, rz: 0.74, count: 4, color: '#eef3f8' },
+    'Hole in the Wall': {
+      x: 0.26,
+      y: 1.98,
+      z: 0.24,
+      rx: 0.9,
+      rz: 0.78,
+      count: 4,
+      color: '#f1f6fa',
+    },
+  };
+  const birdSpec = SOARING_BIRDS_BY_SLICE[spec.landmarkName];
+  if (birdSpec) {
+    const birdMat = trackMat(
+      new THREE.MeshStandardMaterial({ color: birdSpec.color, roughness: 0.65 })
+    );
+    const birdBodyMat = trackMat(
+      new THREE.MeshStandardMaterial({ color: '#3b3d42', roughness: 0.7 })
+    );
+    const birds: Array<{
+      group: THREE.Group;
+      wingL: THREE.Mesh;
+      wingR: THREE.Mesh;
+      phase: number;
+      speed: number;
+      radiusScale: number;
+      heightOffset: number;
+    }> = [];
+    for (let i = 0; i < birdSpec.count; i++) {
+      const bird = new THREE.Group();
+      const body = new THREE.Mesh(shared.sphereGeo, birdBodyMat);
+      body.scale.set(0.012, 0.008, 0.026);
+      const wingL = new THREE.Mesh(shared.boxGeo, birdMat);
+      wingL.scale.set(0.044, 0.004, 0.016);
+      wingL.position.set(-0.022, 0.002, 0);
+      const wingR = new THREE.Mesh(shared.boxGeo, birdMat);
+      wingR.scale.set(0.044, 0.004, 0.016);
+      wingR.position.set(0.022, 0.002, 0);
+      bird.add(body, wingL, wingR);
+      bird.userData.noShadow = true;
+      root.add(bird);
+      birds.push({
+        group: bird,
+        wingL,
+        wingR,
+        phase: (i / birdSpec.count) * Math.PI * 2 + seed * 0.7,
+        speed: 0.36 + (i % 3) * 0.09,
+        radiusScale: 0.78 + (i % 2) * 0.24,
+        heightOffset: (i % 3) * 0.09,
+      });
+    }
+    sliceTicks.push((t) => {
+      for (let i = 0; i < birds.length; i++) {
+        const b = birds[i];
+        const ang = b.phase + t * b.speed;
+        const rx = birdSpec.rx * b.radiusScale;
+        const rz = birdSpec.rz * b.radiusScale;
+        const bx = birdSpec.x + Math.cos(ang) * rx;
+        const bz = birdSpec.z + Math.sin(ang * 1.08) * rz;
+        const by = birdSpec.y + b.heightOffset + Math.sin(t * 1.4 + b.phase) * 0.06;
+        const dx = -Math.sin(ang) * rx * b.speed;
+        const dz = Math.cos(ang * 1.08) * rz * b.speed * 1.08;
+        b.group.position.set(bx, by, bz);
+        b.group.rotation.y = Math.atan2(dx, dz);
+        b.group.rotation.z = Math.sin(ang) * 0.14;
+        const glideMask = Math.max(0.18, Math.sin(t * 0.8 + b.phase) * 0.5 + 0.5);
+        const flap = Math.sin(t * 7.8 + b.phase * 2.0) * 0.38 * glideMask;
+        b.wingL.rotation.z = flap;
+        b.wingR.rotation.z = -flap;
+      }
+    });
+  }
+
   // Street furniture lamps sampled from the curated road ribbons.
   if (sliceLamps.length) {
     addStreetLampSet(root, sliceLamps, { anchors: false, contactShadows: false });

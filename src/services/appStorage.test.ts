@@ -6,6 +6,8 @@ import {
   COLLECTIONS_STORAGE_KEY,
   NOTES_STORAGE_KEY,
   VISIT_DETAILS_KEY,
+  ZEN_STORAGE_KEY,
+  exportCitylitBackup,
   readSettings,
   readStoredCollections,
   readStoredEggs,
@@ -15,6 +17,9 @@ import {
   readStoredSet,
   readStoredVisitDates,
   readStoredVisitDetails,
+  readStoredZenMode,
+  restoreCitylitBackup,
+  serializeCitylitBackup,
 } from './appStorage.ts';
 
 function createStorage(initial: Record<string, string> = {}): Storage {
@@ -150,6 +155,71 @@ test('all storage readers use defaults when browser storage is blocked', () => {
     assert.deepEqual(readStoredSavedPlaces(), []);
     assert.deepEqual(readStoredVisitDates(), {});
     assert.deepEqual(readStoredVisitDetails(), {});
+    assert.equal(readStoredZenMode(), false);
     assert.equal(readSettings().theme, 'daylight');
+  });
+});
+
+test('backup export and restore round-trips valid data and rejects unsafe/wrong files', () => {
+  const storeA = createStorage({
+    'cl-vs': JSON.stringify([0, 4]),
+    'cl-f': JSON.stringify([2]),
+    'cl-itinerary': JSON.stringify([0, 2, 4]),
+    [ZEN_STORAGE_KEY]: '1',
+    'cl-st': JSON.stringify({ theme: 'dark', volume: 55 }),
+    [NOTES_STORAGE_KEY]: JSON.stringify({
+      0: [{ id: 'n1', text: 'Cloud veil over platter', position: [1, 2, 3], createdAt: 100 }],
+    }),
+    [VISIT_DETAILS_KEY]: JSON.stringify({
+      0: { officialUrl: 'https://tablemountain.net', accessNotes: 'Cableway' },
+    }),
+  });
+
+  let exportedJson = '';
+  withStorage(storeA, () => {
+    const payload = exportCitylitBackup();
+    assert.equal(payload.app, 'citylit');
+    assert.equal(payload.version, 1);
+    assert.deepEqual(payload.visited, [0, 4]);
+    assert.equal(payload.zenMode, true);
+    exportedJson = serializeCitylitBackup();
+  });
+
+  const storeB = createStorage();
+  withStorage(storeB, () => {
+    const result = restoreCitylitBackup(exportedJson);
+    assert.equal(result.summary.visitedCount, 2);
+    assert.equal(result.summary.favoritesCount, 1);
+    assert.equal(result.summary.notesCount, 1);
+    assert.equal(result.summary.itineraryCount, 3);
+    assert.deepEqual([...readStoredSet('cl-vs')], [0, 4]);
+    assert.equal(readStoredZenMode(), true);
+    assert.equal(readSettings().theme, 'dark');
+    assert.equal(readStoredVisitDetails()[0]?.officialUrl, 'https://tablemountain.net');
+
+    assert.throws(() => restoreCitylitBackup('{invalid'), /valid JSON/);
+    assert.throws(
+      () => restoreCitylitBackup(JSON.stringify({ app: 'other', version: 1 })),
+      /Unsupported/
+    );
+    assert.throws(
+      () => restoreCitylitBackup(JSON.stringify({ app: 'citylit', version: 99 })),
+      /Unsupported/
+    );
+
+    const dirtyRestore = restoreCitylitBackup(
+      JSON.stringify({
+        app: 'citylit',
+        version: 1,
+        visited: [1, -4, 99999],
+        visitDetails: {
+          1: { officialUrl: 'javascript:alert(1)', accessNotes: 'Valid note' },
+        },
+        zenMode: false,
+      })
+    );
+    assert.deepEqual(dirtyRestore.payload.visited, [1]);
+    assert.equal(dirtyRestore.payload.visitDetails[1]?.officialUrl, undefined);
+    assert.equal(dirtyRestore.payload.visitDetails[1]?.accessNotes, 'Valid note');
   });
 });

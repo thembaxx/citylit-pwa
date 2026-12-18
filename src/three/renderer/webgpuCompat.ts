@@ -601,6 +601,234 @@ export function createWebGPUCompat(webgpu: WebGPUModule, tsl: TSLModule): WebGPU
   }
 
   /**
+   * TSL parity for `siteAtmosphere.ts` volumetric-feel fog, spray mist, dust
+   * haze and heat shimmer shells. Preserves vertical feathering, view-normal
+   * silhouette edge fade, and multi-mode animated wisp modulation.
+   */
+  function trySiteAtmosphere(src: THREE.ShaderMaterial): THREE.Material | null {
+    const u = src.uniforms;
+    const matches =
+      src.userData.citylitCompat === 'siteAtmosphere' ||
+      Boolean(u.uTime && u.uOpacity && u.uDensity && u.uWind && u.uColor && u.uSeed && u.uMode);
+    if (!matches || !u.uOpacity || !u.uColor) return null;
+
+    const time = uniformNumber(src, u.uTime, 0);
+    const opacity = uniformNumber(src, u.uOpacity, 0);
+    const density = uniformNumber(src, u.uDensity, 1);
+    const wind = uniformNumber(src, u.uWind, 1);
+    const color = uniformColor(src, u.uColor, '#dce8f6');
+    const seed = uniformNumber(src, u.uSeed, 1);
+    const mode = uniformNumber(src, u.uMode, 0);
+
+    const vUv = tsl.uv();
+    const world = tsl.positionWorld;
+    const ang = tsl.atan(world.z, world.x);
+    const facing = tsl.abs(tsl.dot(tsl.normalView, tsl.positionViewDirection));
+    const viewMask = tsl.pow(facing, 0.82);
+    const vertMask = tsl
+      .smoothstep(0, 0.3, vUv.y)
+      .mul(tsl.float(1).sub(tsl.smoothstep(0.55, 1, vUv.y)));
+
+    const drift = time.mul(wind.mul(0.028).add(0.045));
+    const swirl = tsl.sin(vUv.y.mul(5).sub(time.mul(1.4))).mul(0.45);
+    const heatCoord = tsl.vec3(
+      ang.mul(3.8).add(swirl),
+      vUv.y.mul(2.4).sub(time.mul(0.38)).add(seed),
+      seed.mul(0.3)
+    );
+    const heatWisp = tsl.smoothstep(
+      0.32,
+      0.82,
+      tsl.mx_fractal_noise_float(heatCoord, 3, 2.04, 0.5).add(0.5)
+    );
+
+    const sprayCoord = tsl.vec3(
+      ang.mul(3.2).sub(drift.mul(0.8)).add(seed),
+      vUv.y.mul(2.8).sub(time.mul(0.24)),
+      seed.mul(0.5)
+    );
+    const sprayWisp = tsl.smoothstep(
+      0.28,
+      0.78,
+      tsl.mx_fractal_noise_float(sprayCoord, 3, 2.04, 0.5).add(0.5)
+    );
+
+    const fogCoord = tsl.vec3(
+      ang.mul(2.4).add(drift).add(seed),
+      vUv.y.mul(1.9).add(tsl.sin(ang.mul(2).add(seed)).mul(0.25)),
+      seed.mul(0.7)
+    );
+    const fogNoise = tsl.mx_fractal_noise_float(fogCoord.mul(density), 3, 2.04, 0.5).add(0.5);
+    const fogWisp = tsl.smoothstep(0.28, 0.8, fogNoise);
+
+    const sprayOrFog = tsl.select(mode.greaterThan(0.5), sprayWisp, fogWisp);
+    const wisp = tsl.select(mode.greaterThan(1.5), heatWisp, sprayOrFog);
+    const alpha = tsl.clamp(opacity.mul(vertMask).mul(viewMask).mul(wisp), 0, 0.72);
+
+    const material = new webgpu.MeshBasicNodeMaterial();
+    material.colorNode = color;
+    material.opacityNode = alpha;
+    material.transparent = true;
+    material.depthWrite = false;
+    material.blending = src.blending;
+    material.side = src.side;
+    material.toneMapped = src.toneMapped;
+    return material;
+  }
+
+  /**
+   * TSL parity for `siteAtmosphere.ts` GPU micro-wildlife points (coastal/wetland
+   * soaring seabirds, nocturnal fireflies, and sunlit arid dust motes).
+   */
+  function tryAtmosphereWildlife(
+    src: THREE.ShaderMaterial,
+    isPoints: boolean
+  ): THREE.Material | null {
+    const u = src.uniforms;
+    const matches =
+      src.userData.citylitCompat === 'atmosphereWildlife' ||
+      Boolean(isPoints && u.uTime && u.uOpacity && u.uMode && u.uNight && u.uWind && u.uPointScale);
+    if (!matches || !isPoints || !u.uOpacity || !u.uTime) return null;
+
+    const time = uniformNumber(src, u.uTime, 0);
+    const opacity = uniformNumber(src, u.uOpacity, 0);
+    const mode = uniformNumber(src, u.uMode, 0);
+    const wind = uniformNumber(src, u.uWind, 1);
+
+    const seed = tsl.attribute('aSeed', 'vec4');
+    const idx = seed.x;
+    const ang = seed.y;
+    const radK = seed.z;
+    const hK = seed.w;
+
+    const isBird = mode.greaterThan(0.5).and(mode.lessThan(1.5));
+    const isMote = mode.greaterThanEqual(1.5);
+
+    // 1) Soaring seabirds
+    const dirSign = tsl.select(tsl.mod(idx, 2).lessThan(0.5), tsl.float(1), tsl.float(-1));
+    const orbitAng = ang.add(time.mul(radK.mul(0.14).add(0.24)).mul(dirSign));
+    const birdR = radK.mul(5.8).add(4.4);
+    const birdPos = tsl.vec3(
+      tsl.cos(orbitAng).mul(birdR),
+      tsl.sin(time.mul(1.3).add(ang)).mul(0.35).add(hK.mul(3.4)).add(4.8),
+      tsl.sin(orbitAng.mul(1.12)).mul(birdR).mul(0.85)
+    );
+
+    // 2) Sunlit arid motes
+    const moteAng = ang.add(time.mul(0.12));
+    const moteR = radK.mul(6.8).add(2);
+    const moteH = tsl.fract(hK.add(time.mul(0.045)));
+    const motePos = tsl.vec3(
+      tsl
+        .cos(moteAng)
+        .mul(moteR)
+        .add(tsl.sin(time.mul(0.7).add(idx)).mul(wind.mul(0.18).add(0.25))),
+      moteH.mul(3.2).add(0.7),
+      tsl.sin(moteAng).mul(moteR)
+    );
+
+    // 0) Bio-luminescent fireflies
+    const wander = ang.add(time.mul(radK.mul(0.16).add(0.18)));
+    const flyR = radK.mul(5.6).add(1.6);
+    const flyPos = tsl.vec3(
+      tsl
+        .cos(wander)
+        .mul(flyR)
+        .add(tsl.sin(time.mul(1.1).add(idx.mul(1.7))).mul(0.45)),
+      tsl.sin(time.mul(1.9).add(idx)).mul(0.28).add(hK.mul(2.15)).add(0.55),
+      tsl
+        .sin(wander)
+        .mul(flyR)
+        .add(tsl.cos(time.mul(0.9).add(idx.mul(1.3))).mul(0.45))
+    );
+
+    const pos = tsl.select(isBird, birdPos, tsl.select(isMote, motePos, flyPos));
+
+    const motePulse = tsl.sin(moteH.mul(3.14159265));
+    const flyPulseBase = tsl.max(tsl.sin(time.mul(radK.mul(2.2).add(1.8)).add(idx.mul(2.7))), 0);
+    const flyPulse = flyPulseBase.mul(flyPulseBase).mul(flyPulseBase);
+    const birdPulse = tsl.sin(time.mul(5.2).add(ang)).mul(0.22).add(0.78);
+    const pulse = tsl.select(isBird, birdPulse, tsl.select(isMote, motePulse, flyPulse));
+
+    const ptUv = tsl.uv().sub(0.5);
+    const radial = tsl.max(tsl.float(1).sub(ptUv.length().mul(2)), 0);
+    const glow = tsl.pow(radial, 1.8);
+
+    const birdCol = tsl.vec3(0.9, 0.94, 0.98);
+    const moteCol = tsl.vec3(1, 0.86, 0.56);
+    const flyCol = tsl.mix(tsl.vec3(0.76, 1, 0.42), tsl.vec3(1, 0.85, 0.35), radK);
+    const color = tsl.select(isBird, birdCol, tsl.select(isMote, moteCol, flyCol));
+
+    const material = new webgpu.PointsNodeMaterial();
+    material.positionNode = pos;
+    material.colorNode = color;
+    material.opacityNode = glow.mul(pulse).mul(opacity);
+    material.transparent = true;
+    material.depthWrite = false;
+    material.blending = src.blending;
+    material.toneMapped = src.toneMapped;
+    return material;
+  }
+
+  /**
+   * TSL parity for `placesShaders.ts` `createSliceMistMaterial` (Table Mountain
+   * tablecloth plumes, waterfall spray mist, and coastal estuary drift).
+   */
+  function trySliceMist(src: THREE.ShaderMaterial): THREE.Material | null {
+    const u = src.uniforms;
+    const matches =
+      src.userData.citylitCompat === 'sliceMist' ||
+      Boolean(u.uTint && u.uOpacity && u.uWind && u.uLit && u.uSun && u.uTime && u.uVolSunDir);
+    if (!matches || !u.uTint || !u.uOpacity) return null;
+
+    const tint = uniformColor(src, u.uTint, '#eef6fc');
+    const opacity = uniformNumber(src, u.uOpacity, 0.52);
+    const wind = uniformNumber(src, u.uWind, 0.65);
+    const lit = uniformNumber(src, u.uLit, 0);
+    const sun = uniformNumber(src, u.uSun, 1);
+    const time = uniformNumber(src, u.uTime, 0);
+    const sunColor = u.uVolSunColor ? uniformColor(src, u.uVolSunColor, '#fff2d6') : null;
+
+    const vUv = tsl.uv();
+    const r = vUv.sub(0.5).mul(2).length();
+    const radial = tsl.float(1).sub(tsl.smoothstep(0.16, 1, r));
+    const speed = wind.mul(0.1).add(0.16);
+    const driftUv = tsl.vec3(
+      vUv.x.mul(3.6).add(time.mul(speed)),
+      vUv.y.mul(3.6).sub(time.mul(0.11)),
+      time.mul(0.06)
+    );
+    const billow = tsl.mx_fractal_noise_float(driftUv, 3, 2.04, 0.5).add(0.5);
+    const wisp = tsl.smoothstep(0.24, 0.78, billow);
+    const alpha = tsl.clamp(radial.mul(wisp).mul(opacity).mul(billow.mul(0.34).add(0.78)), 0, 0.88);
+
+    const nightCol = tsl.mix(tint, tsl.vec3(0.22, 0.29, 0.44), tsl.clamp(lit, 0, 1).mul(0.72));
+    const warmCol = tsl.mix(
+      nightCol,
+      tsl.vec3(1, 0.86, 0.7),
+      tsl.float(1).sub(sun).mul(tsl.float(1).sub(lit)).mul(0.45)
+    );
+    const shaded = tsl.mix(warmCol.mul(0.9), warmCol.mul(1.12), billow);
+    const color = sunColor
+      ? shaded.add(
+          sunColor
+            .mul(sun)
+            .mul(0.16)
+            .mul(tsl.float(1).sub(radial.mul(0.45)))
+        )
+      : shaded;
+
+    const material = new webgpu.MeshBasicNodeMaterial();
+    material.colorNode = color;
+    material.opacityNode = alpha;
+    material.transparent = true;
+    material.depthWrite = false;
+    material.side = src.side;
+    material.toneMapped = src.toneMapped;
+    return material;
+  }
+
+  /**
    * TSL parity for `detailPass.ts` on PBR surfaces: upgrades standard/physical
    * materials tagged with `microDetailOptions` to node materials carrying
    * world-space multi-octave noise modulation on albedo, roughness, and normals.
@@ -680,6 +908,9 @@ export function createWebGPUCompat(webgpu: WebGPUModule, tsl: TSLModule): WebGPU
       trySkyMaterial(src) ??
       tryHeroClouds(src) ??
       trySunShafts(src) ??
+      trySiteAtmosphere(src) ??
+      tryAtmosphereWildlife(src, isPoints) ??
+      trySliceMist(src) ??
       tryPlacesMist(src) ??
       tryHorizonRing(src) ??
       tryGroundSheen(src) ??

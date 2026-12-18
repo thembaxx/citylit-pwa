@@ -375,7 +375,7 @@ export function createSliceMistMaterial(
   tintHex = '#eef6fc',
   opacity = 0.52
 ): THREE.ShaderMaterial {
-  return new THREE.ShaderMaterial({
+  const mat = new THREE.ShaderMaterial({
     transparent: true,
     depthWrite: false,
     side: THREE.DoubleSide,
@@ -474,6 +474,8 @@ void main() {
   #include <colorspace_fragment>
 }`,
   });
+  mat.userData.citylitCompat = 'sliceMist';
+  return mat;
 }
 
 let orlandoMuralTexCache: THREE.CanvasTexture | null = null;

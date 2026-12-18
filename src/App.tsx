@@ -10,14 +10,7 @@ import {
   useSyncExternalStore,
 } from 'react';
 import { AnimatePresence, LayoutGroup, m } from 'motion/react';
-import {
-  COMPACT_BREAKPOINT_PX,
-  DURATION,
-  EASE_SMOOTH_OUT,
-  SPRING,
-  toastVariants,
-  Z,
-} from './lib/motion';
+import { COMPACT_BREAKPOINT_PX, DURATION, EASE_SMOOTH_OUT, toastVariants, Z } from './lib/motion';
 import { adjacentRouteStop } from './lib/routeNavigation';
 import { retryImport } from './lib/retryImport';
 import { referenceDisplayFactor } from './lib/scale';
@@ -56,6 +49,9 @@ import { SettingsModal } from './components/SettingsModal';
 import { TopBar } from './components/TopBar';
 import { MyCitylitSheet, type MyCitylitTab } from './components/MyCitylitSheet';
 import { WeatherWidget } from './components/WeatherWidget';
+import { ZenHudDrawer } from './components/ZenHudDrawer';
+import { CinematicStampOverlays } from './components/CinematicStampOverlays';
+import { launchConfettiBurst } from './lib/confetti';
 import { LANDMARKS, PROVINCES, slugifyLandmark } from './data/landmarks';
 import {
   DEFAULT_PROP_SCALES,
@@ -81,6 +77,7 @@ import {
   SAVED_PLACES_KEY,
   VISIT_DATES_KEY,
   VISIT_DETAILS_KEY,
+  ZEN_STORAGE_KEY,
   readSettings,
   readStoredCollections,
   readStoredEggs,
@@ -90,6 +87,7 @@ import {
   readStoredSet,
   readStoredVisitDates,
   readStoredVisitDetails,
+  readStoredZenMode,
 } from './services/appStorage';
 import { deleteJournalPhoto, saveJournalPhoto } from './services/journalPhotoService';
 import { getWeatherMoment } from './data/weatherMoments';
@@ -106,6 +104,7 @@ import {
 import { useFieldGuideFeatures } from './hooks/useFieldGuideFeatures';
 import { useOnlineStatus, usePWARegistration } from './hooks/usePWAInstall';
 import { useChromeCallbacks } from './hooks/useChromeCallbacks';
+import { useCitylitBackup } from './hooks/useCitylitBackup';
 import { formatCoordinates, loadOsmPlace, type LatLon } from './services/osmService';
 import type { CitylitEngine } from './three/CitylitEngine';
 import { loadCachedThumbnails, saveCachedThumbnails } from './three/thumbnailCache';
@@ -284,6 +283,8 @@ export function App() {
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [globeOpen, setGlobeOpen] = useState(INITIAL_GLOBE.open);
   const [placesOpen, setPlacesOpen] = useState(false);
+  const [placesTourActive, setPlacesTourActive] = useState(false);
+  const [zenMode, setZenMode] = useState(readStoredZenMode);
   const [selectedPlace, setSelectedPlace] = useState<PlacesSelectionInfo | null>(null);
   const [exploring, setExploring] = useState(false);
   const [activeProvince, setActiveProvince] = useState(INITIAL_GLOBE.province);
@@ -497,9 +498,11 @@ export function App() {
     setFlythroughRouteId,
     flythroughState,
     sightedWildlifeIds,
+    setSightedWildlifeIds,
     wildlifeCard,
     setWildlifeCard,
     passportStatuses,
+    setPassportStatuses,
     handleWildlifeTap,
     handleSetPassportStatus,
     handleApplyAtmosphereMood,
@@ -561,48 +564,7 @@ export function App() {
   }, []);
 
   const launchConfetti = useCallback(() => {
-    if (reducedMotion) return;
-    const canvas = confettiCanvasRef.current;
-    if (!canvas) return;
-    canvas.width = window.innerWidth;
-    canvas.height = window.innerHeight;
-    const ctx = canvas.getContext('2d');
-    if (!ctx) return;
-
-    const palette = ['#e8b04a', '#7dffb0', '#ff6b81', '#5ec8ff', '#fff'];
-    const particles = Array.from({ length: 60 }, () => ({
-      x: canvas.width / 2 + (Math.random() - 0.5) * 140,
-      y: canvas.height * 0.42,
-      vx: (Math.random() - 0.5) * 10,
-      vy: -Math.random() * 11 - 3,
-      sz: 4 + Math.random() * 5,
-      col: palette[Math.floor(Math.random() * palette.length)],
-      rot: Math.random() * 6,
-      vr: (Math.random() - 0.5) * 0.25,
-    }));
-
-    let frame = 0;
-    const step = () => {
-      ctx.clearRect(0, 0, canvas.width, canvas.height);
-      let alive = false;
-      particles.forEach((p) => {
-        p.vy += 0.34;
-        p.x += p.vx;
-        p.y += p.vy;
-        p.rot += p.vr;
-        if (p.y < canvas.height + 20) alive = true;
-        ctx.save();
-        ctx.translate(p.x, p.y);
-        ctx.rotate(p.rot);
-        ctx.fillStyle = p.col;
-        ctx.fillRect(-p.sz / 2, -p.sz / 2, p.sz, p.sz * 0.6);
-        ctx.restore();
-      });
-      frame++;
-      if (alive && frame < 130) requestAnimationFrame(step);
-      else ctx.clearRect(0, 0, canvas.width, canvas.height);
-    };
-    requestAnimationFrame(step);
+    launchConfettiBurst(confettiCanvasRef.current, reducedMotion);
   }, [reducedMotion]);
 
   const selectLandmark = useCallback(
@@ -715,11 +677,18 @@ export function App() {
           onOpenLandmarkFromPlaces: (pickedIndex) => {
             instance.closePlaces();
             setPlacesOpen(false);
+            setPlacesTourActive(false);
             selectLandmark(pickedIndex, { cinematic: true });
           },
         });
         engine = instance;
         engineRef.current = instance;
+        instance.places.setOnTourStateChange(({ highlightIndex, active }) => {
+          setPlacesTourActive(active);
+          setSelectedPlace((prev) =>
+            prev ? { ...prev, highlightIndex: highlightIndex ?? undefined } : prev
+          );
+        });
         // Clipping planes are not forwarded by the WebGPU scene renderer.
         setCutawaySupported(instance.rendererBackend !== 'webgpu');
         instance.setPaused(document.hidden || galleryOpenRef.current);
@@ -901,6 +870,14 @@ export function App() {
       // Ignore storage failures.
     }
   }, [favorites]);
+
+  useEffect(() => {
+    try {
+      window.localStorage.setItem(ZEN_STORAGE_KEY, zenMode ? '1' : '0');
+    } catch {
+      // Ignore storage failures.
+    }
+  }, [zenMode]);
 
   // Update weather & Three.js sky whenever index/month/timeHour changes
   useEffect(() => {
@@ -1194,32 +1171,25 @@ export function App() {
         return;
       }
     }
+    const modalFree = !(
+      globeOpen ||
+      placesOpen ||
+      settingsOpen ||
+      passportOpen ||
+      searchOpen ||
+      postcardOpen ||
+      infoOpen
+    );
     if (e.key === 'ArrowRight' || e.key === ']') selectLandmark(index + 1);
     else if (e.key === 'ArrowLeft' || e.key === '[') selectLandmark(index - 1);
     else if (e.key === ' ') {
-      if (
-        !globeOpen &&
-        !placesOpen &&
-        !settingsOpen &&
-        !passportOpen &&
-        !searchOpen &&
-        !postcardOpen &&
-        !infoOpen
-      ) {
+      if (modalFree) {
         e.preventDefault();
         ambientAudio.playUi('toggle');
         setTourActive((v) => !v);
       }
     } else if (e.key === 'p' || e.key === 'P') {
-      if (
-        !globeOpen &&
-        !placesOpen &&
-        !settingsOpen &&
-        !passportOpen &&
-        !searchOpen &&
-        !postcardOpen &&
-        !infoOpen
-      ) {
+      if (modalFree) {
         e.preventDefault();
         const stepped = engineRef.current?.stepInteractivePin(e.shiftKey ? -1 : 1);
         if (stepped?.kind === 'note' && stepped.noteId) {
@@ -1229,30 +1199,22 @@ export function App() {
         }
       }
     } else if (e.key === 'r' || e.key === 'R' || e.key === '0') {
-      if (
-        !globeOpen &&
-        !placesOpen &&
-        !settingsOpen &&
-        !passportOpen &&
-        !searchOpen &&
-        !postcardOpen
-      ) {
+      if (modalFree || infoOpen) {
         engineRef.current?.frameCurrentLandmark();
       }
     } else if (e.key === 's' || e.key === 'S') {
-      if (
-        !globeOpen &&
-        !placesOpen &&
-        !settingsOpen &&
-        !passportOpen &&
-        !searchOpen &&
-        !postcardOpen &&
-        !infoOpen &&
-        !rulerOpen
-      ) {
+      if (modalFree && !rulerOpen) {
         e.preventDefault();
         ambientAudio.playUi('toggle');
         setSettings((prev) => ({ ...prev, scaleMode: !prev.scaleMode }));
+      }
+    } else if (e.key === 'z' || e.key === 'Z') {
+      if (modalFree && !rulerOpen && !myCitylitOpen && !fullscreen) {
+        e.preventDefault();
+        ambientAudio.playUi('toggle');
+        setWeatherExpanded(false);
+        setTodOpen(false);
+        setZenMode((prev) => !prev);
       }
     } else if (e.key === '/') {
       e.preventDefault();
@@ -1664,6 +1626,7 @@ export function App() {
     if (engineRef.current.places.isOpen) engineRef.current.closePlaces();
     if (engineRef.current.globe.isOpen) engineRef.current.closeGlobe();
     setPlacesOpen(false);
+    setPlacesTourActive(false);
     setGlobeOpen(false);
     setSelectedPlace(null);
     setUrlForLandmark(slugifyLandmark(LANDMARKS[index].k), activeRouteIdRef.current);
@@ -1678,14 +1641,17 @@ export function App() {
       if (engineRef.current.places.isOpen) engineRef.current.closePlaces();
       engineRef.current.closeGlobe();
       setPlacesOpen(false);
+      setPlacesTourActive(false);
       setGlobeOpen(false);
     } else {
       ambientAudio.playUi('open');
       setSearchOpen(false);
       setInfoOpen(false);
       setWeatherExpanded(false);
+      setTodOpen(false);
       if (engineRef.current.places.isOpen) engineRef.current.closePlaces();
       setPlacesOpen(false);
+      setPlacesTourActive(false);
       engineRef.current.openGlobe(visited);
       if (activeProvince !== 'All') {
         engineRef.current.globe.flyToProvince(activeProvince);
@@ -1702,6 +1668,7 @@ export function App() {
     setWeatherExpanded(false);
     setTodOpen(false);
     setGlobeOpen(false);
+    setPlacesTourActive(false);
     const info = engineRef.current.openPlaces(visited, activeProvince, index);
     setSelectedPlace(info);
     setPlacesOpen(true);
@@ -1887,16 +1854,38 @@ export function App() {
     ambientAudio.playUi('close');
     engineRef.current.closePlaces();
     setPlacesOpen(false);
+    setPlacesTourActive(false);
     setSelectedPlace(null);
     setActiveExplorerCoords(null);
     setUrlForLandmark(slugifyLandmark(LANDMARKS[index].k), activeRouteIdRef.current);
   }, [index]);
 
-  const { topBarCallbacks, cardCallbacks } = useChromeCallbacks({
+  const handleBackupRestored = useCitylitBackup({
+    displayIndex,
+    engineRef,
+    setVisited,
+    setFavorites,
+    setFoundEggs,
+    setNotesByLandmark,
+    setSavedPlaces,
+    setItinerary,
+    setCollections,
+    setVisitedAt,
+    setVisitDetails,
+    setSightedWildlifeIds,
+    setPassportStatuses,
+    setSettings,
+    setZenMode,
+    showToast,
+  });
+
+  const { topBarCallbacks, cardCallbacks, placesCallbacks, onToggleZen } = useChromeCallbacks({
     displayIndex,
     engineRef,
     setSettings,
+    setZenMode,
     setTodOpen,
+    setWeatherExpanded,
     setInstantOpen,
     setSearchOpen,
     setMyCitylitTab,
@@ -1908,6 +1897,8 @@ export function App() {
     setPendingDropPos,
     setInfoOpen,
     setGalleryOpen,
+    setSelectedPlace,
+    setPlacesTourActive,
     showToast,
     selectLandmark,
     toggleFavorite,
@@ -1966,6 +1957,7 @@ export function App() {
           globeOpen={globeOpen || placesOpen}
           theme={effectiveTheme}
           scaleMode={settings.scaleMode ?? false}
+          zenMode={zenMode}
           reducedMotion={reducedMotion}
           onToggleSound={handleToggleSound}
           onToggleFullscreen={handleToggleFullscreen}
@@ -1977,6 +1969,7 @@ export function App() {
           !globeOpen &&
           !placesOpen &&
           !fullscreen &&
+          !zenMode &&
           scaleFact?.magnitudeM && (
             <div
               style={{ zIndex: Z.modeHud }}
@@ -2052,7 +2045,7 @@ export function App() {
           forecast={forecast}
           activeTimeHour={timeHour}
           timeLapseActive={timeLapseActive}
-          visible={!fullscreen}
+          visible={!fullscreen && !zenMode}
           globeOpen={globeOpen || placesOpen}
           reducedMotion={reducedMotion}
           skyEvent={skyEvent}
@@ -2074,7 +2067,14 @@ export function App() {
             setCalendarDay(today.getDate());
           }}
           onToggleExpand={() => {
-            setWeatherExpanded((v) => !v);
+            setWeatherExpanded((v) => {
+              const next = !v;
+              if (next) {
+                setTodOpen(false);
+                setInfoOpen(false);
+              }
+              return next;
+            });
             window.requestAnimationFrame(() => engineRef.current?.refreshFraming());
           }}
           onSelectTimePreset={(h) => {
@@ -2102,7 +2102,7 @@ export function App() {
         <Compass
           getEngine={() => engineRef.current}
           landmarkIndex={index}
-          visible={!fullscreen || !idleInFullscreen}
+          visible={(!fullscreen || !idleInFullscreen) && !zenMode}
           directionActive={showDirection}
           reducedMotion={reducedMotion}
         />
@@ -2132,26 +2132,48 @@ export function App() {
           activeNoteId={
             activeNoteCallout?.landmarkIndex === displayIndex ? activeNoteCallout.noteId : null
           }
-          visible={!fullscreen && !globeOpen && !placesOpen}
+          visible={!fullscreen && !globeOpen && !placesOpen && !zenMode}
           reducedMotion={reducedMotion}
           onOpenGlobe={toggleGlobe}
           weather={weatherState}
           {...cardCallbacks}
         />
 
+        {/* Zen Canvas Mode Capsule */}
+        <ZenHudDrawer
+          open={zenMode && !fullscreen && !globeOpen && !placesOpen}
+          landmarkIndex={displayIndex}
+          isFavorite={favorites.has(displayIndex)}
+          reducedMotion={reducedMotion}
+          onPrev={cardCallbacks.onPrev}
+          onNext={cardCallbacks.onNext}
+          onToggleFavorite={cardCallbacks.onToggleFavorite}
+          onOpenPlaces={openPlaces}
+          onOpenGlobe={toggleGlobe}
+          onOpenSearch={topBarCallbacks.onOpenSearch}
+          onToggleTod={topBarCallbacks.onToggleTod}
+          onOpenMyCitylit={topBarCallbacks.onOpenMyCitylit}
+          onOpenSettings={() => setSettingsOpen(true)}
+          onExitZen={onToggleZen}
+        />
+
         {/* Desktop Orbit Hint */}
-        {!fullscreen && !globeOpen && !placesOpen && hintVisible && (
+        {!fullscreen && !globeOpen && !placesOpen && !zenMode && hintVisible && (
           <div
             className={`hidden md:block fixed right-[calc(1rem+env(safe-area-inset-right,0px))] bottom-[calc(18px+env(safe-area-inset-bottom,0px))] text-[12px] pointer-events-none transition-colors duration-[250ms] ease-out ${
               effectiveTheme === 'dark' ? 'text-[#a9a69e]' : 'text-[#1c2330]/75'
             }`}
           >
-            Drag to orbit · Scroll to zoom · Space tour · R reframe · Tap pins
+            Drag to orbit · Scroll to zoom · Space tour · R reframe · Z zen · Tap pins
           </div>
         )}
 
         {/* Minimalist Ambient Audio Frequency Bar (visible only when sound is ON) */}
-        <AudioVisualizerBar active={soundOn} theme={effectiveTheme} reducedMotion={reducedMotion} />
+        <AudioVisualizerBar
+          active={soundOn && !zenMode}
+          theme={effectiveTheme}
+          reducedMotion={reducedMotion}
+        />
 
         {/* Globe Overlay HUD */}
         <GlobeOverlay
@@ -2217,9 +2239,11 @@ export function App() {
           soundOn={soundOn}
           activeExplorerCoords={activeExplorerCoords}
           savedPlaces={savedPlaces}
+          placesTourActive={placesTourActive}
           reducedMotion={reducedMotion}
           onSelectProvince={(pv) => {
             setActiveProvince(pv);
+            setPlacesTourActive(false);
             if (!engineRef.current) return;
             engineRef.current.places.flyToProvince(pv);
             const nextInfo = engineRef.current.places.getSelectedInfo();
@@ -2228,6 +2252,7 @@ export function App() {
           }}
           onStepSlice={(dir) => {
             if (!engineRef.current) return;
+            setPlacesTourActive(false);
             const nextInfo = engineRef.current.places.stepSlice(dir, activeProvince);
             engineRef.current.focusPlaceSiteAudio(nextInfo.landmarkIndex);
             setSelectedPlace(nextInfo);
@@ -2235,20 +2260,20 @@ export function App() {
           onOpenLandmark={(pickedIndex) => {
             engineRef.current?.closePlaces();
             setPlacesOpen(false);
+            setPlacesTourActive(false);
             setSelectedPlace(null);
             setActiveExplorerCoords(null);
             selectLandmark(pickedIndex, { cinematic: true });
           }}
           onResetView={() => {
             setActiveProvince('All');
+            setPlacesTourActive(false);
             engineRef.current?.places.resetOverview();
           }}
           onSwitchToGlobe={toggleGlobe}
           onBackToLandmarks={backToLandmarks}
           onToggleSound={handleToggleSound}
-          onFocusHighlight={(highlightIndex) => {
-            engineRef.current?.places.focusHighlight(highlightIndex);
-          }}
+          {...placesCallbacks}
           onToggleSection={(active) => {
             engineRef.current?.places.setSectionView(active);
           }}
@@ -2321,92 +2346,14 @@ export function App() {
           )}
         </AnimatePresence>
 
-        {/* Cinematic Tour Letterbox & Title */}
-        <AnimatePresence>
-          {cineKey && (
-            <>
-              <m.div
-                key="cine-top"
-                initial={reducedMotion ? { opacity: 0 } : { opacity: 0, scaleY: 0 }}
-                animate={{ opacity: 1, scaleY: 1 }}
-                exit={reducedMotion ? { opacity: 0 } : { opacity: 0, scaleY: 0 }}
-                transition={{ duration: reducedMotion ? 0 : DURATION.fast, ease: EASE_SMOOTH_OUT }}
-                style={{ transformOrigin: 'top' }}
-                className="fixed inset-x-0 top-0 h-[6vh] bg-black z-30 pointer-events-none"
-              />
-              <m.div
-                key="cine-bottom"
-                initial={reducedMotion ? { opacity: 0 } : { opacity: 0, scaleY: 0 }}
-                animate={{ opacity: 1, scaleY: 1 }}
-                exit={reducedMotion ? { opacity: 0 } : { opacity: 0, scaleY: 0 }}
-                transition={{ duration: reducedMotion ? 0 : DURATION.fast, ease: EASE_SMOOTH_OUT }}
-                style={{ transformOrigin: 'bottom' }}
-                className="fixed inset-x-0 bottom-0 h-[6vh] bg-black z-30 pointer-events-none"
-              />
-              <m.div
-                key={cineKey}
-                initial={{ opacity: 0, y: 14, letterSpacing: '0.3em', filter: 'blur(4px)' }}
-                animate={{
-                  opacity: [0, 1, 1, 0],
-                  y: [14, 0, 0, -8],
-                  letterSpacing: ['0.3em', '0.04em', '0.04em', '0.04em'],
-                  filter: ['blur(4px)', 'blur(0px)', 'blur(0px)', 'blur(2px)'],
-                }}
-                transition={{
-                  duration: reducedMotion ? 0 : 2.2,
-                  times: [0, 0.25, 0.7, 1],
-                  ease: 'easeOut',
-                }}
-                className="fixed inset-x-0 top-[40%] text-center z-30 pointer-events-none"
-              >
-                <small className="block text-[#e8b04a] tracking-[0.2em] text-[12px] uppercase">
-                  {LANDMARKS[index].c}
-                </small>
-                <b className="block font-serif-display italic font-normal text-[clamp(30px,8vw,54px)] leading-tight text-[#f3efe6] drop-shadow-[0_2px_24px_#000]">
-                  {LANDMARKS[index].k}
-                </b>
-              </m.div>
-            </>
-          )}
-        </AnimatePresence>
-
-        {/* Passport Stamp Notification */}
-        <AnimatePresence>
-          {stampBanner && (
-            <m.div
-              key="stamp"
-              initial={{ opacity: 0 }}
-              animate={{ opacity: 1 }}
-              exit={{ opacity: 0, transition: { duration: 0.3, ease: EASE_SMOOTH_OUT } }}
-              className="fixed inset-0 z-50 grid place-items-center pointer-events-none"
-            >
-              <m.div
-                initial={
-                  reducedMotion
-                    ? { opacity: 0 }
-                    : { opacity: 0, scale: 2.6, rotate: -14, filter: 'blur(8px)' }
-                }
-                animate={
-                  reducedMotion
-                    ? { opacity: 1 }
-                    : { opacity: 1, scale: 1, rotate: -14, filter: 'blur(0px)' }
-                }
-                exit={
-                  reducedMotion ? { opacity: 0 } : { opacity: 0, scale: 0.9, filter: 'blur(4px)' }
-                }
-                transition={reducedMotion ? { duration: 0 } : { ...SPRING.pop }}
-                className="px-6 py-4 rounded-2xl border-2 border-[#e8b04a] bg-[#121319]/95 text-center shadow-2xl"
-              >
-                <div className="text-[11px] tracking-[0.22em] uppercase text-[#e8b04a]">
-                  Passport Stamped
-                </div>
-                <div className="font-serif-display italic text-[26px] text-[#f3efe6] mt-0.5">
-                  {stampBanner}
-                </div>
-              </m.div>
-            </m.div>
-          )}
-        </AnimatePresence>
+        {/* Cinematic Tour Letterbox & Passport Stamp */}
+        <CinematicStampOverlays
+          cineKey={cineKey}
+          landmarkName={LANDMARKS[index].k}
+          landmarkCity={LANDMARKS[index].c}
+          stampBanner={stampBanner}
+          reducedMotion={reducedMotion}
+        />
 
         {/* Confetti Canvas */}
         <canvas
@@ -2534,6 +2481,7 @@ export function App() {
             if (result.mode === 'purge-3d') setThumbnails({});
             if (result.removedItems > 0) showToast('Offline 3D & tile cache pruned');
           }}
+          onBackupRestored={handleBackupRestored}
           onClose={() => setSettingsOpen(false)}
         />
         <PostcardModal

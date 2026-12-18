@@ -2,6 +2,7 @@ import {
   CornersIn,
   CornersOut,
   BookOpenText,
+  EyeSlash,
   MagnifyingGlass,
   Ruler,
   SpeakerHigh,
@@ -23,8 +24,10 @@ interface TopBarProps {
   globeOpen: boolean;
   theme?: ThemeSetting;
   scaleMode?: boolean;
+  zenMode?: boolean;
   reducedMotion?: boolean;
   onToggleScale?: () => void;
+  onToggleZen?: () => void;
   onToggleSound: () => void;
   onToggleTod: () => void;
   onToggleFullscreen: () => void;
@@ -93,8 +96,10 @@ function TopBarHeader({
   todOpen,
   theme,
   scaleMode,
+  zenMode,
   reducedMotion,
   onToggleScale,
+  onToggleZen,
   onToggleSound,
   onToggleTod,
   onToggleFullscreen,
@@ -103,6 +108,7 @@ function TopBarHeader({
 }: Omit<TopBarProps, 'fullscreen' | 'idleInFullscreen' | 'globeOpen'> & {
   theme: ThemeSetting;
   scaleMode: boolean;
+  zenMode: boolean;
   reducedMotion: boolean;
 }) {
   const actions: Array<Omit<IconButtonProps, 'reducedMotion'>> = [
@@ -126,6 +132,17 @@ function TopBarHeader({
         ]
       : []),
     { label: 'Toggle fullscreen view', icon: CornersOut, onClick: onToggleFullscreen },
+    ...(onToggleZen
+      ? [
+          {
+            label: zenMode ? 'Exit Zen canvas mode' : 'Enter Zen canvas mode',
+            title: 'Zen canvas mode (Z)',
+            icon: EyeSlash,
+            active: zenMode,
+            onClick: onToggleZen,
+          },
+        ]
+      : []),
     ...(onOpenMyCitylit
       ? [
           {
@@ -190,15 +207,17 @@ export const TopBar = memo(function TopBar({
   globeOpen,
   theme = 'dark',
   scaleMode = false,
+  zenMode = false,
   reducedMotion = false,
   onToggleScale,
+  onToggleZen,
   onToggleSound,
   onToggleTod,
   onToggleFullscreen,
   onOpenSearch,
   onOpenMyCitylit,
 }: TopBarProps) {
-  if (globeOpen) return null;
+  if (globeOpen || (zenMode && !fullscreen)) return null;
   if (fullscreen) {
     return (
       <m.button
@@ -226,8 +245,10 @@ export const TopBar = memo(function TopBar({
       todOpen={todOpen}
       theme={theme}
       scaleMode={scaleMode}
+      zenMode={zenMode}
       reducedMotion={reducedMotion}
       onToggleScale={onToggleScale}
+      onToggleZen={onToggleZen}
       onToggleSound={onToggleSound}
       onToggleTod={onToggleTod}
       onToggleFullscreen={onToggleFullscreen}

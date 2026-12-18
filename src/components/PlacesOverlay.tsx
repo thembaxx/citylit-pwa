@@ -25,6 +25,7 @@ interface PlacesOverlayProps {
   soundOn: boolean;
   activeExplorerCoords?: { lat: number; lon: number } | null;
   savedPlaces?: readonly SavedCustomPlace[];
+  placesTourActive?: boolean;
   reducedMotion?: boolean;
   onSelectProvince: (province: string) => void;
   onStepSlice: (dir: 1 | -1) => void;
@@ -34,6 +35,8 @@ interface PlacesOverlayProps {
   onSwitchToGlobe: () => void;
   onToggleSound: () => void;
   onFocusHighlight: (index: number) => void;
+  onStepHighlight?: (dir: 1 | -1) => void;
+  onTogglePlacesTour?: () => void;
   onToggleSection: (active: boolean) => void;
   onSelectTimePreset: (hour: number) => void;
   onSelectWeatherMode: (mode: PlacesWeatherMode) => void;
@@ -65,6 +68,7 @@ export function PlacesOverlay({
   soundOn,
   activeExplorerCoords = null,
   savedPlaces = [],
+  placesTourActive = false,
   reducedMotion = false,
   onSelectProvince,
   onStepSlice,
@@ -74,6 +78,8 @@ export function PlacesOverlay({
   onSwitchToGlobe,
   onToggleSound,
   onFocusHighlight,
+  onStepHighlight,
+  onTogglePlacesTour,
   onToggleSection,
   onSelectTimePreset,
   onSelectWeatherMode,
@@ -162,8 +168,11 @@ export function PlacesOverlay({
         currentPosInFilter={currentPosInFilter}
         totalInFilter={matchingSpecs.length}
         sectionActive={sectionActive}
+        tourActive={placesTourActive}
         reducedMotion={reducedMotion}
         onFocusHighlight={onFocusHighlight}
+        onStepHighlight={onStepHighlight ?? (() => {})}
+        onToggleTour={onTogglePlacesTour ?? (() => {})}
         onStepSlice={onStepSlice}
         onToggleSection={() => {
           const next = !sectionActive;
