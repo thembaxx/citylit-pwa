@@ -160,11 +160,20 @@ export function buildDetailedHouse(
   ridge.position.y = h + h * 0.44;
   g.add(ridge);
 
-  // Subtle eaves cornice band separating roof overhang from limewash facade
+  // Subtle eaves cornice band separating roof overhang from limewash facade + gable bargeboard trim
   const eaveBand = new THREE.Mesh(kit.boxGeo, trimMat);
-  eaveBand.scale.set(w * 1.03, h * 0.06, d * 1.03);
+  eaveBand.scale.set(w * 1.04, h * 0.06, d * 1.04);
   eaveBand.position.y = h * 0.99;
   g.add(eaveBand);
+  for (const sx of [-1, 1]) {
+    for (const pitch of [-1, 1]) {
+      const barge = new THREE.Mesh(kit.boxGeo, trimMat);
+      barge.scale.set(0.012, 0.018, d * 0.62);
+      barge.position.set(sx * (w * 0.53), h + h * 0.26, pitch * (d * 0.27));
+      barge.rotation.x = pitch * 0.62;
+      g.add(barge);
+    }
+  }
 
   // Recessed multi-pane front & back windows with cross mullions & stone sills
   const winW = w * 0.2;
@@ -322,14 +331,19 @@ export function buildCapeDutchManor(
   const centerGable = new THREE.Mesh(gableGeo, wallMat);
   centerGable.position.set(0, 0.155, 0.08);
   centerGable.castShadow = true;
+  const coping = new THREE.Mesh(kit.boxGeo, trimMat);
+  coping.scale.set(0.048, 0.014, 0.03);
+  coping.position.set(0, 0.292, 0.08);
   const finial = new THREE.Mesh(kit.sphereGeo, trimMat);
-  finial.scale.setScalar(0.011);
-  finial.position.set(0, 0.303, 0.08);
+  finial.scale.setScalar(0.012);
+  finial.position.set(0, 0.305, 0.08);
   const backGable = centerGable.clone();
   backGable.position.set(0, 0.155, -0.08);
+  const backCoping = coping.clone();
+  backCoping.position.set(0, 0.292, -0.08);
   const backFinial = finial.clone();
-  backFinial.position.set(0, 0.303, -0.08);
-  g.add(centerGable, finial, backGable, backFinial);
+  backFinial.position.set(0, 0.305, -0.08);
+  g.add(centerGable, coping, finial, backGable, backCoping, backFinial);
 
   // Stepped entry terrace stairs + flanking stoep urns
   const steps = new THREE.Mesh(kit.boxGeo, trimMat);

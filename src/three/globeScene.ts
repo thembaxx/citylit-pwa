@@ -119,14 +119,19 @@ export function createGlobeScene(
   group.visible = false;
 
   const sunDirUniform = { value: new THREE.Vector3(0.55, 0.72, 0.42).normalize() };
+  const shelfCenterUniform = { value: latLonToVec3(-33.5, 22.8, 1).normalize() };
 
-  // Ocean sphere with sun-terminator shading, specular glint, and Fresnel limb.
+  // Ocean sphere with sun-terminator shading, Agulhas coastal shelf bathymetry sheen, specular glint, and Fresnel limb.
   const oceanMat = new THREE.ShaderMaterial({
-    uniforms: { uNight: { value: 0 }, uSunDir: sunDirUniform },
+    uniforms: {
+      uNight: { value: 0 },
+      uSunDir: sunDirUniform,
+      uShelfCenter: shelfCenterUniform,
+    },
     vertexShader:
       'varying vec3 N,V,W,WV;void main(){N=normalize(normalMatrix*normal);vec4 wp=modelMatrix*vec4(position,1.);W=normalize((modelMatrix*vec4(position,0.)).xyz);WV=normalize(cameraPosition-wp.xyz);vec4 p=modelViewMatrix*vec4(position,1.);V=normalize(-p.xyz);gl_Position=projectionMatrix*p;}',
     fragmentShader:
-      'uniform float uNight;uniform vec3 uSunDir;varying vec3 N,V,W,WV;void main(){vec3 nrm=normalize(N);vec3 viewV=normalize(V);vec3 wn=normalize(W);vec3 wv=normalize(WV);vec3 sd=normalize(uSunDir);float f=pow(1.-abs(dot(nrm,viewV)),2.2);float sunTerm=smoothstep(-.34,.68,dot(wn,sd));vec3 hVec=normalize(sd+wv);float spec=pow(max(dot(wn,hVec),0.),48.)*sunTerm*(1.-uNight*.78);vec3 nightCol=vec3(.024,.038,.064);vec3 dayCol=vec3(.048,.078,.122);vec3 col=mix(nightCol,dayCol,sunTerm*(1.-uNight*.55));col+=vec3(.026,.068,.125)*f*(.45+.55*sunTerm);col+=vec3(.55,.72,.92)*spec*.24;col*=1.-uNight*.36;gl_FragColor=vec4(col,1.);}',
+      'uniform float uNight;uniform vec3 uSunDir,uShelfCenter;varying vec3 N,V,W,WV;void main(){vec3 nrm=normalize(N);vec3 viewV=normalize(V);vec3 wn=normalize(W);vec3 wv=normalize(WV);vec3 sd=normalize(uSunDir);float f=pow(1.-abs(dot(nrm,viewV)),2.2);float sunTerm=smoothstep(-.34,.68,dot(wn,sd));vec3 hVec=normalize(sd+wv);float spec=pow(max(dot(wn,hVec),0.),48.)*sunTerm*(1.-uNight*.78);float shelf=smoothstep(.92,.992,dot(wn,normalize(uShelfCenter)));vec3 nightCol=vec3(.024,.038,.064);vec3 dayCol=vec3(.048,.078,.122);vec3 col=mix(nightCol,dayCol,sunTerm*(1.-uNight*.55));col+=vec3(.024,.105,.142)*shelf*(.4+.6*sunTerm);col+=vec3(.026,.068,.125)*f*(.45+.55*sunTerm);col+=vec3(.55,.72,.92)*spec*.24;col*=1.-uNight*.36;gl_FragColor=vec4(col,1.);}',
   });
   // Globe materials have custom uniforms, so webgpuCompat mirrors them in TSL.
   oceanMat.userData.citylitCompat = 'globeOcean';
@@ -139,6 +144,108 @@ export function createGlobeScene(
     oceanMat
   );
   group.add(sphere);
+
+  // Delicate drifting orbital cloud layer skimming just above ocean horizon
+  const cloudMat = new THREE.ShaderMaterial({
+    transparent: true,
+    depthWrite: false,
+    uniforms: {
+      uTime: { value: 0 },
+      uNight: { value: 0 },
+      uSunDir: sunDirUniform,
+      uTint: { value: new THREE.Color('#eef5fc') },
+    },
+    vertexShader: /* glsl */ `
+      varying vec3 vLocalDir, vWorldNormal;
+      void main() {
+        vLocalDir = normalize(position);
+        vWorldNormal = normalize((modelMatrix * vec4(position, 0.0)).xyz);
+        gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+      }
+    `,
+    fragmentShader: /* glsl */ `
+      uniform float uTime, uNight;
+      uniform vec3 uSunDir, uTint;
+      varying vec3 vLocalDir, vWorldNormal;
+      void main() {
+        vec3 p = normalize(vLocalDir);
+        float latBand = 1.0 - smoothstep(0.55, 0.96, abs(p.y));
+        float w1 = sin(p.x * 9.5 + uTime * 0.14 + sin(p.z * 7.0 - uTime * 0.09));
+        float w2 = cos(p.z * 11.0 - uTime * 0.11 + cos(p.y * 13.0 + p.x * 5.0));
+        float w3 = sin((p.x - p.z) * 16.0 + uTime * 0.08);
+        float cloud = smoothstep(0.18, 0.85, (w1 * 0.45 + w2 * 0.35 + w3 * 0.20) * 0.5 + 0.5) * latBand;
+        float sunTerm = smoothstep(-0.3, 0.65, dot(normalize(vWorldNormal), normalize(uSunDir)));
+        vec3 col = mix(uTint * vec3(0.42, 0.52, 0.72), uTint, sunTerm);
+        float alpha = cloud * 0.21 * (1.0 - uNight * 0.48) * (0.35 + 0.65 * sunTerm);
+        if (alpha < 0.008) discard;
+        gl_FragColor = vec4(col, alpha);
+      }
+    `,
+  });
+  cloudMat.userData.citylitCompat = 'globeClouds';
+  const orbitalClouds = new THREE.Mesh(
+    new THREE.SphereGeometry(
+      GLOBE_RADIUS * 1.012,
+      Math.max(24, Math.round(44 * detail)),
+      Math.max(16, Math.round(32 * detail))
+    ),
+    cloudMat
+  );
+  orbitalClouds.name = 'globe-orbital-clouds';
+  orbitalClouds.renderOrder = 1;
+  group.add(orbitalClouds);
+
+  // Nocturnal South African metro city-light glow clusters (fades in across dusk/night)
+  const metroCorridors: ReadonlyArray<readonly [number, number, number, number]> = [
+    [-26.2, 28.04, 1.0, 0.18], // Johannesburg
+    [-25.75, 28.19, 0.86, 0.14], // Pretoria
+    [-26.15, 28.24, 0.78, 0.14], // Ekurhuleni
+    [-26.68, 27.93, 0.58, 0.1], // Vereeniging
+    [-33.92, 18.42, 0.94, 0.16], // Cape Town
+    [-33.93, 18.86, 0.56, 0.1], // Stellenbosch
+    [-29.85, 31.02, 0.88, 0.15], // Durban / eThekwini
+    [-29.6, 30.38, 0.56, 0.1], // Pietermaritzburg
+    [-33.96, 25.6, 0.74, 0.12], // Gqeberha
+    [-29.12, 26.21, 0.66, 0.11], // Bloemfontein
+    [-33.02, 27.91, 0.62, 0.1], // East London
+    [-23.9, 29.45, 0.56, 0.1], // Polokwane
+    [-25.47, 30.97, 0.55, 0.1], // Mbombela
+    [-28.73, 24.75, 0.52, 0.09], // Kimberley
+    [-33.96, 22.46, 0.54, 0.09], // George
+  ];
+  const cityRand = mulberry32(0x417a9c);
+  const cityPositions: number[] = [];
+  const cityColors: number[] = [];
+  const cityCol = new THREE.Color();
+  for (const [lat, lon, strength, spread] of metroCorridors) {
+    const clusterCount = strength > 0.7 ? 5 : 3;
+    for (let c = 0; c < clusterCount; c++) {
+      const jitLat = lat + (c === 0 ? 0 : (cityRand() - 0.5) * spread * 2.2);
+      const jitLon = lon + (c === 0 ? 0 : (cityRand() - 0.5) * spread * 2.6);
+      const p = latLonToVec3(jitLat, jitLon, GLOBE_RADIUS + 0.023);
+      cityPositions.push(p.x, p.y, p.z);
+      const bri = strength * (c === 0 ? 1.0 : 0.48 + cityRand() * 0.36);
+      cityCol.setRGB(1.0 * bri, 0.78 * bri, 0.36 * bri);
+      cityColors.push(cityCol.r, cityCol.g, cityCol.b);
+    }
+  }
+  const cityLightsGeo = new THREE.BufferGeometry();
+  cityLightsGeo.setAttribute('position', new THREE.Float32BufferAttribute(cityPositions, 3));
+  cityLightsGeo.setAttribute('color', new THREE.Float32BufferAttribute(cityColors, 3));
+  const cityLightsMat = new THREE.PointsMaterial({
+    color: '#ffffff',
+    vertexColors: true,
+    size: 0.2,
+    map: getSoftTexture(),
+    transparent: true,
+    opacity: 0,
+    depthWrite: false,
+    blending: THREE.AdditiveBlending,
+  });
+  const cityLights = new THREE.Points(cityLightsGeo, cityLightsMat);
+  cityLights.name = 'globe-city-lights';
+  cityLights.renderOrder = 2;
+  group.add(cityLights);
 
   // Tighter glow atmosphere rim weighted toward the sunward crescent.
   const atmosphereMat = new THREE.ShaderMaterial({
@@ -1137,6 +1244,10 @@ export function createGlobeScene(
     const nightMix = THREE.MathUtils.clamp(nightWeight, 0, 1);
     atmosphereMat.uniforms.uNight.value = nightMix;
     oceanMat.uniforms.uNight.value = nightMix;
+    cloudMat.uniforms.uNight.value = nightMix;
+    cloudMat.uniforms.uTime.value = elapsed * motionScale;
+    orbitalClouds.rotation.y = elapsed * 0.012 * motionScale;
+    cityLightsMat.opacity = THREE.MathUtils.clamp(nightMix * 0.94 + duskBlend * 0.36, 0, 0.95);
 
     if (stormGroup.visible) {
       for (let i = 0; i < stormNodes.length; i++) {

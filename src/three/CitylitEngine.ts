@@ -182,6 +182,7 @@ import { CinematicCamera, type CinematicCameraDebugState } from './cinematic/Cin
 import { DioramaPhysicsController, type PhysicsStats } from './dioramaPhysicsSystem';
 import { CutawayController } from './engine/cutaway';
 import { createDissolveDustRig, type DissolveDustRig } from './engine/dissolveDust';
+import { computeTrailCameraFraming } from '../lib/eyeLevelCamera';
 import {
   collectNightEmissives,
   VehicleNightLightRig,
@@ -631,6 +632,7 @@ export class CitylitEngine {
   private targetEnd = new THREE.Vector3();
   private targetGoalActive = false;
   private hasCustomFocus = false;
+  private streetPresetActive = false;
   private readonly factFocusDir = new THREE.Vector3();
   private readonly groundPlane = new THREE.Plane(new THREE.Vector3(0, 1, 0), -0.35);
   private readonly cursorWorld = new THREE.Vector3();
@@ -4264,6 +4266,7 @@ export class CitylitEngine {
   applyCameraPreset(preset: CameraPreset): void {
     if (this.globe.isOpen || this.places.isOpen) return;
     this.lastInteractAt = this.elapsed;
+    this.streetPresetActive = preset === 'street';
     if (preset === 'cinematic') {
       if (this.isStudio()) {
         this.frameStudioLandmark();
@@ -4293,6 +4296,22 @@ export class CitylitEngine {
     } else if (preset === 'low') {
       this.camTargetPos.set(anchor.x + 10.6, Math.max(1.35, anchor.y + 0.4), anchor.z + 9.2);
       this.hasCustomFocus = false;
+    } else if (preset === 'street') {
+      const lm = LANDMARKS[this.activeIndex] ?? LANDMARKS[0];
+      const box = this.currentGroup ? this.computeDioramaBounds(this.currentGroup) : undefined;
+      const framing = computeTrailCameraFraming(
+        lm.k,
+        lm.biome,
+        {
+          x: this.baseTargetX,
+          y: 0,
+          z: 0,
+        },
+        box
+      );
+      this.camTargetPos.set(framing.position[0], framing.position[1], framing.position[2]);
+      this.targetEnd.set(framing.target[0], framing.target[1], framing.target[2]);
+      this.hasCustomFocus = true;
     } else {
       // 'detail' macro close-up
       this.camTargetPos.set(anchor.x + 5.8, anchor.y + 2.4, anchor.z + 6.4);
@@ -4302,7 +4321,7 @@ export class CitylitEngine {
     this.camGoal = this.camTargetPos;
     this.seedCameraSpring();
     this.targetGoalActive = true;
-    ambientAudio.setSpatialFocusBoost(preset === 'detail' ? 0.8 : 0);
+    ambientAudio.setSpatialFocusBoost(preset === 'detail' || preset === 'street' ? 0.72 : 0);
   }
 
   getCompassState(): CompassState {
@@ -4663,6 +4682,7 @@ export class CitylitEngine {
     this.seedCameraSpring();
     this.targetGoalActive = true;
     this.hasCustomFocus = false;
+    this.streetPresetActive = false;
     this.miniaturePass.setFocus(distance);
   }
 
@@ -4934,11 +4954,18 @@ export class CitylitEngine {
   private syncMiniatureDepth(camera: THREE.PerspectiveCamera, target: THREE.Vector3): void {
     const dist = camera.position.distanceTo(target);
     const wideFocus = this.places.isOpen || this.isStudio();
-    const aperture = wideFocus ? 0.7 : this.baseAperture + this.rackFocusBlend * 0.28;
+    const aperture = wideFocus
+      ? 0.7
+      : this.streetPresetActive
+        ? 0.42
+        : this.baseAperture + this.rackFocusBlend * 0.28;
     this.renderer.setPostFXFocus(dist);
     this.renderer.setPostFXAperture(aperture);
     if (wideFocus) {
       this.miniaturePass.setFocus(dist);
+    } else if (this.streetPresetActive) {
+      const trailRange = THREE.MathUtils.clamp(dist * 0.65, 2.2, 8.5);
+      this.miniaturePass.setFocus(dist, trailRange, aperture);
     } else {
       const baseRange = THREE.MathUtils.clamp(dist * 0.24, 0.8, 3.4);
       const macroRange = THREE.MathUtils.clamp(dist * 0.14, 0.55, 1.8);

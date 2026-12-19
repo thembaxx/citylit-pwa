@@ -283,3 +283,89 @@ test('createWebGPUCompat converts coastalBreaker and coastalSpray shaders to TSL
   compat.syncUniforms();
   compat.dispose();
 });
+
+test('createWebGPUCompat converts volumetricBeam, vesselWake, seabedCaustics, globeClouds, and globeOcean shaders', async () => {
+  const [webgpu, tsl] = await Promise.all([import('three/webgpu'), import('three/tsl')]);
+  const compat = createWebGPUCompat(webgpu, tsl);
+
+  const beamMat = new THREE.ShaderMaterial({
+    transparent: true,
+    depthWrite: false,
+    blending: THREE.AdditiveBlending,
+    uniforms: {
+      uTime: { value: 0 },
+      uColor: { value: new THREE.Color('#fff4b8') },
+      uOpacity: { value: 0.25 },
+      uSoftBottom: { value: 0.2 },
+      uSoftTop: { value: 0.16 },
+      uDust: { value: 0.24 },
+    },
+  });
+  beamMat.userData.citylitCompat = 'volumetricBeam';
+  const beamMesh = new THREE.Mesh(new THREE.ConeGeometry(0.4, 3, 12, 1, true), beamMat);
+
+  const wakeMat = new THREE.ShaderMaterial({
+    transparent: true,
+    depthWrite: false,
+    uniforms: {
+      uTime: { value: 0 },
+      uColor: { value: new THREE.Color('#e4f7ff') },
+      uOpacity: { value: 0.55 },
+    },
+  });
+  wakeMat.userData.citylitCompat = 'vesselWake';
+  const wakeMesh = new THREE.Mesh(new THREE.PlaneGeometry(1.4, 0.6), wakeMat);
+
+  const causticMat = new THREE.ShaderMaterial({
+    transparent: true,
+    depthWrite: false,
+    blending: THREE.AdditiveBlending,
+    uniforms: {
+      uTime: { value: 0 },
+      uColor: { value: new THREE.Color('#8be8ee') },
+      uOpacity: { value: 0.22 },
+    },
+  });
+  causticMat.userData.citylitCompat = 'seabedCaustics';
+  const causticMesh = new THREE.Mesh(new THREE.CircleGeometry(1.5, 24), causticMat);
+
+  const globeCloudMat = new THREE.ShaderMaterial({
+    transparent: true,
+    depthWrite: false,
+    uniforms: {
+      uTime: { value: 0 },
+      uNight: { value: 0 },
+      uSunDir: { value: new THREE.Vector3(0.5, 0.7, 0.4).normalize() },
+      uTint: { value: new THREE.Color('#eef5fc') },
+    },
+  });
+  globeCloudMat.userData.citylitCompat = 'globeClouds';
+  const globeCloudMesh = new THREE.Mesh(new THREE.SphereGeometry(5, 16, 12), globeCloudMat);
+
+  const oceanMat = new THREE.ShaderMaterial({
+    uniforms: {
+      uNight: { value: 0 },
+      uSunDir: { value: new THREE.Vector3(0.5, 0.7, 0.4).normalize() },
+      uShelfCenter: { value: new THREE.Vector3(-0.3, -0.55, 0.78).normalize() },
+    },
+  });
+  oceanMat.userData.citylitCompat = 'globeOcean';
+  const oceanMesh = new THREE.Mesh(new THREE.SphereGeometry(5, 16, 12), oceanMat);
+
+  const root = new THREE.Group();
+  root.add(beamMesh, wakeMesh, causticMesh, globeCloudMesh, oceanMesh);
+  compat.adaptScene(root);
+
+  for (const mesh of [beamMesh, wakeMesh, causticMesh, globeCloudMesh, oceanMesh]) {
+    assert.equal(mesh.material instanceof webgpu.MeshBasicNodeMaterial, true);
+    const nodeMat = mesh.material as unknown as InstanceType<typeof webgpu.MeshBasicNodeMaterial>;
+    assert.ok(nodeMat.colorNode);
+  }
+
+  beamMat.uniforms.uOpacity.value = 0.35;
+  wakeMat.uniforms.uTime.value = 3.2;
+  causticMat.uniforms.uTime.value = 2.1;
+  globeCloudMat.uniforms.uTime.value = 5.4;
+  compat.syncUniforms();
+  compat.dispose();
+});

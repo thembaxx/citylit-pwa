@@ -1,15 +1,25 @@
 import * as THREE from 'three';
 
+interface ExplodeEntry {
+  obj: THREE.Object3D;
+  basePos: THREE.Vector3;
+  dx: number;
+  dy: number;
+  dz: number;
+}
+
 /**
  * World-fixed cross-section reveal controller. Clips hero diorama materials
- * locally via a single reusable plane and displays a stylised sedimentary
- * section cap without mutating shared sky/marker/weather materials.
+ * locally via a single reusable plane, lifts optional `explodePart` roofs to
+ * expose interior halls/bowls, and displays a stylised sedimentary section cap
+ * without mutating shared sky/marker/weather materials.
  */
 export class CutawayController {
   readonly plane = new THREE.Plane(new THREE.Vector3(0, 0, -1), 1e4);
   readonly capMat: THREE.ShaderMaterial;
   readonly capMesh: THREE.Mesh;
   private readonly clippedMaterials = new Set<THREE.Material>();
+  private readonly explodeEntries: ExplodeEntry[] = [];
   private readonly sizeTmp = new THREE.Vector3();
   private readonly centerTmp = new THREE.Vector3();
   ready = false;
@@ -67,7 +77,16 @@ export class CutawayController {
     scene.add(this.capMesh);
   }
 
+  private resetExplodeEntries(): void {
+    for (let i = 0; i < this.explodeEntries.length; i++) {
+      const entry = this.explodeEntries[i];
+      entry.obj.position.copy(entry.basePos);
+    }
+    this.explodeEntries.length = 0;
+  }
+
   reset(): void {
+    this.resetExplodeEntries();
     this.ready = false;
     this.amount = 0;
     this.capMesh.visible = false;
@@ -91,6 +110,7 @@ export class CutawayController {
   }
 
   prepare(group: THREE.Group, heroBox: THREE.Box3): void {
+    this.resetExplodeEntries();
     this.ready = false;
     this.amount = 0;
     this.capMesh.visible = false;
@@ -112,6 +132,18 @@ export class CutawayController {
     this.capMesh.position.set(this.centerTmp.x, this.centerTmp.y, this.sectionZ);
 
     group.traverse((node) => {
+      const part = node.userData.explodePart as
+        | { dx?: number; dy?: number; dz?: number }
+        | undefined;
+      if (part) {
+        this.explodeEntries.push({
+          obj: node,
+          basePos: node.position.clone(),
+          dx: part.dx ?? 0,
+          dy: part.dy ?? 0,
+          dz: part.dz ?? 0,
+        });
+      }
       const anyNode = node as THREE.Object3D & {
         isMesh?: boolean;
         isPoints?: boolean;
@@ -143,6 +175,16 @@ export class CutawayController {
     this.capMesh.position.z = this.plane.constant;
     this.capMat.uniforms.uAmount.value = amount;
     this.capMesh.visible = amount > 0.01 && heroVisible;
+
+    const ease = amount * amount * (3 - 2 * amount);
+    for (let i = 0; i < this.explodeEntries.length; i++) {
+      const entry = this.explodeEntries[i];
+      entry.obj.position.set(
+        entry.basePos.x + entry.dx * ease,
+        entry.basePos.y + entry.dy * ease,
+        entry.basePos.z + entry.dz * ease
+      );
+    }
   }
 
   dispose(): void {

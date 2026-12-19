@@ -9,6 +9,7 @@ import {
   Crosshair,
   Drone,
   FilmStrip,
+  Footprints,
   MagnifyingGlass,
   type Icon,
 } from '@phosphor-icons/react';
@@ -131,6 +132,13 @@ export const CAMERA_PRESETS: ReadonlyArray<{
     icon: ArrowDown,
     emoji: '🔭',
     description: 'Ground-level detail and human scale',
+  },
+  {
+    id: 'street',
+    label: 'Trail',
+    icon: Footprints,
+    emoji: '🥾',
+    description: 'Human-scale eye-level path around the site',
   },
   {
     id: 'detail',

@@ -89,6 +89,11 @@ import {
   yellowwood,
   type InstanceTransform,
 } from './primitives';
+import {
+  addWaterfallPlungeMist,
+  createVesselWake,
+  createVolumetricBeamMaterial,
+} from '../landmarkEffects';
 import { prepareCanvasTexture } from '../shaders';
 import {
   awning,
@@ -183,6 +188,15 @@ export function augrabies(): THREE.Group {
   add(g, riverGeo, MWater('#747664', 0.09, 0.22, 1, { x: 0.65, z: 0.76, speed: 1.35 }), 0, 0.26, 0);
   const riverCurve = new THREE.CatmullRomCurve3(riverPts.map((p) => p.clone().setY(0.3)));
 
+  addWaterfallPlungeMist(g, {
+    x: 0.1,
+    y: 0.26,
+    z: -3.25,
+    bottomRadius: 0.85,
+    topRadius: 1.75,
+    height: 2.35,
+    opacity: 0.2,
+  });
   const ms = Array.from({ length: 9 }, (_, i) => {
     const o = add(
       g,
@@ -382,9 +396,11 @@ export function salt(): THREE.Group {
     }
   }
   instancedMeshes(en, C(0.028, 0.028, 0.016, 6), mir, hexT);
-  // Suspended steel tracker payload tripod above primary mirror
+  // Suspended steel tracker payload tripod above primary mirror (oscillates smoothly during sky tracking)
+  const trackerHead = new THREE.Group();
+  en.add(trackerHead);
   cableBatch(
-    en,
+    trackerHead,
     [
       [
         [0, 2.94, 1.16],
@@ -402,7 +418,10 @@ export function salt(): THREE.Group {
     0.018,
     M('#aeb8bd', 0.35, 0.72)
   );
-  add(en, CB(0.24, 0.12, 0.24, 0.02), alu, 0, 2.97, 1.16);
+  add(trackerHead, CB(0.24, 0.12, 0.24, 0.02), alu, 0, 2.97, 1.16);
+  // Subtle warm instrument status LEDs inside the tracker bay
+  add(trackerHead, new THREE.SphereGeometry(0.028, 8, 6), G('#6ee7ff', 1.25), -0.06, 2.94, 1.26);
+  add(trackerHead, new THREE.SphereGeometry(0.028, 8, 6), G('#ffaa4a', 1.35), 0.06, 2.94, 1.26);
   add(en, C(0.26, 0.26, 0.35, 12), M('#b23a2c', 0.45), 0, 3.88, 0);
   add(en, new THREE.SphereGeometry(0.075, 10, 8), G('#ff4a3a', 2.0), 0, 4.14, 0);
 
@@ -506,6 +525,8 @@ export function salt(): THREE.Group {
   ]);
   g.userData.tick = (t: number) => {
     en.rotation.y = t * 0.15;
+    trackerHead.position.y = Math.sin(t * 0.28) * 0.05;
+    trackerHead.rotation.x = Math.sin(t * 0.22) * 0.04;
   };
   return g;
 }
@@ -825,21 +846,22 @@ export function robben(): THREE.Group {
   add(g, new THREE.ConeGeometry(0.25, 0.26, 16), red, -2.2, 2.4, 0.4); // Iconic red cupola!
   const bm = new THREE.Group();
   bm.position.set(-2.2, 2.13, 0.4);
+  bm.userData.noShadow = true;
+  bm.userData.cannotReceiveAO = true;
+  bm.userData.noGroundHit = true;
+  bm.userData.noPhysicsObstacle = true;
   g.add(bm);
-  const bmat = new THREE.MeshBasicMaterial({
-    color: '#fff4b8',
-    transparent: true,
-    opacity: 0.18,
-    blending: THREE.AdditiveBlending,
-    depthWrite: false,
-    side: THREE.DoubleSide,
-  });
+  const bmat = createVolumetricBeamMaterial({ color: '#fff4b8', opacity: 0.24 });
   [0, Math.PI].forEach((a) => {
     const c = new THREE.Mesh(
-      new THREE.ConeGeometry(0.3, 3.6, 12, 1, true).rotateZ(Math.PI / 2).translate(1.8, 0, 0),
+      new THREE.ConeGeometry(0.3, 3.6, 16, 1, true).rotateZ(Math.PI / 2).translate(1.8, 0, 0),
       bmat
     );
     c.rotation.y = a;
+    c.userData.noShadow = true;
+    c.userData.cannotReceiveAO = true;
+    c.userData.noGroundHit = true;
+    c.userData.noPhysicsObstacle = true;
     bm.add(c);
   });
   const sweep = addLighthouseSweep(g, -2.2, 0.32, 0.4, 5.4, '#ffefb2');
@@ -986,6 +1008,8 @@ export function robben(): THREE.Group {
   if (robbenTallIm) markNoGroundHit(robbenTallIm);
 
   const bt = boat('#3d6fa8', 1.0);
+  const btWake = createVesselWake({ length: 1.32, width: 0.6, opacity: 0.52 });
+  bt.add(btWake.mesh);
   const bt2 = boat('#c8a24a', 0.7);
   g.add(bt, bt2);
   const surf = drift(
@@ -1009,9 +1033,17 @@ export function robben(): THREE.Group {
   g.userData.tick = (t: number) => {
     bm.rotation.y = t * 1.1;
     sweep.rotation.y = bm.rotation.y;
-    bt.position.set(5.7, 0.1 + Math.sin(t * 1.2) * 0.03, 2.3);
-    bt.rotation.y = -0.24 + Math.sin(t * 0.6) * 0.06;
-    bt2.position.set(4.6, 0.1 + Math.sin(t * 1.0 + 1) * 0.03, 3.2);
+    const btA = t * 0.24;
+    const btVx = -Math.sin(btA) * 0.45;
+    const btVz = Math.cos(btA) * 0.38;
+    bt.position.set(
+      5.45 + Math.cos(btA) * 0.45,
+      0.1 + Math.sin(t * 1.2) * 0.03,
+      2.55 + Math.sin(btA) * 0.38
+    );
+    bt.rotation.y = Math.atan2(-btVz, btVx);
+    btWake.tick(t);
+    bt2.position.set(4.6, 0.1 + Math.sin(t * 1.0 + 1) * 0.03, 3.45);
     bt2.rotation.y = -0.5 + Math.sin(t * 0.5) * 0.05;
     surf(t);
     bd(t);
@@ -1238,6 +1270,22 @@ export function chapman(): THREE.Group {
     ['#74805e', '#8a8260']
   );
   if (chapBushIm) markNoGroundHit(chapBushIm);
+  // Intertidal Table Mountain sandstone reef scree along ocean cliff base
+  const chapReef: InstanceTransform[] = [];
+  for (let i = 0; i < 16; i++) {
+    const a = -0.95 + (i / 15) * 1.9;
+    const rad = 4.35 + R(i * 11) * 0.45;
+    chapReef.push({
+      x: Math.sin(a) * rad,
+      y: 0.2,
+      z: -1.8 + Math.cos(a) * rad,
+      ry: R(i * 7) * 6.28,
+      sx: 0.34 + R(i + 2) * 0.3,
+      sy: 0.18 + R(i + 4) * 0.16,
+      sz: 0.3 + R(i + 6) * 0.24,
+    });
+  }
+  scatterRocks(g, chapReef, '#5f5b52', '#8e816b');
   const spray = drift(
     g,
     45,
@@ -1428,6 +1476,15 @@ export function gariep(): THREE.Group {
   rock(g, 1.6, 2.4, 3.1, -5.6, -1.2, '#8d7654', '#a0805f', 0.14);
   rock(g, 1.8, 2.6, 3.4, 5.6, -0.8, '#8d7654', '#a0805f', 0.14);
   for (let i = 0; i < 6; i++) tree(g, -3 + i * 1.2, 5.2 + R(i), 0.9, 2, 0.2);
+  addWaterfallPlungeMist(g, {
+    x: 0,
+    y: 0.24,
+    z: 0.65,
+    bottomRadius: 1.05,
+    topRadius: 2.1,
+    height: 1.75,
+    opacity: 0.17,
+  });
   const bd = birds(g, 3, 3.2, 6);
   const mist = drift(g, 110, '#dde4e2', 0.1, (i, t) => {
     const u = (t * 0.8 + R(i)) % 1;

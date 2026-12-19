@@ -128,16 +128,76 @@ export function createWebGPUCompat(webgpu: WebGPUModule, tsl: TSLModule): WebGPU
         : new THREE.Vector3(0.55, 0.72, 0.42).normalize();
     const sunDir = tsl.uniform(sunInit);
     if (sunUniform) addLink(src, sunUniform, sunDir);
+    const shelfUniform = src.uniforms.uShelfCenter;
+    const shelfInit =
+      shelfUniform?.value instanceof THREE.Vector3
+        ? shelfUniform.value.clone()
+        : new THREE.Vector3(-0.3, -0.55, 0.78).normalize();
+    const shelfCenter = tsl.uniform(shelfInit);
+    if (shelfUniform) addLink(src, shelfUniform, shelfCenter);
     const sunTerm = tsl.smoothstep(-0.34, 0.68, tsl.dot(tsl.normalWorld, tsl.normalize(sunDir)));
+    const shelf = tsl.smoothstep(0.92, 0.992, tsl.dot(tsl.normalWorld, tsl.normalize(shelfCenter)));
     const nightCol = tsl.vec3(0.024, 0.038, 0.064);
     const dayCol = tsl.vec3(0.048, 0.078, 0.122);
     const material = new webgpu.MeshBasicNodeMaterial();
     material.colorNode = tsl
       .mix(nightCol, dayCol, sunTerm.mul(tsl.float(1).sub(night.mul(0.55))))
+      .add(tsl.vec3(0.024, 0.105, 0.142).mul(shelf).mul(sunTerm.mul(0.6).add(0.4)))
       .add(tsl.vec3(0.026, 0.068, 0.125).mul(limb).mul(sunTerm.mul(0.55).add(0.45)))
       .mul(tsl.float(1).sub(night.mul(0.36)));
     material.side = src.side;
     material.depthWrite = src.depthWrite;
+    material.fog = false;
+    return material;
+  }
+
+  /** Drifting orbital cloud sphere skimming above the globe ocean (`citylitCompat === 'globeClouds'`). */
+  function tryGlobeClouds(src: THREE.ShaderMaterial): THREE.Material | null {
+    if (src.userData.citylitCompat !== 'globeClouds') return null;
+    const u = src.uniforms;
+    const time = uniformNumber(src, u.uTime, 0);
+    const night = uniformNumber(src, u.uNight, 0);
+    const tint = uniformColor(src, u.uTint, '#eef5fc');
+    const sunUniform = u.uSunDir;
+    const sunInit =
+      sunUniform?.value instanceof THREE.Vector3
+        ? sunUniform.value.clone()
+        : new THREE.Vector3(0.55, 0.72, 0.42).normalize();
+    const sunDir = tsl.uniform(sunInit);
+    if (sunUniform) addLink(src, sunUniform, sunDir);
+
+    const p = tsl.normalize(tsl.positionLocal);
+    const latBand = tsl.float(1).sub(tsl.smoothstep(0.55, 0.96, tsl.abs(p.y)));
+    const w1 = tsl.sin(
+      p.x
+        .mul(9.5)
+        .add(time.mul(0.14))
+        .add(tsl.sin(p.z.mul(7).sub(time.mul(0.09))))
+    );
+    const w2 = tsl.cos(
+      p.z
+        .mul(11)
+        .sub(time.mul(0.11))
+        .add(tsl.cos(p.y.mul(13).add(p.x.mul(5))))
+    );
+    const w3 = tsl.sin(p.x.sub(p.z).mul(16).add(time.mul(0.08)));
+    const cloud = tsl
+      .smoothstep(0.18, 0.85, w1.mul(0.45).add(w2.mul(0.35)).add(w3.mul(0.2)).mul(0.5).add(0.5))
+      .mul(latBand);
+    const sunTerm = tsl.smoothstep(-0.3, 0.65, tsl.dot(tsl.normalWorld, tsl.normalize(sunDir)));
+    const tintVec = tsl.vec3(tint.r, tint.g, tint.b);
+    const col = tsl.mix(tintVec.mul(tsl.vec3(0.42, 0.52, 0.72)), tintVec, sunTerm);
+    const alpha = cloud
+      .mul(0.21)
+      .mul(tsl.float(1).sub(night.mul(0.48)))
+      .mul(sunTerm.mul(0.65).add(0.35));
+
+    const material = new webgpu.MeshBasicNodeMaterial();
+    material.colorNode = col;
+    material.opacityNode = alpha;
+    material.transparent = true;
+    material.depthWrite = false;
+    material.side = src.side;
     material.fog = false;
     return material;
   }
@@ -1137,6 +1197,122 @@ export function createWebGPUCompat(webgpu: WebGPUModule, tsl: TSLModule): WebGPU
     return nodeMat;
   }
 
+  /**
+   * Soft volumetric light beams (`citylitCompat === 'volumetricBeam'`): lighthouse
+   * beams, Voortrekker oculus shaft, and waterfall plunge mist.
+   */
+  function tryVolumetricBeam(src: THREE.ShaderMaterial): THREE.Material | null {
+    if (src.userData.citylitCompat !== 'volumetricBeam') return null;
+    const u = src.uniforms;
+    const time = uniformNumber(src, u.uTime, 0);
+    const color = uniformColor(src, u.uColor, '#fff4b8');
+    const opacity = uniformNumber(src, u.uOpacity, 0.24);
+    const softBottom = uniformNumber(src, u.uSoftBottom, 0.22);
+    const softTop = uniformNumber(src, u.uSoftTop, 0.16);
+    const dust = uniformNumber(src, u.uDust, 0.24);
+
+    const vUv = tsl.uv();
+    const world = tsl.positionWorld;
+    const facing = tsl.pow(tsl.abs(tsl.dot(tsl.normalView, tsl.positionViewDirection)), 1.35);
+    const axial = tsl
+      .smoothstep(0, tsl.max(0.02, softBottom), vUv.y)
+      .mul(tsl.float(1).sub(tsl.smoothstep(tsl.float(1).sub(tsl.max(0.02, softTop)), 1, vUv.y)));
+    const mote = tsl
+      .sin(vUv.y.mul(16).sub(time.mul(0.95)).add(world.x.mul(2.3)))
+      .mul(tsl.cos(vUv.x.mul(12).add(time.mul(0.65))))
+      .mul(dust)
+      .add(0.88);
+    const alpha = tsl.clamp(facing.mul(axial).mul(mote).mul(opacity), 0, 0.85);
+
+    const material = new webgpu.MeshBasicNodeMaterial();
+    material.colorNode = color;
+    material.opacityNode = alpha;
+    material.transparent = true;
+    material.depthWrite = false;
+    material.blending = src.blending;
+    material.side = src.side;
+    material.toneMapped = src.toneMapped;
+    return material;
+  }
+
+  /**
+   * Animated Kelvin V-wake ribbon behind vessels (`citylitCompat === 'vesselWake'`).
+   */
+  function tryVesselWake(src: THREE.ShaderMaterial): THREE.Material | null {
+    if (src.userData.citylitCompat !== 'vesselWake') return null;
+    const u = src.uniforms;
+    const time = uniformNumber(src, u.uTime, 0);
+    const color = uniformColor(src, u.uColor, '#e4f7ff');
+    const opacity = uniformNumber(src, u.uOpacity, 0.58);
+
+    const vUv = tsl.uv();
+    const tail = tsl.float(1).sub(vUv.x);
+    const across = tsl.abs(vUv.y.sub(0.5)).mul(2);
+    const arm = tsl
+      .smoothstep(0.32, 0.72, across)
+      .mul(tsl.float(1).sub(tsl.smoothstep(0.82, 1, across)));
+    const wash = tsl
+      .float(1)
+      .sub(tsl.smoothstep(0, 0.55, across))
+      .mul(tsl.float(1).sub(tail))
+      .mul(0.45);
+    const ripple = tsl
+      .sin(tail.mul(26).sub(time.mul(3.8)).add(across.mul(3)))
+      .mul(0.45)
+      .add(0.55);
+    const lenEnv = tsl
+      .smoothstep(0.02, 0.16, tail)
+      .mul(tsl.float(1).sub(tsl.smoothstep(0.55, 1, tail)));
+    const alpha = tsl.clamp(arm.mul(ripple).add(wash).mul(lenEnv).mul(opacity), 0, 0.85);
+
+    const material = new webgpu.MeshBasicNodeMaterial();
+    material.colorNode = color;
+    material.opacityNode = alpha;
+    material.transparent = true;
+    material.depthWrite = false;
+    material.side = src.side;
+    material.toneMapped = src.toneMapped;
+    return material;
+  }
+
+  /**
+   * Underwater floor caustic web (`citylitCompat === 'seabedCaustics'`).
+   */
+  function trySeabedCaustics(src: THREE.ShaderMaterial): THREE.Material | null {
+    if (src.userData.citylitCompat !== 'seabedCaustics') return null;
+    const u = src.uniforms;
+    const time = uniformNumber(src, u.uTime, 0);
+    const color = uniformColor(src, u.uColor, '#8be8ee');
+    const opacity = uniformNumber(src, u.uOpacity, 0.22);
+
+    const p = tsl.uv().mul(2).sub(1);
+    const radial = tsl.float(1).sub(tsl.smoothstep(0.35, 1, p.length()));
+    const w1 = tsl.sin(
+      p.x
+        .mul(11)
+        .add(time.mul(1.4))
+        .add(tsl.sin(p.y.mul(8).sub(time.mul(1.1))))
+    );
+    const w2 = tsl.cos(
+      p.y
+        .mul(12)
+        .sub(time.mul(1.2))
+        .add(tsl.cos(p.x.mul(9).add(time.mul(0.9))))
+    );
+    const web = tsl.pow(tsl.clamp(w1.mul(w2).mul(0.5).add(0.5), 0, 1), 3);
+    const alpha = radial.mul(web).mul(opacity);
+
+    const material = new webgpu.MeshBasicNodeMaterial();
+    material.colorNode = color;
+    material.opacityNode = alpha;
+    material.transparent = true;
+    material.depthWrite = false;
+    material.blending = src.blending;
+    material.side = src.side;
+    material.toneMapped = src.toneMapped;
+    return material;
+  }
+
   function convert(material: THREE.Material, isPoints: boolean): THREE.Material {
     if (material.userData.citylitReviewOriginal) return material;
     const cached = converted.get(material);
@@ -1152,6 +1328,7 @@ export function createWebGPUCompat(webgpu: WebGPUModule, tsl: TSLModule): WebGPU
     const src = material as THREE.ShaderMaterial;
     const specialised =
       tryGlobeOcean(src) ??
+      tryGlobeClouds(src) ??
       tryGlobeAtmosphere(src) ??
       trySkyMaterial(src) ??
       tryMoonDisc(src) ??
@@ -1166,6 +1343,9 @@ export function createWebGPUCompat(webgpu: WebGPUModule, tsl: TSLModule): WebGPU
       tryWeatherParticles(src, isPoints) ??
       tryCoastalBreaker(src) ??
       tryCoastalSpray(src, isPoints) ??
+      tryVolumetricBeam(src) ??
+      tryVesselWake(src) ??
+      trySeabedCaustics(src) ??
       tryWaterMaterial(src);
     if (specialised) return registerReplacement(material, specialised);
 

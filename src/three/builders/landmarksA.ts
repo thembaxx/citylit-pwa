@@ -55,6 +55,12 @@ import {
   type InstanceTransform,
 } from './primitives';
 import {
+  addWaterfallPlungeMist,
+  createUnderwaterMarineLife,
+  createVesselWake,
+  createVolumetricBeamMaterial,
+} from '../landmarkEffects';
+import {
   buildLoftedBody,
   buildSculptedBlade,
   hexToRgbNorm,
@@ -414,6 +420,13 @@ export function table(): THREE.Group {
   rock(g, 0.38, 0.82, 2.0, 1.65, 3.72, '#797a73', '#aaa394', 0.12, 0.35);
   rock(g, 0.4, 0.88, 2.05, -2.05, 3.55, '#797a73', '#aaa394', 0.12, 0.35);
 
+  // Bullwheel drive sheaves rotating inside upper & lower cableway stations
+  const bullwheelGeo = new THREE.TorusGeometry(0.16, 0.024, 8, 20).rotateX(Math.PI / 2);
+  const bullwheels = [
+    add(g, bullwheelGeo, gantrySteel, 1.2, 1.12, 6.26),
+    add(g, bullwheelGeo, gantrySteel, 1.2, 2.94, 3.48),
+  ];
+
   const cab = gondola('#32373d');
   const cab2 = gondola('#32373d');
   g.add(cab, cab2);
@@ -433,24 +446,33 @@ export function table(): THREE.Group {
   });
   const mistFlow = drift(
     g,
-    55,
+    68,
     '#e4eef8',
     0.16,
     (i, t) => {
       const u = (t * 0.22 + R(i * 5)) % 1;
-      return [-2.6 + R(i * 3) * 5.2, 2.78 - u * 0.72 + Math.sin(t + i) * 0.06, 3.2 + u * 1.15];
+      return [-2.8 + R(i * 3) * 5.6, 2.78 - u * 0.85 + Math.sin(t + i) * 0.07, 3.15 + u * 1.25];
     },
-    0.42
+    0.44
   );
 
   g.userData.tick = (t: number) => {
     cloudBanks.forEach((updateClouds) => updateClouds(t));
-    const u = (Math.sin(t * 0.35) + 1) / 2;
+    // Station-deceleration smoothstep easing along the twin catenary span
+    const raw = (Math.sin(t * 0.35) + 1) * 0.5;
+    const u = raw * raw * (3 - 2 * raw);
+    const vel = Math.cos(t * 0.35) * (6 * raw * (1 - raw));
     const sag1 = 0.14 * 4 * u * (1 - u);
     const sag2 = 0.14 * 4 * (1 - u) * u;
     cab.position.set(1, 1.08 + 1.84 * u - sag1, 6.4 - 3 * u);
     cab2.position.set(1.4, 1.08 + 1.84 * (1 - u) - sag2, 6.4 - 3 * (1 - u));
     cab.rotation.z = cab2.rotation.z = Math.sin(t * 1.7) * 0.06;
+    bullwheels.forEach((bw, idx) => {
+      bw.rotation.y = (idx === 0 ? 1 : -1) * (t * 0.85 + u * 2.4);
+    });
+    const sway = Math.abs(vel) * 0.015;
+    cab.rotation.x = Math.sin(t * 1.4) * sway;
+    cab2.rotation.x = -Math.sin(t * 1.4) * sway;
     gls.forEach((b, i) => {
       const a = t * 0.25 + i * 1.3;
       b.position.set(5 * Math.cos(a), 4.2 + Math.sin(t * 0.7 + i) * 0.3, 5 * Math.sin(a));
@@ -1098,9 +1120,11 @@ export function stadium(): THREE.Group {
     tree(g, 6.9 * Math.cos(a), 6.9 * Math.sin(a), 0.95 + R(i) * 0.25, i % 2 ? 3 : 1);
   }
   g.userData.tick = (t: number) => {
-    const x = -5.2 + 10.4 * (Math.sin(t * 0.25) * 0.5 + 0.5);
+    const raw = Math.sin(t * 0.25) * 0.5 + 0.5;
+    const su = raw * raw * (3 - 2 * raw);
+    const x = -5.2 + 10.4 * su;
     sk.position.set(x, yFn(x) - 0.1, 0);
-    sk.rotation.z = Math.cos(t * 0.25) * 0.12;
+    sk.rotation.z = Math.cos(t * 0.25) * 0.12 * (6 * raw * (1 - raw));
     gl.color.setHSL(0.54 + 0.03 * Math.sin(t * 0.55), 0.78, 0.72);
     gl.emissive.copy(gl.color);
   };
@@ -1331,6 +1355,7 @@ export function bridge(): THREE.Group {
       m.position.x =
         ((((t * (0.6 + i * 0.25) * (i % 2 ? -1 : 1) + (m.userData.x0 as number)) % 16) + 16) % 16) -
         8;
+      m.rotation.z = Math.sin(t * 4.5 + i * 2.1) * 0.015;
     });
     carLights.sync();
   };
@@ -1790,10 +1815,17 @@ export function voortrekker(): THREE.Group {
   }
   g.add(mergeByMaterial(frieze));
 
-  // Shallow stepped granite dome with a dark central oculus
-  add(g, C(1.8, 1.94, 0.78, 48), gr, 0, 5.34, 0);
+  // Interior Hall of Heroes floor + red granite Cenotaph plinth revealed by cutaway/explode peek
+  add(g, C(1.75, 1.75, 0.06, 32), MStone('#cfc6b2', 0.55), 0, 1.04, 0);
+  add(g, CB(0.62, 0.26, 0.34, 0.018), MStone('#7d2f28', 0.58), 0, 1.2, 0);
+  add(g, CB(0.76, 0.06, 0.46, 0.012), dk, 0, 1.08, 0);
+
+  // Shallow stepped granite dome with a dark central oculus (lifts during Cutaway Peek)
+  const roofCap = new THREE.Group();
+  roofCap.userData.explodePart = { dy: 2.15 };
+  add(roofCap, C(1.8, 1.94, 0.78, 48), gr, 0, 5.34, 0);
   const dome = add(
-    g,
+    roofCap,
     new THREE.SphereGeometry(1.8, 48, 16, 0, Math.PI * 2, 0, Math.PI / 2),
     dk,
     0,
@@ -1801,28 +1833,38 @@ export function voortrekker(): THREE.Group {
     0
   );
   dome.scale.y = 0.52;
-  add(g, new THREE.TorusGeometry(0.36, 0.08, 10, 32).rotateX(-Math.PI / 2), dk, 0, 6.66, 0);
-  add(g, new THREE.CircleGeometry(0.3, 32).rotateX(-Math.PI / 2), M('#17140f', 0.92), 0, 6.65, 0);
-  // Tapered additive light shaft from the oculus onto the Hall of Heroes.
-  // Entirely static (no tick), so reduced-motion needs no special case. Depth
-  // test is relaxed so the faint cone reads through the solid dome shell.
-  const oculusShaft = add(
-    g,
-    new THREE.ConeGeometry(0.44, 3, 12, 1, true),
-    new THREE.MeshBasicMaterial({
-      color: '#ffe6a8',
-      transparent: true,
-      opacity: 0.06,
-      blending: THREE.AdditiveBlending,
-      depthTest: false,
-      depthWrite: false,
-      side: THREE.DoubleSide,
-    }),
+  add(roofCap, new THREE.TorusGeometry(0.36, 0.08, 10, 32).rotateX(-Math.PI / 2), dk, 0, 6.66, 0);
+  add(
+    roofCap,
+    new THREE.CircleGeometry(0.3, 32).rotateX(-Math.PI / 2),
+    M('#17140f', 0.92),
     0,
-    5.16,
+    6.65,
     0
   );
+  g.add(roofCap);
+
+  // Tilted 16 December noon sunbeam shaft striking the Hall of Heroes Cenotaph
+  const oculusShaft = add(
+    g,
+    new THREE.ConeGeometry(0.54, 4.95, 16, 1, true),
+    createVolumetricBeamMaterial({
+      color: '#ffe5a3',
+      opacity: 0.28,
+      softBottom: 0.28,
+      softTop: 0.22,
+      dustStrength: 0.3,
+    }),
+    -0.08,
+    3.92,
+    0.05
+  );
+  oculusShaft.rotation.set(0.06, 0, 0.08);
   oculusShaft.renderOrder = 3;
+  oculusShaft.userData.noShadow = true;
+  oculusShaft.userData.cannotReceiveAO = true;
+  oculusShaft.userData.noGroundHit = true;
+  oculusShaft.userData.noPhysicsObstacle = true;
 
   // Anton van Wouw bronze mother-and-child pedestal & flanking children
   const statue = new THREE.Group();
@@ -2137,6 +2179,8 @@ export function capePoint(): THREE.Group {
     return ring;
   });
   const skiff = boat('#d8543c', 0.7);
+  const skiffWake = createVesselWake({ length: 1.35, width: 0.62, opacity: 0.54 });
+  skiff.add(skiffWake.mesh);
   g.add(skiff);
 
   // Coastal fynbos scrub on low islets — never trees on the headland.
@@ -2166,26 +2210,23 @@ export function capePoint(): THREE.Group {
     '#8a8260',
   ]);
 
-  // Active rotating beam belongs solely to the 1919 working Dias Point light!
-  const bmat = new THREE.MeshBasicMaterial({
-    color: '#fff4b8',
-    transparent: true,
-    opacity: 0.24,
-    blending: THREE.AdditiveBlending,
-    depthWrite: false,
-    side: THREE.DoubleSide,
-  });
+  // Active rotating volumetric beam belongs solely to the 1919 working Dias Point light!
+  const bmat = createVolumetricBeamMaterial({ color: '#fff4b8', opacity: 0.28 });
   const bmNew = new THREE.Group();
   bmNew.position.set(2.75, 3.14, -0.95);
+  bmNew.userData.noShadow = true;
+  bmNew.userData.cannotReceiveAO = true;
   bmNew.userData.noGroundHit = true;
   bmNew.userData.noPhysicsObstacle = true;
   g.add(bmNew);
   [0, Math.PI].forEach((a) => {
     const c = new THREE.Mesh(
-      new THREE.ConeGeometry(0.32, 4.2, 14, 1, true).rotateZ(Math.PI / 2).translate(2.1, 0, 0),
+      new THREE.ConeGeometry(0.32, 4.2, 16, 1, true).rotateZ(Math.PI / 2).translate(2.1, 0, 0),
       bmat
     );
     c.rotation.y = a;
+    c.userData.noShadow = true;
+    c.userData.cannotReceiveAO = true;
     c.userData.noGroundHit = true;
     c.userData.noPhysicsObstacle = true;
     bmNew.add(c);
@@ -2251,12 +2292,16 @@ export function capePoint(): THREE.Group {
       r.scale.setScalar(1 + k * 0.45);
       r.material.opacity = 0.5 * (1 - k);
     });
+    const skAng = t * 0.28;
+    const skVx = -Math.sin(skAng) * 0.42;
+    const skVz = Math.cos(skAng) * 0.34;
     skiff.position.set(
-      beachX + 1 + Math.sin(t * 0.4) * 0.25,
+      beachX + 1.05 + Math.cos(skAng) * 0.42,
       0.13,
-      beachZ + 0.9 + Math.cos(t * 0.3) * 0.2
+      beachZ + 0.85 + Math.sin(skAng) * 0.34
     );
-    skiff.rotation.y = -0.6 + Math.sin(t * 0.2) * 0.15;
+    skiff.rotation.y = Math.atan2(-skVz, skVx);
+    skiffWake.tick(t);
   };
   return g;
 }
@@ -2446,12 +2491,16 @@ export function soccer(): THREE.Group {
   }
   instancedMeshes(g, CB(0.08, 3.1, 0.14, 0.02), gl, ribT);
 
-  // Inner cantilevered translucent sand-toned PTFE membrane canopy over the 3-tier bowl
+  // Inner cantilevered translucent sand-toned PTFE membrane canopy & compression ring (lifts in Cutaway Peek)
+  const canopyGroup = new THREE.Group();
+  canopyGroup.userData.explodePart = { dy: 1.85 };
   add(
-    g,
+    canopyGroup,
     new THREE.LatheGeometry([new THREE.Vector2(2.65, 3.45), new THREE.Vector2(4.02, 3.82)], 64),
     MT('#cfc1a4', 0.72, 0.55, 0.05, true)
   );
+  add(canopyGroup, new THREE.TorusGeometry(4.15, 0.06, 8, 96).rotateX(Math.PI / 2), gl, 0, 3.9, 0);
+  g.add(canopyGroup);
   add(g, new THREE.CircleGeometry(3.48, 64).rotateX(-Math.PI / 2), M('#3b8646', 0.95), 0, 0.48, 0);
   add(g, B(11, 0.2, 11), MWet('#7f6043', 0.85, 0.16, 0.04, 'stone'), 0, 0.1, 0);
   [
@@ -2460,7 +2509,6 @@ export function soccer(): THREE.Group {
   ].forEach(([R0, y]) =>
     add(g, new THREE.TorusGeometry(R0, 0.06, 8, 112).rotateX(Math.PI / 2), gl, 0, y, 0)
   );
-  add(g, new THREE.TorusGeometry(4.15, 0.06, 8, 96).rotateX(Math.PI / 2), gl, 0, 3.9, 0);
 
   // Recessed "fire under the pot" warm amber calabash ember collar + courtyard podium ramps
   const fire = G('#be8655', 1.05);
@@ -2754,6 +2802,23 @@ export function rondavels(): THREE.Group {
     g.add(s);
     ms.push(s);
   }
+  // Canyon quartzite scree apron flanking riverbed banks
+  const gorgeScree: InstanceTransform[] = [];
+  for (let i = 0; i < 18; i++) {
+    const gz = -5.2 + (i / 17) * 10.4;
+    const gx = (i % 2 === 0 ? -1.4 : -2.65) + (R(i * 11) - 0.5) * 0.6;
+    gorgeScree.push({
+      x: gx,
+      y: Math.max(FLOOR + 0.06, hAt(gx, gz)),
+      z: gz,
+      ry: R(i * 7) * 6.28,
+      sx: 0.34 + R(i * 3) * 0.28,
+      sy: 0.18 + R(i * 5) * 0.16,
+      sz: 0.3 + R(i * 9) * 0.24,
+    });
+  }
+  scatterRocks(g, gorgeScree, '#7a5840', '#a9855e');
+
   for (let i = 0; i < 12; i++) {
     const tx = -2.2 + R(i) * 3.2;
     const tz = -5.4 + R(i + 30) * 10.8;
@@ -3277,6 +3342,30 @@ export function amphi(): THREE.Group {
   add(g, new THREE.TubeGeometry(lipCurve, 24, 0.11, 6), coldStream);
   add(g, C(0.82, 0.92, 0.06, 24), coldStream, wx, 0.23, wz + 0.32);
 
+  addWaterfallPlungeMist(g, {
+    x: wx,
+    y: 0.24,
+    z: wz + 0.35,
+    bottomRadius: 0.72,
+    topRadius: 1.55,
+    height: 2.1,
+    opacity: 0.18,
+  });
+  const amphiTalus: InstanceTransform[] = [];
+  for (let i = 0; i < 14; i++) {
+    const ang = -Math.PI + 0.35 + (i / 13) * 2.4;
+    const rad = 3.6 + (i % 3) * 0.45;
+    amphiTalus.push({
+      x: rad * Math.cos(ang),
+      y: 0.26,
+      z: -0.7 + rad * Math.sin(ang),
+      ry: R(i * 13) * 6.28,
+      sx: 0.42 + R(i + 2) * 0.32,
+      sy: 0.22 + R(i + 4) * 0.18,
+      sz: 0.36 + R(i + 6) * 0.28,
+    });
+  }
+  scatterRocks(g, amphiTalus, '#5a625b', '#8d8370');
   const ms = Array.from({ length: 10 }, (_, i) => {
     const o = add(
       g,
@@ -3387,9 +3476,11 @@ export function amphi(): THREE.Group {
     },
     0.55
   );
+  const eagles = birds(g, 4, 4.2, 6.8);
   g.userData.tick = (t: number) => {
     fall(t);
     riverFoam(t);
+    eagles(t);
     ms.forEach((o, i) => {
       o.position.x = (o.userData.x as number) + Math.sin(t * 0.4 + i) * 0.14;
     });
@@ -3601,6 +3692,24 @@ export function golden(): THREE.Group {
   add(g, new THREE.TubeGeometry(cv, 40, 0.22, 8), MWater('#648d88', 0.1, 0.2)).scale.y = 0.3;
   for (let i = 0; i < 4; i++) tree(g, -3 + i * 2.3, 4.6 + R(i), 0.9, 2, 0.2);
 
+  // Highland sandstone talus scree along Brandwag Buttress foot + soaring Bearded Vultures
+  const goldenScree: InstanceTransform[] = [];
+  for (let i = 0; i < 16; i++) {
+    const a = R(i * 17) * Math.PI;
+    const rad = 2.0 + R(i * 23) * 1.1;
+    goldenScree.push({
+      x: -2.5 + rad * Math.cos(a),
+      y: 0.25,
+      z: -2.55 + rad * Math.sin(a) * 0.72,
+      ry: R(i * 9) * 6.28,
+      sx: 0.36 + R(i + 1) * 0.34,
+      sy: 0.2 + R(i + 3) * 0.18,
+      sz: 0.32 + R(i + 5) * 0.3,
+    });
+  }
+  scatterRocks(g, goldenScree, '#8e544a', '#c7ab7d');
+  const eagles = birds(g, 4, 3.8, 5.2);
+
   const dd = drift(g, 45, '#ffd88a', 0.06, (i, t) => [
     Math.cos(i * 2.4 + t * 0.1) * (1 + R(i) * 5.5),
     0.6 + ((R(i + 3) * 4 + t * 0.2) % 3.5),
@@ -3608,6 +3717,7 @@ export function golden(): THREE.Group {
   ]);
   g.userData.tick = (t: number, dt = 0.016) => {
     dd(t);
+    eagles(t);
     rvCars.forEach((c, i) => {
       const dir = i % 2 ? -1 : 1;
       const raw = (((t * 0.045 * dir + i * 0.45) % 1) + 1) % 1;
@@ -3888,9 +3998,12 @@ export function ponte(): THREE.Group {
     innerBandT
   );
 
-  // Flat open sky-ring roof parapet looking down into the hollow rock core
+  // Sky-ring parapet + red PONTE crown + radial catwalk trusses lift cleanly on Cutaway Peek
+  const crownLift = new THREE.Group();
+  crownLift.userData.explodePart = { dy: 1.7 };
+  g.add(crownLift);
   const roofRing = add(
-    g,
+    crownLift,
     new THREE.RingGeometry(0.84, 1.64, 64).rotateX(-Math.PI / 2),
     M('#9c9281', 0.8),
     0,
@@ -3922,7 +4035,7 @@ export function ponte(): THREE.Group {
     roughness: 0.4,
     side: THREE.DoubleSide,
   });
-  add(g, C(1.56, 1.56, 0.48, 48, 1, true), crownMat, 0, baseY + towerH + 0.42, 0);
+  add(crownLift, C(1.56, 1.56, 0.48, 48, 1, true), crownMat, 0, baseY + towerH + 0.42, 0);
   // Radial sky-ring steel catwalk trusses spanning the open hollow core + crown lattice frame
   const trussSegs: Array<readonly [[number, number, number], [number, number, number]]> = [];
   for (let i = 0; i < 12; i++) {
@@ -3940,7 +4053,7 @@ export function ponte(): THREE.Group {
       [1.56 * ca, baseY + towerH + 0.02, 1.56 * sa],
     ]);
   }
-  cableBatch(g, trussSegs, 0.02, M('#b8bcc2', 0.4, 0.7));
+  cableBatch(crownLift, trussSegs, 0.02, M('#b8bcc2', 0.4, 0.7));
 
   // Rooftop obstruction beacons on the crown ring, blinking with the skyline.
   registerBeacons(
@@ -4417,11 +4530,59 @@ export function boulders(): THREE.Group {
   ]);
   grassTufts(g, duneGrassT, ['#7d8d5e', '#9ba373', '#66754d']);
 
+  // Underwater False Bay schooling reef fish + seabed caustics inside transparent cove cutaway
+  const marineLife = createUnderwaterMarineLife({
+    count: 16,
+    centerX: 4.35,
+    centerZ: 3.15,
+    radiusX: 1.05,
+    radiusZ: 1.15,
+    minY: -0.34,
+    maxY: 0.01,
+    color: '#8fd5df',
+    causticY: Math.min(-0.4, bouldersGroundHeight(4.35, 3.15) + 0.04),
+    causticRadius: 1.6,
+    causticColor: '#7fe5ef',
+    causticOpacity: 0.22,
+  });
+  g.add(marineLife.group);
+
+  // Two swimming penguins patrolling the sheltered shallow turquoise cove
+  const swimPenguins = (
+    [
+      [2.95, 1.65, 1.18, 0.55],
+      [3.42, 2.32, 1.12, -1.85],
+    ] as const
+  ).map(([sx, sz, sc, ry]) => {
+    const sw = penguin(g, sx, 0.035, sz, sc, ry);
+    delete sw.userData.groundAnchor;
+    markNoGroundHit(sw);
+    sw.userData.isCoastalMarineEffect = true;
+    sw.userData.tracksCoastalTide = true;
+    sw.userData.baseX = sx;
+    sw.userData.baseZ = sz;
+    return sw;
+  });
+
   const bd = birds(g, 3, 3, 5);
   g.userData.tick = (t: number, dt = 0.016) => {
     bd(t);
+    marineLife.tick(t);
     bouldersHeroes.forEach((pg, i) => {
       pg.userData.animate?.(t * 0.85 + i * 1.15, dt === 0);
+    });
+    swimPenguins.forEach((sw, i) => {
+      const a = t * 0.45 + i * Math.PI;
+      const rx = 0.34;
+      const rz = 0.26;
+      const bx = sw.userData.baseX as number;
+      const bz = sw.userData.baseZ as number;
+      sw.position.x = bx + Math.cos(a) * rx;
+      sw.position.z = bz + Math.sin(a) * rz;
+      sw.position.y = 0.025 + Math.sin(t * 2.1 + i * 1.7) * 0.018;
+      sw.rotation.y = Math.atan2(-Math.cos(a) * rz, Math.sin(a) * rx);
+      sw.rotation.x = Math.sin(t * 1.8 + i) * 0.08;
+      sw.userData.animate?.(t * 1.2 + i * 0.9, dt === 0);
     });
   };
   return g;
@@ -4502,21 +4663,22 @@ export function agulhas(): THREE.Group {
 
   const bm = new THREE.Group();
   bm.position.set(-0.4, 4.57, 0);
+  bm.userData.noShadow = true;
+  bm.userData.cannotReceiveAO = true;
+  bm.userData.noGroundHit = true;
+  bm.userData.noPhysicsObstacle = true;
   g.add(bm);
-  const bmat = new THREE.MeshBasicMaterial({
-    color: '#fff4b8',
-    transparent: true,
-    opacity: 0.22,
-    blending: THREE.AdditiveBlending,
-    depthWrite: false,
-    side: THREE.DoubleSide,
-  });
+  const bmat = createVolumetricBeamMaterial({ color: '#fff4b8', opacity: 0.26 });
   [0, Math.PI].forEach((a) => {
     const c = new THREE.Mesh(
       new THREE.ConeGeometry(0.4, 5, 16, 1, true).rotateZ(Math.PI / 2).translate(2.5, 0, 0),
       bmat
     );
     c.rotation.y = a;
+    c.userData.noShadow = true;
+    c.userData.cannotReceiveAO = true;
+    c.userData.noGroundHit = true;
+    c.userData.noPhysicsObstacle = true;
     bm.add(c);
   });
   const sweep = addLighthouseSweep(g, -0.4, 0.5, 0, 6.0, '#ffefb2');
@@ -4785,6 +4947,15 @@ export function bourke(): THREE.Group {
     const q = i * 0.9 + 0.6;
     tree(g, 6.4 * Math.cos(q), 6.4 * Math.sin(q), 0.82, i % 2 ? 1 : 2);
   }
+  addWaterfallPlungeMist(g, {
+    x: -1.5,
+    y: 0.65,
+    z: 0.8,
+    bottomRadius: 0.5,
+    topRadius: 1.15,
+    height: 1.45,
+    opacity: 0.16,
+  });
   const ms = drift(g, 45, '#e8eef2', 0.08, (i, t) => [
     Math.cos(i * 2.4 + t * 0.1) * (1 + R(i) * 4),
     1 + ((R(i + 3) * 2 + t * 0.15) % 1.6),
