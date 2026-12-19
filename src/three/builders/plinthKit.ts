@@ -464,6 +464,7 @@ function createHeroWaterTopMaterial(spec: PlinthSiteSpec): THREE.ShaderMaterial 
       uWind: WU.wind,
       uDY: WU.dy,
       uTide: w.tracksTide ? WU.coastalTide : { value: 0 },
+      uTideNorm: w.tracksTide ? WU.coastalTideNorm : { value: 0.5 },
       uMoonRad: WU.moonRadiance,
       uWake: WU.wake,
       uWakeStrength: WU.wakeStrength,
@@ -507,7 +508,7 @@ void main() {
 }`,
     fragmentShader: /* glsl */ `
 #include <clipping_planes_pars_fragment>
-uniform float uTime, uSun, uHor, uRain, uWind, uDY, uMoonRad;
+uniform float uTime, uSun, uHor, uRain, uWind, uDY, uMoonRad, uTideNorm;
 uniform float uFoamStrength, uTurbulence, uClarity, uCaustic, uGlint;
 uniform vec3 uSky, uShallow, uDeep, uWake;
 uniform float uWakeStrength;
@@ -589,16 +590,21 @@ void main() {
   float caustic = pow(c1 * c2, 2.6);
   col += mix(uShallow, vec3(0.86, 0.98, 0.96), 0.45) * caustic * 0.46 * (1.0 - deepT * 0.8) * (0.3 + 0.7 * uSun) * uCaustic;
 
-  // Shore-hugging curved breakers & pale intertidal foam
+  // Shore-hugging curved breakers & pale intertidal foam responding dynamically to tide level
   float shore = clamp(vShore, 0.0, 1.0);
-  float surfA = smoothstep(0.62, 0.92, fract(shore * 6.5 - uTime * 0.48 + hwNoise(q * 1.4) * 0.32)) * (1.0 - smoothstep(0.0, 0.52, shore));
-  float surfB = smoothstep(0.74, 0.96, fract(shore * 10.5 - uTime * 0.72 + 0.5 + hwNoise(q * 2.1 + 6.0) * 0.24)) * (1.0 - smoothstep(0.0, 0.32, shore));
-  float shoreLip = (1.0 - smoothstep(0.0, 0.14, shore)) * (0.68 + 0.32 * hwNoise(q * 5.5 + uTime * 0.5));
-  float lacyFoam = smoothstep(0.54, 0.78, h) * smoothstep(0.56, 0.85, hwFbm(q * 3.4 - vec2(uTime * 0.28, uTime * 0.22))) * 0.18;
+  float tideN = clamp(uTideNorm, 0.0, 1.0);
+  float breakerSpeed = mix(0.42, 0.64, tideN);
+  float shoreReachA = mix(0.40, 0.62, tideN);
+  float shoreReachB = mix(0.24, 0.40, tideN);
+  float tideFoamBoost = 0.72 + 0.56 * tideN + min(1.5, uWind) * 0.14;
+  float surfA = smoothstep(0.58, 0.90, fract(shore * 6.5 - uTime * breakerSpeed + hwNoise(q * 1.4) * 0.32)) * (1.0 - smoothstep(0.0, shoreReachA, shore));
+  float surfB = smoothstep(0.70, 0.95, fract(shore * 10.5 - uTime * (breakerSpeed * 1.48) + 0.5 + hwNoise(q * 2.1 + 6.0) * 0.24)) * (1.0 - smoothstep(0.0, shoreReachB, shore));
+  float shoreLip = (1.0 - smoothstep(0.0, mix(0.11, 0.19, tideN), shore)) * (0.68 + 0.32 * hwNoise(q * 5.5 + uTime * 0.5));
+  float lacyFoam = smoothstep(0.52, 0.78, h) * smoothstep(0.54, 0.85, hwFbm(q * 3.4 - vec2(uTime * 0.28, uTime * 0.22))) * (0.16 + 0.12 * tideN);
   float rainRip = uRain * smoothstep(0.72, 0.95, sin(q.x * 13.0 + uTime * 13.0) * cos(q.y * 12.0 - uTime * 11.0)) * 0.16;
   float wakeFoam = max(0.0, wakeWave) * 0.4;
 
-  float foam = clamp((surfA + surfB * 0.8 + shoreLip * 1.05 + lacyFoam + rainRip + wakeFoam) * uFoamStrength, 0.0, 1.0);
+  float foam = clamp((surfA + surfB * 0.85 + shoreLip * 1.08 + lacyFoam + rainRip + wakeFoam) * uFoamStrength * tideFoamBoost, 0.0, 1.0);
   foam = smoothstep(0.42, 0.76, foam);
   vec3 foamColor = mix(vec3(0.92, 0.96, 0.98), sunTint, 0.12) * mix(0.36, 0.96, uSun);
   col = mix(col, foamColor, foam);

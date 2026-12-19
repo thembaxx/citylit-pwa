@@ -603,6 +603,205 @@ export function createWebGPUCompat(webgpu: WebGPUModule, tsl: TSLModule): WebGPU
     return material;
   }
 
+  /**
+   * TSL parity for `coastalSurfEffects.ts` tide-responsive curved shoreline
+   * wave breakers (`citylitCompat === 'coastalBreaker'`).
+   */
+  function tryCoastalBreaker(src: THREE.ShaderMaterial): THREE.Material | null {
+    if (src.userData.citylitCompat !== 'coastalBreaker') return null;
+    const u = src.uniforms;
+    const time = uniformNumber(src, u.uTime, 0);
+    const tide = uniformNumber(src, u.uTide, 0);
+    const tideNorm = uniformNumber(src, u.uTideNorm, 0.5);
+    const tidalRange = uniformNumber(src, u.uTidalRange, 1);
+    const wind = uniformNumber(src, u.uWind, 1);
+    const sun = uniformNumber(src, u.uSun, 1);
+    const hor = uniformNumber(src, u.uHor, 0);
+    const moonRad = uniformNumber(src, u.uMoonRad, 0.75);
+    const rain = uniformNumber(src, u.uRain, 0);
+    const opacity = uniformNumber(src, u.uOpacity, 1);
+
+    const shoreDir = tsl.attribute('aShoreDir', 'vec2');
+    const seed = tsl.attribute('aBreakerSeed', 'vec3');
+    const vUv = tsl.uv();
+
+    const speed = tideNorm.mul(0.14).add(0.28).add(tsl.min(wind, 2).mul(0.05));
+    const cycle = tsl.fract(time.mul(speed).add(seed.x));
+    const tidePush = tideNorm
+      .sub(0.5)
+      .mul(0.26)
+      .mul(tsl.clamp(tidalRange, 0.75, 1.25));
+    const surge = cycle.sub(0.35).mul(0.34).mul(tideNorm.mul(0.56).add(0.72));
+    const crestShape = tsl.sin(vUv.y.mul(3.14159265));
+    const curlLift = crestShape
+      .mul(tsl.sin(cycle.mul(3.14159265)))
+      .mul(tideNorm.mul(0.036).add(0.022))
+      .mul(seed.z.mul(0.55).add(0.65));
+
+    const local = tsl.positionLocal;
+    const pos = tsl.vec3(
+      local.x.add(shoreDir.x.mul(tidePush.add(surge))),
+      local.y.add(tide).add(curlLift),
+      local.z.add(shoreDir.y.mul(tidePush.add(surge)))
+    );
+
+    const edgeU = tsl
+      .smoothstep(0, 0.24, vUv.x)
+      .mul(tsl.float(1).sub(tsl.smoothstep(0.76, 1, vUv.x)));
+    const edgeV = tsl
+      .smoothstep(0.04, 0.38, vUv.y)
+      .mul(tsl.float(1).sub(tsl.smoothstep(0.84, 1, vUv.y)));
+    const lifeEnv = tsl
+      .smoothstep(0.04, 0.24, cycle)
+      .mul(tsl.float(1).sub(tsl.smoothstep(0.68, 1, cycle)));
+
+    const worldXZ = tsl.positionWorld.xz.mul(4.4);
+    const foamLace = tsl
+      .mx_fractal_noise_float(
+        tsl.vec3(worldXZ.x.add(time.mul(0.42)), worldXZ.y.sub(time.mul(0.34)), time.mul(0.08)),
+        3,
+        2.08,
+        0.5
+      )
+      .add(0.5);
+    const crestBand = tsl.smoothstep(0.46, 0.88, vUv.y).mul(
+      tsl.smoothstep(
+        0.32,
+        0.72,
+        foamLace.add(
+          tsl
+            .float(1)
+            .sub(tsl.abs(vUv.y.sub(0.74)))
+            .mul(0.25)
+        )
+      )
+    );
+    const wakeLace = tsl
+      .smoothstep(0.44, 0.82, foamLace)
+      .mul(tsl.float(1).sub(vUv.y.mul(0.55)))
+      .mul(0.55);
+    const tideDensity = tsl.clamp(tideNorm, 0, 1).mul(0.62).add(0.58);
+    const alpha = tsl.clamp(
+      crestBand
+        .add(wakeLace)
+        .mul(edgeU)
+        .mul(edgeV)
+        .mul(lifeEnv)
+        .mul(tideDensity)
+        .mul(opacity)
+        .mul(0.82),
+      0,
+      0.88
+    );
+
+    const dayFoam = tsl.mix(tsl.vec3(0.84, 0.96, 1), tsl.vec3(0.98, 0.99, 1), crestBand);
+    const duskTint = tsl.vec3(1, 0.8, 0.6);
+    const nightFoam = tsl.mix(
+      tsl.vec3(0.34, 0.48, 0.64),
+      tsl.vec3(0.68, 0.88, 1),
+      tsl.clamp(moonRad, 0.14, 1)
+    );
+    const litCol = tsl.mix(nightFoam, dayFoam, tsl.clamp(sun.mul(1.15), 0, 1));
+    const col = tsl
+      .mix(litCol, duskTint, tsl.clamp(hor, 0, 1).mul(0.36))
+      .mul(tsl.float(1).sub(rain.mul(0.12)));
+
+    const material = new webgpu.MeshBasicNodeMaterial();
+    material.positionNode = pos;
+    material.colorNode = col;
+    material.opacityNode = alpha;
+    material.transparent = true;
+    material.depthWrite = false;
+    material.side = src.side;
+    material.toneMapped = src.toneMapped;
+    return material;
+  }
+
+  /**
+   * TSL parity for `coastalSurfEffects.ts` dynamic shoreline sea-spray droplets
+   * (`citylitCompat === 'coastalSpray'`).
+   */
+  function tryCoastalSpray(src: THREE.ShaderMaterial, isPoints: boolean): THREE.Material | null {
+    if (!isPoints || src.userData.citylitCompat !== 'coastalSpray') return null;
+    const u = src.uniforms;
+    const time = uniformNumber(src, u.uTime, 0);
+    const tide = uniformNumber(src, u.uTide, 0);
+    const tideNorm = uniformNumber(src, u.uTideNorm, 0.5);
+    const tidalRange = uniformNumber(src, u.uTidalRange, 1);
+    const wind = uniformNumber(src, u.uWind, 1);
+    const sun = uniformNumber(src, u.uSun, 1);
+    const hor = uniformNumber(src, u.uHor, 0);
+    const moonRad = uniformNumber(src, u.uMoonRad, 0.75);
+    const opacity = uniformNumber(src, u.uOpacity, 1);
+    const windDirVal =
+      u.uWindDir?.value instanceof THREE.Vector2
+        ? u.uWindDir.value.clone()
+        : new THREE.Vector2(1, 0);
+    const windDir = tsl.uniform(windDirVal);
+    if (u.uWindDir) addLink(src, u.uWindDir, windDir);
+
+    const sprayData = tsl.attribute('aSprayData', 'vec4');
+    const shoreDir = tsl.attribute('aShoreDir', 'vec2');
+
+    const speed = tsl.clamp(tideNorm, 0, 1).mul(0.22).add(0.44).add(tsl.min(wind, 1.8).mul(0.14));
+    const life = tsl.fract(time.mul(speed).add(sprayData.x));
+    const tideEnergy = tsl
+      .clamp(tideNorm, 0, 1)
+      .mul(0.86)
+      .add(0.42)
+      .mul(tsl.clamp(tidalRange, 0.75, 1.25));
+    const windEnergy = tsl.min(wind, 1.8).mul(0.28).add(0.82);
+    const arc = life.mul(tsl.float(1).sub(life)).mul(4);
+    const burst = life.mul(0.26).add(0.06).mul(sprayData.w);
+    const windPush = tsl.min(wind, 2).mul(life).mul(sprayData.w).mul(0.36);
+
+    const local = tsl.positionLocal;
+    const pos = tsl.vec3(
+      local.x.add(shoreDir.x.mul(burst).mul(0.42)).add(windDir.x.mul(windPush)),
+      local.y.add(tide).add(arc.mul(sprayData.y).mul(tideEnergy).mul(windEnergy)),
+      local.z.add(shoreDir.y.mul(burst).mul(0.42)).add(windDir.y.mul(windPush))
+    );
+
+    const d = tsl.uv().sub(0.5).length();
+    const puff = tsl.smoothstep(0.5, 0.06, d);
+    const core = tsl.smoothstep(0.24, 0, d);
+    const lifeFade = tsl
+      .smoothstep(0, 0.16, life)
+      .mul(tsl.float(1).sub(tsl.smoothstep(0.58, 1, life)));
+    const tideAlpha = tsl.clamp(tideNorm, 0, 1).mul(0.48).add(0.52);
+    const alpha = tsl.clamp(
+      puff.mul(lifeFade).mul(tideAlpha).mul(opacity).mul(core.mul(0.34).add(0.48)),
+      0,
+      0.85
+    );
+    const dropPulse = tsl.sin(life.mul(3.14159265));
+    const size = sprayData.z.mul(8).add(5.5).mul(dropPulse).mul(tideNorm.mul(0.48).add(0.72));
+
+    const daySpray = tsl.mix(tsl.vec3(0.82, 0.95, 1), tsl.vec3(0.98, 1, 1), core);
+    const duskSpray = tsl.vec3(1, 0.84, 0.68);
+    const nightSpray = tsl.mix(
+      tsl.vec3(0.42, 0.6, 0.8),
+      tsl.vec3(0.76, 0.92, 1),
+      tsl.clamp(moonRad, 0.14, 1)
+    );
+    const col = tsl.mix(
+      tsl.mix(nightSpray, daySpray, tsl.clamp(sun.mul(1.15), 0, 1)),
+      duskSpray,
+      tsl.clamp(hor, 0, 1).mul(sprayData.z.mul(0.18).add(0.35))
+    );
+
+    const material = new webgpu.PointsNodeMaterial();
+    material.positionNode = pos;
+    material.colorNode = col;
+    material.opacityNode = alpha;
+    material.sizeNode = size;
+    material.transparent = true;
+    material.depthWrite = false;
+    material.blending = src.blending;
+    material.toneMapped = src.toneMapped;
+    return material;
+  }
+
   /** Animated rain/snow points: the GLSL vertex fall and drift, in TSL. */
   function tryWeatherParticles(
     src: THREE.ShaderMaterial,
@@ -965,6 +1164,8 @@ export function createWebGPUCompat(webgpu: WebGPUModule, tsl: TSLModule): WebGPU
       tryHorizonRing(src) ??
       tryGroundSheen(src) ??
       tryWeatherParticles(src, isPoints) ??
+      tryCoastalBreaker(src) ??
+      tryCoastalSpray(src, isPoints) ??
       tryWaterMaterial(src);
     if (specialised) return registerReplacement(material, specialised);
 
@@ -1071,6 +1272,9 @@ export function createWebGPUCompat(webgpu: WebGPUModule, tsl: TSLModule): WebGPU
           else link.node.value = sourceValue.clone();
         } else if (sourceValue instanceof THREE.Vector3) {
           if (link.node.value instanceof THREE.Vector3) link.node.value.copy(sourceValue);
+          else link.node.value = sourceValue.clone();
+        } else if (sourceValue instanceof THREE.Vector2) {
+          if (link.node.value instanceof THREE.Vector2) link.node.value.copy(sourceValue);
           else link.node.value = sourceValue.clone();
         } else if (sourceValue instanceof THREE.Color) {
           if (link.node.value instanceof THREE.Color) link.node.value.copy(sourceValue);

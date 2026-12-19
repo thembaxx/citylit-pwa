@@ -198,3 +198,88 @@ test('createWebGPUCompat converts moonDisc and lunar-radiance tidal water materi
   compat.syncUniforms();
   compat.dispose();
 });
+
+test('createWebGPUCompat converts coastalBreaker and coastalSpray shaders to TSL node materials', async () => {
+  const [webgpu, tsl] = await Promise.all([import('three/webgpu'), import('three/tsl')]);
+  const compat = createWebGPUCompat(webgpu, tsl);
+
+  const breakerGeo = new THREE.BufferGeometry()
+    .setAttribute('position', new THREE.BufferAttribute(new Float32Array(9), 3))
+    .setAttribute('uv', new THREE.BufferAttribute(new Float32Array([0, 0, 1, 0, 0.5, 1]), 2))
+    .setAttribute('aShoreDir', new THREE.BufferAttribute(new Float32Array([1, 0, 1, 0, 1, 0]), 2))
+    .setAttribute(
+      'aBreakerSeed',
+      new THREE.BufferAttribute(new Float32Array([0.2, 0, 0.8, 0.2, 0, 0.8, 0.2, 0, 0.8]), 3)
+    );
+  const breakerMat = new THREE.ShaderMaterial({
+    transparent: true,
+    depthWrite: false,
+    uniforms: {
+      uTime: { value: 0 },
+      uTide: { value: 0.02 },
+      uTideNorm: { value: 0.8 },
+      uTidalRange: { value: 1.15 },
+      uWind: { value: 1.4 },
+      uSun: { value: 1 },
+      uHor: { value: 0.1 },
+      uMoonRad: { value: 0.85 },
+      uRain: { value: 0 },
+      uOpacity: { value: 1 },
+    },
+  });
+  breakerMat.userData.citylitCompat = 'coastalBreaker';
+  const breakerMesh = new THREE.Mesh(breakerGeo, breakerMat);
+
+  const sprayGeo = new THREE.BufferGeometry()
+    .setAttribute('position', new THREE.BufferAttribute(new Float32Array(6), 3))
+    .setAttribute(
+      'aSprayData',
+      new THREE.BufferAttribute(new Float32Array([0.1, 0.4, 0.7, 0.6, 0.5, 0.5, 0.9, 0.8]), 4)
+    )
+    .setAttribute('aShoreDir', new THREE.BufferAttribute(new Float32Array([1, 0, 0, 1]), 2));
+  const sprayMat = new THREE.ShaderMaterial({
+    transparent: true,
+    depthWrite: false,
+    uniforms: {
+      uTime: { value: 0 },
+      uTide: { value: 0.02 },
+      uTideNorm: { value: 0.8 },
+      uTidalRange: { value: 1.15 },
+      uWind: { value: 1.4 },
+      uWindDir: { value: new THREE.Vector2(0.8, 0.6) },
+      uSun: { value: 1 },
+      uHor: { value: 0.1 },
+      uMoonRad: { value: 0.85 },
+      uOpacity: { value: 1 },
+      uPointScale: { value: 190 },
+    },
+  });
+  sprayMat.userData.citylitCompat = 'coastalSpray';
+  const sprayPoints = new THREE.Points(sprayGeo, sprayMat);
+
+  const root = new THREE.Group();
+  root.add(breakerMesh, sprayPoints);
+  compat.adaptScene(root);
+
+  assert.equal(breakerMesh.material instanceof webgpu.MeshBasicNodeMaterial, true);
+  const breakerNode = breakerMesh.material as unknown as InstanceType<
+    typeof webgpu.MeshBasicNodeMaterial
+  >;
+  assert.ok(breakerNode.positionNode);
+  assert.ok(breakerNode.colorNode);
+  assert.ok(breakerNode.opacityNode);
+
+  assert.equal(sprayPoints.material instanceof webgpu.PointsNodeMaterial, true);
+  const sprayNode = sprayPoints.material as unknown as InstanceType<
+    typeof webgpu.PointsNodeMaterial
+  >;
+  assert.ok(sprayNode.positionNode);
+  assert.ok(sprayNode.colorNode);
+  assert.ok(sprayNode.opacityNode);
+  assert.ok(sprayNode.sizeNode);
+
+  breakerMat.uniforms.uTideNorm.value = 0.95;
+  (sprayMat.uniforms.uWindDir.value as THREE.Vector2).set(-0.6, 0.8);
+  compat.syncUniforms();
+  compat.dispose();
+});

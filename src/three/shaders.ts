@@ -41,6 +41,8 @@ export const WU = {
   dy: { value: 100 },
   /** Shared semidiurnal coastal tide offset driven by CitylitEngine. */
   coastalTide: { value: 0 },
+  /** Normalized coastal tide level [0..1] from low tide trough (0) to spring high tide (1). */
+  coastalTideNorm: { value: 0.5 },
   /** Synodic lunar phase [0..1) where 0 = New Moon, 0.5 = Full Moon. */
   moonPhase: { value: 0.5 },
   /** Nocturnal lunar radiance [0.14..1.0] driving moon-glint & marine shimmer. */
@@ -638,6 +640,7 @@ export function waterize(
     shader.uniforms.uWdW = WU.wind;
     shader.uniforms.uWdDir = WU.windDir;
     shader.uniforms.uMoonRad = WU.moonRadiance;
+    shader.uniforms.uTideNorm = WU.coastalTideNorm;
     shader.vertexShader = shader.vertexShader
       .replace('#include <common>', '#include <common>\nvarying vec3 vW;')
       .replace(
@@ -653,7 +656,7 @@ vW=(modelMatrix*vec4(transformed,1.)).xyz;
       .replace(
         '#include <common>',
         `#include <common>
-varying vec3 vW;uniform float uWT,uSI,uHorW,uRN,uWdW,uMoonRad;uniform vec2 uWdDir;uniform vec3 uSky;
+varying vec3 vW;uniform float uWT,uSI,uHorW,uRN,uWdW,uMoonRad,uTideNorm;uniform vec2 uWdDir;uniform vec3 uSky;
 float wHash(vec2 p){return fract(sin(dot(p,vec2(127.1,311.7)))*43758.5453);}
 float wNoise(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);return mix(mix(wHash(i),wHash(i+vec2(1.,0.)),f.x),mix(wHash(i+vec2(0.,1.)),wHash(i+vec2(1.,1.)),f.x),f.y);}
 float wFbm(vec2 p){float a=.5,s=0.;for(int i=0;i<3;i++){s+=a*wNoise(p);p=p*2.07+vec2(13.,7.);a*=.5;}return s;}
@@ -737,12 +740,15 @@ float cDisp=wCaustic(q*1.32+vec2(2.34,-1.56),-t*0.78);
 float caustic=(cA*0.65+cB*0.55)*(0.38+0.62*shallowMask)*(smoothstep(0.15,0.95,uSI)+0.10*uHorW);
 outgoingLight+=mix(vec3(0.42,0.88,0.95),vec3(1.0,0.84,0.52),uHorW*0.6)*caustic*0.28
              +vec3(0.06,0.10,0.14)*cDisp*(0.25+0.45*shallowMask)*uSI;
-// Crest foam + lacy aerated shoreline rim foam near the cut wall
+// Crest foam + tide-responsive lacy aerated shoreline breakers near the cut wall
+float tideN=clamp(uTideNorm,0.,1.);
 float foamLace=0.66+0.46*wFbm(q*9.0+vec2(t*0.3,-t*0.25));
+float breakerWave=sin(rEdge*4.6-t*(1.45+0.45*tideN)+wNoise(q*2.2)*2.4)*0.5+0.5;
+float shoreReach=mix(6.95,6.15,tideN);
 float shoreNoise=wNoise(q*4.5+vec2(t*0.6,-t*0.45));
-float shoreFoam=smoothstep(6.7,8.05,rEdge)*smoothstep(0.32,0.75,shoreNoise+sin(t*1.8)*0.12)*foamLace;
-float crest=smoothstep(.58,.95,h*.5+.5)*foamLace;
-outgoingLight+=vec3(.90,.98,1.)*(crest*(.22+min(2.0,uWdW)*.08)+shoreFoam*.38);
+float shoreFoam=smoothstep(shoreReach,8.05,rEdge)*smoothstep(0.28,0.74,shoreNoise+breakerWave*0.35)*foamLace*(0.65+0.70*tideN);
+float crest=smoothstep(mix(0.62,0.50,tideN),0.94,h*.5+.5)*foamLace*(0.78+0.45*tideN);
+outgoingLight+=vec3(.90,.98,1.)*(crest*(.22+min(2.0,uWdW)*.09)+shoreFoam*.46);
 // Expanding raindrop splash rings on water surface
 if(uRN>0.05){
   outgoingLight+=vec3(.82,.92,1.)*wRainRing(q,t)*uRN*0.28;
@@ -766,7 +772,7 @@ if(moonVis>0.01){
       );
     applyDissolveToShader(shader);
   };
-  mat.customProgramCacheKey = () => `water_v12_${flowXG}_${flowZG}_${flowSpeedG}`;
+  mat.customProgramCacheKey = () => `water_v13_${flowXG}_${flowZG}_${flowSpeedG}`;
   return mat;
 }
 

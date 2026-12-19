@@ -54,7 +54,7 @@ import {
 } from '../lib/foliageWind';
 import { computeLunarPhase, type MoonPhaseInfo } from '../lib/lunarPhase';
 import { getSeasonMonth, setSeasonMonth as setFoliageSeasonMonth } from '../lib/season';
-import { computeCoastalTideOffset } from '../lib/tide';
+import { computeCoastalTideOffset, TIDE_CENTER_OFFSET, TIDE_HALF_AMPLITUDE } from '../lib/tide';
 import { resolveTheme } from '../lib/theme';
 import {
   EMPTY_INSETS,
@@ -106,6 +106,11 @@ import {
   findCoastalTideAnchor,
   type CoastalTideIndicatorHandle,
 } from './coastalMarineEffects';
+import {
+  createCoastalSurfAndSpray,
+  findCoastalShorelineSites,
+  type CoastalSurfAndSprayHandle,
+} from './coastalSurfEffects';
 import {
   configureTextureQuality,
   getSoftTexture,
@@ -403,6 +408,7 @@ export class CitylitEngine {
   private coastalWaterMeshes: Array<{ mesh: THREE.Object3D; baseY: number }> = [];
   private coastalTideOffset = 0;
   private coastalTideIndicator: CoastalTideIndicatorHandle | null = null;
+  private coastalSurfSpray: CoastalSurfAndSprayHandle | null = null;
   private lunarPhaseInfo: MoonPhaseInfo = computeLunarPhase(2026, 6, 15);
   private readonly daylightBirds: DaylightBirdsController;
   /** Per-biome lamp colour temperature, refreshed on each landmark switch. */
@@ -1971,11 +1977,12 @@ export class CitylitEngine {
   private collectCoastalWaterSurfaces(group: THREE.Object3D | null): void {
     this.coastalWaterMeshes = [];
     this.coastalTideIndicator = null;
+    this.coastalSurfSpray = null;
     if (!group || !this.isCoastalLandmark(group)) return;
     const pureWaterMeshes: THREE.Mesh[] = [];
     group.traverse((obj) => {
       if (!(obj instanceof THREE.Mesh)) return;
-      if (obj.userData.isCoastalTideIndicator) return;
+      if (obj.userData.isCoastalTideIndicator || obj.userData.isCoastalMarineEffect) return;
       let isWater = obj.userData.isWaterSurface === true || obj.userData.tracksCoastalTide === true;
       if (!isWater) {
         const mats = Array.isArray(obj.material) ? obj.material : [obj.material];
@@ -1996,43 +2003,62 @@ export class CitylitEngine {
       }
     });
 
-    const cachedIndicator = group.userData.coastalTideIndicator as
-      | CoastalTideIndicatorHandle
-      | undefined;
-    if (cachedIndicator) {
-      this.coastalTideIndicator = cachedIndicator;
-      return;
-    }
-
     const probeMeshes =
       pureWaterMeshes.length > 0
         ? pureWaterMeshes
         : this.coastalWaterMeshes
             .map((entry) => entry.mesh)
             .filter((m): m is THREE.Mesh => m instanceof THREE.Mesh);
-    const anchor = findCoastalTideAnchor(group, probeMeshes);
-    if (anchor) {
-      const handle = createCoastalTideIndicator(anchor.waterY);
-      handle.group.position.set(anchor.x, 0, anchor.z);
-      // Orient tide scale face outward toward camera foreground
-      handle.group.rotation.y = Math.atan2(anchor.x, Math.max(2.5, anchor.z + 2.5));
-      group.add(handle.group);
-      group.userData.coastalTideIndicator = handle;
-      this.coastalTideIndicator = handle;
+
+    const cachedIndicator = group.userData.coastalTideIndicator as
+      | CoastalTideIndicatorHandle
+      | undefined;
+    if (cachedIndicator) {
+      this.coastalTideIndicator = cachedIndicator;
+    } else {
+      const anchor = findCoastalTideAnchor(group, probeMeshes);
+      if (anchor) {
+        const handle = createCoastalTideIndicator(anchor.waterY);
+        handle.group.position.set(anchor.x, 0, anchor.z);
+        // Orient tide scale face outward toward camera foreground
+        handle.group.rotation.y = Math.atan2(anchor.x, Math.max(2.5, anchor.z + 2.5));
+        group.add(handle.group);
+        group.userData.coastalTideIndicator = handle;
+        this.coastalTideIndicator = handle;
+      }
+    }
+
+    const cachedSurfSpray = group.userData.coastalSurfSpray as
+      | CoastalSurfAndSprayHandle
+      | undefined;
+    if (cachedSurfSpray) {
+      this.coastalSurfSpray = cachedSurfSpray;
+    } else {
+      const sites = findCoastalShorelineSites(group, probeMeshes);
+      if (sites.length > 0) {
+        const surfHandle = createCoastalSurfAndSpray(sites);
+        group.add(surfHandle.group);
+        group.userData.coastalSurfSpray = surfHandle;
+        this.coastalSurfSpray = surfHandle;
+      }
     }
   }
 
   /**
    * Subtly oscillate water surface meshes on coastal landmarks across the
    * 24-hour cycle to simulate semidiurnal tides, spring/neap lunar range, and
-   * drive the 3D harbour tide gauge + buoy indicator.
+   * drive the 3D harbour tide gauge + shoreline wave breakers & sea-spray.
    */
   updateCoastalTide(dt = 0, immediate = false): void {
     if (this.coastalWaterMeshes.length === 0) {
       this.coastalTideOffset = 0;
       WU.coastalTide.value = 0;
+      WU.coastalTideNorm.value = 0.5;
       if (this.coastalTideIndicator) {
         this.coastalTideIndicator.group.visible = false;
+      }
+      if (this.coastalSurfSpray) {
+        this.coastalSurfSpray.group.visible = false;
       }
       return;
     }
@@ -2049,6 +2075,13 @@ export class CitylitEngine {
       ? target
       : this.coastalTideOffset + (target - this.coastalTideOffset) * rate;
     WU.coastalTide.value = this.coastalTideOffset;
+    const minOff = TIDE_CENTER_OFFSET - TIDE_HALF_AMPLITUDE * 1.24;
+    const tideNorm = THREE.MathUtils.clamp(
+      (this.coastalTideOffset - minOff) / (TIDE_HALF_AMPLITUDE * 2.48),
+      0,
+      1
+    );
+    WU.coastalTideNorm.value = tideNorm;
     for (let i = 0; i < this.coastalWaterMeshes.length; i++) {
       const entry = this.coastalWaterMeshes[i];
       if (entry.mesh.userData.shaderHandlesTide) continue;
@@ -2064,6 +2097,20 @@ export class CitylitEngine {
       dt,
       motionScale: this.motionScale,
       immediate,
+    });
+    this.coastalSurfSpray?.update({
+      tideOffset: this.coastalTideOffset,
+      tideNorm,
+      tidalRangeMultiplier: this.lunarPhaseInfo.tidalRangeMultiplier,
+      elapsed: this.shaderTime,
+      wind: this.weather.current.wind,
+      windDir: WU.windDir.value,
+      sun: WU.sun.value,
+      hor: WU.sunHor.value,
+      moonRadiance: WU.moonRadiance.value,
+      rain: this.weather.current.rain,
+      isStudio: this.isStudio(),
+      pointScale: Math.min(260, Math.max(110, this.viewportHeight * 0.24)),
     });
   }
 
@@ -2681,6 +2728,11 @@ export class CitylitEngine {
     if (tideIndicator) {
       tideIndicator.dispose();
       delete root.userData.coastalTideIndicator;
+    }
+    const surfSpray = root.userData.coastalSurfSpray as CoastalSurfAndSprayHandle | undefined;
+    if (surfSpray) {
+      surfSpray.dispose();
+      delete root.userData.coastalSurfSpray;
     }
     root.traverse((obj) => {
       if (obj instanceof THREE.Mesh || obj instanceof THREE.Points || obj instanceof THREE.Line) {
@@ -6367,6 +6419,7 @@ export class CitylitEngine {
     this.streetLampAnchors.length = 0;
     this.coastalWaterMeshes.length = 0;
     this.coastalTideIndicator = null;
+    this.coastalSurfSpray = null;
     this.currentNightEmissives = null;
     this.outgoingNightEmissives = null;
     this.currentDynamic = null;
