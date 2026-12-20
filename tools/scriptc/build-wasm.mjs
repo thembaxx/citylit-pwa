@@ -14,6 +14,9 @@ const HERE = path.dirname(fileURLToPath(import.meta.url));
 const ROOT = path.resolve(HERE, '..', '..');
 
 function resolveScriptcBin() {
+  if (process.env.SCRIPTC_BIN && existsSync(process.env.SCRIPTC_BIN)) {
+    return process.env.SCRIPTC_BIN;
+  }
   const candidates = [
     path.join(ROOT, 'node_modules', 'scriptc', 'bin', 'scriptc.exe'),
     path.join(ROOT, 'node_modules', 'scriptc', 'bin', 'scriptc'),
@@ -22,7 +25,7 @@ function resolveScriptcBin() {
   for (const candidate of candidates) {
     if (existsSync(candidate)) return candidate;
   }
-  throw new Error('scriptc binary not found; run pnpm install first.');
+  throw new Error('scriptc binary not found; install scriptc or set SCRIPTC_BIN.');
 }
 
 /**

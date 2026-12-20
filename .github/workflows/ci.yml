@@ -53,6 +53,16 @@ jobs:
       - name: Install dependencies
         run: pnpm install --frozen-lockfile
 
+      - name: Install scriptc toolchain
+        run: |
+          npm install --prefix /tmp/scriptc-cli --no-save \
+            scriptc@0.5.2 \
+            @scriptc/runtime-linux-x64-gnu@0.5.2 \
+            @scriptc/runtime-wasm32-wasi@0.5.2 \
+            @scriptc/runtime-win32-x64-msvc@0.5.2
+          echo "/tmp/scriptc-cli/node_modules/.bin" >> "$GITHUB_PATH"
+          echo "SCRIPTC_BIN=/tmp/scriptc-cli/node_modules/.bin/scriptc" >> "$GITHUB_ENV"
+
       # scriptc links executables with zig on every platform; pin the version
       # the same way the compiler and runtime packs are pinned (0.5.2 era).
       - name: Install zig
@@ -89,11 +99,11 @@ jobs:
       - name: Cross-compile the Windows server
         env:
           SCRIPTC_TARGET: x86_64-windows-gnu
-        run: pnpm exec scriptc build tools/scriptc/server.ts -o dist-native/citylit-server.exe --no-keep-llvm
+        run: scriptc build tools/scriptc/server.ts -o dist-native/citylit-server.exe --no-keep-llvm
 
       - name: Record the toolchain
         run: |
-          pnpm exec scriptc --version
+          scriptc --version
           ls -la dist-native
 
       - uses: actions/upload-artifact@v4
