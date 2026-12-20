@@ -61,11 +61,7 @@
     "workbox-window": "7.4.1"
   },
   "devDependencies": {
-    "@scriptc/runtime-linux-x64-gnu": "0.5.2",
-    "@scriptc/runtime-wasm32-wasi": "0.5.2",
-    "@scriptc/runtime-win32-x64-msvc": "0.5.2",
     "playwright": "^1.65.2",
-    "puppeteer": "^26.1.0",
-    "scriptc": "0.5.2"
+    "puppeteer": "^26.1.0"
   }
 }
