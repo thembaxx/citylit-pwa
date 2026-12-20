@@ -14,6 +14,9 @@ overrides:
   # glob 14.0.6 resolved minimatch 11.0.9, advisory fixed in 11.0.10+;
   # pin the v11 line forward (range selector matches glob's ^11 request).
   "minimatch@11": ^11.0.13
+  # Recharts pulls react-redux from a wide range; keep the known-good,
+  # already-aged release pinned instead of accepting newly published releases.
+  react-redux: "9.3.1"
   # Keep a single Three.js instance across the app and its peers (n8ao,
   # postprocessing). Both declare wide peer ranges, so pinning here prevents a
   # future install from resolving a second copy and breaking WebGL with
