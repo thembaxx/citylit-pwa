@@ -42,6 +42,9 @@ const ENTRIES = [
 ];
 
 function resolveScriptcBin() {
+  if (process.env.SCRIPTC_BIN && existsSync(process.env.SCRIPTC_BIN)) {
+    return process.env.SCRIPTC_BIN;
+  }
   const cliDir = path.join(ROOT, 'node_modules', 'scriptc');
   const candidates = [
     path.join(cliDir, 'bin', 'scriptc.exe'),
@@ -52,8 +55,7 @@ function resolveScriptcBin() {
     if (existsSync(candidate)) return candidate;
   }
   throw new Error(
-    'scriptc binary not found under node_modules/scriptc/bin. Install dependencies ' +
-      'first (the postinstall must run; see the allowBuilds entry in pnpm-workspace.yaml).'
+    'scriptc binary not found; install scriptc or set SCRIPTC_BIN.'
   );
 }
 
