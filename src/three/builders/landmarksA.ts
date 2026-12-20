@@ -260,9 +260,9 @@ export function table(): THREE.Group {
   });
 
   // Tablecloth mist cascades gracefully over the windward (north) rim only.
-  const cmOuter = MT('#dce4ec', 0.38, 0.96, 0, false);
-  const cmInner = MT('#eaeef2', 0.48, 0.96, 0, false);
-  const cloudGeo = new THREE.IcosahedronGeometry(0.52, 1);
+  const cmOuter = MT('#edf3f8', 0.36, 0.96, 0, false);
+  const cmInner = MT('#f6f9fc', 0.46, 0.96, 0, false);
+  const cloudGeo = new THREE.IcosahedronGeometry(0.52, 2);
   const clothCount = 22;
   const cloudTransforms: Array<InstanceTransform & { index: number }> = [];
   for (let i = 0; i < clothCount; i++) {
@@ -336,10 +336,10 @@ export function table(): THREE.Group {
       sz: 0.35 + R(i + 9) * 0.35,
     });
   }
-  instancedMeshes(g, new THREE.IcosahedronGeometry(0.45, 1), Mc('#697051'), fynbosTransforms, [
-    '#5f7042',
-    '#7a7f4e',
-    '#8a8260',
+  instancedMeshes(g, new THREE.IcosahedronGeometry(0.45, 1), Mc('#738252'), fynbosTransforms, [
+    '#687c4a',
+    '#849458',
+    '#9ea066',
   ]);
 
   // Batched summit sandstone tors

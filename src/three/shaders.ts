@@ -986,7 +986,8 @@ vFolPos=wp;
 {
   float leafSheen=0.5+0.5*sin(vFolPos.x*19.0+vFolPos.z*23.0+vFolPos.y*13.0);
   float rainWetF=clamp(uRain,0.0,1.0);
-  roughnessFactor=mix(clamp(roughnessFactor*(0.84+0.28*leafSheen),0.38,0.96),0.24,rainWetF*0.65);
+  roughnessFactor=mix(clamp(roughnessFactor*(0.84+0.28*leafSheen),0.36,0.96),0.19,rainWetF*0.72);
+  diffuseColor.rgb*=1.0-0.12*rainWetF;
 }`
       );
     }

@@ -3,6 +3,7 @@ import { useState } from 'react';
 import { m } from 'motion/react';
 import { ambientAudio } from '../audio/ambientAudio';
 import { PRESS_SCALE } from '../lib/motion';
+import { composeVintagePostcardDataUrl } from '../lib/postcardFrame';
 import type { LandmarkNote, PostcardFramingId } from '../types/citylit';
 import { PostcardPreview } from './PostcardPreview';
 import { AdaptiveDialog } from './ui/AdaptiveDialog';
@@ -38,8 +39,8 @@ interface PostcardModalProps {
     framing?: PostcardFramingId;
     apertureScale?: number;
   }) => void;
-  onShare: () => void;
-  onDownload: () => void;
+  onShare: (exportUrl?: string) => void;
+  onDownload: (exportUrl?: string) => void;
   onClose: () => void;
 }
 
@@ -59,6 +60,10 @@ export function PostcardModal({
   onClose,
 }: PostcardModalProps) {
   const [vintageFrame, setVintageFrame] = useState(false);
+  const runExport = async (cb: (exportUrl?: string) => void) => {
+    const out = vintageFrame ? await composeVintagePostcardDataUrl(dataUrl, landmarkName) : dataUrl;
+    cb(out);
+  };
   return (
     <AdaptiveDialog
       open={open}
@@ -244,7 +249,7 @@ export function PostcardModal({
             whileTap={reducedMotion ? undefined : { scale: PRESS_SCALE }}
             onClick={() => {
               ambientAudio.playUi('confirm');
-              onClick();
+              void runExport(onClick);
             }}
             className={`flex-1 inline-flex items-center justify-center gap-1.5 py-2.5 rounded-full text-[13px] cursor-pointer ${
               accent

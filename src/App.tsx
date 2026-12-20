@@ -601,10 +601,11 @@ export function App() {
 
   const selectLandmarkFromGlobe = useCallback(
     (pickedIndex: number) => {
+      ambientAudio.playUi('open');
       setGlobeHover(null);
       if (engineRef.current?.globe.isOpen) engineRef.current.closeGlobe();
       setGlobeOpen(false);
-      selectLandmark(pickedIndex, { cinematic: true, immediate: true });
+      selectLandmark(pickedIndex, { cinematic: true });
     },
     [selectLandmark]
   );
@@ -1588,38 +1589,46 @@ export function App() {
     ]
   );
 
-  const handleDownloadPostcard = useCallback(() => {
-    if (!postcardUrl) return;
-    const a = document.createElement('a');
-    a.href = postcardUrl;
-    a.download = `${slugifyLandmark(LANDMARKS[postcardLandmarkIndex].k)}-citylit.png`;
-    a.click();
-    showToast('Postcard saved');
-  }, [postcardUrl, postcardLandmarkIndex, showToast]);
+  const handleDownloadPostcard = useCallback(
+    (exportUrl?: string) => {
+      const targetUrl = exportUrl ?? postcardUrl;
+      if (!targetUrl) return;
+      const a = document.createElement('a');
+      a.href = targetUrl;
+      a.download = `${slugifyLandmark(LANDMARKS[postcardLandmarkIndex].k)}-citylit.png`;
+      a.click();
+      showToast('Postcard saved');
+    },
+    [postcardUrl, postcardLandmarkIndex, showToast]
+  );
 
-  const handleSharePostcard = useCallback(async () => {
-    if (!postcardUrl) return;
-    try {
-      const response = await fetch(postcardUrl);
-      if (!response.ok) throw new Error(`Postcard fetch failed: ${response.status}`);
-      const blob = await response.blob();
-      const file = new File(
-        [blob],
-        `${slugifyLandmark(LANDMARKS[postcardLandmarkIndex].k)}-citylit.png`,
-        { type: 'image/png' }
-      );
-      if (navigator.canShare && navigator.canShare({ files: [file] })) {
-        await navigator.share({
-          files: [file],
-          title: `${LANDMARKS[postcardLandmarkIndex].k} · Citylit`,
-        });
-        return;
+  const handleSharePostcard = useCallback(
+    async (exportUrl?: string) => {
+      const targetUrl = exportUrl ?? postcardUrl;
+      if (!targetUrl) return;
+      try {
+        const response = await fetch(targetUrl);
+        if (!response.ok) throw new Error(`Postcard fetch failed: ${response.status}`);
+        const blob = await response.blob();
+        const file = new File(
+          [blob],
+          `${slugifyLandmark(LANDMARKS[postcardLandmarkIndex].k)}-citylit.png`,
+          { type: 'image/png' }
+        );
+        if (navigator.canShare && navigator.canShare({ files: [file] })) {
+          await navigator.share({
+            files: [file],
+            title: `${LANDMARKS[postcardLandmarkIndex].k} · Citylit`,
+          });
+          return;
+        }
+      } catch {
+        // Fallback to download
       }
-    } catch {
-      // Fallback to download
-    }
-    handleDownloadPostcard();
-  }, [postcardUrl, postcardLandmarkIndex, handleDownloadPostcard]);
+      handleDownloadPostcard(targetUrl);
+    },
+    [postcardUrl, postcardLandmarkIndex, handleDownloadPostcard]
+  );
 
   const captureFallbackShots = useCallback(
     (idx: number) => engineRef.current?.captureGalleryShots(idx) ?? [],
@@ -1677,6 +1686,7 @@ export function App() {
     setGlobeOpen(false);
     setPlacesTourActive(false);
     const info = engineRef.current.openPlaces(visited, activeProvince, index);
+    engineRef.current.focusPlaceSiteAudio(info.landmarkIndex);
     setSelectedPlace(info);
     setPlacesOpen(true);
   }, [visited, activeProvince, index]);

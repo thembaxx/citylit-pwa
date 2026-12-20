@@ -330,7 +330,7 @@ export function createWeatherScene(scene: THREE.Scene): WeatherSceneController {
     map: getSoftTexture(),
     color: '#050811',
     transparent: true,
-    opacity: 0.12,
+    opacity: 0.16,
     depthWrite: false,
     polygonOffset: true,
     polygonOffsetFactor: -1,
