@@ -144,7 +144,7 @@ export function createWeatherScene(scene: THREE.Scene): WeatherSceneController {
         float down = clamp(-v.y, 0.0, 1.0);
         vec3 botBlend = mix(bot, uSiteHor * (0.30 + (1.0 - nt) * 0.46), uSiteWeight * 0.72);
         vec3 abyssDay = mix(top * 0.44, botBlend * 0.76, 0.58);
-        vec3 abyssNight = mix(vec3(0.035, 0.055, 0.115), botBlend * 0.65, 0.45);
+        vec3 abyssNight = mix(vec3(0.055, 0.088, 0.185), botBlend * 0.72, 0.52);
         vec3 deepAbyss = mix(abyssDay, abyssNight, nt);
         vec3 lowerCol = mix(botBlend, deepAbyss, pow(down, 0.68));
         if (v.y < 0.04) {
@@ -492,9 +492,9 @@ export function createWeatherScene(scene: THREE.Scene): WeatherSceneController {
         float maria = 0.86 + 0.14 * mNoise(vLocalP.xy * 2.6 + vLocalP.z * 1.9);
         vec3 litCol = mix(uColor, uEclipseColor, uEclipse) * maria;
         vec3 earthshine = uColor * vec3(0.14, 0.17, 0.24) * (1.0 - 0.5 * uEclipse);
-        float limb = smoothstep(0.0, 0.42, clamp(n.z, 0.0, 1.0));
-        vec3 finalCol = mix(earthshine, litCol, sunlit) * (0.72 + 0.28 * limb) * (0.85 + 0.25 * uRadiance);
-        float alpha = clamp(uOpacity * (0.28 + 0.72 * max(sunlit, 0.35)), 0.0, 1.0);
+        float limb = smoothstep(0.0, 0.58, clamp(n.z, 0.0, 1.0));
+        vec3 finalCol = mix(earthshine, litCol, sunlit) * (0.64 + 0.36 * limb) * (0.85 + 0.25 * uRadiance);
+        float alpha = clamp(uOpacity * limb * (0.28 + 0.72 * max(sunlit, 0.35)), 0.0, 1.0);
         if (alpha < 0.004) discard;
         gl_FragColor = vec4(finalCol, alpha);
       }
@@ -508,7 +508,7 @@ export function createWeatherScene(scene: THREE.Scene): WeatherSceneController {
 
   const moonHaloMat = new THREE.SpriteMaterial({
     map: getSoftTexture(),
-    color: '#9ec4ff',
+    color: '#8ebaff',
     transparent: true,
     opacity: 0,
     depthWrite: false,
@@ -517,8 +517,22 @@ export function createWeatherScene(scene: THREE.Scene): WeatherSceneController {
   });
   moonHaloMat.userData.noDissolve = true;
   const moonHalo = new THREE.Sprite(moonHaloMat);
-  moonHalo.scale.set(9.5, 9.5, 1);
+  moonHalo.scale.set(14.5, 14.5, 1);
   moonDisc.add(moonHalo);
+
+  const moonCoreGlowMat = new THREE.SpriteMaterial({
+    map: getSoftTexture(),
+    color: '#dce9ff',
+    transparent: true,
+    opacity: 0,
+    depthWrite: false,
+    blending: THREE.AdditiveBlending,
+    fog: false,
+  });
+  moonCoreGlowMat.userData.noDissolve = true;
+  const moonCoreGlow = new THREE.Sprite(moonCoreGlowMat);
+  moonCoreGlow.scale.set(5.4, 5.4, 1);
+  moonDisc.add(moonCoreGlow);
 
   // Solar eclipse: a dark silhouette held just in front of the sun disc, with
   // a faint corona. Positioned toward the camera each frame so it stays centred.
@@ -726,19 +740,19 @@ export function createWeatherScene(scene: THREE.Scene): WeatherSceneController {
         float forwardScatter = pow(max(dot(-V, L), 0.0), 3.6) * (1.0 - facing * 0.68);
         col += mix(uSky, uSunColor, 0.78) * forwardScatter * (0.30 + 0.46 * uSun) * (1.0 - uNight * 0.75);
 
-        // Night clouds shift cool slate-blue under moonlight.
-        col = mix(col, col * vec3(0.45, 0.54, 0.76), uNight * 0.72);
+        // Night clouds shift luminous cool slate-blue under moonlight so silhouettes stay legible.
+        col = mix(col, max(col * vec3(0.56, 0.67, 0.88), vec3(0.09, 0.13, 0.23)), uNight * 0.68);
 
         // Soft noise-eroded silhouette eliminates translucent overlapping oval rings.
         float cauli = fbm(vWorldPos.xz * 0.68 + vec2(vWorldPos.y * 0.55, uTime * 0.018)) - 0.5;
-        float distFade = 1.0 - smoothstep(24.0, 44.0, length(vWorldPos.xz));
-        float softFacing = pow(facing, 1.32);
-        float edgeAlpha = smoothstep(0.12, 0.78, softFacing + cauli * 0.46);
-        float alpha = edgeAlpha * uOpacity * (0.45 + 0.55 * distFade);
+        float distFade = 1.0 - smoothstep(22.0, 42.0, length(vWorldPos.xz));
+        float softFacing = pow(facing, 1.65);
+        float edgeAlpha = smoothstep(0.18, 0.84, softFacing + cauli * 0.52);
+        float alpha = edgeAlpha * uOpacity * (0.38 + 0.62 * distFade);
         if (alpha < 0.015) discard;
 
         // Subtle atmospheric blend toward horizon fog so distant cloud undersides settle softly.
-        col = mix(col, uFogCol, (1.0 - distFade) * 0.38);
+        col = mix(col, uFogCol, (1.0 - distFade) * 0.48);
         gl_FragColor = vec4(col, alpha);
         #include <tonemapping_fragment>
         #include <colorspace_fragment>
@@ -928,12 +942,12 @@ export function createWeatherScene(scene: THREE.Scene): WeatherSceneController {
   const sunGoldTmp = new THREE.Color('#ffb85c');
   const sunRedTmp = new THREE.Color('#ff5e3a');
   const dayColTmp = new THREE.Color('#fff5dd');
-  const nightSkyTmp = new THREE.Color('#090d1a');
-  const duskSkyTmp = new THREE.Color('#2a233d');
+  const nightSkyTmp = new THREE.Color('#111d36');
+  const duskSkyTmp = new THREE.Color('#2f2747');
   const fogDayTmp = new THREE.Color('#b6bcc4');
-  const fogNightTmp = new THREE.Color('#0e1320');
+  const fogNightTmp = new THREE.Color('#17243f');
   const botDayTmp = new THREE.Color('#141923');
-  const botNightTmp = new THREE.Color('#060810');
+  const botNightTmp = new THREE.Color('#0c1528');
   const dayTopTmp = new THREE.Color();
 
   // Endpoints for sky tinting from a real cloud-cover reading.
@@ -1206,9 +1220,12 @@ export function createWeatherScene(scene: THREE.Scene): WeatherSceneController {
     moonMat.opacity += (moonTargetOpacity - moonMat.opacity) * skyLerp;
     moonMat.uniforms.uOpacity.value = moonMat.opacity;
     const moonRad = WU.moonRadiance.value;
-    moonHaloMat.opacity = moonMat.opacity * (0.1 + 0.36 * moonRad);
-    const haloScale = 7.4 + 3.4 * moonRad;
+    moonHaloMat.opacity = moonMat.opacity * (0.14 + 0.34 * moonRad);
+    const haloScale = 10.5 + 5.2 * moonRad;
     moonHalo.scale.set(haloScale, haloScale, 1);
+    moonCoreGlowMat.opacity = moonMat.opacity * (0.18 + 0.28 * moonRad);
+    const coreScale = 4.2 + 1.8 * moonRad;
+    moonCoreGlow.scale.set(coreScale, coreScale, 1);
     moonDisc.visible = wStudio < 0.99 && moonMat.opacity > 0.005;
 
     // Dated eclipses: the moon reddens, the sun gains a dark silhouette and a
@@ -1230,6 +1247,7 @@ export function createWeatherScene(scene: THREE.Scene): WeatherSceneController {
     moonMat.uniforms.uEclipse.value = lunarEclipse * moonMat.opacity;
     moonMat.uniforms.uColor.value.copy(moonBaseColor);
     moonHaloMat.color.copy(moonBaseColor).lerp(lunarEclipseColor, lunarEclipse * 0.6);
+    moonCoreGlowMat.color.copy(moonBaseColor).lerp(lunarEclipseColor, lunarEclipse * 0.45);
 
     if (current.storm > 0.4) {
       thunderTimer -= safeDt;

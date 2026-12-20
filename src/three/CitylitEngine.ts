@@ -957,10 +957,11 @@ export class CitylitEngine {
     // that block behind a pale apron.
 
     this.ringMat = new THREE.MeshStandardMaterial({
-      color: '#e8b04a',
+      color: '#dfb057',
       emissive: '#e8b04a',
-      emissiveIntensity: 0.04,
-      roughness: 0.78,
+      emissiveIntensity: 0.12,
+      roughness: 0.42,
+      metalness: 0.58,
       // A solid stand, never a see-through outline.
       transparent: false,
       opacity: 1,

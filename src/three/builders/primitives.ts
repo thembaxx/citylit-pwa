@@ -1656,10 +1656,9 @@ function mergeTreeParts(parts: readonly TreePart[]): THREE.BufferGeometry {
     const vertCount = posAttr.count;
     const arr = new Float32Array(vertCount * 3);
     for (let i = 0; i < vertCount; i++) {
-      // Deeper vertical AO: bottoms of canopy clusters self-shadow strongly.
-      // Range 0.52–1.0 gives visible crown depth without washing out tip highlights.
+      // Lifted vertical AO keeps underside crown depth readable against pale stone and night skies.
       const vy = posAttr.getY(i);
-      const ao = 0.52 + Math.min(1, Math.max(0, (vy - 0.08) / 1.35)) * 0.48;
+      const ao = 0.68 + Math.min(1, Math.max(0, (vy - 0.08) / 1.35)) * 0.32;
       const lr = lobeColors ? lobeColors.getX(i) : 1;
       const lg = lobeColors ? lobeColors.getY(i) : 1;
       const lb = lobeColors ? lobeColors.getZ(i) : 1;
@@ -3703,10 +3702,10 @@ export function fynbos(
   ry = 0
 ): THREE.Group {
   const h = kitHolder(g, x, y, z, sc, ry);
-  const green = Mc('#506b34');
-  const midGreen = Mc('#5e7a3d');
-  const bloom = M('#c0894b', 0.9);
-  const stem = add(h, C(0.032, 0.056, 0.25, 6), MBark('#6d5438', 0.94, 0.02), 0.01, 0.125, 0);
+  const green = Mc('#5c783f');
+  const midGreen = Mc('#6f8c4a');
+  const bloom = M('#cf9652', 0.88);
+  const stem = add(h, C(0.032, 0.056, 0.25, 6), MBark('#7c6244', 0.92, 0.02), 0.01, 0.125, 0);
   stem.rotation.z = -0.07;
   for (let i = 0; i < 5; i++) {
     const a = i * 2.39996 + ry * 0.3 + (R(i * 3.1 + 7) - 0.5) * 0.35;

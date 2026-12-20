@@ -101,7 +101,8 @@ export function PlacesWeatherStrip({
           className="hidden sm:inline-flex items-center p-0.5 rounded-full bg-[#121319]/95 border border-white/15 shadow-md"
         >
           {QUICK_TIMES.map((preset) => {
-            const active = Math.abs(activeTimeHour - preset.hour) < 1.5;
+            const rawDiff = Math.abs((((activeTimeHour % 24) + 24) % 24) - preset.hour);
+            const active = Math.min(rawDiff, 24 - rawDiff) < 1.5;
             return (
               <m.button
                 key={preset.label}

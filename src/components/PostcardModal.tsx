@@ -1,8 +1,10 @@
-import { DownloadSimple, MapPin, ShareNetwork, X } from '@phosphor-icons/react';
+import { DownloadSimple, MapPin, ShareNetwork, Stamp, X } from '@phosphor-icons/react';
+import { useState } from 'react';
 import { m } from 'motion/react';
 import { ambientAudio } from '../audio/ambientAudio';
-import { PRESS_SCALE, SPRING } from '../lib/motion';
+import { PRESS_SCALE } from '../lib/motion';
 import type { LandmarkNote, PostcardFramingId } from '../types/citylit';
+import { PostcardPreview } from './PostcardPreview';
 import { AdaptiveDialog } from './ui/AdaptiveDialog';
 
 const SKY_PRESETS = [
@@ -56,6 +58,7 @@ export function PostcardModal({
   onDownload,
   onClose,
 }: PostcardModalProps) {
+  const [vintageFrame, setVintageFrame] = useState(false);
   return (
     <AdaptiveDialog
       open={open}
@@ -79,16 +82,12 @@ export function PostcardModal({
         </m.button>
       </div>
 
-      <m.div
-        initial={reducedMotion ? false : { opacity: 0, scale: 0.96, y: 8 }}
-        animate={{ opacity: 1, scale: 1, y: 0 }}
-        transition={SPRING.morph}
-        className="mt-3 rounded-2xl overflow-hidden border border-white/10 bg-[#0e0f13]"
-      >
-        {dataUrl && (
-          <img src={dataUrl} alt={`${landmarkName} 3D postcard`} className="w-full h-auto block" />
-        )}
-      </m.div>
+      <PostcardPreview
+        dataUrl={dataUrl}
+        landmarkName={landmarkName}
+        vintageFrame={vintageFrame}
+        reducedMotion={reducedMotion}
+      />
 
       {onRegeneratePostcard && (
         <div className="mt-3 space-y-2">
@@ -164,6 +163,26 @@ export function PostcardModal({
             <span className="font-mono tabular-nums text-[11px] text-[#e8b04a] w-11 text-right shrink-0">
               f/{(3.2 / Math.max(0.3, apertureScale)).toFixed(1)}
             </span>
+          </div>
+
+          <div className="flex items-center justify-between gap-2 pt-0.5">
+            <span className="text-[11px] uppercase tracking-[0.1em] text-[#a9a69e]">Border</span>
+            <button
+              type="button"
+              aria-pressed={vintageFrame}
+              onClick={() => {
+                ambientAudio.playUi('tab');
+                setVintageFrame((v) => !v);
+              }}
+              className={`h-6 px-2.5 rounded-full inline-flex items-center gap-1.5 text-[11px] border transition-colors cursor-pointer ${
+                vintageFrame
+                  ? 'bg-[#e8b04a] border-[#e8b04a] text-[#1a1405] font-semibold'
+                  : 'bg-white/[0.04] border-white/12 text-[#d6d1c6] hover:border-[#e8b04a]/60'
+              }`}
+            >
+              <Stamp size={12} weight={vintageFrame ? 'fill' : 'regular'} />
+              {vintageFrame ? 'Vintage Stamp On' : 'Vintage Stamp Frame'}
+            </button>
           </div>
 
           {notes.length > 0 && (

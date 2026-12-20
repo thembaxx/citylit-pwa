@@ -173,6 +173,9 @@ export const LandmarkCard = memo(function LandmarkCard({
   const [editingNoteId, setEditingNoteId] = useState<string | null>(null);
   const [editingDraft, setEditingDraft] = useState('');
   const [weatherInsightOpen, setWeatherInsightOpen] = useState(false);
+  const [exploreOpen, setExploreOpen] = useState(false);
+  const showExploreControls =
+    exploreOpen || notesOpen || weatherInsightOpen || cutawayActive || directionActive;
   const [{ current: trackedIndex, dir: direction }, setNavState] = useState({
     current: index,
     dir: 1,
@@ -752,16 +755,18 @@ export const LandmarkCard = memo(function LandmarkCard({
             />
           )}
 
-          <LandmarkCardCameraRow
-            slideCustom={slideCustom}
-            index={index}
-            reducedMotion={reducedMotion}
-            activePreset={activePreset}
-            cameraMenuItems={cameraMenuItems}
-            hasCameraMenu={onApplyCameraPreset !== undefined}
-            onStepPin={onStepPin}
-            totalInteractivePins={totalInteractivePins}
-          />
+          {showExploreControls && (
+            <LandmarkCardCameraRow
+              slideCustom={slideCustom}
+              index={index}
+              reducedMotion={reducedMotion}
+              activePreset={activePreset}
+              cameraMenuItems={cameraMenuItems}
+              hasCameraMenu={onApplyCameraPreset !== undefined}
+              onStepPin={onStepPin}
+              totalInteractivePins={totalInteractivePins}
+            />
+          )}
 
           <AnimatePresence initial={false}>
             {notesOpen && (
@@ -858,6 +863,24 @@ export const LandmarkCard = memo(function LandmarkCard({
                 >
                   <Info size={15} />
                   Details
+                </m.button>
+                <m.button
+                  type="button"
+                  whileTap={reducedMotion ? undefined : { scale: PRESS_SCALE }}
+                  transition={SPRING.snappy}
+                  aria-expanded={showExploreControls}
+                  onClick={() => {
+                    ambientAudio.playUi(showExploreControls ? 'collapse' : 'expand');
+                    setExploreOpen((v) => !v);
+                  }}
+                  aria-label="Toggle camera presets and pins"
+                  className={`h-9 px-2.5 rounded-full inline-flex items-center gap-1 border text-[11.5px] font-medium transition-colors cursor-pointer whitespace-nowrap shrink-0 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#e8b04a] ${
+                    showExploreControls
+                      ? 'bg-[#e8b04a]/16 border-[#e8b04a]/65 text-[#e8b04a]'
+                      : 'bg-white/[0.04] border-white/12 text-[#c8c4bc] hover:border-[#e8b04a]/55 hover:text-[#e8b04a]'
+                  }`}
+                >
+                  Explore
                 </m.button>
                 <m.button
                   type="button"

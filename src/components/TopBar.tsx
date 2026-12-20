@@ -23,6 +23,7 @@ interface TopBarProps {
   idleInFullscreen: boolean;
   globeOpen: boolean;
   theme?: ThemeSetting;
+  skyIsDark?: boolean;
   scaleMode?: boolean;
   zenMode?: boolean;
   reducedMotion?: boolean;
@@ -95,6 +96,7 @@ function TopBarHeader({
   soundOn,
   todOpen,
   theme,
+  skyIsDark,
   scaleMode,
   zenMode,
   reducedMotion,
@@ -179,9 +181,9 @@ function TopBarHeader({
     >
       <div
         className={`font-serif-display italic text-[22px] tracking-[0.01em] select-none transition-colors duration-300 ${
-          resolveTheme(theme) === 'dark'
-            ? 'text-[#f3efe6] drop-shadow-[0_1px_10px_rgba(0,0,0,0.65)]'
-            : 'text-[#16202e] drop-shadow-[0_1px_8px_rgba(255,255,255,0.45)]'
+          (skyIsDark ?? resolveTheme(theme) === 'dark')
+            ? 'text-[#f3efe6] drop-shadow-[0_1px_12px_rgba(0,0,0,0.78)]'
+            : 'text-[#16202e] drop-shadow-[0_1px_8px_rgba(255,255,255,0.55)]'
         }`}
       >
         cıtylit
@@ -206,6 +208,7 @@ export const TopBar = memo(function TopBar({
   idleInFullscreen,
   globeOpen,
   theme = 'dark',
+  skyIsDark,
   scaleMode = false,
   zenMode = false,
   reducedMotion = false,
@@ -244,6 +247,7 @@ export const TopBar = memo(function TopBar({
       soundOn={soundOn}
       todOpen={todOpen}
       theme={theme}
+      skyIsDark={skyIsDark}
       scaleMode={scaleMode}
       zenMode={zenMode}
       reducedMotion={reducedMotion}

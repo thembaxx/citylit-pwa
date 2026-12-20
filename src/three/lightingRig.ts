@@ -116,7 +116,7 @@ export function updateRimLight(
 ): void {
   const k = motionScale === 0 ? 1 : 1 - Math.exp(-Math.max(0, dt) * 2.8);
   const prevBase = (rim.userData.baseIntensity as number | undefined) ?? rim.intensity;
-  const targetIntensity = (0.34 + 0.68 * night + 0.12 * (1 - sun) + 0.16 * hor) * siteRimScale;
+  const targetIntensity = (0.38 + 0.82 * night + 0.14 * (1 - sun) + 0.18 * hor) * siteRimScale;
   const nextBase = prevBase + (targetIntensity - prevBase) * k;
   rim.userData.baseIntensity = nextBase;
   rim.intensity = nextBase + boost;

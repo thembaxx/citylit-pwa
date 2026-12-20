@@ -13,11 +13,47 @@ import { PRESS_SCALE, SPRING } from '../../lib/motion';
 import { PLACE_SLICE_SPECS } from '../../data/placeSliceSpecs';
 import { Menu, type MenuItem } from '../ui/Menu';
 
+function PlacesHeaderTitle({
+  activeProvince,
+  matchingCount,
+  skyIsDark,
+}: {
+  activeProvince: string;
+  matchingCount: number;
+  skyIsDark: boolean;
+}) {
+  const shadow = skyIsDark
+    ? 'drop-shadow-[0_1px_10px_rgba(0,0,0,0.85)]'
+    : 'drop-shadow-[0_1px_8px_rgba(255,255,255,0.65)]';
+  const titleTone = skyIsDark ? 'text-[#f3efe6]' : 'text-[#141c29]';
+  const subTone = skyIsDark ? 'text-[#e8b04a]' : 'text-[#8c5b0b]';
+  const subtitle =
+    activeProvince === 'All'
+      ? `Places · ${PLACE_SLICE_SPECS.length} Slices`
+      : `${activeProvince} · ${matchingCount}`;
+
+  return (
+    <div className={`min-w-0 transition-colors duration-300 ${shadow}`}>
+      <div
+        className={`font-serif-display italic text-[19px] sm:text-[22px] leading-tight whitespace-nowrap ${titleTone}`}
+      >
+        South Africa
+      </div>
+      <div
+        className={`text-[10.5px] sm:text-[11px] font-semibold uppercase tracking-[0.12em] mt-0.5 truncate ${subTone}`}
+      >
+        {subtitle}
+      </div>
+    </div>
+  );
+}
+
 export function PlacesTopHeader({
   activeProvince,
   matchingCount,
   soundOn,
   reducedMotion,
+  skyIsDark = true,
   onToggleSound,
   onResetView,
   onBackToLandmarks,
@@ -28,6 +64,7 @@ export function PlacesTopHeader({
   matchingCount: number;
   soundOn: boolean;
   reducedMotion: boolean;
+  skyIsDark?: boolean;
   onToggleSound: () => void;
   onResetView: () => void;
   onBackToLandmarks: () => void;
@@ -47,16 +84,11 @@ export function PlacesTopHeader({
 
   return (
     <div className="absolute left-3.5 sm:left-4 top-[calc(14px+env(safe-area-inset-top,0px))] right-3.5 sm:right-4 flex items-center justify-between gap-2">
-      <div className="min-w-0 drop-shadow-[0_1px_8px_rgba(0,0,0,0.85)]">
-        <div className="font-serif-display italic text-[19px] sm:text-[22px] text-[#f3efe6] leading-tight whitespace-nowrap">
-          South Africa
-        </div>
-        <div className="text-[10.5px] sm:text-[11px] uppercase tracking-[0.12em] text-[#e8b04a] mt-0.5 truncate">
-          {activeProvince === 'All'
-            ? `Places · ${PLACE_SLICE_SPECS.length} Slices`
-            : `${activeProvince} · ${matchingCount}`}
-        </div>
-      </div>
+      <PlacesHeaderTitle
+        activeProvince={activeProvince}
+        matchingCount={matchingCount}
+        skyIsDark={skyIsDark}
+      />
 
       <div className="flex items-center gap-1.5 sm:gap-2 shrink-0 pointer-events-auto">
         <m.button

@@ -231,6 +231,12 @@ export function App() {
       source: 'Climate',
     };
   });
+  const skyIsDark = [
+    effectiveTheme === 'dark',
+    timeHour < 6,
+    timeHour >= 19,
+    weatherState.night,
+  ].some(Boolean);
 
   const [fullscreen, setFullscreen] = useState(false);
   const [idleInFullscreen, setIdleInFullscreen] = useState(false);
@@ -1957,6 +1963,7 @@ export function App() {
           idleInFullscreen={idleInFullscreen}
           globeOpen={globeOpen || placesOpen}
           theme={effectiveTheme}
+          skyIsDark={skyIsDark}
           scaleMode={settings.scaleMode ?? false}
           zenMode={zenMode}
           reducedMotion={reducedMotion}
@@ -2161,15 +2168,24 @@ export function App() {
         />
 
         {/* Desktop Orbit Hint */}
-        {!fullscreen && !globeOpen && !placesOpen && !zenMode && hintVisible && (
-          <div
-            className={`hidden md:block fixed right-[calc(1rem+env(safe-area-inset-right,0px))] bottom-[calc(18px+env(safe-area-inset-bottom,0px))] text-[12px] pointer-events-none transition-colors duration-[250ms] ease-out ${
-              effectiveTheme === 'dark' ? 'text-[#a9a69e]' : 'text-[#1c2330]/75'
-            }`}
-          >
-            Drag to orbit · Scroll to zoom · Space tour · R reframe · Z zen · Tap pins
-          </div>
-        )}
+        <AnimatePresence>
+          {!fullscreen && !globeOpen && !placesOpen && !zenMode && hintVisible && (
+            <m.div
+              key="desktop-orbit-hint"
+              initial={{ opacity: 0 }}
+              animate={{ opacity: 1 }}
+              exit={{ opacity: 0 }}
+              transition={{ duration: reducedMotion ? 0 : 0.35, ease: EASE_SMOOTH_OUT }}
+              className={`hidden md:block fixed right-[calc(1rem+env(safe-area-inset-right,0px))] bottom-[calc(18px+env(safe-area-inset-bottom,0px))] text-[12px] pointer-events-none transition-colors duration-[250ms] ease-out ${
+                skyIsDark
+                  ? 'text-[#c8c4bc] drop-shadow-[0_1px_6px_rgba(0,0,0,0.85)]'
+                  : 'text-[#1c2330]/80 drop-shadow-[0_1px_6px_rgba(255,255,255,0.55)]'
+              }`}
+            >
+              Drag to orbit · Scroll to zoom · Space tour · R reframe · Z zen · Tap pins
+            </m.div>
+          )}
+        </AnimatePresence>
 
         {/* Minimalist Ambient Audio Frequency Bar (visible only when sound is ON) */}
         <AudioVisualizerBar
@@ -2244,6 +2260,7 @@ export function App() {
           savedPlaces={savedPlaces}
           placesTourActive={placesTourActive}
           reducedMotion={reducedMotion}
+          skyIsDark={skyIsDark}
           onSelectProvince={(pv) => {
             setActiveProvince(pv);
             setPlacesTourActive(false);

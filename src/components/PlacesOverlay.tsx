@@ -27,6 +27,7 @@ interface PlacesOverlayProps {
   savedPlaces?: readonly SavedCustomPlace[];
   placesTourActive?: boolean;
   reducedMotion?: boolean;
+  skyIsDark?: boolean;
   onSelectProvince: (province: string) => void;
   onStepSlice: (dir: 1 | -1) => void;
   onOpenLandmark: (landmarkIndex: number) => void;
@@ -70,6 +71,7 @@ export function PlacesOverlay({
   savedPlaces = [],
   placesTourActive = false,
   reducedMotion = false,
+  skyIsDark = true,
   onSelectProvince,
   onStepSlice,
   onOpenLandmark,
@@ -139,6 +141,7 @@ export function PlacesOverlay({
         matchingCount={matchingSpecs.length}
         soundOn={soundOn}
         reducedMotion={reducedMotion}
+        skyIsDark={skyIsDark}
         onToggleSound={onToggleSound}
         onResetView={onResetView}
         onBackToLandmarks={onBackToLandmarks}
@@ -192,44 +195,59 @@ export function PlacesOverlay({
         onToggleSavePlace={onToggleSavePlace}
       />
 
-      <div className="hidden md:block fixed right-4 bottom-[calc(64px+env(safe-area-inset-bottom,0px))] text-[11.5px] text-[#c8c4bc] drop-shadow-[0_1px_6px_rgba(0,0,0,0.9)] pointer-events-none">
-        Drag to orbit · Tap a marker to focus · Double-tap slice to open · ← / → switch places
+      <div className="hidden md:block fixed right-4 bottom-[calc(64px+env(safe-area-inset-bottom,0px))] text-[11.5px] pointer-events-none transition-colors duration-300">
+        <span
+          className={
+            skyIsDark
+              ? 'text-[#c8c4bc] drop-shadow-[0_1px_6px_rgba(0,0,0,0.9)]'
+              : 'text-[#1c2838]/85 drop-shadow-[0_1px_6px_rgba(255,255,255,0.65)]'
+          }
+        >
+          Drag to orbit · Tap a marker to focus · Double-tap slice to open · ← / → switch places
+        </span>
       </div>
 
-      <div className="absolute inset-x-0 bottom-[calc(14px+env(safe-area-inset-bottom,0px))] px-3.5 flex items-center gap-2 overflow-x-auto no-scrollbar pointer-events-auto">
-        {['All', ...PROVINCES].map((pv) => {
-          const active = activeProvince === pv;
-          return (
-            <m.button
-              key={pv}
-              type="button"
-              whileTap={reducedMotion ? undefined : { scale: PRESS_SCALE }}
-              transition={SPRING.snappy}
-              aria-pressed={active}
-              onClick={() => {
-                ambientAudio.playUi('tab');
-                onSelectProvince(pv);
-              }}
-              className={`province-pill relative shrink-0 whitespace-nowrap rounded-full px-3.5 py-1.5 text-[12.5px] bg-[#121319]/95 border cursor-pointer focus-visible:outline-2 focus-visible:outline-[#e8b04a] ${
-                active
-                  ? 'border-[#e8b04a] text-[#e8b04a]'
-                  : 'border-white/15 text-[#f3efe6] hover:border-[#e8b04a]'
-              }`}
-            >
-              {active &&
-                (reducedMotion ? (
-                  <span className="absolute inset-0 rounded-full bg-[#e8b04a]/15" />
-                ) : (
-                  <m.span
-                    layoutId="places-province-pill"
-                    className="absolute inset-0 rounded-full border border-[#e8b04a] bg-[#e8b04a]/15"
-                    transition={SPRING.snappy}
-                  />
-                ))}
-              <span className="relative z-10">{pv}</span>
-            </m.button>
-          );
-        })}
+      <div className="absolute inset-x-0 bottom-[calc(14px+env(safe-area-inset-bottom,0px))] px-3.5 flex justify-center pointer-events-none">
+        <div
+          role="tablist"
+          aria-label="Filter places by province"
+          className="inline-flex max-w-full items-center gap-0.5 sm:gap-1 px-2 py-1 rounded-full bg-[#121319]/88 backdrop-blur-md border border-white/12 shadow-[0_8px_24px_rgba(0,0,0,0.36)] overflow-x-auto no-scrollbar pointer-events-auto"
+        >
+          {['All', ...PROVINCES].map((pv) => {
+            const active = activeProvince === pv;
+            return (
+              <m.button
+                key={pv}
+                type="button"
+                role="tab"
+                aria-selected={active}
+                whileTap={reducedMotion ? undefined : { scale: PRESS_SCALE }}
+                transition={SPRING.snappy}
+                onClick={() => {
+                  ambientAudio.playUi('tab');
+                  onSelectProvince(pv);
+                }}
+                className={`province-pill relative shrink-0 whitespace-nowrap px-2.5 sm:px-3 py-1 text-[12px] transition-colors cursor-pointer rounded-full focus-visible:outline-2 focus-visible:outline-[#e8b04a] ${
+                  active
+                    ? 'text-[#e8b04a] font-medium'
+                    : 'text-[#c8c4bc] hover:text-[#f3efe6]'
+                }`}
+              >
+                <span className="relative z-10">{pv}</span>
+                {active &&
+                  (reducedMotion ? (
+                    <span className="absolute inset-x-2.5 bottom-0 h-[2px] rounded-full bg-[#e8b04a]" />
+                  ) : (
+                    <m.span
+                      layoutId="places-province-underline"
+                      className="absolute inset-x-2.5 bottom-0 h-[2px] rounded-full bg-[#e8b04a]"
+                      transition={SPRING.snappy}
+                    />
+                  ))}
+              </m.button>
+            );
+          })}
+        </div>
       </div>
     </div>
   );
