@@ -358,7 +358,7 @@ export function salt(): THREE.Group {
     flatShading: true,
   });
   const dk = M('#242730', 0.48, 0.58);
-  const mir = M('#7c9dab', 0.12, 0.9);
+  const mir = M('#a5cade', 0.08, 0.94);
   add(g, B(15.2, 0.2, 15.2), MStone('#a88462', 0.96), 0, 0.1, 0);
   add(g, C(2.2, 2.4, 0.5, 36), MStone('#cfc9ba', 0.84), 0, 0.45, 0);
 
@@ -369,18 +369,24 @@ export function salt(): THREE.Group {
   add(en, C(1.48, 1.54, 2.25, 20), aluFacet, 0, 1.125, 0);
   // Louvre ventilation collar
   add(en, C(1.52, 1.52, 0.28, 24), dk, 0, 2.25, 0);
+  // Upper rotating dome cap lifts smoothly in Inspect/Cutaway mode to reveal the 91-hex primary mirror
+  const domeCap = new THREE.Group();
+  domeCap.userData.explodePart = { dy: 1.55 };
   add(
-    en,
+    domeCap,
     new THREE.SphereGeometry(1.5, 16, 8, 0, Math.PI * 2, 0, Math.PI / 2),
     aluFacet,
     0,
     2.36,
     0
   );
-  // Open 37-degree tilted shutter slot + recessed dark interior bay & aperture rim
-  const bay = add(en, CB(0.84, 1.72, 0.36, 0.02), dk, 0, 2.48, 1.24);
+  add(domeCap, C(0.26, 0.26, 0.35, 12), M('#b23a2c', 0.45), 0, 3.88, 0);
+  add(domeCap, new THREE.SphereGeometry(0.075, 10, 8), G('#ff4a3a', 2.0), 0, 4.14, 0);
+  en.add(domeCap);
+  // Open 37-degree tilted shutter slot + widened recessed dark interior bay & aperture rim
+  const bay = add(en, CB(0.98, 1.82, 0.36, 0.02), dk, 0, 2.48, 1.24);
   bay.rotation.x = -0.35;
-  const shutterFlange = add(en, CB(0.92, 1.78, 0.06, 0.015), alu, 0, 2.48, 1.38);
+  const shutterFlange = add(en, CB(1.06, 1.88, 0.06, 0.015), alu, 0, 2.48, 1.38);
   shutterFlange.rotation.x = -0.35;
   // 91-segment axial hexagonal primary mirror honeycomb inside the open bay
   const hexT: InstanceTransform[] = [];
@@ -388,14 +394,14 @@ export function salt(): THREE.Group {
     for (let col = -5; col <= 5; col++) {
       if (Math.abs(row + col) > 5) continue;
       hexT.push({
-        x: (col + row * 0.5) * 0.058,
-        y: 2.18 + row * 0.05,
-        z: 1.4 - row * 0.018,
+        x: (col + row * 0.5) * 0.068,
+        y: 2.2 + row * 0.058,
+        z: 1.44 - row * 0.02,
         rx: Math.PI / 2 - 0.35,
       });
     }
   }
-  instancedMeshes(en, C(0.028, 0.028, 0.016, 6), mir, hexT);
+  instancedMeshes(en, C(0.034, 0.034, 0.018, 6), mir, hexT);
   // Suspended steel tracker payload tripod above primary mirror (oscillates smoothly during sky tracking)
   const trackerHead = new THREE.Group();
   en.add(trackerHead);
@@ -422,13 +428,11 @@ export function salt(): THREE.Group {
   // Subtle warm instrument status LEDs inside the tracker bay
   add(trackerHead, new THREE.SphereGeometry(0.028, 8, 6), G('#6ee7ff', 1.25), -0.06, 2.94, 1.26);
   add(trackerHead, new THREE.SphereGeometry(0.028, 8, 6), G('#ffaa4a', 1.35), 0.06, 2.94, 1.26);
-  add(en, C(0.26, 0.26, 0.35, 12), M('#b23a2c', 0.45), 0, 3.88, 0);
-  add(en, new THREE.SphereGeometry(0.075, 10, 8), G('#ff4a3a', 2.0), 0, 4.14, 0);
-
   // Iconic slender tall white CCAS calibration tower beside SALT + tensioned guy stays
   add(g, C(0.26, 0.34, 4.85, 16), alu, -4.4, 2.65, -1.2);
   add(g, C(0.44, 0.44, 0.12, 16), dk, -4.4, 5.14, -1.2);
   add(g, new THREE.SphereGeometry(0.18, 12, 8), mir, -4.4, 5.32, -1.2);
+  add(g, new THREE.SphereGeometry(0.06, 8, 6), G('#ff3e30', 1.9), -4.4, 5.54, -1.2);
   cableBatch(
     g,
     [
@@ -3435,7 +3439,7 @@ function saFlagTexture(): THREE.CanvasTexture {
 
 export function donkin(): THREE.Group {
   const g = new THREE.Group();
-  const st = MStone('#8d806e', 0.84, 0.02);
+  const st = MStone('#9e907c', 0.84, 0.02);
   const wh = MPlaster('#e4e0d4', 0.68);
   const dk = M('#2b2d34', 0.48, 0.6);
   const lt = G('#fff3b0', 2.6);
@@ -3464,17 +3468,18 @@ export function donkin(): THREE.Group {
   add(g, CB(1.62, 0.12, 1.62, 0.02), st, -0.8, 1.74, 0.4);
   add(g, CB(1.24, 0.06, 1.24, 0.014), st, -0.8, 1.83, 0.4);
   add(g, new THREE.ConeGeometry(0.84, 2.25, 4), st, -0.8, 2.96, 0.4).rotation.y = Math.PI / 4;
-  add(g, CB(0.28, 0.18, 0.04, 0.005), M('#3a3228', 0.55, 0.45), -0.8, 2.08, 0.96);
+  add(g, new THREE.OctahedronGeometry(0.055, 0), M('#c9a252', 0.35, 0.72), -0.8, 4.11, 0.4);
+  add(g, CB(0.28, 0.18, 0.04, 0.005), M('#56402a', 0.46, 0.58), -0.8, 2.08, 0.96);
 
-  // Octagonal 1861 Donkin Lighthouse + stone keeper's cottage wing + corbelled gallery & oxide-red lantern cupola
+  // Octagonal 1861 Donkin Lighthouse + stone keeper's cottage wing + corbelled gallery & centered lantern room
   add(g, C(0.28, 0.4, 1.62, 8), wh, 1.2, 2.31, -0.4);
   add(g, CB(0.75, 0.48, 0.62, 0.02), wh, 1.72, 1.7, -0.42);
   add(g, gableRoofGeo(0.77, 0.64, 0.22, 0.04), MPlaster('#8e4438', 0.8), 1.72, 1.94, -0.42);
   add(g, C(0.45, 0.3, 0.09, 16), dk, 1.2, 3.06, -0.4);
   add(g, C(0.46, 0.46, 0.07, 16), dk, 1.2, 3.14, -0.4);
   railing(g, 0.44, 1.2, 3.17, -0.4, dk, 10, 0.15, 0.013);
-  add(g, C(0.23, 0.23, 0.32, 16), MPlaster('#9e3a30', 0.65), 1.2, 3.35, -0.4);
-  add(g, C(0.14, 0.14, 0.24, 12), lt, 1.2, 3.35, -0.28);
+  add(g, C(0.23, 0.23, 0.14, 16), MPlaster('#9e3a30', 0.65), 1.2, 3.24, -0.4);
+  add(g, C(0.18, 0.18, 0.24, 12), lt, 1.2, 3.4, -0.4);
   add(g, new THREE.ConeGeometry(0.3, 0.3, 16), MPlaster('#9e3a30', 0.65), 1.2, 3.68, -0.4);
   const bm = new THREE.Group();
   bm.position.set(1.2, 3.32, -0.4);

@@ -25,6 +25,7 @@ export class CutawayController {
   ready = false;
   amount = 0;
   private sliceRatio = 0.52;
+  private targetSliceRatio = 0.52;
   private minZ = 0;
   private maxZ = 0;
   private frontZ = 1e4;
@@ -94,8 +95,32 @@ export class CutawayController {
     this.plane.constant = 1e4;
   }
 
-  setSliceRatio(ratio: number): void {
-    this.sliceRatio = THREE.MathUtils.clamp(Number.isFinite(ratio) ? ratio : 0.52, 0.15, 0.88);
+  setSliceRatio(ratio: number, immediate = true): void {
+    const clamped = THREE.MathUtils.clamp(Number.isFinite(ratio) ? ratio : 0.52, 0.15, 0.88);
+    this.targetSliceRatio = clamped;
+    if (immediate) {
+      this.sliceRatio = clamped;
+      this.syncSlicePlane();
+    }
+  }
+
+  stepSlice(dt: number, motionScale: number): boolean {
+    if (Math.abs(this.targetSliceRatio - this.sliceRatio) < 0.0005) {
+      if (this.sliceRatio !== this.targetSliceRatio) {
+        this.sliceRatio = this.targetSliceRatio;
+        this.syncSlicePlane();
+      }
+      return false;
+    }
+    this.sliceRatio =
+      motionScale === 0
+        ? this.targetSliceRatio
+        : THREE.MathUtils.damp(this.sliceRatio, this.targetSliceRatio, 10, Math.min(0.1, dt));
+    this.syncSlicePlane();
+    return true;
+  }
+
+  private syncSlicePlane(): void {
     if (this.maxZ > this.minZ) {
       this.sectionZ = this.minZ + (this.maxZ - this.minZ) * this.sliceRatio;
       if (this.amount > 0.01) {
@@ -106,7 +131,7 @@ export class CutawayController {
   }
 
   getSliceRatio(): number {
-    return this.sliceRatio;
+    return this.targetSliceRatio;
   }
 
   prepare(group: THREE.Group, heroBox: THREE.Box3): void {

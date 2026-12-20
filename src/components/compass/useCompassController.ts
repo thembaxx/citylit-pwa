@@ -15,7 +15,7 @@ import {
 const NOOP = () => {};
 
 function setRotateAttr(el: SVGGElement | null, deg: number) {
-  if (!el) return;
+  if (!el || !Number.isFinite(deg)) return;
   const wanted = `rotate(${deg.toFixed(2)} ${DIAL_CENTER} ${DIAL_CENTER})`;
   if (el.getAttribute('transform') !== wanted) el.setAttribute('transform', wanted);
 }

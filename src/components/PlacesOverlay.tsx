@@ -228,9 +228,7 @@ export function PlacesOverlay({
                   onSelectProvince(pv);
                 }}
                 className={`province-pill relative shrink-0 whitespace-nowrap px-2.5 sm:px-3 py-1 text-[12px] transition-colors cursor-pointer rounded-full focus-visible:outline-2 focus-visible:outline-[#e8b04a] ${
-                  active
-                    ? 'text-[#e8b04a] font-medium'
-                    : 'text-[#c8c4bc] hover:text-[#f3efe6]'
+                  active ? 'text-[#e8b04a] font-medium' : 'text-[#c8c4bc] hover:text-[#f3efe6]'
                 }`}
               >
                 <span className="relative z-10">{pv}</span>

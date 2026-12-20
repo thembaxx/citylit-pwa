@@ -10,7 +10,8 @@ test('computePostcardFrameLayout wraps source canvas with balanced archival matt
   assert.ok(layout.height > layout.innerHeight);
   assert.ok(layout.padBottom > layout.padTop, 'bottom footer margin should leave room for caption');
   assert.ok(
-    layout.stampX > layout.padX && layout.stampX + layout.stampWidth < layout.padX + layout.innerWidth
+    layout.stampX > layout.padX &&
+      layout.stampX + layout.stampWidth < layout.padX + layout.innerWidth
   );
   assert.ok(
     layout.stampY > layout.padTop &&

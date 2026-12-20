@@ -732,7 +732,12 @@ export const LandmarkCard = memo(function LandmarkCard({
           </div>
 
           {cutawayActive && cutawaySupported && onChangeCutawayDepth && (
-            <CutawayDepthStrip depthRatio={cutawayDepth} onChangeDepth={onChangeCutawayDepth} />
+            <CutawayDepthStrip
+              depthRatio={cutawayDepth}
+              landmarkName={lm.k}
+              reducedMotion={reducedMotion}
+              onChangeDepth={onChangeCutawayDepth}
+            />
           )}
 
           <CoastalTideBadge

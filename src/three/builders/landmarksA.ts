@@ -478,7 +478,8 @@ export function table(): THREE.Group {
       b.position.set(5 * Math.cos(a), 4.2 + Math.sin(t * 0.7 + i) * 0.3, 5 * Math.sin(a));
       b.rotation.y = -a;
       b.children.forEach((w) => {
-        w.rotation.z = (w.userData.s as number) * Math.sin(t * 9 + i) * 0.6;
+        const s = w.userData.s as number | undefined;
+        if (s) w.rotation.z = s * Math.sin(t * 9 + i) * 0.6;
       });
     });
     mistFlow(t);
@@ -912,7 +913,7 @@ export function union(): THREE.Group {
 export function stadium(): THREE.Group {
   const g = new THREE.Group();
   const sh = MPlaster('#dbd6cd', 0.56, 0.012, 0.08);
-  const st = M('#d8dde2', 0.32, 0.65);
+  const st = M('#e6eaef', 0.28, 0.72);
   const cableMat = M('#bfc7d0', 0.35, 0.75);
   const gl = G('#8fd4ff', 1.25);
   sh.side = THREE.DoubleSide;
@@ -1050,8 +1051,12 @@ export function stadium(): THREE.Group {
     shoe.rotation.z = tiltZ;
   });
 
+  // Apex SkyCar viewing platform collar where the funicular tops out
+  add(g, CB(0.72, 0.14, 0.46, 0.02), st, 0, yFn(0) + 0.08, 0);
+  add(g, CB(0.62, 0.08, 0.38, 0.015), gl, 0, yFn(0) + 0.16, 0);
+
   // Translucent PTFE hung roof canopy, inner steel compression ring, & volumetric radial trusses
-  const rm = MT('#cfc0a2', 0.72, 0.55, 0.05, true);
+  const rm = MT('#eceae4', 0.62, 0.44, 0.05, true);
   add(
     bowl,
     new THREE.LatheGeometry([new THREE.Vector2(3.3, 2.15), new THREE.Vector2(4.45, 2.4)], 84),
@@ -1426,10 +1431,10 @@ export function hole(): THREE.Group {
   ).scale.set(1.03, 1, 0.9);
   add(
     g,
-    new THREE.CircleGeometry(3.4, 64).rotateX(-Math.PI / 2),
-    MWater('#175f5c', 0.04, 0.16),
+    new THREE.CircleGeometry(3.45, 64).rotateX(-Math.PI / 2),
+    MWater('#0e4044', 0.03, 0.18),
     0,
-    -3.26,
+    -3.16,
     0
   ).scale.set(1.03, 1, 0.9);
 
@@ -1494,6 +1499,7 @@ export function hole(): THREE.Group {
     add(wl, CB(0.74, 0.036, 0.036, 0.01), rs, 0, 0, dz);
     add(wl, CB(0.036, 0.74, 0.036, 0.01), rs, 0, 0, dz);
   }
+  add(wl, new THREE.SphereGeometry(0.055, 8, 6), G('#ffb55c', 1.65), 0, 0.44, 0);
 
   // Cantilevered rim viewing platform & glass balustrade
   add(g, CB(1.85, 0.12, 2.2, 0.02), M('#525862', 0.45, 0.6), 0, 0.1, 5.65);
@@ -2434,7 +2440,7 @@ export function soccer(): THREE.Group {
   const rows = 16;
   const cw = 512 / cols;
   const ch = 256 / rows;
-  const tiles = ['#cfc7b5', '#c9a67c', '#b77a54', '#944d3e', '#6f5a4a', '#463f3c'];
+  const tiles = ['#d8b282', '#cb7b42', '#b24c32', '#e29a50', '#87583a', '#4c3f3a'];
   for (let row = 0; row < rows; row++) {
     for (let col = 0; col < cols; col++) {
       const tx = col * cw + (row % 2 ? cw / 2 : 0);
@@ -2448,8 +2454,8 @@ export function soccer(): THREE.Group {
   mosaicTex.colorSpace = THREE.SRGBColorSpace;
   const pm = new THREE.MeshStandardMaterial({
     map: mosaicTex,
-    roughness: 0.62,
-    metalness: 0.06,
+    roughness: 0.54,
+    metalness: 0.08,
     side: THREE.DoubleSide,
   });
 
@@ -2501,6 +2507,15 @@ export function soccer(): THREE.Group {
   );
   add(canopyGroup, new THREE.TorusGeometry(4.15, 0.06, 8, 96).rotateX(Math.PI / 2), gl, 0, 3.9, 0);
   g.add(canopyGroup);
+  // Steep tiered inner bowl ring visible when the cantilevered roof lifts in Inspect mode
+  add(
+    g,
+    new THREE.CylinderGeometry(3.82, 3.45, 2.3, 64, 1, true),
+    MStone('#3a332d', 0.88),
+    0,
+    1.62,
+    0
+  );
   add(g, new THREE.CircleGeometry(3.48, 64).rotateX(-Math.PI / 2), M('#3b8646', 0.95), 0, 0.48, 0);
   add(g, B(11, 0.2, 11), MWet('#7f6043', 0.85, 0.16, 0.04, 'stone'), 0, 0.1, 0);
   [
@@ -2586,7 +2601,7 @@ export function soccer(): THREE.Group {
   g.userData.tick = (t: number) => {
     gl.color.setHSL(0.07 + 0.03 * Math.sin(t), 0.9, 0.55);
     gl.emissive.copy(gl.color);
-    fire.color.set('#be8655');
+    fire.color.setHSL(0.065 + 0.01 * Math.sin(t * 2.1), 0.92, 0.56 + 0.05 * Math.sin(t * 3.1));
     fire.emissive.copy(fire.color);
     fw(t);
   };

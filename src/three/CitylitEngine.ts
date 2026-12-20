@@ -1440,7 +1440,7 @@ export class CitylitEngine {
   }
 
   setCutawayDepth(ratio: number): void {
-    this.cutaway.setSliceRatio(ratio);
+    this.cutaway.setSliceRatio(ratio, this.motionScale === 0);
     this.lastInteractAt = this.elapsed;
     if (this.cutawayActive && !this.isSoftwareGl) {
       this.renderer.shadowMap.needsUpdate = true;
@@ -6047,6 +6047,12 @@ export class CitylitEngine {
           // Architectural cutaway: sweep a section plane through the diorama
           const cutawayGoal = this.cutawayActive && this.dissolvePhase === 0 ? 1 : 0;
           const cutawayPrev = this.cutawayAmount;
+          if (this.cutaway.ready) {
+            const sliceMoved = this.cutaway.stepSlice(simDt, this.motionScale);
+            if (sliceMoved && !this.isSoftwareGl) {
+              this.renderer.shadowMap.needsUpdate = true;
+            }
+          }
           if (Math.abs(cutawayGoal - this.cutawayAmount) > 0.0005 && this.cutaway.ready) {
             this.cutawayAmount =
               this.motionScale === 0

@@ -2100,7 +2100,7 @@ export function App() {
             setTimeLapseActive(false);
             setTimeHour(h);
             setTimeScrubbed(true);
-            engineRef.current?.setSunAltitudeFromSlider(h);
+            engineRef.current?.setSunAltitudeImmediate(h);
           }}
           onToggleTimeLapse={() => {
             setActiveMoodId(null);
@@ -2310,7 +2310,7 @@ export function App() {
           onSelectTimePreset={(h) => {
             setTimeHour(h);
             setTimeScrubbed(true);
-            engineRef.current?.setSunAltitudeFromSlider(h);
+            engineRef.current?.setSunAltitudeImmediate(h);
           }}
           onSelectWeatherMode={(mode) => {
             setPlacesWeatherMode(mode);
