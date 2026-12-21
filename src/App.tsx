@@ -10,7 +10,7 @@ import {
   useSyncExternalStore,
 } from 'react';
 import { AnimatePresence, LayoutGroup, m } from 'motion/react';
-import { COMPACT_BREAKPOINT_PX, DURATION, EASE_SMOOTH_OUT, toastVariants, Z } from './lib/motion';
+import { DURATION, EASE_SMOOTH_OUT, toastVariants, Z } from './lib/motion';
 import { adjacentRouteStop } from './lib/routeNavigation';
 import { retryImport } from './lib/retryImport';
 import { referenceDisplayFactor } from './lib/scale';
@@ -102,9 +102,11 @@ import {
   WEATHER_CONDITIONS,
 } from './data/weatherData';
 import { useFieldGuideFeatures } from './hooks/useFieldGuideFeatures';
+import { useFullscreenState } from './hooks/useFullscreenState';
 import { useOnlineStatus, usePWARegistration } from './hooks/usePWAInstall';
 import { useChromeCallbacks } from './hooks/useChromeCallbacks';
 import { useCitylitBackup } from './hooks/useCitylitBackup';
+import { useViewportChrome } from './hooks/useViewportChrome';
 import { formatCoordinates, loadOsmPlace, type LatLon } from './services/osmService';
 import type { CitylitEngine } from './three/CitylitEngine';
 import { loadCachedThumbnails, saveCachedThumbnails } from './three/thumbnailCache';
@@ -238,47 +240,11 @@ export function App() {
     weatherState.night,
   ].some(Boolean);
 
-  const [fullscreen, setFullscreen] = useState(false);
-  const [idleInFullscreen, setIdleInFullscreen] = useState(false);
+  const { fullscreen, idleInFullscreen, exitFullscreen, handleToggleFullscreen } =
+    useFullscreenState();
   const [docHidden, setDocHidden] = useState(() =>
     typeof document !== 'undefined' ? document.hidden : false
   );
-
-  // Enter/exit the cinematic view: hide the in-app chrome and, where the
-  // browser permits it, take the whole document fullscreen as well.
-  const enterFullscreen = useCallback(() => {
-    setFullscreen(true);
-    if (typeof document === 'undefined' || document.fullscreenElement) return;
-    try {
-      const request = document.documentElement.requestFullscreen?.();
-      if (request && typeof request.catch === 'function') {
-        // Blocked when embedded without the fullscreen permission; the
-        // cinematic UI mode still applies as a graceful fallback.
-        void request.catch(() => undefined);
-      }
-    } catch {
-      // Ignore: fall back to the cinematic UI mode.
-    }
-  }, []);
-
-  const exitFullscreen = useCallback(() => {
-    setFullscreen(false);
-    if (typeof document === 'undefined' || !document.fullscreenElement) return;
-    try {
-      const result = document.exitFullscreen?.();
-      if (result && typeof result.catch === 'function') {
-        void result.catch(() => undefined);
-      }
-    } catch {
-      // Ignore: native fullscreen was already released.
-    }
-  }, []);
-
-  const handleToggleFullscreen = useCallback(() => {
-    ambientAudio.playUi(fullscreen ? 'collapse' : 'expand');
-    if (fullscreen) exitFullscreen();
-    else enterFullscreen();
-  }, [fullscreen, enterFullscreen, exitFullscreen]);
   const [searchOpen, setSearchOpen] = useState(false);
   const [instantOpen, setInstantOpen] = useState(false);
   const [infoOpen, setInfoOpen] = useState(false);
@@ -309,19 +275,7 @@ export function App() {
   const [postcardAperture, setPostcardAperture] = useState(1);
 
   const [tourActive, setTourActive] = useState(false);
-  const [compact, setCompact] = useState(() => {
-    if (window.matchMedia('(max-height: 560px)').matches) return true;
-    try {
-      const stored = window.localStorage.getItem('cl-compact');
-      if (stored === '0' || stored === '1') return stored === '1';
-    } catch {
-      // Ignore storage failures.
-    }
-    return (
-      window.matchMedia(`(max-width: ${COMPACT_BREAKPOINT_PX}px)`).matches ||
-      window.matchMedia('(max-height: 560px)').matches
-    );
-  });
+  const { compact, setCompact } = useViewportChrome();
   const [showDirection, setShowDirection] = useState(false);
   const [pinDropMode, setPinDropMode] = useState(false);
   const [pendingDropPos, setPendingDropPos] = useState<[number, number, number] | null>(null);
@@ -368,7 +322,6 @@ export function App() {
   // Auto-dismissing banners are stored as id-carrying objects, so a repeat of the
   // same message re-arms its timer through a single dependency.
   const factDurationRef = useRef(5200);
-  const idleTimerRef = useRef<number | null>(null);
 
   useEffect(() => {
     notesByLandmarkRef.current = notesByLandmark;
@@ -385,59 +338,6 @@ export function App() {
   );
   const reducedMotion = shouldReduceMotion(settings.motion, systemReducedMotion);
 
-  // Keep compact mode in step with viewport changes. Short screens always
-  // collapse the card; outside that case an explicit user choice wins.
-  useEffect(() => {
-    if (typeof window === 'undefined' || !window.matchMedia) return undefined;
-    const narrow = window.matchMedia(`(max-width: ${COMPACT_BREAKPOINT_PX}px)`);
-    const short = window.matchMedia('(max-height: 560px)');
-    const syncCompact = () => {
-      if (short.matches) {
-        setCompact(true);
-        return;
-      }
-      try {
-        const stored = window.localStorage.getItem('cl-compact');
-        if (stored === '0' || stored === '1') {
-          setCompact(stored === '1');
-          return;
-        }
-      } catch {
-        // Ignore storage failures.
-      }
-      setCompact(narrow.matches);
-    };
-    syncCompact();
-    narrow.addEventListener('change', syncCompact);
-    short.addEventListener('change', syncCompact);
-    return () => {
-      narrow.removeEventListener('change', syncCompact);
-      short.removeEventListener('change', syncCompact);
-    };
-  }, []);
-
-  // Publish how much of the visual viewport the on-screen keyboard covers.
-  // With `interactive-widget=resizes-content` this is usually 0 on Chromium;
-  // on Safari the layout viewport stays tall and the delta keeps the focused
-  // sheet input / note composer above the keyboard via --cl-kbd-inset.
-  useEffect(() => {
-    const vv = window.visualViewport;
-    if (!vv) return undefined;
-    const publish = () => {
-      const inset = Math.max(0, window.innerHeight - vv.height - vv.offsetTop);
-      document.documentElement.style.setProperty('--cl-kbd-inset', `${Math.round(inset)}px`);
-    };
-    publish();
-    vv.addEventListener('resize', publish);
-    vv.addEventListener('scroll', publish);
-    window.addEventListener('resize', publish);
-    return () => {
-      vv.removeEventListener('resize', publish);
-      vv.removeEventListener('scroll', publish);
-      window.removeEventListener('resize', publish);
-      document.documentElement.style.removeProperty('--cl-kbd-inset');
-    };
-  }, []);
   const showToast = useCallback((msg: string) => {
     ambientAudio.playUi('info');
     setToastBanner((previous) => ({ id: (previous?.id ?? 0) + 1, text: msg }));
@@ -1100,35 +1000,6 @@ export function App() {
     }, 18000);
     return () => window.clearInterval(timer);
   }, [tourActive, index, selectLandmark]);
-
-  // Mirror native fullscreen changes (Esc, browser UI, permission loss) into
-  // app state so the in-app chrome follows the real fullscreen state.
-  useEffect(() => {
-    if (typeof document === 'undefined') return undefined;
-    const onChange = () => {
-      if (!document.fullscreenElement) setFullscreen(false);
-    };
-    document.addEventListener('fullscreenchange', onChange);
-    return () => document.removeEventListener('fullscreenchange', onChange);
-  }, []);
-
-  // Fullscreen idle timer
-  useEffect(() => {
-    if (!fullscreen) return undefined;
-    const bump = () => {
-      setIdleInFullscreen(false);
-      if (idleTimerRef.current) window.clearTimeout(idleTimerRef.current);
-      idleTimerRef.current = window.setTimeout(() => setIdleInFullscreen(true), 2400);
-    };
-    bump();
-    window.addEventListener('pointermove', bump);
-    window.addEventListener('pointerdown', bump);
-    return () => {
-      window.removeEventListener('pointermove', bump);
-      window.removeEventListener('pointerdown', bump);
-      if (idleTimerRef.current) window.clearTimeout(idleTimerRef.current);
-    };
-  }, [fullscreen]);
 
   // Sync visited set to Places 3D highlights when passport stamps update
   useEffect(() => {

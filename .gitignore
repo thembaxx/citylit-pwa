@@ -15,3 +15,11 @@ graphify-out/.graphify_labels.json.sig
 graphify-out/.graphify_labels.pending.json
 /.env
 /.past/
+
+# Local QA captures and temporary verification artifacts
+/.shots/
+/.tmp_qa/
+/shot*.png
+/s-shot*.jpg
+/small-shot*.jpg
+

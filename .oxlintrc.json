@@ -48,47 +48,35 @@
     },
     {
       "files": ["src/App.tsx"],
-      "rules": { "eslint/max-lines": ["error", { "max": 2614 }], "eslint/complexity": ["error", 79] }
+      "rules": { "eslint/max-lines": ["error", { "max": 2500 }], "eslint/complexity": ["error", 79] }
     },
     {
       "files": ["src/components/LandmarkCard.tsx"],
-      "rules": { "eslint/max-lines": ["error", { "max": 1614 }], "eslint/complexity": ["error", 109] }
+      "rules": { "eslint/max-lines": ["error", { "max": 700 }], "eslint/complexity": ["error", 109] }
     },
     {
       "files": ["src/components/MyCitylitSheet.tsx"],
-      "rules": { "eslint/max-lines": ["error", { "max": 991 }], "eslint/complexity": ["error", 23] }
-    },
-    {
-      "files": ["src/components/SettingsModal.tsx"],
-      "rules": { "eslint/max-lines": ["error", { "max": 765 }] }
+      "rules": { "eslint/max-lines": ["error", { "max": 335 }], "eslint/complexity": ["error", 23] }
     },
     {
       "files": ["src/components/Compass.tsx"],
-      "rules": { "eslint/max-lines": ["error", { "max": 712 }], "eslint/complexity": ["error", 27] }
+      "rules": { "eslint/complexity": ["error", 27] }
     },
     {
       "files": ["src/components/WeatherWidget.tsx"],
-      "rules": { "eslint/max-lines": ["error", { "max": 697 }], "eslint/complexity": ["error", 18] }
+      "rules": { "eslint/complexity": ["error", 18] }
     },
     {
       "files": ["src/components/PlacesOverlay.tsx"],
-      "rules": { "eslint/max-lines": ["error", { "max": 693 }], "eslint/complexity": ["error", 61] }
+      "rules": { "eslint/complexity": ["error", 61] }
     },
     {
       "files": ["src/components/SearchSheet.tsx"],
-      "rules": { "eslint/max-lines": ["error", { "max": 657 }], "eslint/complexity": ["error", 36] }
+      "rules": { "eslint/max-lines": ["error", { "max": 340 }], "eslint/complexity": ["error", 36] }
     },
     {
       "files": ["src/components/PassportModal.tsx"],
-      "rules": { "eslint/max-lines": ["error", { "max": 652 }], "eslint/complexity": ["error", 27] }
-    },
-    {
-      "files": ["src/components/InfoDrawer.tsx"],
-      "rules": { "eslint/max-lines": ["error", { "max": 626 }] }
-    },
-    {
-      "files": ["src/components/GalleryModal.tsx"],
-      "rules": { "eslint/max-lines": ["error", { "max": 589 }] }
+      "rules": { "eslint/max-lines": ["error", { "max": 355 }], "eslint/complexity": ["error", 27] }
     }
   ],
   "ignorePatterns": ["dist", "dev-dist", "node_modules", "server.js"]

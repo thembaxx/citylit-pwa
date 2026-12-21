@@ -160,7 +160,6 @@ export default defineConfig({
       'react-dom',
       'motion/react',
       'n8ao',
-      'recharts',
       'three',
       'three/examples/jsm/controls/OrbitControls.js',
       'three/examples/jsm/environments/RoomEnvironment.js',

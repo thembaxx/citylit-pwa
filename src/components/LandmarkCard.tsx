@@ -1,21 +1,3 @@
-import {
-  ArrowSquareOut,
-  BookmarkSimple,
-  Camera,
-  CaretDown,
-  CaretLeft,
-  CaretRight,
-  Gauge,
-  GlobeHemisphereEast,
-  Heart,
-  Images,
-  Info,
-  NavigationArrow,
-  NotePencil,
-  ShareNetwork,
-  Stack,
-  Tag,
-} from '@phosphor-icons/react';
 import { memo, useEffect, useMemo, useRef, useState } from 'react';
 import { AnimatePresence, m, useMotionValue } from 'motion/react';
 import { ambientAudio } from '../audio/ambientAudio';
@@ -26,12 +8,11 @@ import {
   cardContentVariants,
   cardItemVariants,
   nextBearingSummary,
-  smallButtonClass,
   typicalHumidity,
   type SlideCustom,
 } from '../lib/landmarkCardModel';
 import { resolvePlaceEditorial } from '../lib/placeEditorial';
-import { animate, DURATION, EASE_SMOOTH_OUT, PRESS_SCALE, project, SPRING } from '../lib/motion';
+import { animate, DURATION, EASE_SMOOTH_OUT, project, SPRING } from '../lib/motion';
 import { getCoastalTideState } from '../lib/tide';
 import { useDrag } from '../lib/useDrag';
 import type {
@@ -42,6 +23,9 @@ import type {
   NoteCategory,
   WeatherDisplayState,
 } from '../types/citylit';
+import { LandmarkCardActionPills } from './LandmarkCardActionPills';
+import { LandmarkCardFooterRow, LandmarkCardQuickIcons } from './LandmarkCardChrome';
+import { LandmarkCardRadialMenu } from './LandmarkCardRadialMenu';
 import { LandmarkCardCompact } from './LandmarkCardCompact';
 import {
   CoastalTideBadge,
@@ -200,7 +184,6 @@ export const LandmarkCard = memo(function LandmarkCard({
   const holdTimer = useRef<number | null>(null);
   const dragX = useMotionValue(0);
   const dragOrigin = useRef(0);
-  // Vertical drag collapses the card to its title strip and back.
   const [peeked, setPeeked] = useState(false);
   const peekedRef = useRef(false);
   const [cardHeightReady, setCardHeightReady] = useState(false);
@@ -234,10 +217,10 @@ export const LandmarkCard = memo(function LandmarkCard({
       if (frame) return;
       frame = requestAnimationFrame(() => {
         frame = 0;
-        const h = el.offsetHeight; // read first
+        const h = el.offsetHeight;
         if (h === lastHeight) return;
         lastHeight = h;
-        root.style.setProperty('--cl-card-h', `${h}px`); // then write
+        root.style.setProperty('--cl-card-h', `${h}px`);
       });
     };
     sync();
@@ -250,16 +233,11 @@ export const LandmarkCard = memo(function LandmarkCard({
     };
   }, [visible]);
 
-  // Content signature: the card has to be measured again whenever its
-  // content changes height.
   const isNight = Boolean(weather?.night) || activeTimeHour < 6 || activeTimeHour >= 19;
   const cardContentKey = `${index}|${notes.length}|${notesOpen ? 1 : 0}|${
     weatherInsightOpen ? 1 : 0
   }|${cutawayActive ? 1 : 0}|${isNight ? 1 : 0}|${stargazingActive ? 1 : 0}`;
 
-  // Measure the card so a vertical drag can collapse it to its title strip.
-  // The shell is the scroll container, so its scroll height is the content
-  // height; the natural height is that value capped by the viewport.
   useEffect(() => {
     if (!visible) return undefined;
     const measure = () => {
@@ -277,7 +255,6 @@ export const LandmarkCard = memo(function LandmarkCard({
       setCardHeightReady(true);
     };
     measure();
-    // Late pass: fonts, images and the WebGPU warm-up all change the height.
     const late = window.setTimeout(measure, 400);
     window.addEventListener('resize', measure);
     measuredKey.current = cardContentKey;
@@ -287,8 +264,6 @@ export const LandmarkCard = memo(function LandmarkCard({
     };
   }, [visible, cardContentKey, cardMaxHeight]);
 
-  // Drag the title strip: sideways switches landmark, vertically collapses
-  // the card to its title strip. Velocity decides a flick.
   const headerDrag = useDrag({
     onStart: () => {
       dragX.stop();
@@ -309,7 +284,6 @@ export const LandmarkCard = memo(function LandmarkCard({
       const min = peekHeight.current;
       const max = naturalHeight.current;
       if (!min || !max || compact) return;
-      // Dragging down shrinks the card towards its title strip.
       cardMaxHeight.set(Math.max(min, Math.min(max, cardHeightStart.current - delta.y)));
     },
     onEnd: (velocity) => {
@@ -328,7 +302,6 @@ export const LandmarkCard = memo(function LandmarkCard({
         cardMaxHeight.set(max);
         return;
       }
-      // Snap: down collapses to the title strip, up opens the card again.
       const current = cardMaxHeight.get();
       const mid = (min + max) / 2;
       const target = velocity.y > 0.3 ? min : velocity.y < -0.3 ? max : current > mid ? max : min;
@@ -378,48 +351,6 @@ export const LandmarkCard = memo(function LandmarkCard({
       y: Math.min(window.innerHeight - 95, Math.max(95, y)),
     });
   };
-
-  const radialActions = [
-    {
-      label: isFavorite ? 'Saved' : 'Save',
-      icon: isFavorite ? BookmarkSimple : Heart,
-      onClick: onToggleFavorite,
-      posClass: '-translate-x-1/2 -translate-y-[84px]',
-    },
-    {
-      label: 'Details',
-      icon: Info,
-      onClick: onOpenInfo,
-      posClass: 'translate-x-[50px] -translate-y-[66px]',
-    },
-    {
-      label: 'Photos',
-      icon: Images,
-      onClick: onOpenGallery,
-      posClass: 'translate-x-[68px] -translate-y-1/2',
-    },
-    {
-      label: 'Postcard',
-      icon: Camera,
-      onClick: onOpenPostcard,
-      posClass: 'translate-x-[38px] translate-y-[42px]',
-    },
-    {
-      label: 'Globe',
-      icon: GlobeHemisphereEast,
-      onClick: onOpenGlobe,
-      posClass: '-translate-x-[108px] -translate-y-1/2',
-    },
-    {
-      label: 'Share',
-      icon: ShareNetwork,
-      onClick: () => {
-        ambientAudio.playUi('confirm');
-        onShare();
-      },
-      posClass: '-translate-x-[86px] -translate-y-[66px]',
-    },
-  ];
 
   const submitDraftNote = () => {
     const clean = draftNote.trim();
@@ -512,8 +443,6 @@ export const LandmarkCard = memo(function LandmarkCard({
             />
           )}
           <div className="flex items-start justify-between gap-3">
-            {/* Card contents re-animate with a staggered fade when the
-                landmark switches (see cardContentVariants / cardItemVariants). */}
             <AnimatePresence mode="wait" initial={false} custom={slideCustom}>
               <m.div
                 key={index}
@@ -583,152 +512,44 @@ export const LandmarkCard = memo(function LandmarkCard({
                   </m.p>
                 </div>
 
-                <m.div
-                  custom={slideCustom}
-                  variants={cardItemVariants}
-                  initial="initial"
-                  animate="animate"
-                  exit="exit"
-                  className="mt-2.5 flex flex-wrap items-center gap-2"
-                >
-                  <m.button
-                    type="button"
-                    whileTap={reducedMotion ? undefined : { scale: PRESS_SCALE }}
-                    onClick={onToggleDirection}
-                    aria-pressed={directionActive}
-                    aria-label={`Show direction toward ${nextLm.k}`}
-                    title={`Point toward ${nextLm.k} (${cardinal}, ${km.toLocaleString()} km)`}
-                    className={`h-7 px-2.5 rounded-full inline-flex items-center gap-1.5 border text-[11.5px] font-medium transition-colors cursor-pointer whitespace-nowrap shrink-0 ${
-                      directionActive
-                        ? 'bg-[#e8b04a]/16 border-[#e8b04a]/70 text-[#e8b04a]'
-                        : 'bg-white/[0.04] border-white/12 text-[#d6d1c6] hover:border-[#e8b04a]/60 hover:text-[#e8b04a]'
-                    }`}
-                  >
-                    <NavigationArrow size={13} weight={directionActive ? 'fill' : 'regular'} />
-                    {directionActive ? 'Hide Direction' : 'Show Direction'}
-                  </m.button>
-                  <m.button
-                    type="button"
-                    whileTap={reducedMotion ? undefined : { scale: PRESS_SCALE }}
-                    onClick={() =>
-                      setNotesOpen((v) => {
-                        ambientAudio.playUi(v ? 'collapse' : 'expand');
-                        return !v;
-                      })
-                    }
-                    aria-expanded={notesOpen}
-                    aria-label={
-                      notes.length > 0
-                        ? `Private notes for ${lm.k} (${notes.length})`
-                        : `Add private note to ${lm.k}`
-                    }
-                    title="Save a private note pinned in 3D when you revisit"
-                    className={`h-7 px-2.5 rounded-full inline-flex items-center gap-1.5 border text-[11.5px] font-medium transition-colors cursor-pointer whitespace-nowrap shrink-0 tabular-nums ${
-                      notesOpen
-                        ? 'bg-[#38c793]/18 border-[#5cd6a9]/75 text-[#5cd6a9]'
-                        : notes.length > 0
-                          ? 'bg-[#38c793]/10 border-[#5cd6a9]/40 text-[#9cebd0] hover:border-[#5cd6a9]/75 hover:text-[#5cd6a9]'
-                          : 'bg-white/[0.04] border-white/12 text-[#d6d1c6] hover:border-[#5cd6a9]/65 hover:text-[#5cd6a9]'
-                    }`}
-                  >
-                    <NotePencil
-                      size={13}
-                      weight={notesOpen || notes.length > 0 ? 'fill' : 'regular'}
-                    />
-                    {notes.length > 0 ? `Add Note (${notes.length})` : 'Add Note'}
-                  </m.button>
-                  {onToggleCutaway && cutawaySupported && (
-                    <m.button
-                      type="button"
-                      whileTap={reducedMotion ? undefined : { scale: PRESS_SCALE }}
-                      onClick={onToggleCutaway}
-                      aria-pressed={cutawayActive}
-                      aria-label="Inspect architectural cutaway layers"
-                      title="Smoothly separate upper roofs & spires to inspect structure"
-                      className={`h-7 px-2.5 rounded-full inline-flex items-center gap-1.5 border text-[11.5px] font-medium transition-colors cursor-pointer whitespace-nowrap shrink-0 ${
-                        cutawayActive
-                          ? 'bg-[#e8b04a]/16 border-[#e8b04a]/70 text-[#e8b04a]'
-                          : 'bg-white/[0.04] border-white/12 text-[#d6d1c6] hover:border-[#e8b04a]/60 hover:text-[#e8b04a]'
-                      }`}
-                    >
-                      <Stack size={13} weight={cutawayActive ? 'fill' : 'regular'} />
-                      Inspect
-                    </m.button>
-                  )}
-                  {weather && (
-                    <m.button
-                      type="button"
-                      whileTap={reducedMotion ? undefined : { scale: PRESS_SCALE }}
-                      onClick={() => {
-                        setWeatherInsightOpen((v) => {
-                          ambientAudio.playUi(v ? 'collapse' : 'expand');
-                          return !v;
-                        });
-                      }}
-                      aria-expanded={weatherInsightOpen}
-                      aria-label="Local weather insight: temperature, humidity and air quality"
-                      className={`h-7 px-2.5 rounded-full inline-flex items-center gap-1.5 border text-[11.5px] font-medium transition-colors cursor-pointer whitespace-nowrap shrink-0 ${
-                        weatherInsightOpen
-                          ? 'bg-[#e8b04a]/16 border-[#e8b04a]/70 text-[#e8b04a]'
-                          : 'bg-white/[0.04] border-white/12 text-[#d6d1c6] hover:border-[#e8b04a]/60 hover:text-[#e8b04a]'
-                      }`}
-                    >
-                      <Gauge size={13} />
-                      Weather Insight
-                    </m.button>
-                  )}
-                  <span className="text-[11px] text-[#a9a69e] truncate">
-                    {directionActive
-                      ? `${cardinal} · ${km.toLocaleString()} km → ${nextLm.k}`
-                      : `Next: ${nextLm.k}`}
-                  </span>
-                </m.div>
+                <LandmarkCardActionPills
+                  landmarkName={lm.k}
+                  nextLandmarkName={nextLm.k}
+                  cardinal={cardinal}
+                  km={km}
+                  notesCount={notes.length}
+                  notesOpen={notesOpen}
+                  directionActive={directionActive}
+                  cutawayActive={cutawayActive}
+                  showCutaway={Boolean(onToggleCutaway && cutawaySupported)}
+                  hasWeather={Boolean(weather)}
+                  weatherInsightOpen={weatherInsightOpen}
+                  reducedMotion={reducedMotion}
+                  slideCustom={slideCustom}
+                  onToggleDirection={onToggleDirection}
+                  onToggleNotes={() =>
+                    setNotesOpen((v) => {
+                      ambientAudio.playUi(v ? 'collapse' : 'expand');
+                      return !v;
+                    })
+                  }
+                  onToggleCutaway={onToggleCutaway}
+                  onToggleWeatherInsight={() =>
+                    setWeatherInsightOpen((v) => {
+                      ambientAudio.playUi(v ? 'collapse' : 'expand');
+                      return !v;
+                    })
+                  }
+                />
               </m.div>
             </AnimatePresence>
-            <div className="flex items-center gap-1.5 shrink-0">
-              {[
-                {
-                  label: 'Create 3D postcard',
-                  icon: Camera,
-                  onClick: onOpenPostcard,
-                  active: false,
-                },
-                {
-                  label: 'Landmark photo gallery',
-                  icon: Images,
-                  onClick: onOpenGallery,
-                  active: false,
-                },
-                {
-                  label: isFavorite ? 'Remove from favorites' : 'Save favorite',
-                  icon: Heart,
-                  onClick: onToggleFavorite,
-                  active: isFavorite,
-                },
-              ].map(({ label, icon: Icon, onClick, active }) => (
-                <m.button
-                  key={label}
-                  type="button"
-                  whileHover={reducedMotion ? undefined : { y: -1, scale: 1.04 }}
-                  whileTap={reducedMotion ? undefined : { scale: PRESS_SCALE }}
-                  transition={SPRING.snappy}
-                  onClick={onClick}
-                  aria-label={label}
-                  title={label}
-                  className={`${smallButtonClass} ${active ? 'border-[#ff6b81] text-[#ff6b81] bg-[#ff6b81]/10' : ''}`}
-                >
-                  <m.span
-                    key={Icon === Heart ? (active ? 'fav-on' : 'fav-off') : 'static'}
-                    initial={Icon === Heart && active && !reducedMotion ? { scale: 0.7 } : false}
-                    animate={{ scale: 1 }}
-                    transition={SPRING.pop}
-                    className="grid place-items-center"
-                  >
-                    <Icon size={16} weight={active ? 'fill' : 'regular'} />
-                  </m.span>
-                </m.button>
-              ))}
-            </div>
+            <LandmarkCardQuickIcons
+              isFavorite={isFavorite}
+              reducedMotion={reducedMotion}
+              onOpenPostcard={onOpenPostcard}
+              onOpenGallery={onOpenGallery}
+              onToggleFavorite={onToggleFavorite}
+            />
           </div>
 
           {cutawayActive && cutawaySupported && onChangeCutawayDepth && (
@@ -819,126 +640,23 @@ export const LandmarkCard = memo(function LandmarkCard({
               animate="animate"
               exit="exit"
             >
-              {editorial && (
-                <m.div
-                  custom={slideCustom}
-                  variants={cardItemVariants}
-                  initial="initial"
-                  animate="animate"
-                  exit="exit"
-                  className="flex flex-wrap items-center gap-x-3 gap-y-0.5 mt-2 text-[10px] text-[#a9a69e]"
-                >
-                  <span className="inline-flex items-center gap-1 min-w-0">
-                    <Tag size={10} className="shrink-0" />
-                    <span className="truncate">
-                      Marker positions are illustrative, not survey-accurate
-                    </span>
-                  </span>
-                  {editorial.sources.map((source) => (
-                    <a
-                      key={source.label}
-                      href={source.url}
-                      target="_blank"
-                      rel="noreferrer"
-                      className="inline-flex items-center gap-1 text-[#e8b04a] hover:underline"
-                    >
-                      {source.label}
-                      <ArrowSquareOut size={10} />
-                    </a>
-                  ))}
-                </m.div>
-              )}
-
-              <m.div
-                custom={slideCustom}
-                variants={cardItemVariants}
-                initial="initial"
-                animate="animate"
-                exit="exit"
-                className="flex items-center gap-2.5 mt-3 landscape:mt-2 [@media(max-height:700px)]:mt-2"
-              >
-                <m.button
-                  type="button"
-                  whileHover={reducedMotion ? undefined : { y: -1, scale: 1.02 }}
-                  whileTap={reducedMotion ? undefined : { scale: PRESS_SCALE }}
-                  transition={SPRING.snappy}
-                  onClick={onOpenInfo}
-                  aria-label="Landmark historical and architectural details"
-                  className="h-9 px-3 rounded-full inline-flex items-center gap-1.5 bg-white/[0.06] border border-white/15 text-[12px] font-medium text-[#f3efe6] hover:border-[#e8b04a] hover:text-[#e8b04a] transition-colors cursor-pointer whitespace-nowrap shrink-0 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#e8b04a]"
-                >
-                  <Info size={15} />
-                  Details
-                </m.button>
-                <m.button
-                  type="button"
-                  whileTap={reducedMotion ? undefined : { scale: PRESS_SCALE }}
-                  transition={SPRING.snappy}
-                  aria-expanded={showExploreControls}
-                  onClick={() => {
-                    ambientAudio.playUi(showExploreControls ? 'collapse' : 'expand');
-                    setExploreOpen((v) => !v);
-                  }}
-                  aria-label="Toggle camera presets and pins"
-                  className={`h-9 px-2.5 rounded-full inline-flex items-center gap-1 border text-[11.5px] font-medium transition-colors cursor-pointer whitespace-nowrap shrink-0 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#e8b04a] ${
-                    showExploreControls
-                      ? 'bg-[#e8b04a]/16 border-[#e8b04a]/65 text-[#e8b04a]'
-                      : 'bg-white/[0.04] border-white/12 text-[#c8c4bc] hover:border-[#e8b04a]/55 hover:text-[#e8b04a]'
-                  }`}
-                >
-                  Explore
-                </m.button>
-                <m.button
-                  type="button"
-                  whileHover={reducedMotion ? undefined : { scale: 1.05 }}
-                  whileTap={reducedMotion ? undefined : { scale: PRESS_SCALE }}
-                  transition={SPRING.snappy}
-                  onClick={() => {
-                    ambientAudio.playUi('backward');
-                    onPrev();
-                  }}
-                  aria-label="Previous landmark"
-                  className={smallButtonClass}
-                >
-                  <CaretLeft size={16} />
-                </m.button>
-                <div className="flex-1 h-[3px] rounded-full bg-white/15 overflow-hidden">
-                  <m.div
-                    className="h-full w-full origin-left bg-[#e8b04a]"
-                    initial={false}
-                    animate={{ scaleX: progressPct / 100 }}
-                    transition={{ duration: reducedMotion ? 0 : 0.25, ease: EASE_SMOOTH_OUT }}
-                  />
-                </div>
-                <span className="text-[11px] font-mono tabular-nums text-[#a9a69e]">
-                  {index + 1}/{LANDMARKS.length}
-                </span>
-                <m.button
-                  type="button"
-                  whileHover={reducedMotion ? undefined : { scale: 1.05 }}
-                  whileTap={reducedMotion ? undefined : { scale: PRESS_SCALE }}
-                  transition={SPRING.snappy}
-                  onClick={() => {
-                    ambientAudio.playUi('forward');
-                    onNext();
-                  }}
-                  aria-label="Next landmark"
-                  className={smallButtonClass}
-                >
-                  <CaretRight size={16} />
-                </m.button>
-                <m.button
-                  type="button"
-                  whileHover={reducedMotion ? undefined : { scale: 1.05 }}
-                  whileTap={reducedMotion ? undefined : { scale: PRESS_SCALE }}
-                  transition={SPRING.snappy}
-                  onClick={onToggleCompact}
-                  aria-label="Compact controls"
-                  title="Compact controls"
-                  className={`${smallButtonClass} border-[#e8b04a]/55 text-[#e8b04a]`}
-                >
-                  <CaretDown size={15} weight="bold" />
-                </m.button>
-              </m.div>
+              <LandmarkCardFooterRow
+                index={index}
+                totalCount={LANDMARKS.length}
+                progressPct={progressPct}
+                editorial={editorial}
+                slideCustom={slideCustom}
+                showExploreControls={showExploreControls}
+                reducedMotion={reducedMotion}
+                onOpenInfo={onOpenInfo}
+                onToggleExplore={() => {
+                  ambientAudio.playUi(showExploreControls ? 'collapse' : 'expand');
+                  setExploreOpen((v) => !v);
+                }}
+                onPrev={onPrev}
+                onNext={onNext}
+                onToggleCompact={onToggleCompact}
+              />
 
               <AnimatePresence initial={false}>
                 {weather && weatherInsightOpen && insight && humidityText !== null && (
@@ -955,46 +673,18 @@ export const LandmarkCard = memo(function LandmarkCard({
         </m.div>
       </m.div>
 
-      <AnimatePresence key="radial-actions">
-        {radialPos && (
-          <m.div
-            key="radial-backdrop"
-            initial={{ opacity: 0 }}
-            animate={{ opacity: 1 }}
-            exit={{ opacity: 0 }}
-            transition={{ duration: 0.15 }}
-            onClick={() => setRadialPos(null)}
-            className="fixed inset-0 z-40 bg-black/50"
-          >
-            <div className="fixed w-0 h-0" style={{ left: radialPos.x, top: radialPos.y }}>
-              {radialActions.map((act, idx) => {
-                const Icon = act.icon;
-                return (
-                  <m.button
-                    key={act.label}
-                    type="button"
-                    style={{ transformOrigin: 'bottom right' }}
-                    initial={{ opacity: 0, scale: 0.92, x: 0, y: 0 }}
-                    animate={{ opacity: 1, scale: 1 }}
-                    exit={{ opacity: 0, scale: 0.92 }}
-                    transition={{ ...SPRING.pop, delay: reducedMotion ? 0 : idx * 0.03 }}
-                    onClick={(e) => {
-                      e.stopPropagation();
-                      setRadialPos(null);
-                      act.onClick();
-                    }}
-                    title={act.label}
-                    aria-label={act.label}
-                    className={`absolute left-0 top-0 w-11 h-11 rounded-full grid place-items-center bg-[#181a22] border border-[#e8b04a]/60 text-[#f3efe6] hover:bg-[#e8b04a] hover:text-[#1a1405] shadow-xl cursor-pointer ${act.posClass}`}
-                  >
-                    <Icon size={18} />
-                  </m.button>
-                );
-              })}
-            </div>
-          </m.div>
-        )}
-      </AnimatePresence>
+      <LandmarkCardRadialMenu
+        radialPos={radialPos}
+        isFavorite={isFavorite}
+        reducedMotion={reducedMotion}
+        onClose={() => setRadialPos(null)}
+        onToggleFavorite={onToggleFavorite}
+        onOpenInfo={onOpenInfo}
+        onOpenGallery={onOpenGallery}
+        onOpenPostcard={onOpenPostcard}
+        onOpenGlobe={onOpenGlobe}
+        onShare={onShare}
+      />
     </AnimatePresence>
   );
 });
