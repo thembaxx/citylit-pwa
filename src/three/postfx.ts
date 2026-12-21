@@ -19,6 +19,7 @@ const MiniatureShader = {
     tDiffuse: { value: null },
     /** Half-resolution blurred beauty; .a carries the per-pixel blur amount. */
     tBlur: { value: null },
+    uBlurActive: { value: 1 },
     tDepth: { value: fallbackDepth as THREE.Texture },
     uResolution: { value: new THREE.Vector2(1280, 720) },
     uFocusY: { value: 0.49 },
@@ -65,6 +66,7 @@ const MiniatureShader = {
   fragmentShader: /* glsl */ `
     uniform sampler2D tDiffuse;
     uniform sampler2D tBlur;
+    uniform float uBlurActive;
     uniform sampler2D tDepth;
     uniform vec2 uResolution;
     uniform float uFocusY;
@@ -145,11 +147,15 @@ const MiniatureShader = {
       // The expensive golden-angle blur now runs once at half resolution in a
       // separate pass. Its alpha carries the per-pixel blur amount so the
       // focus mask needs no second depth fetch here.
-      vec4 blurSample = texture2D(tBlur, vUv);
-      float blurAmt = blurSample.a;
-      // Ramp across the focus boundary so the half-res upsample never leaves a
-      // visible seam; below 0.02 stay exactly on the full-resolution source.
-      vec4 col = mix(base, blurSample, smoothstep(0.02, 0.08, blurAmt));
+      vec4 col = base;
+      float blurAmt = 0.0;
+      if (uBlurActive > 0.5) {
+        vec4 blurSample = texture2D(tBlur, vUv);
+        blurAmt = blurSample.a;
+        // Ramp across the focus boundary so the half-res upsample never leaves a
+        // visible seam; below 0.02 stay exactly on the full-resolution source.
+        col = mix(base, blurSample, smoothstep(0.02, 0.08, blurAmt));
+      }
 
       if (blurAmt <= 0.025 && uClarity > 0.005) {
         // Fast 4-tap focal micro-clarity inside the sharp plane so fine stonework, leaves,
@@ -253,6 +259,10 @@ export const MiniatureBlurShader = {
     }
 
     void main() {
+      if (uMaxBlur * uAperture <= 0.005) {
+        gl_FragColor = vec4(texture2D(tDiffuse, vUv).rgb, 0.0);
+        return;
+      }
       float bandBlur = smoothstep(uFocusRange * 0.45, uFocusRange * 1.95, abs(vUv.y - uFocusY));
       float depthBlur = 0.0;
       if (uUseDepth > 0.5) {
@@ -481,13 +491,19 @@ export function createMiniaturePass(initialTuning: Partial<MiniatureTuning> = {}
   // so the blur stage takes its source directly from readBuffer.
   const baseRender = pass.render.bind(pass);
   pass.render = (renderer, writeBuffer, readBuffer, deltaTime, maskActive) => {
-    if (blurTarget) {
+    const blurActive =
+      (pass.uniforms.uMaxBlur.value as number) * (pass.uniforms.uAperture.value as number) > 0.005;
+    if (blurActive && blurTarget) {
       blurPass.uniforms.tDiffuse.value = readBuffer.texture;
       const prevTarget = renderer.getRenderTarget();
       renderer.setRenderTarget(blurTarget);
       blurQuad.render(renderer);
       renderer.setRenderTarget(prevTarget);
       pass.uniforms.tBlur.value = blurTarget.texture;
+      pass.uniforms.uBlurActive.value = 1;
+    } else {
+      // Skip the half-res pass and the composite tBlur fetch when bokeh is inactive.
+      pass.uniforms.uBlurActive.value = 0;
     }
     baseRender(renderer, writeBuffer, readBuffer, deltaTime, maskActive);
   };

@@ -5,8 +5,6 @@ import {
   EyeSlash,
   MagnifyingGlass,
   Ruler,
-  SpeakerHigh,
-  SpeakerSlash,
   SunHorizon,
 } from '@phosphor-icons/react';
 import { memo, type ComponentType } from 'react';
@@ -15,9 +13,13 @@ import { ambientAudio } from '../audio/ambientAudio';
 import { DURATION, EASE_SMOOTH_OUT, PRESS_SCALE, SPRING, swapTransition } from '../lib/motion';
 import { resolveTheme } from '../lib/theme';
 import type { ThemeSetting } from '../types/citylit';
+import { AmbientSoundSplitControl } from './AmbientSoundPanel';
 
 interface TopBarProps {
   soundOn: boolean;
+  ambientWildlifeOn?: boolean;
+  ambientCoastalWindOn?: boolean;
+  volume?: number;
   todOpen: boolean;
   fullscreen: boolean;
   idleInFullscreen: boolean;
@@ -30,6 +32,9 @@ interface TopBarProps {
   onToggleScale?: () => void;
   onToggleZen?: () => void;
   onToggleSound: () => void;
+  onToggleAmbientWildlife?: (next: boolean) => void;
+  onToggleAmbientCoastalWind?: (next: boolean) => void;
+  onChangeVolume?: (volume: number) => void;
   onToggleTod: () => void;
   onToggleFullscreen: () => void;
   onOpenSearch: () => void;
@@ -94,6 +99,9 @@ function IconButton({
 
 function TopBarHeader({
   soundOn,
+  ambientWildlifeOn,
+  ambientCoastalWindOn,
+  volume,
   todOpen,
   theme,
   skyIsDark,
@@ -103,6 +111,9 @@ function TopBarHeader({
   onToggleScale,
   onToggleZen,
   onToggleSound,
+  onToggleAmbientWildlife,
+  onToggleAmbientCoastalWind,
+  onChangeVolume,
   onToggleTod,
   onToggleFullscreen,
   onOpenSearch,
@@ -114,13 +125,6 @@ function TopBarHeader({
   reducedMotion: boolean;
 }) {
   const actions: Array<Omit<IconButtonProps, 'reducedMotion'>> = [
-    {
-      label: soundOn ? 'Mute ambient sound' : 'Unmute ambient sound',
-      title: 'Ambient sound',
-      icon: soundOn ? SpeakerHigh : SpeakerSlash,
-      active: soundOn,
-      onClick: onToggleSound,
-    },
     { label: 'Time of day', icon: SunHorizon, active: todOpen, onClick: onToggleTod },
     ...(onToggleScale
       ? [
@@ -189,6 +193,17 @@ function TopBarHeader({
         cıtylit
       </div>
       <div className="flex items-center gap-1.5 sm:gap-2 pointer-events-auto">
+        <AmbientSoundSplitControl
+          soundOn={soundOn}
+          wildlifeOn={ambientWildlifeOn}
+          coastalWindOn={ambientCoastalWindOn}
+          volume={volume}
+          reducedMotion={reducedMotion}
+          onToggleSound={onToggleSound}
+          onToggleWildlife={onToggleAmbientWildlife}
+          onToggleCoastalWind={onToggleAmbientCoastalWind}
+          onChangeVolume={onChangeVolume}
+        />
         {actions.map((action) => (
           <IconButton
             key={action.title ?? action.label}
@@ -203,6 +218,9 @@ function TopBarHeader({
 
 export const TopBar = memo(function TopBar({
   soundOn,
+  ambientWildlifeOn,
+  ambientCoastalWindOn,
+  volume,
   todOpen,
   fullscreen,
   idleInFullscreen,
@@ -215,6 +233,9 @@ export const TopBar = memo(function TopBar({
   onToggleScale,
   onToggleZen,
   onToggleSound,
+  onToggleAmbientWildlife,
+  onToggleAmbientCoastalWind,
+  onChangeVolume,
   onToggleTod,
   onToggleFullscreen,
   onOpenSearch,
@@ -245,6 +266,9 @@ export const TopBar = memo(function TopBar({
   return (
     <TopBarHeader
       soundOn={soundOn}
+      ambientWildlifeOn={ambientWildlifeOn}
+      ambientCoastalWindOn={ambientCoastalWindOn}
+      volume={volume}
       todOpen={todOpen}
       theme={theme}
       skyIsDark={skyIsDark}
@@ -254,6 +278,9 @@ export const TopBar = memo(function TopBar({
       onToggleScale={onToggleScale}
       onToggleZen={onToggleZen}
       onToggleSound={onToggleSound}
+      onToggleAmbientWildlife={onToggleAmbientWildlife}
+      onToggleAmbientCoastalWind={onToggleAmbientCoastalWind}
+      onChangeVolume={onChangeVolume}
       onToggleTod={onToggleTod}
       onToggleFullscreen={onToggleFullscreen}
       onOpenSearch={onOpenSearch}

@@ -143,6 +143,13 @@ export interface SpatialListener {
   elevation01?: number;
 }
 
+export interface AmbientLayerToggles {
+  /** Natural wildlife loop: birdsong, fynbos chorus, crickets, cicadas, and frogs. */
+  wildlife: boolean;
+  /** Stereo coastal wind and rolling ocean surf loop. */
+  coastalWind: boolean;
+}
+
 class AmbientAudioController {
   private ctx: AudioContext | null = null;
   private masterGain: GainNode | null = null;
@@ -157,11 +164,23 @@ class AmbientAudioController {
   private rainBodyBand: FilterBand | null = null;
   private stormRumbleBand: FilterBand | null = null;
   private trafficBand: FilterBand | null = null;
+  private coastalSurfL: FilterBand | null = null;
+  private coastalSurfR: FilterBand | null = null;
+  private coastalSprayL: FilterBand | null = null;
+  private coastalSprayR: FilterBand | null = null;
+  private coastalBreezeBand: FilterBand | null = null;
+  private coastalBreezePanner: StereoPannerNode | null = null;
+  private wildlifeBedBand: FilterBand | null = null;
+  private wildlifeRustleBand: FilterBand | null = null;
+  private loopSources: AudioBufferSourceNode[] = [];
+  private loopNodes: AudioNode[] = [];
+  private layerToggles: AmbientLayerToggles = { wildlife: true, coastalWind: true };
   private enabled = false;
   private volume = 0.8;
   private mixer = { wind: 0.8, birds: 0.75, traffic: 0.4 };
   private trafficPassTimer = 3.5;
   private cricketTimer = 1.2;
+  private wildlifeChorusTimer = 0.9;
   private winterGustPhase = 0;
   private seasonMonth = new Date().getMonth() + 1;
   private tgtSummer = 0.5;
@@ -384,6 +403,7 @@ class AmbientAudioController {
     haptics: boolean;
     reducedMotion: boolean;
     uiSounds?: boolean;
+    ambientLayers?: Partial<AmbientLayerToggles>;
   }): void {
     this.volume = Math.max(0, Math.min(1, opts.volume));
     if (typeof opts.uiSounds === 'boolean') this.uiSounds = opts.uiSounds;
@@ -394,11 +414,57 @@ class AmbientAudioController {
         traffic: Math.max(0, Math.min(1, opts.mixer.traffic / 100)),
       };
     }
+    if (opts.ambientLayers) {
+      this.setLayerToggles(opts.ambientLayers);
+    }
     this.hapticsEnabled = opts.haptics;
     this.reducedMotion = opts.reducedMotion;
     if (this.enabled && this.masterGain && this.ctx) {
       this.masterGain.gain.setTargetAtTime(this.volume, this.ctx.currentTime, 0.1);
     }
+  }
+
+  /** Enable or disable the dedicated natural wildlife and coastal wind audio loops independently. */
+  setLayerToggles(next: Partial<AmbientLayerToggles>): AmbientLayerToggles {
+    const prevWildlife = this.layerToggles.wildlife;
+    const prevCoastal = this.layerToggles.coastalWind;
+    if (typeof next.wildlife === 'boolean') this.layerToggles.wildlife = next.wildlife;
+    if (typeof next.coastalWind === 'boolean') this.layerToggles.coastalWind = next.coastalWind;
+
+    if (this.ctx) {
+      const now = this.ctx.currentTime;
+      if (!this.layerToggles.wildlife) {
+        this.wildlifeBedBand?.g.gain.setTargetAtTime(0, now, 0.22);
+        this.wildlifeRustleBand?.g.gain.setTargetAtTime(0, now, 0.22);
+        for (const emitter of this.spatialEmitters.values()) {
+          if (emitter.def.kind === 'birds' || emitter.def.kind === 'insects') {
+            emitter.gain.gain.setTargetAtTime(0, now, 0.18);
+          }
+        }
+      } else if (!prevWildlife && this.enabled) {
+        // Trigger a gentle phrase soon so toggling wildlife on feels immediately responsive.
+        this.wildlifeChorusTimer = 0.2;
+      }
+
+      if (!this.layerToggles.coastalWind) {
+        this.coastalSurfL?.g.gain.setTargetAtTime(0, now, 0.25);
+        this.coastalSurfR?.g.gain.setTargetAtTime(0, now, 0.25);
+        this.coastalSprayL?.g.gain.setTargetAtTime(0, now, 0.25);
+        this.coastalSprayR?.g.gain.setTargetAtTime(0, now, 0.25);
+        this.coastalBreezeBand?.g.gain.setTargetAtTime(0, now, 0.25);
+        this.windBand?.g.gain.setTargetAtTime(0, now, 0.25);
+        this.gustBand?.g.gain.setTargetAtTime(0, now, 0.25);
+      } else if (!prevCoastal && this.enabled) {
+        this.coastalSurfL?.g.gain.setTargetAtTime(0.02, now, 0.35);
+        this.coastalSurfR?.g.gain.setTargetAtTime(0.02, now, 0.35);
+      }
+    }
+
+    return this.getLayerToggles();
+  }
+
+  getLayerToggles(): AmbientLayerToggles {
+    return { ...this.layerToggles };
   }
 
   vibrate(pattern: number | number[]): void {
@@ -466,8 +532,9 @@ class AmbientAudioController {
       buf: AudioBuffer,
       type: BiquadFilterType,
       freq: number,
-      q: number
-    ): FilterBand => {
+      q: number,
+      opts?: { offsetSec?: number; pan?: number }
+    ): { band: FilterBand; panner: StereoPannerNode | null } => {
       const ctx = this.ctx!;
       const src = ctx.createBufferSource();
       src.buffer = buf;
@@ -480,20 +547,66 @@ class AmbientAudioController {
       g.gain.value = 0;
       src.connect(fl);
       fl.connect(g);
-      g.connect(this.masterGain!);
-      src.start();
-      return { fl, g };
+      let panner: StereoPannerNode | null = null;
+      if (opts?.pan !== undefined && typeof ctx.createStereoPanner === 'function') {
+        panner = ctx.createStereoPanner();
+        panner.pan.value = opts.pan;
+        g.connect(panner);
+        panner.connect(this.masterGain!);
+        this.loopNodes.push(panner);
+      } else {
+        g.connect(this.masterGain!);
+      }
+      const offset = opts?.offsetSec ? opts.offsetSec % Math.max(0.1, buf.duration || 2) : 0;
+      src.start(0, offset);
+      this.loopSources.push(src);
+      this.loopNodes.push(src, fl, g);
+      return { band: { fl, g }, panner };
     };
 
     this.brownBuf = makeNoiseBuffer(false);
     this.whiteBuf = makeNoiseBuffer(true);
-    this.windBand = makeBand(this.brownBuf, 'bandpass', 500, 0.6);
-    this.gustBand = makeBand(this.whiteBuf, 'bandpass', 1100, 2.2);
-    this.waterBand = makeBand(this.brownBuf, 'lowpass', 600, 0.4);
-    this.hissBand = makeBand(this.whiteBuf, 'bandpass', 3000, 0.5);
-    this.rainBodyBand = makeBand(this.brownBuf, 'bandpass', 720, 0.55);
-    this.stormRumbleBand = makeBand(this.brownBuf, 'lowpass', 120, 0.7);
-    this.trafficBand = makeBand(this.brownBuf, 'bandpass', 155, 0.72);
+    this.windBand = makeBand(this.brownBuf, 'bandpass', 500, 0.6).band;
+    this.gustBand = makeBand(this.whiteBuf, 'bandpass', 1100, 2.2).band;
+    this.waterBand = makeBand(this.brownBuf, 'lowpass', 600, 0.4).band;
+    this.hissBand = makeBand(this.whiteBuf, 'bandpass', 3000, 0.5).band;
+    this.rainBodyBand = makeBand(this.brownBuf, 'bandpass', 720, 0.55).band;
+    this.stormRumbleBand = makeBand(this.brownBuf, 'lowpass', 120, 0.7).band;
+    this.trafficBand = makeBand(this.brownBuf, 'bandpass', 155, 0.72).band;
+
+    // Dedicated stereo coastal wind & ocean surf loops (offset buffer phases prevent comb filtering).
+    this.coastalSurfL = makeBand(this.brownBuf, 'lowpass', 420, 0.62, {
+      offsetSec: 0.17,
+      pan: -0.68,
+    }).band;
+    this.coastalSurfR = makeBand(this.brownBuf, 'lowpass', 460, 0.62, {
+      offsetSec: 1.13,
+      pan: 0.68,
+    }).band;
+    this.coastalSprayL = makeBand(this.whiteBuf, 'bandpass', 2150, 0.78, {
+      offsetSec: 0.41,
+      pan: -0.52,
+    }).band;
+    this.coastalSprayR = makeBand(this.whiteBuf, 'bandpass', 2350, 0.78, {
+      offsetSec: 1.37,
+      pan: 0.52,
+    }).band;
+    const coastalBreeze = makeBand(this.brownBuf, 'bandpass', 410, 0.85, {
+      offsetSec: 0.79,
+      pan: 0,
+    });
+    this.coastalBreezeBand = coastalBreeze.band;
+    this.coastalBreezePanner = coastalBreeze.panner;
+
+    // Dedicated natural wildlife canopy chorus & gentle foliage rustle bed.
+    this.wildlifeBedBand = makeBand(this.whiteBuf, 'bandpass', 3900, 1.1, {
+      offsetSec: 0.53,
+      pan: -0.18,
+    }).band;
+    this.wildlifeRustleBand = makeBand(this.brownBuf, 'bandpass', 1280, 0.9, {
+      offsetSec: 1.49,
+      pan: 0.22,
+    }).band;
 
     this.rebuildSpatialEmitters();
   }
@@ -644,9 +757,11 @@ class AmbientAudioController {
       // Rear sources sit a little softer than sources in front of the camera.
       const facing = (dx * fx + dy * fy + dz * fz) / distance;
       const frontal = 0.72 + 0.28 * Math.max(0, facing);
-      const bus =
-        emitter.def.kind === 'birds' || emitter.def.kind === 'insects'
-          ? this.mixer.birds * this.curMoodBirds
+      const isWildlifeEmitter = emitter.def.kind === 'birds' || emitter.def.kind === 'insects';
+      const bus = isWildlifeEmitter
+        ? (this.layerToggles.wildlife ? 1 : 0) * this.mixer.birds * this.curMoodBirds
+        : emitter.def.kind === 'surf' && !this.layerToggles.coastalWind
+          ? 0
           : 1;
       const active = this.spatialActive && this.enabled ? 1 : 0;
       const focusMul = 1 + this.curSpatialFocus * Math.max(0, facing) * 0.55;
@@ -669,7 +784,7 @@ class AmbientAudioController {
         );
       }
 
-      if (!this.enabled || !this.spatialActive) continue;
+      if (!this.enabled || !this.spatialActive || !this.layerToggles.wildlife) continue;
 
       emitter.timer -= dt;
       if (emitter.timer > 0) continue;
@@ -774,18 +889,27 @@ class AmbientAudioController {
     }
   }
 
-  toggle(): boolean {
+  setEnabled(next: boolean): boolean {
     this.ensureContext();
-    this.enabled = !this.enabled;
+    this.enabled = next;
     if (this.ctx && this.masterGain) {
-      void this.ctx.resume();
+      if (this.enabled) {
+        void this.ctx.resume();
+        if (this.layerToggles.wildlife) {
+          this.wildlifeChorusTimer = Math.min(this.wildlifeChorusTimer, 0.35);
+        }
+      }
       this.masterGain.gain.setTargetAtTime(
         this.enabled ? this.volume : 0,
         this.ctx.currentTime,
-        0.4
+        0.35
       );
     }
     return this.enabled;
+  }
+
+  toggle(): boolean {
+    return this.setEnabled(!this.enabled);
   }
 
   isEnabled(): boolean {
@@ -1100,6 +1224,50 @@ class AmbientAudioController {
   }
 
   /**
+   * Play a gentle, stereo-panned 2–3 note melodic wildlife call so enabling
+   * the dedicated natural wildlife loop immediately sounds alive and organic.
+   */
+  private playWildlifePhrase(biome: LandmarkBiome, intensity = 1): void {
+    if (
+      !this.ctx ||
+      !this.masterGain ||
+      !this.layerToggles.wildlife ||
+      this.mixer.birds <= 0.001 ||
+      intensity <= 0.01
+    ) {
+      return;
+    }
+    const isCoastal = biome === 'coastal';
+    const isNocturnal = this.curNight > 0.55;
+    if (isNocturnal) {
+      if (Math.random() < 0.65) {
+        this.cricket(0.75 * intensity);
+      } else {
+        this.frog(0.65 * intensity);
+      }
+      return;
+    }
+    const notes = isCoastal ? 2 : 2 + Math.floor(Math.random() * 2);
+    const rootFreq = isCoastal ? 1280 + Math.random() * 440 : 2100 + Math.random() * 1400;
+    const pan = this.eventPan((Math.random() - 0.5) * 0.85);
+    for (let i = 0; i < notes; i++) {
+      const f0 = rootFreq * (i === 0 ? 1 : i === 1 ? 1.18 : 0.94);
+      const dur = isCoastal ? 0.24 + Math.random() * 0.08 : 0.13 + Math.random() * 0.07;
+      this.playToneNode({
+        type: isCoastal ? 'triangle' : 'sine',
+        f0,
+        f1: f0 * (isCoastal ? 0.72 : 1.08 - i * 0.1),
+        dur,
+        delay: i * (isCoastal ? 0.24 : 0.145),
+        attack: 0.02,
+        peak: (isCoastal ? 0.03 : 0.036) * this.mixer.birds * intensity,
+        endGain: 0.001,
+        target: pan,
+      });
+    }
+  }
+
+  /**
    * Play a one-shot animal call. `intensity` is a gain trim, not a bypass:
    * mute, master volume and the mixer all still apply. The whale blow is tied
    * to the breach animation, so reduced motion suppresses just that voice.
@@ -1316,6 +1484,9 @@ class AmbientAudioController {
     const gustSwell =
       0.5 + 0.5 * Math.sin(this.winterGustPhase) * Math.cos(this.winterGustPhase * 0.43 + 0.8);
 
+    const coastalActive = this.layerToggles.coastalWind ? 1 : 0;
+    const wildlifeActive = this.layerToggles.wildlife ? 1 : 0;
+
     const windSeasonScale =
       1 + this.curWinter * (0.48 + 0.36 * gustSwell) + this.curAutumn * 0.16 - this.curSummer * 0.1;
     const windTimeScale = 1 - this.curDawn * 0.16 - this.curNight * 0.18 + stormMix * 0.42;
@@ -1326,7 +1497,8 @@ class AmbientAudioController {
       windTimeScale *
       altitudeWindBoost *
       this.curMoodWind *
-      this.mixer.wind;
+      this.mixer.wind *
+      coastalActive;
     this.windBand.g.gain.setTargetAtTime(windGain, t, 0.45);
     this.windBand.fl.frequency.setTargetAtTime(
       Math.max(
@@ -1357,7 +1529,8 @@ class AmbientAudioController {
       (1 - fogMix * 0.35) *
       altitudeWindBoost *
       this.curMoodWind *
-      this.mixer.wind;
+      this.mixer.wind *
+      coastalActive;
     const gustFreq =
       (980 + gustSwell * 480) * (1 - this.curAutumn * 0.25) +
       this.curAutumn * (1250 + Math.sin(elapsed * 0.9) * 260) -
@@ -1366,11 +1539,11 @@ class AmbientAudioController {
     this.gustBand.fl.frequency.setTargetAtTime(Math.max(420, gustFreq), t, 0.5);
     this.gustBand.fl.Q.setTargetAtTime(0.9 + this.curWinter * 1.6, t, 0.45);
 
-    const surfSwell = this.curSurf * (1 + 0.65 * Math.sin(elapsed * 0.72));
+    const surfSwell = this.curSurf * (1 + 0.65 * Math.sin(elapsed * 0.72)) * coastalActive;
     this.waterBand.g.gain.setTargetAtTime((surfSwell + this.curCascade) * closeWaterBoost, t, 0.45);
     const waterBlend =
-      this.curSurf + this.curCascade > 0.001
-        ? this.curCascade / (this.curSurf + this.curCascade)
+      this.curSurf * coastalActive + this.curCascade > 0.001
+        ? this.curCascade / (this.curSurf * coastalActive + this.curCascade)
         : 0;
     const surfFreq = 400 + 320 * Math.sin(elapsed * 0.72);
     this.waterBand.fl.frequency.setTargetAtTime(
@@ -1379,8 +1552,68 @@ class AmbientAudioController {
       0.45
     );
 
+    // Stereo coastal wind & rolling surf loop (runs smoothly on coastal and inland vistas alike when enabled).
+    const waveL = Math.pow(0.5 + 0.5 * Math.sin(elapsed * 0.44), 1.6);
+    const waveR = Math.pow(0.5 + 0.5 * Math.sin(elapsed * 0.39 + 1.45), 1.6);
+    const breezeDrift = Math.sin(elapsed * 0.21) * 0.62;
+    const coastalScale =
+      coastalActive *
+      (this.enabled ? 1 : 0) *
+      (biome === 'coastal' || kind === 's' ? 1.0 : 0.72) *
+      Math.max(0.35, this.mixer.wind) *
+      this.curMoodWind *
+      closeWaterBoost;
+
+    this.coastalSurfL?.g.gain.setTargetAtTime(coastalScale * (0.018 + waveL * 0.056), t, 0.42);
+    this.coastalSurfL?.fl.frequency.setTargetAtTime(290 + waveL * 430, t, 0.48);
+    this.coastalSurfR?.g.gain.setTargetAtTime(coastalScale * (0.018 + waveR * 0.054), t, 0.42);
+    this.coastalSurfR?.fl.frequency.setTargetAtTime(320 + waveR * 440, t, 0.48);
+
+    this.coastalSprayL?.g.gain.setTargetAtTime(
+      coastalScale * (0.004 + Math.pow(waveL, 2.2) * 0.022),
+      t,
+      0.38
+    );
+    this.coastalSprayL?.fl.frequency.setTargetAtTime(1900 + waveL * 950 - fogMix * 400, t, 0.5);
+    this.coastalSprayR?.g.gain.setTargetAtTime(
+      coastalScale * (0.004 + Math.pow(waveR, 2.2) * 0.022),
+      t,
+      0.38
+    );
+    this.coastalSprayR?.fl.frequency.setTargetAtTime(2050 + waveR * 980 - fogMix * 400, t, 0.5);
+
+    this.coastalBreezeBand?.g.gain.setTargetAtTime(
+      coastalScale * (0.014 + gustSwell * 0.028) * altitudeWindBoost,
+      t,
+      0.45
+    );
+    this.coastalBreezeBand?.fl.frequency.setTargetAtTime(360 + gustSwell * 310, t, 0.5);
+    this.coastalBreezePanner?.pan.setTargetAtTime(breezeDrift, t, 0.65);
+
+    // Subtle natural wildlife canopy chorus & leaf rustle bed.
+    const wildlifeBedScale =
+      wildlifeActive *
+      (this.enabled ? 1 : 0) *
+      this.mixer.birds *
+      this.curMoodBirds *
+      (0.75 + 0.25 * Math.sin(elapsed * 0.33));
+    const rustleWave = 0.5 + 0.5 * Math.sin(elapsed * 0.58 + 0.9);
+    this.wildlifeBedBand?.g.gain.setTargetAtTime(wildlifeBedScale * 0.0055, t, 0.45);
+    this.wildlifeBedBand?.fl.frequency.setTargetAtTime(
+      3450 + 620 * Math.sin(elapsed * 0.29) + this.curNight * 520,
+      t,
+      0.55
+    );
+    this.wildlifeRustleBand?.g.gain.setTargetAtTime(
+      wildlifeBedScale * (0.004 + rustleWave * 0.006),
+      t,
+      0.45
+    );
+    this.wildlifeRustleBand?.fl.frequency.setTargetAtTime(1180 + rustleWave * 420, t, 0.5);
+
     const sprayRatio =
-      this.curCascade * 0.73 + this.curSurf * 0.33 * Math.max(0, Math.sin(elapsed * 0.72));
+      this.curCascade * 0.73 +
+      this.curSurf * coastalActive * 0.33 * Math.max(0, Math.sin(elapsed * 0.72));
     const fogMistSheen = fogMix * 0.008 * (1 - rainMix * 0.5);
     const hissLevel =
       sprayRatio * (0.35 + 0.65 * this.mixer.wind) * closeWaterBoost +
@@ -1432,7 +1665,14 @@ class AmbientAudioController {
       this.curDawn * 1.35 + this.curDay * 1.0 + this.curDusk * 0.45 + this.curNight * 0.12;
     const seasonBirdFactor =
       0.55 + this.curSpring * 0.65 + this.curSummer * 0.35 + this.curAutumn * 0.25;
-    if (this.enabled && this.mixer.birds > 0.01) {
+    if (this.enabled && this.layerToggles.wildlife && this.mixer.birds > 0.01) {
+      this.wildlifeChorusTimer -= dt;
+      if (this.wildlifeChorusTimer <= 0) {
+        this.playWildlifePhrase(biome, Math.max(0.55, this.curMoodBirds) * fogAtten);
+        this.wildlifeChorusTimer =
+          (2.6 + Math.random() * 2.8) / Math.max(0.45, this.mixer.birds * this.curMoodBirds);
+      }
+
       const hasSpatialBirds = this.spatialSources.some((source) => source.kind === 'birds');
       const spatialBed = hasSpatialBirds ? 0.45 : 1;
       const prob =
@@ -1454,7 +1694,12 @@ class AmbientAudioController {
     }
 
     const summerWarmth = Math.max(0, (this.curSummer - 0.18) / 0.82);
-    if (this.enabled && this.mixer.birds > 0.01 && summerWarmth > 0.05) {
+    if (
+      this.enabled &&
+      this.layerToggles.wildlife &&
+      this.mixer.birds > 0.01 &&
+      summerWarmth > 0.05
+    ) {
       this.cricketTimer -= dt;
       const cricketTimeCurve = 0.18 * this.curDay + 0.72 * this.curDusk + this.curNight;
       if (this.cricketTimer <= 0) {
@@ -1485,7 +1730,13 @@ class AmbientAudioController {
     }
 
     const site = this.site;
-    if (this.enabled && site && site.events.length > 0 && this.mixer.birds > 0.02) {
+    if (
+      this.enabled &&
+      this.layerToggles.wildlife &&
+      site &&
+      site.events.length > 0 &&
+      this.mixer.birds > 0.02
+    ) {
       const density = dt * site.density * rainAtten * fogAtten;
       const dayCicadaCurve = clamp01(this.curDay + this.curDawn * 0.3 + this.curDusk * 0.25);
       const nocturnalCurve = clamp01(this.curDusk * 0.55 + this.curNight);
@@ -1537,6 +1788,22 @@ class AmbientAudioController {
       this.stopRetiringEmitters(Array.from(this.spatialEmitters.values()));
       this.spatialEmitters.clear();
     }
+    for (const src of this.loopSources) {
+      try {
+        src.stop();
+      } catch {
+        // Ignore already stopped sources
+      }
+    }
+    this.loopSources = [];
+    for (const node of this.loopNodes) {
+      try {
+        node.disconnect();
+      } catch {
+        // Ignore disconnected nodes
+      }
+    }
+    this.loopNodes = [];
     if (this.ctx) {
       void this.ctx.close().catch(() => {});
       this.ctx = null;
@@ -1553,6 +1820,14 @@ class AmbientAudioController {
     this.rainBodyBand = null;
     this.stormRumbleBand = null;
     this.trafficBand = null;
+    this.coastalSurfL = null;
+    this.coastalSurfR = null;
+    this.coastalSprayL = null;
+    this.coastalSprayR = null;
+    this.coastalBreezeBand = null;
+    this.coastalBreezePanner = null;
+    this.wildlifeBedBand = null;
+    this.wildlifeRustleBand = null;
   }
 }
 

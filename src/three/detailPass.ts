@@ -128,8 +128,12 @@ float dFbm(vec3 p){
 float dTriplanar(vec3 p, vec3 n){
   vec3 w = abs(n);
   w = w * w * w;
-  w /= max(w.x + w.y + w.z, 1e-4);
-  return dFbm(p.zyx) * w.x + dFbm(p.xzy) * w.y + dFbm(p.xyz) * w.z;
+  float sum = 0.0;
+  float wSum = 0.0;
+  if (w.x > 0.015) { sum += dFbm(p.zyx) * w.x; wSum += w.x; }
+  if (w.y > 0.015) { sum += dFbm(p.xzy) * w.y; wSum += w.y; }
+  if (w.z > 0.015) { sum += dFbm(p.xyz) * w.z; wSum += w.z; }
+  return wSum > 1e-4 ? sum / wSum : dFbm(p.xyz);
 }
 `;
 

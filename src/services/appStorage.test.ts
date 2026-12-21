@@ -134,13 +134,20 @@ test('settings recover from malformed JSON and preserve valid user choices', () 
   });
   withStorage(
     createStorage({
-      'cl-st': JSON.stringify({ theme: 'studio', fpsCap: '30', mixer: { wind: 24 } }),
+      'cl-st': JSON.stringify({
+        theme: 'studio',
+        fpsCap: '30',
+        mixer: { wind: 24 },
+        ambientCoastalWind: false,
+      }),
     }),
     () => {
       const settings = readSettings();
       assert.equal(settings.theme, 'studio');
       assert.equal(settings.fpsCap, '30');
       assert.deepEqual(settings.mixer, { wind: 24, birds: 75, traffic: 40 });
+      assert.equal(settings.ambientWildlife, true);
+      assert.equal(settings.ambientCoastalWind, false);
     }
   );
 });

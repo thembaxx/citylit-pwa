@@ -832,6 +832,10 @@ export function App() {
       haptics: settings.haptics,
       reducedMotion,
       uiSounds: settings.uiSounds,
+      ambientLayers: {
+        wildlife: settings.ambientWildlife ?? true,
+        coastalWind: settings.ambientCoastalWind ?? true,
+      },
     });
     document.documentElement.dataset.theme = effectiveTheme;
     syncThemeColor(effectiveTheme, document);
@@ -1497,6 +1501,31 @@ export function App() {
     if (enabled) ambientAudio.playUi('toggle');
   }, []);
 
+  const ambientSoundProps = useMemo(() => {
+    const toggleLayer = (layer: 'wildlife' | 'coastalWind', next: boolean) => {
+      const key = layer === 'wildlife' ? 'ambientWildlife' : 'ambientCoastalWind';
+      setSettings((prev) => ({ ...prev, [key]: next }));
+      ambientAudio.setLayerToggles({ [layer]: next });
+      if (next && !ambientAudio.isEnabled()) setSoundOn(ambientAudio.setEnabled(true));
+    };
+    return {
+      soundOn,
+      ambientWildlifeOn: settings.ambientWildlife ?? true,
+      ambientCoastalWindOn: settings.ambientCoastalWind ?? true,
+      volume: settings.volume,
+      onToggleSound: handleToggleSound,
+      onToggleAmbientWildlife: (next: boolean) => toggleLayer('wildlife', next),
+      onToggleAmbientCoastalWind: (next: boolean) => toggleLayer('coastalWind', next),
+      onChangeVolume: (volume: number) => setSettings((prev) => ({ ...prev, volume })),
+    };
+  }, [
+    soundOn,
+    settings.ambientWildlife,
+    settings.ambientCoastalWind,
+    settings.volume,
+    handleToggleSound,
+  ]);
+
   const shareCurrentLandmark = useCallback(
     async (targetIndex = index) => {
       const lm = LANDMARKS[targetIndex];
@@ -1967,7 +1996,7 @@ export function App() {
 
         {/* Top Navigation */}
         <TopBar
-          soundOn={soundOn}
+          {...ambientSoundProps}
           todOpen={todOpen}
           fullscreen={fullscreen}
           idleInFullscreen={idleInFullscreen}
@@ -1977,7 +2006,6 @@ export function App() {
           scaleMode={settings.scaleMode ?? false}
           zenMode={zenMode}
           reducedMotion={reducedMotion}
-          onToggleSound={handleToggleSound}
           onToggleFullscreen={handleToggleFullscreen}
           {...topBarCallbacks}
         />
@@ -2164,10 +2192,12 @@ export function App() {
           open={zenMode && !fullscreen && !globeOpen && !placesOpen}
           landmarkIndex={displayIndex}
           isFavorite={favorites.has(displayIndex)}
+          soundOn={soundOn}
           reducedMotion={reducedMotion}
           onPrev={cardCallbacks.onPrev}
           onNext={cardCallbacks.onNext}
           onToggleFavorite={cardCallbacks.onToggleFavorite}
+          onToggleSound={handleToggleSound}
           onOpenPlaces={openPlaces}
           onOpenGlobe={toggleGlobe}
           onOpenSearch={topBarCallbacks.onOpenSearch}
@@ -2265,7 +2295,7 @@ export function App() {
           weather={weatherState}
           weatherMode={placesWeatherMode}
           activeTimeHour={timeHour}
-          soundOn={soundOn}
+          {...ambientSoundProps}
           activeExplorerCoords={activeExplorerCoords}
           savedPlaces={savedPlaces}
           placesTourActive={placesTourActive}
@@ -2302,7 +2332,6 @@ export function App() {
           }}
           onSwitchToGlobe={toggleGlobe}
           onBackToLandmarks={backToLandmarks}
-          onToggleSound={handleToggleSound}
           {...placesCallbacks}
           onToggleSection={(active) => {
             engineRef.current?.places.setSectionView(active);

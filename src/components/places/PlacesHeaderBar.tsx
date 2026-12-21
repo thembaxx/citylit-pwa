@@ -11,6 +11,7 @@ import { m } from 'motion/react';
 import { ambientAudio } from '../../audio/ambientAudio';
 import { PRESS_SCALE, SPRING } from '../../lib/motion';
 import { PLACE_SLICE_SPECS } from '../../data/placeSliceSpecs';
+import { AmbientSoundSplitControl } from '../AmbientSoundPanel';
 import { Menu, type MenuItem } from '../ui/Menu';
 
 function PlacesHeaderTitle({
@@ -52,9 +53,15 @@ export function PlacesTopHeader({
   activeProvince,
   matchingCount,
   soundOn,
+  ambientWildlifeOn = true,
+  ambientCoastalWindOn = true,
+  volume = 80,
   reducedMotion,
   skyIsDark = true,
   onToggleSound,
+  onToggleAmbientWildlife = () => {},
+  onToggleAmbientCoastalWind = () => {},
+  onChangeVolume = () => {},
   onResetView,
   onBackToLandmarks,
   onSwitchToGlobe,
@@ -63,9 +70,15 @@ export function PlacesTopHeader({
   activeProvince: string;
   matchingCount: number;
   soundOn: boolean;
+  ambientWildlifeOn?: boolean;
+  ambientCoastalWindOn?: boolean;
+  volume?: number;
   reducedMotion: boolean;
   skyIsDark?: boolean;
   onToggleSound: () => void;
+  onToggleAmbientWildlife?: (next: boolean) => void;
+  onToggleAmbientCoastalWind?: (next: boolean) => void;
+  onChangeVolume?: (volume: number) => void;
   onResetView: () => void;
   onBackToLandmarks: () => void;
   onSwitchToGlobe: () => void;
@@ -91,21 +104,17 @@ export function PlacesTopHeader({
       />
 
       <div className="flex items-center gap-1.5 sm:gap-2 shrink-0 pointer-events-auto">
-        <m.button
-          type="button"
-          whileTap={reducedMotion ? undefined : { scale: PRESS_SCALE }}
-          transition={SPRING.snappy}
-          onClick={onToggleSound}
-          aria-label={soundOn ? 'Mute ambient sound' : 'Unmute ambient sound'}
-          title="Ambient sound"
-          className={`hud-lift w-9 h-9 sm:w-10 sm:h-10 rounded-full grid place-items-center bg-[#121319]/95 border cursor-pointer shadow-lg focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#e8b04a] ${
-            soundOn
-              ? 'border-[#e8b04a] text-[#e8b04a]'
-              : 'border-white/15 text-[#f3efe6] hover:border-[#e8b04a] hover:text-[#e8b04a]'
-          }`}
-        >
-          {soundOn ? <SpeakerHigh size={16} /> : <SpeakerSlash size={16} />}
-        </m.button>
+        <AmbientSoundSplitControl
+          soundOn={soundOn}
+          wildlifeOn={ambientWildlifeOn}
+          coastalWindOn={ambientCoastalWindOn}
+          volume={volume}
+          reducedMotion={reducedMotion}
+          onToggleSound={onToggleSound}
+          onToggleWildlife={onToggleAmbientWildlife}
+          onToggleCoastalWind={onToggleAmbientCoastalWind}
+          onChangeVolume={onChangeVolume}
+        />
 
         <m.button
           type="button"

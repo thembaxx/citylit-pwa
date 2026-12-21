@@ -9,6 +9,8 @@ import {
   Heart,
   MagnifyingGlass,
   Mountains,
+  SpeakerHigh,
+  SpeakerSlash,
   SunHorizon,
 } from '@phosphor-icons/react';
 import { useState, type ComponentType } from 'react';
@@ -21,10 +23,12 @@ interface ZenHudDrawerProps {
   open: boolean;
   landmarkIndex: number;
   isFavorite: boolean;
+  soundOn?: boolean;
   reducedMotion?: boolean;
   onPrev: () => void;
   onNext: () => void;
   onToggleFavorite: () => void;
+  onToggleSound?: () => void;
   onOpenPlaces: () => void;
   onOpenGlobe: () => void;
   onOpenSearch: () => void;
@@ -63,7 +67,7 @@ function ZenDrawerTools({
             duration: reducedMotion ? 0 : DURATION.micro,
             ease: EASE_SMOOTH_OUT,
           }}
-          className="pointer-events-auto flex flex-wrap items-center gap-1.5 rounded-2xl border border-white/15 bg-[#121319]/92 p-2 shadow-2xl backdrop-blur-md max-w-[min(360px,calc(100vw-32px))]"
+          className="pointer-events-auto flex flex-wrap items-center gap-1.5 rounded-2xl border border-white/15 bg-[#121319]/95 p-2 shadow-2xl max-w-[min(360px,calc(100vw-32px))]"
         >
           {tools.map(({ label, icon: Icon, onClick }) => (
             <button
@@ -82,14 +86,46 @@ function ZenDrawerTools({
   );
 }
 
+function buildZenTools(props: {
+  soundOn: boolean;
+  onToggleSound?: () => void;
+  onOpenPlaces: () => void;
+  onOpenGlobe: () => void;
+  onOpenSearch: () => void;
+  onToggleTod: () => void;
+  onOpenMyCitylit: () => void;
+  onOpenSettings: () => void;
+}): DrawerTool[] {
+  const soundTool: DrawerTool[] = props.onToggleSound
+    ? [
+        {
+          label: props.soundOn ? 'Mute' : 'Sound',
+          icon: props.soundOn ? SpeakerHigh : SpeakerSlash,
+          onClick: props.onToggleSound,
+        },
+      ]
+    : [];
+  return [
+    ...soundTool,
+    { label: 'Places', icon: Mountains, onClick: props.onOpenPlaces },
+    { label: 'Globe', icon: GlobeHemisphereEast, onClick: props.onOpenGlobe },
+    { label: 'Search', icon: MagnifyingGlass, onClick: props.onOpenSearch },
+    { label: 'Time', icon: SunHorizon, onClick: props.onToggleTod },
+    { label: 'Journal', icon: BookOpenText, onClick: props.onOpenMyCitylit },
+    { label: 'Settings', icon: GearSix, onClick: props.onOpenSettings },
+  ];
+}
+
 export function ZenHudDrawer({
   open,
   landmarkIndex,
   isFavorite,
+  soundOn = false,
   reducedMotion = false,
   onPrev,
   onNext,
   onToggleFavorite,
+  onToggleSound,
   onOpenPlaces,
   onOpenGlobe,
   onOpenSearch,
@@ -108,14 +144,16 @@ export function ZenHudDrawer({
     ? 'bg-[#e8b04a]/20 text-[#e8b04a] rotate-180'
     : 'text-[#f3efe6] hover:text-[#e8b04a]';
 
-  const tools: DrawerTool[] = [
-    { label: 'Places', icon: Mountains, onClick: onOpenPlaces },
-    { label: 'Globe', icon: GlobeHemisphereEast, onClick: onOpenGlobe },
-    { label: 'Search', icon: MagnifyingGlass, onClick: onOpenSearch },
-    { label: 'Time', icon: SunHorizon, onClick: onToggleTod },
-    { label: 'Journal', icon: BookOpenText, onClick: onOpenMyCitylit },
-    { label: 'Settings', icon: GearSix, onClick: onOpenSettings },
-  ];
+  const tools = buildZenTools({
+    soundOn,
+    onToggleSound,
+    onOpenPlaces,
+    onOpenGlobe,
+    onOpenSearch,
+    onToggleTod,
+    onOpenMyCitylit,
+    onOpenSettings,
+  });
 
   const runTool = (action: () => void) => {
     ambientAudio.playUi('tap', { intensity: 0.65 });
@@ -142,7 +180,7 @@ export function ZenHudDrawer({
             onSelect={runTool}
           />
 
-          <div className="pointer-events-auto flex items-center gap-1 rounded-full border border-white/15 bg-[#121319]/90 px-2 py-1.5 shadow-2xl backdrop-blur-md">
+          <div className="pointer-events-auto flex items-center gap-1 rounded-full border border-white/15 bg-[#121319]/94 px-2 py-1.5 shadow-2xl">
             <m.button
               type="button"
               whileTap={tap}

@@ -17,6 +17,7 @@ import type {
   AmbientMixerSettings,
   CitylitSettings,
 } from '../../types/citylit';
+import { AmbientLoopToggles } from '../AmbientLoopToggles';
 import { AnimatedNumber } from '../ui/AnimatedNumber';
 
 const DEFAULT_MIXER: AmbientMixerSettings = { wind: 80, birds: 75, traffic: 40 };
@@ -84,10 +85,14 @@ function writeCustomPresets(presets: AmbientMixerPreset[]): void {
 
 export function AtmosphereSection({
   mixer = DEFAULT_MIXER,
+  ambientWildlife = true,
+  ambientCoastalWind = true,
   onUpdate,
   reducedMotion,
 }: {
   mixer?: AmbientMixerSettings;
+  ambientWildlife?: boolean;
+  ambientCoastalWind?: boolean;
   onUpdate: (next: Partial<CitylitSettings>) => void;
   reducedMotion?: boolean;
 }) {
@@ -153,7 +158,15 @@ export function AtmosphereSection({
         )}
       </div>
 
-      <div className="space-y-3">
+      <AmbientLoopToggles
+        wildlifeOn={ambientWildlife}
+        coastalWindOn={ambientCoastalWind}
+        reducedMotion={reducedMotion}
+        onToggleWildlife={(next) => onUpdate({ ambientWildlife: next })}
+        onToggleCoastalWind={(next) => onUpdate({ ambientCoastalWind: next })}
+      />
+
+      <div className="space-y-3 pt-2 border-t border-white/8">
         {MIXER_CHANNELS.map(({ key, label, icon: Icon }) => {
           const value = mixer[key];
           const muted = value === 0;

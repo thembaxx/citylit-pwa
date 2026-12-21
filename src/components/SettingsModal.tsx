@@ -209,6 +209,8 @@ export function SettingsModal({
         <SceneLayersSection settings={settings} onUpdate={onUpdate} reducedMotion={reducedMotion} />
         <AtmosphereSection
           mixer={settings.mixer}
+          ambientWildlife={settings.ambientWildlife ?? true}
+          ambientCoastalWind={settings.ambientCoastalWind ?? true}
           onUpdate={onUpdate}
           reducedMotion={reducedMotion}
         />

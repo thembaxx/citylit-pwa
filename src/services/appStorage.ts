@@ -216,6 +216,8 @@ function sanitizeSettingsObject(raw: unknown): CitylitSettings {
     mixer: defaultMixer,
     haptics: true,
     uiSounds: true,
+    ambientWildlife: true,
+    ambientCoastalWind: true,
     motion: 'auto',
     tilt: false,
     theme: 'daylight',
@@ -261,6 +263,9 @@ function sanitizeSettingsObject(raw: unknown): CitylitSettings {
     },
     haptics: parsed.haptics ?? true,
     uiSounds: parsed.uiSounds ?? true,
+    ambientWildlife: typeof parsed.ambientWildlife === 'boolean' ? parsed.ambientWildlife : true,
+    ambientCoastalWind:
+      typeof parsed.ambientCoastalWind === 'boolean' ? parsed.ambientCoastalWind : true,
     motion: parsed.motion === 'auto' || parsed.motion === 'reduce' ? parsed.motion : 'auto',
     tilt: parsed.tilt ?? false,
     // Keep an explicit persisted choice (including 'auto' or 'dark'); only

@@ -23,6 +23,9 @@ interface PlacesOverlayProps {
   weatherMode: PlacesWeatherMode;
   activeTimeHour: number;
   soundOn: boolean;
+  ambientWildlifeOn?: boolean;
+  ambientCoastalWindOn?: boolean;
+  volume?: number;
   activeExplorerCoords?: { lat: number; lon: number } | null;
   savedPlaces?: readonly SavedCustomPlace[];
   placesTourActive?: boolean;
@@ -35,6 +38,9 @@ interface PlacesOverlayProps {
   onResetView: () => void;
   onSwitchToGlobe: () => void;
   onToggleSound: () => void;
+  onToggleAmbientWildlife?: (next: boolean) => void;
+  onToggleAmbientCoastalWind?: (next: boolean) => void;
+  onChangeVolume?: (volume: number) => void;
   onFocusHighlight: (index: number) => void;
   onStepHighlight?: (dir: 1 | -1) => void;
   onTogglePlacesTour?: () => void;
@@ -67,6 +73,9 @@ export function PlacesOverlay({
   weatherMode,
   activeTimeHour,
   soundOn,
+  ambientWildlifeOn = true,
+  ambientCoastalWindOn = true,
+  volume = 80,
   activeExplorerCoords = null,
   savedPlaces = [],
   placesTourActive = false,
@@ -79,6 +88,9 @@ export function PlacesOverlay({
   onResetView,
   onSwitchToGlobe,
   onToggleSound,
+  onToggleAmbientWildlife,
+  onToggleAmbientCoastalWind,
+  onChangeVolume,
   onFocusHighlight,
   onStepHighlight,
   onTogglePlacesTour,
@@ -140,9 +152,15 @@ export function PlacesOverlay({
         activeProvince={activeProvince}
         matchingCount={matchingSpecs.length}
         soundOn={soundOn}
+        ambientWildlifeOn={ambientWildlifeOn}
+        ambientCoastalWindOn={ambientCoastalWindOn}
+        volume={volume}
         reducedMotion={reducedMotion}
         skyIsDark={skyIsDark}
         onToggleSound={onToggleSound}
+        onToggleAmbientWildlife={onToggleAmbientWildlife}
+        onToggleAmbientCoastalWind={onToggleAmbientCoastalWind}
+        onChangeVolume={onChangeVolume}
         onResetView={onResetView}
         onBackToLandmarks={onBackToLandmarks}
         onSwitchToGlobe={onSwitchToGlobe}
@@ -211,7 +229,7 @@ export function PlacesOverlay({
         <div
           role="tablist"
           aria-label="Filter places by province"
-          className="inline-flex max-w-full items-center gap-0.5 sm:gap-1 px-2 py-1 rounded-full bg-[#121319]/88 backdrop-blur-md border border-white/12 shadow-[0_8px_24px_rgba(0,0,0,0.36)] overflow-x-auto no-scrollbar pointer-events-auto"
+          className="inline-flex max-w-full items-center gap-0.5 sm:gap-1 px-2 py-1 rounded-full bg-[#121319]/94 border border-white/12 shadow-[0_8px_24px_rgba(0,0,0,0.36)] overflow-x-auto no-scrollbar pointer-events-auto"
         >
           {['All', ...PROVINCES].map((pv) => {
             const active = activeProvince === pv;

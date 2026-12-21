@@ -11,6 +11,7 @@ import { ambientAudio, type SpatialListener } from '../audio/ambientAudio';
 import { LANDMARKS } from '../data/landmarks';
 import { clampPropScale, PROP_SCALE_GROUP_IDS } from '../data/scaleFacts';
 import { WILDLIFE } from '../data/wildlife';
+import { createAutoScaleState, evaluateAutoScale } from '../lib/autoScale';
 import { getEraMorphStage } from '../lib/atmosphereMoods';
 import { frameThrottleMs, stageQuiet } from '../lib/framePacing';
 import type { OsmPlaceData } from '../services/osmService';
@@ -537,6 +538,11 @@ export class CitylitEngine {
   private autoScaleTimer = 0;
   private autoScaleSamples = 0;
   private autoScaleAcc = 0;
+  private autoScaleRenderAcc = 0;
+  private autoScaleGpuAcc = 0;
+  private autoScaleGpuSamples = 0;
+  private autoScaleState = createAutoScaleState(1);
+  private lastRenderMs = 0;
   /** Dynamic resolution scale used in auto mode to hold the 60fps target. */
   private renderScale = 1;
   private appliedRenderScale = -1;
@@ -899,13 +905,16 @@ export class CitylitEngine {
     this.scene.add(this.moonLight.target);
 
     // Post-processing pipeline (depth-aware DoF + N8AO + Bloom + Tilt-Shift + SMAA + Output)
-    const composerTarget = new THREE.WebGLRenderTarget(window.innerWidth, window.innerHeight, {
+    const initialPr = this.renderer.getPixelRatio();
+    const initialW = Math.max(1, Math.floor(window.innerWidth * initialPr));
+    const initialH = Math.max(1, Math.floor(window.innerHeight * initialPr));
+    const composerTarget = new THREE.WebGLRenderTarget(initialW, initialH, {
       type: THREE.HalfFloatType,
       samples: 0,
-      depthTexture: new THREE.DepthTexture(window.innerWidth, window.innerHeight),
+      depthTexture: new THREE.DepthTexture(initialW, initialH),
     });
     this.composer = new EffectComposer(this.renderer.raw as THREE.WebGLRenderer, composerTarget);
-    this.composer.setPixelRatio(this.renderer.getPixelRatio());
+    this.composer.setPixelRatio(initialPr);
     this.composer.setSize(window.innerWidth, window.innerHeight);
 
     this.renderPass = new RenderPass(this.scene, this.camera);
@@ -916,10 +925,9 @@ export class CitylitEngine {
     this.n8aoPass.configuration.distanceFalloff = 1.05;
     this.n8aoPass.configuration.intensity = 2.4;
     this.n8aoPass.configuration.color.set('#0c1528');
+    // setQualityIndex immediately applies the exact mode ('Performance' for
+    // standard tiers, 'High' for Cinematic); skip an intermediate High switch.
     this.n8aoPass.setQualityMode('Performance');
-    // Depth-aware AO is the backstop for every landmark interior; hardware
-    // gets the much sharper pass. Software GL stays cheap for the main view.
-    if (!this.isSoftwareGl) this.n8aoPass.setQualityMode('High');
 
     this.bloomPass = new UnrealBloomPass(
       new THREE.Vector2(
@@ -3195,6 +3203,13 @@ export class CitylitEngine {
   applyQuality(setting: QualitySetting): void {
     this.qualitySetting = setting;
     this.renderScale = 1;
+    this.autoScaleState = createAutoScaleState(1);
+    this.autoScaleTimer = 0;
+    this.autoScaleAcc = 0;
+    this.autoScaleRenderAcc = 0;
+    this.autoScaleGpuAcc = 0;
+    this.autoScaleGpuSamples = 0;
+    this.autoScaleSamples = 0;
     if (setting === 'auto') {
       // The benchmark owns the tier; never clobber it with a device guess.
       if (!this.qualityBenchmark && !this.qualityTierResolved) this.startQualityBenchmark();
@@ -5043,13 +5058,18 @@ export class CitylitEngine {
       this.globe.setAspect(w / h);
       this.places.setAspect(w / h);
       this.renderer.setSize(w, h);
-      this.composer.setSize(w, h);
       this.computeResponsiveFraming();
       this.applyLensShift();
       this.frameCurrentLandmark();
       // The viewport is in motion: render cheap until it settles.
+      // Only resize the composer once instead of twice on the transient edge.
       this.resizeSettleUntil = performance.now() + 320;
-      this.setResizeTransient(true);
+      if (this.resizeTransient || this.isSoftwareGl) {
+        this.composer.setSize(w, h);
+        if (!this.resizeTransient) this.setResizeTransient(true);
+      } else {
+        this.setResizeTransient(true);
+      }
     };
 
     const onControlStart = () => {
@@ -5597,28 +5617,46 @@ export class CitylitEngine {
       // stranded when the user switches between hero, globe and places.
       this.updatePropScaleCalibration(dt);
 
-      // Auto quality monitor: drop a tier when clearly off target, then fine-tune
-      // resolution so the 60fps budget is met without losing shadows or post FX.
+      // Auto quality monitor: uses GPU timestamps (when available) and CPU
+      // render time with hysteresis so transient hitches don't trap 60Hz users
+      // at blurry resolution or force a permanent tier downgrade.
       if (this.qualitySetting === 'auto' && !this.isSoftwareGl && !this.qualityBenchmark) {
+        const throttled = this.fpsCapMs > 0 || this.elapsed - this.lastInteractAt >= 2;
+        const transient =
+          this.dissolvePhase > 0 || this.resizeTransient || this.globe.isOpen || this.places.isOpen;
         this.autoScaleTimer += dt;
-        this.autoScaleAcc += dt;
-        this.autoScaleSamples++;
-        if (this.autoScaleTimer >= 1 && this.autoScaleSamples >= 8) {
-          const avgMs = (this.autoScaleAcc / this.autoScaleSamples) * 1000;
-          if (avgMs > 22 && this.qualityIndex === 0) {
+        if (!throttled && !transient) {
+          this.autoScaleAcc += dt;
+          this.autoScaleRenderAcc += this.lastRenderMs;
+          this.autoScaleSamples++;
+        }
+        if (this.autoScaleTimer >= 1) {
+          const decision = evaluateAutoScale(this.autoScaleState, {
+            windowSeconds: this.autoScaleTimer,
+            samples: this.autoScaleSamples,
+            avgFrameMs:
+              this.autoScaleSamples > 0 ? (this.autoScaleAcc / this.autoScaleSamples) * 1000 : 0,
+            avgGpuMs:
+              this.autoScaleGpuSamples > 0 ? this.autoScaleGpuAcc / this.autoScaleGpuSamples : null,
+            avgRenderMs:
+              this.autoScaleSamples > 0 ? this.autoScaleRenderAcc / this.autoScaleSamples : 0,
+            qualityIndex: this.qualityIndex,
+            floorScale: renderScaleFloor(devicePixelRatio || 1),
+            throttled,
+            transient,
+          });
+          this.autoScaleState = decision.state;
+          if (decision.downgradeToBalanced && this.qualityIndex === 0) {
             this.setQualityIndex(1);
-          } else if (avgMs > 18.5 && this.renderScale > renderScaleFloor(devicePixelRatio || 1)) {
-            this.renderScale = Math.max(
-              renderScaleFloor(devicePixelRatio || 1),
-              this.renderScale - 0.1
-            );
-            this.applyRenderScale();
-          } else if (avgMs < 13.5 && this.renderScale < 1) {
-            this.renderScale = Math.min(1, this.renderScale + 0.05);
+          } else if (decision.changed && decision.nextRenderScale !== this.renderScale) {
+            this.renderScale = decision.nextRenderScale;
             this.applyRenderScale();
           }
           this.autoScaleTimer = 0;
           this.autoScaleAcc = 0;
+          this.autoScaleRenderAcc = 0;
+          this.autoScaleGpuAcc = 0;
+          this.autoScaleGpuSamples = 0;
           this.autoScaleSamples = 0;
         }
       }
@@ -5982,7 +6020,8 @@ export class CitylitEngine {
           this.updateAnimalAudio(simDt);
 
           // Fact pin & private User Pin sprite pulse + float + pop-in + hover boost
-          this.markerSprites.forEach((sp, i) => {
+          for (let i = 0; i < this.markerSprites.length; i++) {
+            const sp = this.markerSprites[i];
             const isUserNote = sp.userData.pinKind === 'note';
             if (isUserNote) {
               const baseY = (sp.userData.baseY as number | undefined) ?? sp.position.y;
@@ -6005,7 +6044,7 @@ export class CitylitEngine {
               const base = 0.56 + 0.08 * Math.sin(this.elapsed * 3 * this.motionScale + i);
               sp.scale.setScalar(i === this.hoveredMarkerIndex ? base * 1.24 : base);
             }
-          });
+          }
 
           // Next-landmark soft directional trail & ground pulse (GPU vertex animation)
           const dirGoal = this.directionActive && !this.globe.isOpen && !this.places.isOpen ? 1 : 0;
@@ -6234,14 +6273,16 @@ export class CitylitEngine {
             );
           }
 
-          const bloomGoalThreshold = this.isStudio()
-            ? 1.15
-            : THREE.MathUtils.lerp(1.22, 0.8, nightBloomMix) - horVal * 0.06;
-          const bloomGoalStrength = this.isStudio()
-            ? 0.14
-            : THREE.MathUtils.lerp(0.16, 0.26, nightBloomMix) + horVal * 0.04;
-          this.bloomPass.threshold += (bloomGoalThreshold - this.bloomPass.threshold) * themeLerp;
-          this.bloomPass.strength += (bloomGoalStrength - this.bloomPass.strength) * themeLerp;
+          if (this.bloomPass.enabled) {
+            const bloomGoalThreshold = this.isStudio()
+              ? 1.15
+              : THREE.MathUtils.lerp(1.22, 0.8, nightBloomMix) - horVal * 0.06;
+            const bloomGoalStrength = this.isStudio()
+              ? 0.14
+              : THREE.MathUtils.lerp(0.16, 0.26, nightBloomMix) + horVal * 0.04;
+            this.bloomPass.threshold += (bloomGoalThreshold - this.bloomPass.threshold) * themeLerp;
+            this.bloomPass.strength += (bloomGoalStrength - this.bloomPass.strength) * themeLerp;
+          }
 
           const desiredSkyProbe =
             nightVal > 0.55 ? this.nightEnvTex : horVal > 0.35 ? this.goldenEnvTex : this.dayEnvTex;
@@ -6347,16 +6388,24 @@ export class CitylitEngine {
             this.renderer.shadowMap.needsUpdate = true;
             this.lastShadowKeyPos.copy(this.keyLight.position);
           }
-          const benchmarkStart = this.qualityBenchmark ? performance.now() : 0;
+          const renderStart =
+            this.qualityBenchmark || (this.qualitySetting === 'auto' && !this.isSoftwareGl)
+              ? performance.now()
+              : 0;
           this.renderer.startGpuTiming();
           this.renderCurrentPass();
           this.renderer.endGpuTiming();
+          const renderMs = renderStart > 0 ? performance.now() - renderStart : 0;
+          this.lastRenderMs = renderMs;
+          const gpuMs =
+            this.qualityBenchmark || (this.qualitySetting === 'auto' && !this.isSoftwareGl)
+              ? this.renderer.takeGpuMs()
+              : null;
           if (this.qualityBenchmark) {
-            this.sampleQualityBenchmark(
-              rawFrameMs,
-              performance.now() - benchmarkStart,
-              this.renderer.takeGpuMs()
-            );
+            this.sampleQualityBenchmark(rawFrameMs, renderMs, gpuMs);
+          } else if (gpuMs !== null) {
+            this.autoScaleGpuAcc += gpuMs;
+            this.autoScaleGpuSamples++;
           }
           this.lastRenderAt = now;
           this.updateAutoExposure(simDt);

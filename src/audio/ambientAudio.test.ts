@@ -11,6 +11,9 @@ interface RecordedEnv {
   filters: Array<{ type: BiquadFilterType; freq: number; q: number }>;
   panners: number[];
   noiseNodes: number;
+  loopStarts: Array<{ offset: number }>;
+  loopStops: number;
+  gainTargets: number[];
 }
 
 function installMockAudioContext(recorded: RecordedEnv): {
@@ -23,12 +26,14 @@ function installMockAudioContext(recorded: RecordedEnv): {
   };
   const prevWindow = g.window;
 
-  const makeParam = (initial = 0) => ({
+  const makeParam = (initial = 0, trackTargets?: number[]) => ({
     value: initial,
     setValueAtTime: () => {},
     linearRampToValueAtTime: () => {},
     exponentialRampToValueAtTime: () => {},
-    setTargetAtTime: () => {},
+    setTargetAtTime: (target: number) => {
+      if (trackTargets) trackTargets.push(target);
+    },
   });
 
   class FakeAudioContext {
@@ -50,7 +55,11 @@ function installMockAudioContext(recorded: RecordedEnv): {
       return Promise.resolve();
     }
     createGain() {
-      return { gain: makeParam(0), connect: () => {}, disconnect: () => {} };
+      return {
+        gain: makeParam(0, recorded.gainTargets),
+        connect: () => {},
+        disconnect: () => {},
+      };
     }
     createAnalyser() {
       return {
@@ -79,6 +88,7 @@ function installMockAudioContext(recorded: RecordedEnv): {
         numberOfChannels: channels,
         length,
         sampleRate,
+        duration: length / sampleRate,
         getChannelData: () => data,
       };
     }
@@ -88,10 +98,16 @@ function installMockAudioContext(recorded: RecordedEnv): {
         loop: false,
         onended: null as (() => void) | null,
         connect: () => {},
-        start: () => {
-          if (!src.loop) recorded.noiseNodes += 1;
+        start: (_when?: number, offset = 0) => {
+          if (src.loop) {
+            recorded.loopStarts.push({ offset });
+          } else {
+            recorded.noiseNodes += 1;
+          }
         },
-        stop: () => {},
+        stop: () => {
+          if (src.loop) recorded.loopStops += 1;
+        },
         disconnect: () => {},
       };
       return src;
@@ -158,8 +174,20 @@ function installMockAudioContext(recorded: RecordedEnv): {
   };
 }
 
+function makeEnv(): RecordedEnv {
+  return {
+    oscillators: [],
+    filters: [],
+    panners: [],
+    noiseNodes: 0,
+    loopStarts: [],
+    loopStops: 0,
+    gainTargets: [],
+  };
+}
+
 test('ambientAudio playUi synthesizes tactile button, directional, and modal cues with gating and debounce', async () => {
-  const recorded: RecordedEnv = { oscillators: [], filters: [], panners: [], noiseNodes: 0 };
+  const recorded = makeEnv();
   const mock = installMockAudioContext(recorded);
   const { ambientAudio } = await import('./ambientAudio.ts');
 
@@ -241,6 +269,72 @@ test('ambientAudio playUi synthesizes tactile button, directional, and modal cue
     assert.equal(recorded.oscillators.length, 0);
     assert.equal(recorded.noiseNodes, 0);
   } finally {
+    ambientAudio.dispose();
+    mock.restore();
+  }
+});
+
+test('ambientAudio manages stereo coastal wind and natural wildlife loops independently and cleans up on dispose', async () => {
+  const recorded = makeEnv();
+  const mock = installMockAudioContext(recorded);
+  const { ambientAudio } = await import('./ambientAudio.ts');
+
+  try {
+    ambientAudio.setLayerToggles({ wildlife: true, coastalWind: true });
+    assert.deepEqual(ambientAudio.getLayerToggles(), { wildlife: true, coastalWind: true });
+
+    assert.equal(ambientAudio.setEnabled(true), true);
+    assert.equal(ambientAudio.isEnabled(), true);
+
+    // Stereo coastal surf & spray loops plus wildlife beds are started with non-zero phase offsets
+    assert.ok(recorded.loopStarts.length >= 14);
+    assert.ok(recorded.loopStarts.some((s) => s.offset > 0.1));
+    assert.ok(recorded.panners.some((pan) => Math.abs(pan + 0.68) < 1e-6));
+    assert.ok(recorded.panners.some((pan) => Math.abs(pan - 0.68) < 1e-6));
+
+    // Wildlife phrase fires promptly on enable/update when wildlife loop is active
+    recorded.oscillators.length = 0;
+    ambientAudio.setPreferences({
+      volume: 0.8,
+      mixer: { wind: 80, birds: 75, traffic: 0 },
+      haptics: false,
+      reducedMotion: false,
+      ambientLayers: { wildlife: true, coastalWind: true },
+    });
+    for (let i = 0; i < 6; i++) {
+      ambientAudio.update(0.2, i * 0.2, 's', 'coastal', 1.8, 0, 0, 0, 0, 10);
+    }
+    assert.ok(recorded.oscillators.length > 0);
+
+    // Turning off wildlife suppresses wildlife voices while keeping coastal wind running
+    assert.deepEqual(ambientAudio.setLayerToggles({ wildlife: false }), {
+      wildlife: false,
+      coastalWind: true,
+    });
+    recorded.oscillators.length = 0;
+    recorded.gainTargets.length = 0;
+    for (let i = 0; i < 10; i++) {
+      ambientAudio.update(0.25, 2 + i * 0.25, 's', 'coastal', 1.8, 0, 0, 0, 0, 10);
+    }
+    assert.equal(recorded.oscillators.length, 0);
+    assert.ok(recorded.gainTargets.some((g) => g > 0.01));
+
+    // Turning off both loops drives all ambient loop targets to zero
+    assert.deepEqual(ambientAudio.setLayerToggles({ coastalWind: false }), {
+      wildlife: false,
+      coastalWind: false,
+    });
+    recorded.gainTargets.length = 0;
+    ambientAudio.update(0.2, 5, 's', 'coastal', 1.8, 0, 0, 0, 0, 10);
+    assert.ok(recorded.gainTargets.every((g) => g === 0));
+
+    // Disposing stops every created looping noise buffer source
+    const startedLoops = recorded.loopStarts.length;
+    ambientAudio.dispose();
+    assert.equal(recorded.loopStops, startedLoops);
+  } finally {
+    ambientAudio.setEnabled(false);
+    ambientAudio.setLayerToggles({ wildlife: true, coastalWind: true });
     ambientAudio.dispose();
     mock.restore();
   }

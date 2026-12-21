@@ -31,6 +31,10 @@ export interface CitylitSettings {
   haptics: boolean;
   /** Short semantic sounds for interface interactions (distinct from ambience). */
   uiSounds: boolean;
+  /** Enable the procedural natural wildlife ambient audio loop. */
+  ambientWildlife?: boolean;
+  /** Enable the procedural stereo coastal wind and surf ambient audio loop. */
+  ambientCoastalWind?: boolean;
   motion: MotionSetting;
   tilt: boolean;
   theme: ThemeSetting;
