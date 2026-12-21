@@ -14,6 +14,9 @@ import { WILDLIFE } from '../data/wildlife';
 import { createAutoScaleState, evaluateAutoScale } from '../lib/autoScale';
 import { getEraMorphStage } from '../lib/atmosphereMoods';
 import { frameThrottleMs, stageQuiet } from '../lib/framePacing';
+import { detectMobileProfile, type MobileRenderProfile } from '../lib/mobileProfile';
+import { computeDeterministicExposure } from './engine/exposure';
+import { createMobileBloomPass, type MobileBloomPass } from './engine/mobileBloom';
 import type { OsmPlaceData } from '../services/osmService';
 import type {
   AmbientSiteProfile,
@@ -251,10 +254,12 @@ export class CitylitEngine {
   private readonly renderPass: RenderPass;
   private readonly n8aoPass: N8AOPass;
   private autoExposureValue = 1.08;
-  private exposureBuf: Uint16Array | null = null;
+  private readonly mobileProfile: MobileRenderProfile = detectMobileProfile();
   private readonly bloomPass: UnrealBloomPass;
+  private readonly mobileBloomPass: MobileBloomPass;
   private readonly miniaturePass: MiniaturePass;
   private readonly smaaPass: SMAAPass;
+  private smaaHasDither = false;
   /** Shared obstruction-beacon mesh for the active landmark. */
   private beaconMesh: THREE.InstancedMesh | null = null;
   /** Per-city night palette (spill, counter accent, sky pollution tint). */
@@ -386,13 +391,6 @@ export class CitylitEngine {
   /** Continuous frame interval from the user cap; 0 keeps adaptive pacing. */
   private fpsCapMs = 0;
   private readonly visualReview: VisualReviewController;
-  private exposureSampleRT: THREE.WebGLRenderTarget | null = null;
-  private exposureReadPending = false;
-  private exposureReadCounter = 0;
-  /** Frame dt accumulated between sampled WebGL exposure readbacks. */
-  private exposureDtAccum = 0;
-  private lastExposureKey = '';
-  private exposureStableCount = 0;
   /** Optional WebGL approximation of ThreeRT-style path-traced lighting. */
   private cinematic = false;
   private theme: ResolvedTheme = 'daylight';
@@ -832,14 +830,16 @@ export class CitylitEngine {
     this.bloomPass.setSize = (width: number, height: number) => {
       baseBloomSetSize(Math.max(1, Math.floor(width * 0.5)), Math.max(1, Math.floor(height * 0.5)));
     };
+    this.mobileBloomPass = createMobileBloomPass(window.innerWidth, window.innerHeight, 0.18, 0.92);
     this.miniaturePass = createMiniaturePass(this.miniatureTuning);
     this.smaaPass = new SMAAPass();
-    const smaaDithered = injectDitherIntoSmaaPass(this.smaaPass);
-    this.miniaturePass.setInlineDither(!smaaDithered);
+    this.smaaHasDither = injectDitherIntoSmaaPass(this.smaaPass);
+    this.miniaturePass.setInlineDither(!this.smaaHasDither);
 
     this.composer.addPass(this.renderPass);
     this.composer.addPass(this.n8aoPass);
     this.composer.addPass(this.bloomPass);
+    this.composer.addPass(this.mobileBloomPass);
     // Tone mapping, grading and depth-of-field live in the miniature pass, so
     // SMAA goes last: its edge detection expects final sRGB pixels, not the
     // linear HDR buffer that the earlier passes operate on.
@@ -2901,7 +2901,6 @@ export class CitylitEngine {
       this.isCoastalLandmark(this.currentGroup) ||
       this.currentDynamic.glow.some((m) => ((m.userData.i as number | undefined) ?? 0) >= 1.05);
     this.idleSimDtAccum = 0;
-    this.exposureStableCount = 0;
     this.hoveredMarkerIndex = -1;
     this.lastHoveredMarkerIndex = -2;
     this.animalLodFrameCounter = 0;
@@ -3137,152 +3136,24 @@ export class CitylitEngine {
   }
 
   /**
-   * Adaptive auto exposure: measures the average luminance of the final beauty
-   * buffer and nudges `toneMappingExposure` toward a mid-gray target. The
-   * composer target is HalfFloatType, so pixels must be decoded as half floats
-   * (reading them as bytes yields zeros and silently disables adaptation).
-   * Four full-width rows sample both the bright sky and the darker miniature.
+   * Analytical exposure convergence driven by theme, solar clock, and weather.
+   * Replaces GPU-to-CPU pixel readbacks and WebGPU's extra 64x8 scene render
+   * so mobile TBDR GPUs never stall the render pipeline.
    */
   private updateAutoExposure(dt: number): void {
-    if (this.isSoftwareGl || this.qualityIndex >= 2 || this.visualReview.overdrawActive) return;
-    const camForKey = this.globe.isOpen
-      ? this.globe.camera
-      : this.places.isOpen
-        ? this.places.camera
-        : this.camera;
-    const expKey = `${this.activeIndex}|${this.theme}|${this.globe.isOpen ? 1 : this.places.isOpen ? 2 : 0}|${Math.round(this.weather.current.timeOfDay * 4)}|${Math.round(this.weather.current.cover * 10)}|${Math.round(this.weather.current.rain * 10)}|${Math.round(camForKey.position.length() * 2)}|${Math.round(camForKey.rotation.y * 8)}`;
-    if (expKey !== this.lastExposureKey) {
-      this.lastExposureKey = expKey;
-      this.exposureStableCount = 0;
-    }
-
-    if (!this.renderer.supportsReadback) {
-      if (!this.renderer.supportsAsyncReadback || this.exposureReadPending) return;
-      const stride = this.exposureStableCount >= 2 ? 120 : 30;
-      if (this.exposureReadCounter++ % stride !== 0) return;
-      this.exposureReadPending = true;
-      const W = 64;
-      const H = 8;
-      if (!this.exposureSampleRT) {
-        this.exposureSampleRT = new THREE.WebGLRenderTarget(W, H, {
-          type: THREE.UnsignedByteType,
-          colorSpace: THREE.SRGBColorSpace,
-        });
-      }
-      const sample = this.exposureSampleRT;
-      const prevTarget = this.renderer.getRenderTarget();
-      try {
-        this.renderer.setRenderTarget(sample);
-        this.renderer.render(this.scene, this.camera);
-      } finally {
-        this.renderer.setRenderTarget(prevTarget);
-      }
-      void this.renderer
-        .readRenderTargetPixelsAsync(sample, 0, 0, W, H)
-        .then((data) => {
-          this.exposureReadPending = false;
-          const bytes = data as Uint8Array;
-          let sum = 0;
-          let n = 0;
-          for (let i = 0; i < bytes.length; i += 4) {
-            const r = bytes[i] / 255;
-            const g = bytes[i + 1] / 255;
-            const b = bytes[i + 2] / 255;
-            if (Number.isFinite(r) && Number.isFinite(g) && Number.isFinite(b)) {
-              sum += 0.2126 * r + 0.7152 * g + 0.0722 * b;
-              n++;
-            }
-          }
-          const avg = n ? sum / n : 0;
-          if (!(avg > 0.02) || !Number.isFinite(avg)) return;
-          const desired = this.autoExposureValue * (0.58 / avg);
-          if (Math.abs(desired - this.autoExposureValue) < 0.005) {
-            this.exposureStableCount++;
-          } else {
-            this.exposureStableCount = 0;
-          }
-          const k = 1 - Math.exp(-0.9);
-          this.autoExposureValue += (desired - this.autoExposureValue) * k;
-          const darkTheme = this.theme === 'dark';
-          this.autoExposureValue = Math.min(
-            darkTheme ? 1.28 : 1.9,
-            Math.max(darkTheme ? 0.8 : 0.7, this.autoExposureValue)
-          );
-          this.renderer.toneMappingExposure = this.autoExposureValue;
-        })
-        .catch(() => {
-          this.exposureReadPending = false;
-        });
-      return;
-    }
-    if (!this.composer) return;
-    // A synchronous half-float readback stalls the WebGL pipeline on every
-    // rendered frame. Sample one row every 12th frame until converged, then slow
-    // down to every 120th frame while view & lighting remain stable.
-    if (this.exposureReadPending || this.contextLost) return;
-    this.exposureDtAccum += Math.max(dt, 0);
-    const stride = this.exposureStableCount >= 2 ? 120 : 12;
-    if (this.exposureReadCounter++ % stride !== 0) return;
-    const rt = this.composer.readBuffer;
-    const W = Math.floor(rt.width);
-    const H = Math.floor(rt.height);
-    if (W < 1 || H < 1) return;
-    // One mid-height row through the miniature, trimmed to the central band.
-    // Sampling edge-to-edge let a black night sky dominate the average, which
-    // drove exposure up and bleached the pale stone and cream strata.
-    const sampleX = Math.floor(W * 0.22);
-    const sampleW = Math.max(1, Math.floor(W * 0.56));
-    if (!this.exposureBuf || this.exposureBuf.length < sampleW * 4) {
-      this.exposureBuf = new Uint16Array(sampleW * 4);
-    }
-    const buf = this.exposureBuf;
-    const gl = this.renderer.getContext();
-    if (!gl || gl.isContextLost()) return;
-    const elapsed = this.exposureDtAccum;
-    const rowY = Math.floor(H * 0.52);
-    this.exposureDtAccum = 0;
-    this.exposureReadPending = true;
-    void (this.renderer.raw as THREE.WebGLRenderer)
-      .readRenderTargetPixelsAsync(rt as THREE.WebGLRenderTarget, sampleX, rowY, sampleW, 1, buf)
-      .then((data) => {
-        this.exposureReadPending = false;
-        if (this.disposed || this.contextLost || gl.isContextLost()) return;
-        const pixels = data as Uint16Array;
-        let sum = 0;
-        let n = 0;
-        for (let i = 0; i < sampleW; i++) {
-          const r = THREE.DataUtils.fromHalfFloat(pixels[i * 4]);
-          const g = THREE.DataUtils.fromHalfFloat(pixels[i * 4 + 1]);
-          const b = THREE.DataUtils.fromHalfFloat(pixels[i * 4 + 2]);
-          if (Number.isFinite(r) && Number.isFinite(g) && Number.isFinite(b)) {
-            sum += 0.2126 * r + 0.7152 * g + 0.0722 * b;
-            n++;
-          }
-        }
-        const avg = n ? sum / n : 0;
-        if (!(avg > 0.02) || !Number.isFinite(avg)) return;
-        const k = 1 - Math.exp(-Math.max(elapsed, 0) * AUTO_EXPOSURE_ADAPT_RATE);
-        const desired = this.autoExposureValue * (0.58 / avg);
-        if (Math.abs(desired - this.autoExposureValue) < 0.005) {
-          this.exposureStableCount++;
-        } else {
-          this.exposureStableCount = 0;
-        }
-        this.autoExposureValue += (desired - this.autoExposureValue) * k;
-        // A black night sky drags the sampled average down and used to drive
-        // this to 4x, blowing pale stone and cream strata to flat white (the
-        // landmark "white, high-contrast" look). Keep the range moonlit
-        // instead, and keep the dark theme visibly darker than daylight.
-        const darkTheme = this.theme === 'dark';
-        const ceiling = darkTheme ? 1.28 : 1.9;
-        const floor = darkTheme ? 0.8 : 0.7;
-        this.autoExposureValue = Math.min(ceiling, Math.max(floor, this.autoExposureValue));
-        this.renderer.toneMappingExposure = this.autoExposureValue;
-        this.miniaturePass.setExposure(this.autoExposureValue);
-      })
-      .catch(() => {
-        this.exposureReadPending = false;
-      });
+    if (this.isSoftwareGl || this.visualReview.overdrawActive) return;
+    const desired = computeDeterministicExposure({
+      theme: this.theme,
+      timeOfDay: this.weather.current.timeOfDay,
+      cloudCover: this.weather.current.cover,
+      rain: this.weather.current.rain,
+      cinematic: this.cinematic && !this.isSoftwareGl,
+    });
+    if (Math.abs(desired - this.autoExposureValue) <= 0.001) return;
+    const k = 1 - Math.exp(-Math.max(dt, 0.016) * AUTO_EXPOSURE_ADAPT_RATE);
+    this.autoExposureValue += (desired - this.autoExposureValue) * k;
+    this.renderer.toneMappingExposure = this.autoExposureValue;
+    this.miniaturePass.setExposure(this.autoExposureValue);
   }
 
   /** Apply the per-theme + per-landmark miniature grade (DoF band, vignette, AO and exposure). */
@@ -3383,6 +3254,11 @@ export class CitylitEngine {
 
   private updateDynamicAoState(): void {
     if (this.isSoftwareGl || this.qualityIndex !== 0) return;
+    if (this.mobileProfile.disableRealtimeAo) {
+      this.n8aoPass.enabled = false;
+      this.renderPass.enabled = true;
+      return;
+    }
     if (this.cinematic) {
       this.n8aoPass.enabled = true;
       this.renderPass.enabled = false;
@@ -3451,25 +3327,45 @@ export class CitylitEngine {
     const highFx = !this.isSoftwareGl && idx === 0;
     const midFx = !this.isSoftwareGl && idx === 1;
     const postFx = highFx || midFx;
+    const cinematicDesktop =
+      this.cinematic && !this.isSoftwareGl && !this.mobileProfile.isMobileGpu;
     const suspendAoForMotion =
       (this.isUserOrbiting || this.timeLapsePlaying) &&
       this.qualitySetting === 'auto' &&
       (window.devicePixelRatio || 1) > 1.5;
-    this.n8aoPass.enabled = highFx && !suspendAoForMotion;
-    this.renderPass.enabled = midFx || (highFx && suspendAoForMotion);
-    this.bloomPass.enabled = postFx && this.studioWeight < 0.99;
+    const allowRealtimeAo =
+      (highFx && !this.mobileProfile.disableRealtimeAo && !suspendAoForMotion) ||
+      (cinematicDesktop && idx < 2);
+    this.n8aoPass.enabled = allowRealtimeAo;
+    this.renderPass.enabled = postFx && !allowRealtimeAo;
+
+    const bloomAllowed = postFx && this.studioWeight < 0.99;
+    const useMobileBloom = bloomAllowed && (this.mobileProfile.preferMobileBloom || idx === 1);
+    this.mobileBloomPass.enabled = useMobileBloom;
+    this.bloomPass.enabled = bloomAllowed && !useMobileBloom;
+
     this.dofEnabled = postFx;
     this.miniaturePass.enabled = postFx && !this.resizeTransient;
-    this.smaaPass.enabled = postFx;
+
+    const useInlineFxaa =
+      postFx && (this.mobileProfile.preferInlineFxaa || idx === 1) && !cinematicDesktop;
+    this.smaaPass.enabled = postFx && !useInlineFxaa;
+    this.miniaturePass.setFxaaEnabled(useInlineFxaa);
+    this.miniaturePass.setInlineDither(useInlineFxaa || !this.smaaHasDither);
+    this.miniaturePass.setMobileFast(this.mobileProfile.mobileFastGrade || idx >= 1);
 
     const shadowsOn = !this.isSoftwareGl && idx < 2;
     this.renderer.shadowMap.enabled = shadowsOn;
     if (shadowsOn) {
-      this.setShadowMapSize(idx === 0 ? 2048 : 1024);
+      this.setShadowMapSize(
+        idx === 0
+          ? this.mobileProfile.shadowMapSize
+          : Math.min(1024, this.mobileProfile.shadowMapSize)
+      );
       this.renderer.shadowMap.needsUpdate = true;
     }
 
-    if (this.cinematic && !this.isSoftwareGl) {
+    if (cinematicDesktop) {
       // Best-effort WebGL stand-in for a native path tracer: crisp 4096 shadow
       // maps, full-res AO, warm cinema exposure.
       this.setShadowMapSize(4096);
@@ -3481,6 +3377,7 @@ export class CitylitEngine {
       this.n8aoPass.configuration.distanceFalloff = 1.25;
       this.n8aoPass.setQualityMode('High');
       this.n8aoPass.enabled = idx < 2;
+      this.renderPass.enabled = postFx && !this.n8aoPass.enabled;
     } else {
       this.renderer.toneMappingExposure = this.themeExposure();
       this.n8aoPass.configuration.halfRes = true;
@@ -3503,9 +3400,12 @@ export class CitylitEngine {
     // HiDPI already resolves fine detail; shading 4x CSS pixels (and higher
     // tiers above) is pure cost. The auto-quality monitor still fine-tunes
     // `renderScale` from here down to 0.75 when a device needs less.
-    const base = [Math.min(devicePixelRatio || 1, 1.5), Math.min(devicePixelRatio || 1, 1.25), 1][
-      this.qualityIndex
-    ];
+    const dpr = devicePixelRatio || 1;
+    const base = this.mobileProfile.isMobileGpu
+      ? [this.mobileProfile.maxPixelRatio, Math.min(this.mobileProfile.maxPixelRatio, 1.15), 1][
+          this.qualityIndex
+        ]
+      : [Math.min(dpr, 1.5), Math.min(dpr, 1.25), 1][this.qualityIndex];
     const pr = Math.max(0.6, base * this.renderScale * (this.resizeTransient ? 0.7 : 1));
     if (Math.abs(this.appliedRenderScale - pr) < 0.001) return;
     this.appliedRenderScale = pr;
@@ -3648,6 +3548,8 @@ export class CitylitEngine {
         this.studioWeight = 1;
         this.bloomPass.threshold = this.targetBloomThreshold;
         this.bloomPass.strength = this.targetBloomStrength;
+        this.mobileBloomPass.threshold = this.targetBloomThreshold;
+        this.mobileBloomPass.strength = this.targetBloomStrength;
         (this.scene.background as THREE.Color).set('#f7f7f4');
       }
       // A narrow FOV from far away reads as orthographic without changing any camera paths.
@@ -3692,6 +3594,8 @@ export class CitylitEngine {
       this.ringMat.emissiveIntensity = this.targetRingEmissive;
       this.bloomPass.threshold = this.targetBloomThreshold;
       this.bloomPass.strength = this.targetBloomStrength;
+      this.mobileBloomPass.threshold = this.targetBloomThreshold;
+      this.mobileBloomPass.strength = this.targetBloomStrength;
     }
     this.animateVehicleNightLights(0, immediate);
     this.updateNighttimeEmissives(0, immediate);
@@ -3832,7 +3736,6 @@ export class CitylitEngine {
 
   openGlobe(visited: Set<number>): void {
     this.idleSimDtAccum = 0;
-    this.exposureStableCount = 0;
     this.stopCinematicSweep();
     this.weather.setSkyCloudsEnabled(true);
     this.cursorStrengthTarget = 0;
@@ -3874,7 +3777,6 @@ export class CitylitEngine {
 
   closeGlobe(): void {
     this.idleSimDtAccum = 0;
-    this.exposureStableCount = 0;
     this.globe.close();
     this.weather.setSkyCloudsEnabled(true);
     this.heroRoot.visible = true;
@@ -3902,7 +3804,6 @@ export class CitylitEngine {
     activeLandmarkIndex?: number
   ): PlacesSelectionInfo {
     this.idleSimDtAccum = 0;
-    this.exposureStableCount = 0;
     this.stopCinematicSweep();
     this.cursorStrengthTarget = 0;
     WU.cursorStrength.value = 0;
@@ -3971,7 +3872,6 @@ export class CitylitEngine {
 
   closePlaces(): void {
     this.idleSimDtAccum = 0;
-    this.exposureStableCount = 0;
     this.places.close();
     this.weather.setSkyCloudsEnabled(true);
     this.weather.rainLines.position.set(0, 0, 0);
@@ -6151,11 +6051,14 @@ export class CitylitEngine {
                 horVal > 0.06 ||
                 litStrength > 0.08 ||
                 this.hasDayBloomEmitters);
-            this.bloomPass.enabled = bloomActive;
+            const useMobileBloom = this.mobileProfile.preferMobileBloom || this.qualityIndex === 1;
+            this.mobileBloomPass.enabled = bloomActive && useMobileBloom;
+            this.bloomPass.enabled = bloomActive && !useMobileBloom;
           }
 
           if (
             !this.isSoftwareGl &&
+            !this.mobileProfile.mobileFastGrade &&
             this.qualityIndex === 0 &&
             GOD_RAYS_ENABLED &&
             this.studioWeight < 0.5 &&
@@ -6199,15 +6102,18 @@ export class CitylitEngine {
             );
           }
 
-          if (this.bloomPass.enabled) {
+          if (this.bloomPass.enabled || this.mobileBloomPass.enabled) {
             const bloomGoalThreshold = this.isStudio()
               ? 1.15
               : THREE.MathUtils.lerp(1.22, 0.8, nightBloomMix) - horVal * 0.06;
             const bloomGoalStrength = this.isStudio()
               ? 0.14
               : THREE.MathUtils.lerp(0.16, 0.26, nightBloomMix) + horVal * 0.04;
-            this.bloomPass.threshold += (bloomGoalThreshold - this.bloomPass.threshold) * themeLerp;
-            this.bloomPass.strength += (bloomGoalStrength - this.bloomPass.strength) * themeLerp;
+            const activeBloom = this.mobileBloomPass.enabled
+              ? this.mobileBloomPass
+              : this.bloomPass;
+            activeBloom.threshold += (bloomGoalThreshold - activeBloom.threshold) * themeLerp;
+            activeBloom.strength += (bloomGoalStrength - activeBloom.strength) * themeLerp;
           }
 
           const desiredSkyProbe =
@@ -6398,7 +6304,6 @@ export class CitylitEngine {
     this.windParticles.dispose();
     this.horizon.dispose();
     this.atmosphere.dispose();
-    this.exposureSampleRT?.dispose();
     this.pmrem.dispose();
     this.dayEnvTex.dispose();
     this.goldenEnvTex.dispose();
@@ -6406,6 +6311,7 @@ export class CitylitEngine {
     this.roomEnvTex.dispose();
     this.n8aoPass.dispose();
     this.bloomPass.dispose();
+    this.mobileBloomPass.dispose();
     this.miniaturePass.dispose();
     this.smaaPass.dispose();
     this.composer.dispose();

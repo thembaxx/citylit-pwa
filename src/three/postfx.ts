@@ -54,6 +54,8 @@ const MiniatureShader = {
     uWhiteKnee: { value: GRADE_GUARDRAILS.whiteShoulderKnee },
     uWhiteRange: { value: GRADE_GUARDRAILS.whiteShoulderRange },
     uDither: { value: 0 },
+    uFxaaActive: { value: 0 },
+    uMobileFast: { value: 0 },
     toneMappingExposure: { value: 1.08 },
   },
   vertexShader: /* glsl */ `
@@ -95,6 +97,8 @@ const MiniatureShader = {
     uniform float uGodRayStrength;
     uniform vec3 uRayTint;
     uniform float uDither;
+    uniform float uFxaaActive;
+    uniform float uMobileFast;
     varying vec2 vUv;
 
     float linearDepth(vec2 uv) {
@@ -127,7 +131,7 @@ const MiniatureShader = {
       // the radial blur reuses the beauty buffer, so there is no extra pass,
       // render target, readback or shader program. The dynamic branch keeps
       // the loop off entirely on Balanced/Low.
-      if (uGodRayStrength > 0.001 && uSunVisibility > 0.001) {
+      if (uMobileFast < 0.5 && uGodRayStrength > 0.001 && uSunVisibility > 0.001) {
         vec2 toSun = uSunUv - vUv;
         vec2 stepUv = toSun * (0.20 / 12.0);
         float rayJitter = fract(sin(dot(vUv * uResolution, vec2(12.9898, 78.233))) * 43758.5453);
@@ -157,7 +161,31 @@ const MiniatureShader = {
         col = mix(base, blurSample, smoothstep(0.02, 0.08, blurAmt));
       }
 
-      if (blurAmt <= 0.025 && uClarity > 0.005) {
+      if (uFxaaActive > 0.5 && blurAmt <= 0.025) {
+        // Lightweight single-pass luminance edge-aware AA fused into the
+        // composite shader so mobile/Balanced skip all 3 SMAAPass passes.
+        vec2 texel = 1.0 / max(uResolution, vec2(1.0));
+        vec3 n = texture2D(tDiffuse, clamp(vUv + vec2(0.0, texel.y), 0.001, 0.999)).rgb;
+        vec3 s = texture2D(tDiffuse, clamp(vUv - vec2(0.0, texel.y), 0.001, 0.999)).rgb;
+        vec3 e = texture2D(tDiffuse, clamp(vUv + vec2(texel.x, 0.0), 0.001, 0.999)).rgb;
+        vec3 w = texture2D(tDiffuse, clamp(vUv - vec2(texel.x, 0.0), 0.001, 0.999)).rgb;
+        vec3 lw = vec3(0.2126, 0.7152, 0.0722);
+        float lM = dot(col.rgb, lw);
+        float lN = dot(n, lw);
+        float lS = dot(s, lw);
+        float lE = dot(e, lw);
+        float lW = dot(w, lw);
+        float lMax = max(lM, max(max(lN, lS), max(lE, lW)));
+        float lMin = min(lM, min(min(lN, lS), min(lE, lW)));
+        float contrast = lMax - lMin;
+        if (contrast > max(0.0312, lMax * 0.125)) {
+          float horz = abs(lN + lS - 2.0 * lM);
+          float vert = abs(lE + lW - 2.0 * lM);
+          vec3 pair = horz >= vert ? 0.5 * (n + s) : 0.5 * (e + w);
+          float blend = clamp((contrast - 0.03) * 1.4, 0.0, 0.45);
+          col.rgb = mix(col.rgb, pair, blend);
+        }
+      } else if (uMobileFast < 0.5 && blurAmt <= 0.025 && uClarity > 0.005) {
         // Fast 4-tap focal micro-clarity inside the sharp plane so fine stonework, leaves,
         // and architectural moldings stay razor-crisp against the soft bokeh fringe.
         vec2 stepUv = 1.0 / max(uResolution, vec2(1.0));
@@ -315,6 +343,8 @@ export interface MiniaturePass extends ShaderPass {
   setSunGlow(sunUvX: number, sunUvY: number, visibility: number, strength: number): void;
   setGrade(grade: MiniatureGradeOptions): void;
   setInlineDither(enabled: boolean): void;
+  setFxaaEnabled(enabled: boolean): void;
+  setMobileFast(enabled: boolean): void;
   applyTuning(tuning: Partial<MiniatureTuning>): void;
 }
 
@@ -474,6 +504,14 @@ export function createMiniaturePass(initialTuning: Partial<MiniatureTuning> = {}
 
   pass.setInlineDither = (enabled: boolean) => {
     pass.uniforms.uDither.value = enabled ? 1 : 0;
+  };
+
+  pass.setFxaaEnabled = (enabled: boolean) => {
+    pass.uniforms.uFxaaActive.value = enabled ? 1 : 0;
+  };
+
+  pass.setMobileFast = (enabled: boolean) => {
+    pass.uniforms.uMobileFast.value = enabled ? 1 : 0;
   };
 
   pass.applyTuning = (tuning: Partial<MiniatureTuning>) => {

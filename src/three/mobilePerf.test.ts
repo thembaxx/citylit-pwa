@@ -1,0 +1,158 @@
+import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import test from 'node:test';
+import { resolveMobileProfile } from '../lib/mobileProfile.ts';
+import { computeDeterministicExposure } from './engine/exposure.ts';
+import { createMobileBloomPass } from './engine/mobileBloom.ts';
+import { createMiniaturePass } from './postfx.ts';
+
+test('computeDeterministicExposure stays within safe bounds across themes and weather', () => {
+  const noonDay = computeDeterministicExposure({
+    theme: 'daylight',
+    timeOfDay: 12.5,
+    cloudCover: 0,
+    rain: 0,
+    cinematic: false,
+  });
+  const nightDay = computeDeterministicExposure({
+    theme: 'daylight',
+    timeOfDay: 0,
+    cloudCover: 0,
+    rain: 0,
+    cinematic: false,
+  });
+  const stormDay = computeDeterministicExposure({
+    theme: 'daylight',
+    timeOfDay: 12.5,
+    cloudCover: 1,
+    rain: 1,
+    cinematic: false,
+  });
+  assert.ok(noonDay > nightDay, 'daylight noon should be brighter than midnight');
+  assert.ok(stormDay > noonDay, 'overcast/rain should gently lift exposure');
+  assert.ok(noonDay >= 0.7 && noonDay <= 1.9);
+
+  const darkNight = computeDeterministicExposure({
+    theme: 'dark',
+    timeOfDay: 2,
+    cloudCover: 0.5,
+    rain: 0.2,
+    cinematic: false,
+  });
+  const darkCine = computeDeterministicExposure({
+    theme: 'dark',
+    timeOfDay: 2,
+    cloudCover: 1,
+    rain: 1,
+    cinematic: true,
+  });
+  assert.ok(darkNight >= 0.8 && darkNight <= 1.28);
+  assert.ok(darkCine >= 0.8 && darkCine <= 1.28, 'dark theme stays clamped at 1.28');
+
+  const studioNoon = computeDeterministicExposure({
+    theme: 'studio',
+    timeOfDay: 12,
+    cloudCover: 0,
+    rain: 0,
+    cinematic: false,
+  });
+  const studioNight = computeDeterministicExposure({
+    theme: 'studio',
+    timeOfDay: 0,
+    cloudCover: 0,
+    rain: 0,
+    cinematic: false,
+  });
+  assert.equal(studioNoon, studioNight, 'studio exposure is clock-invariant');
+});
+
+test('resolveMobileProfile picks TBDR mobile flags for phones/tablets and preserves desktop', () => {
+  const phone = resolveMobileProfile({
+    innerWidth: 390,
+    innerHeight: 844,
+    devicePixelRatio: 3,
+    coarsePointer: true,
+    hardwareConcurrency: 6,
+    deviceMemory: 4,
+  });
+  assert.equal(phone.isMobileGpu, true);
+  assert.equal(phone.maxPixelRatio, 1.0);
+  assert.equal(phone.shadowMapSize, 512);
+  assert.equal(phone.preferInlineFxaa, true);
+  assert.equal(phone.preferMobileBloom, true);
+  assert.equal(phone.disableRealtimeAo, true);
+  assert.equal(phone.mobileFastGrade, true);
+
+  const midPhone = resolveMobileProfile({
+    innerWidth: 412,
+    innerHeight: 915,
+    devicePixelRatio: 2.75,
+    coarsePointer: true,
+    hardwareConcurrency: 8,
+    deviceMemory: 8,
+  });
+  assert.equal(midPhone.isMobileGpu, true);
+  assert.equal(midPhone.maxPixelRatio, 1.25);
+  assert.equal(midPhone.shadowMapSize, 1024);
+
+  const desktop = resolveMobileProfile({
+    innerWidth: 1440,
+    innerHeight: 900,
+    devicePixelRatio: 2,
+    coarsePointer: false,
+    hardwareConcurrency: 12,
+    deviceMemory: 16,
+  });
+  assert.equal(desktop.isMobileGpu, false);
+  assert.equal(desktop.maxPixelRatio, 1.5);
+  assert.equal(desktop.shadowMapSize, 2048);
+  assert.equal(desktop.preferInlineFxaa, false);
+  assert.equal(desktop.preferMobileBloom, false);
+  assert.equal(desktop.disableRealtimeAo, false);
+  assert.equal(desktop.mobileFastGrade, false);
+});
+
+test('MiniaturePass exposes inline FXAA and mobile-fast shader toggles', () => {
+  const miniature = createMiniaturePass();
+  const frag = miniature.material.fragmentShader;
+  assert.ok(frag.includes('uFxaaActive'));
+  assert.ok(frag.includes('uMobileFast'));
+  assert.equal(miniature.uniforms.uFxaaActive.value, 0);
+  assert.equal(miniature.uniforms.uMobileFast.value, 0);
+  miniature.setFxaaEnabled(true);
+  miniature.setMobileFast(true);
+  assert.equal(miniature.uniforms.uFxaaActive.value, 1);
+  assert.equal(miniature.uniforms.uMobileFast.value, 1);
+  miniature.setFxaaEnabled(false);
+  miniature.setMobileFast(false);
+  assert.equal(miniature.uniforms.uFxaaActive.value, 0);
+  assert.equal(miniature.uniforms.uMobileFast.value, 0);
+  miniature.dispose();
+});
+
+test('createMobileBloomPass handles sizing, zero-strength skip, and disposal', () => {
+  const bloom = createMobileBloomPass(390, 844, 0.2, 0.9);
+  assert.equal(bloom.strength, 0.2);
+  assert.equal(bloom.threshold, 0.9);
+  bloom.setSize(780, 1688);
+  bloom.strength = 0;
+  bloom.needsSwap = true;
+  bloom.render({} as never, {} as never, {} as never, 0.016, false);
+  assert.equal(bloom.needsSwap, false, 'zero-strength early return must not swap buffers');
+  bloom.dispose();
+});
+
+test('detailPass and CitylitEngine wire mobile fast paths without GPU pixel readbacks', () => {
+  const detailSrc = readFileSync(new URL('./detailPass.ts', import.meta.url), 'utf8');
+  assert.ok(detailSrc.includes('dFastSingle'));
+  assert.ok(detailSrc.includes('uDetailQuality < 0.75'));
+
+  const engineSrc = readFileSync(new URL('./CitylitEngine.ts', import.meta.url), 'utf8');
+  assert.equal(engineSrc.includes('readRenderTargetPixelsAsync'), false);
+  assert.equal(engineSrc.includes('exposureSampleRT'), false);
+  assert.ok(engineSrc.includes('computeDeterministicExposure'));
+  assert.ok(engineSrc.includes('createMobileBloomPass'));
+  assert.ok(engineSrc.includes('detectMobileProfile'));
+  assert.ok(engineSrc.includes('setFxaaEnabled'));
+  assert.ok(engineSrc.includes('setMobileFast'));
+});

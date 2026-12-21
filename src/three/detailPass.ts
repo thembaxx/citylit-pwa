@@ -135,16 +135,29 @@ float dTriplanar(vec3 p, vec3 n){
   if (w.z > 0.015) { sum += dFbm(p.xyz) * w.z; wSum += w.z; }
   return wSum > 1e-4 ? sum / wSum : dFbm(p.xyz);
 }
+float dFastSingle(vec3 p, vec3 n){
+  vec3 an = abs(n);
+  vec2 uv = an.y >= an.x && an.y >= an.z
+    ? p.xz * 0.125
+    : (an.x >= an.z ? p.zy * 0.125 : p.xy * 0.125);
+  return texture2D(uDetailTex, uv).a;
+}
 `;
 
 const FRAGMENT_BODY = `
 #include <normal_fragment_maps>
 {
-  float d0 = dTriplanar(vDetailPos * uDetailScale, vDetailNormal);
-  float detail = d0;
-  if (uDetailQuality > 0.75 && vDetailDist < 26.0) {
-    float d1 = dTriplanar(vDetailPos * uDetailScale * 0.41 + vec3(3.1, 1.7, 9.3), vDetailNormal);
-    detail = mix(d0, d1, 0.45);
+  float detail;
+  if (uDetailQuality < 0.75) {
+    // Mobile/Balanced/Low fast path: 1 precomputed FBM fetch instead of up to 6 triplanar fetches.
+    detail = dFastSingle(vDetailPos * uDetailScale, vDetailNormal);
+  } else {
+    float d0 = dTriplanar(vDetailPos * uDetailScale, vDetailNormal);
+    detail = d0;
+    if (vDetailDist < 26.0) {
+      float d1 = dTriplanar(vDetailPos * uDetailScale * 0.41 + vec3(3.1, 1.7, 9.3), vDetailNormal);
+      detail = mix(d0, d1, 0.45);
+    }
   }
   diffuseColor.rgb *= mix(1.0, 0.78 + 0.46 * detail, uDetailAlbedo);
   roughnessFactor = clamp(roughnessFactor * mix(1.0, 0.76 + 0.50 * detail, uDetailRough), 0.03, 1.0);
