@@ -56,6 +56,8 @@ const MiniatureShader = {
     uDither: { value: 0 },
     uFxaaActive: { value: 0 },
     uMobileFast: { value: 0 },
+    uBloomStrength: { value: 0 },
+    uBloomThreshold: { value: 0.9 },
     toneMappingExposure: { value: 1.08 },
   },
   vertexShader: /* glsl */ `
@@ -99,6 +101,8 @@ const MiniatureShader = {
     uniform float uDither;
     uniform float uFxaaActive;
     uniform float uMobileFast;
+    uniform float uBloomStrength;
+    uniform float uBloomThreshold;
     varying vec2 vUv;
 
     float linearDepth(vec2 uv) {
@@ -122,6 +126,25 @@ const MiniatureShader = {
       float dimBand = smoothstep(0.004, 0.026, luma) * (1.0 - smoothstep(0.075, 0.24, luma));
       c += (uShadowLift + uAlbedoFloorLift + uNightFactor * 0.014) * dimBand;
       return c;
+    }
+
+    vec3 gradeFast(vec3 c) {
+      float luma = dot(c, vec3(0.2126, 0.7152, 0.0722));
+      c = mix(vec3(luma), c, uSaturation);
+      c = max(vec3(0.0), (c - 0.10) * uContrast + 0.10);
+      c *= mix(uShadowTint, uHighlightTint, clamp(luma, 0.0, 1.0));
+      c += (uShadowLift + uAlbedoFloorLift + uNightFactor * 0.014) * clamp(1.0 - luma * 3.0, 0.0, 1.0);
+      return c;
+    }
+
+    vec3 linearToSrgbFast(vec3 x) {
+      vec3 s1 = sqrt(x);
+      vec3 s2 = sqrt(s1);
+      return clamp(
+        0.662002687 * s1 + 0.684122060 * s2 - 0.323583601 * sqrt(s2) - 0.0225411470 * x,
+        0.0,
+        1.0
+      );
     }
 
     void main() {
@@ -161,10 +184,10 @@ const MiniatureShader = {
         col = mix(base, blurSample, smoothstep(0.02, 0.08, blurAmt));
       }
 
+      vec2 texel = 1.0 / max(uResolution, vec2(1.0));
       if (uFxaaActive > 0.5 && blurAmt <= 0.025) {
         // Lightweight single-pass luminance edge-aware AA fused into the
         // composite shader so mobile/Balanced skip all 3 SMAAPass passes.
-        vec2 texel = 1.0 / max(uResolution, vec2(1.0));
         vec3 n = texture2D(tDiffuse, clamp(vUv + vec2(0.0, texel.y), 0.001, 0.999)).rgb;
         vec3 s = texture2D(tDiffuse, clamp(vUv - vec2(0.0, texel.y), 0.001, 0.999)).rgb;
         vec3 e = texture2D(tDiffuse, clamp(vUv + vec2(texel.x, 0.0), 0.001, 0.999)).rgb;
@@ -188,15 +211,51 @@ const MiniatureShader = {
       } else if (uMobileFast < 0.5 && blurAmt <= 0.025 && uClarity > 0.005) {
         // Fast 4-tap focal micro-clarity inside the sharp plane so fine stonework, leaves,
         // and architectural moldings stay razor-crisp against the soft bokeh fringe.
-        vec2 stepUv = 1.0 / max(uResolution, vec2(1.0));
         vec3 nSum =
-          texture2D(tDiffuse, clamp(vUv + vec2(stepUv.x, 0.0), 0.001, 0.999)).rgb +
-          texture2D(tDiffuse, clamp(vUv - vec2(stepUv.x, 0.0), 0.001, 0.999)).rgb +
-          texture2D(tDiffuse, clamp(vUv + vec2(0.0, stepUv.y), 0.001, 0.999)).rgb +
-          texture2D(tDiffuse, clamp(vUv - vec2(0.0, stepUv.y), 0.001, 0.999)).rgb;
+          texture2D(tDiffuse, clamp(vUv + vec2(texel.x, 0.0), 0.001, 0.999)).rgb +
+          texture2D(tDiffuse, clamp(vUv - vec2(texel.x, 0.0), 0.001, 0.999)).rgb +
+          texture2D(tDiffuse, clamp(vUv + vec2(0.0, texel.y), 0.001, 0.999)).rgb +
+          texture2D(tDiffuse, clamp(vUv - vec2(0.0, texel.y), 0.001, 0.999)).rgb;
         vec3 detail = col.rgb - nSum * 0.25;
         float focusMask = 1.0 - smoothstep(0.0, 0.025, blurAmt);
         col.rgb = max(vec3(0.0), col.rgb + detail * (uClarity * focusMask));
+      }
+
+      if (uMobileFast >= 0.5) {
+        // Single-pass inline HDR bloom: 4 diagonal bilinear taps + center pixel
+        // deliver a soft highlight halo with zero extra render targets on TBDR GPUs.
+        if (uBloomStrength > 0.001) {
+          vec2 bOff = texel * 2.25;
+          vec3 b0 = texture2D(tDiffuse, clamp(vUv + bOff, 0.001, 0.999)).rgb;
+          vec3 b1 = texture2D(tDiffuse, clamp(vUv - bOff, 0.001, 0.999)).rgb;
+          vec3 b2 = texture2D(tDiffuse, clamp(vUv + vec2(bOff.x, -bOff.y), 0.001, 0.999)).rgb;
+          vec3 b3 = texture2D(tDiffuse, clamp(vUv + vec2(-bOff.x, bOff.y), 0.001, 0.999)).rgb;
+          vec3 bSum =
+            max(col.rgb - uBloomThreshold, vec3(0.0)) +
+            max(b0 - uBloomThreshold, vec3(0.0)) +
+            max(b1 - uBloomThreshold, vec3(0.0)) +
+            max(b2 - uBloomThreshold, vec3(0.0)) +
+            max(b3 - uBloomThreshold, vec3(0.0));
+          col.rgb += min(bSum * 0.20, vec3(2.0)) * uBloomStrength;
+        }
+
+        col.rgb = gradeFast(col.rgb);
+        vec2 centered = vUv - 0.5;
+        float r2 = dot(centered, centered);
+        col.rgb *= 1.0 - clamp((r2 - 0.18) * 2.0, 0.0, 1.0) * uVignette;
+
+        // Optimized branchless Narkowicz ACES tone mapping (no fwidth, no extra
+        // white-shoulder division, precomputed 1/0.6 = 1.6666667).
+        vec3 t = max(col.rgb * (toneMappingExposure * 1.6666667), vec3(0.0));
+        vec3 mapped = clamp((t * (2.51 * t + 0.03)) / (t * (2.43 * t + 0.59) + 1.46), 0.0, 1.0);
+        vec3 srgb = linearToSrgbFast(mapped);
+        if (uDither > 0.5) {
+          // Trig-free Interleaved Gradient Noise dither.
+          float ign = fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715))));
+          srgb += vec3(ign * 0.0078 - 0.0039);
+        }
+        gl_FragColor = vec4(srgb, 1.0);
+        return;
       }
 
       col.rgb = grade(col.rgb);
@@ -345,6 +404,7 @@ export interface MiniaturePass extends ShaderPass {
   setInlineDither(enabled: boolean): void;
   setFxaaEnabled(enabled: boolean): void;
   setMobileFast(enabled: boolean): void;
+  setInlineBloom(strength: number, threshold?: number): void;
   applyTuning(tuning: Partial<MiniatureTuning>): void;
 }
 
@@ -512,6 +572,13 @@ export function createMiniaturePass(initialTuning: Partial<MiniatureTuning> = {}
 
   pass.setMobileFast = (enabled: boolean) => {
     pass.uniforms.uMobileFast.value = enabled ? 1 : 0;
+  };
+
+  pass.setInlineBloom = (strength: number, threshold?: number) => {
+    pass.uniforms.uBloomStrength.value = Math.max(0, strength);
+    if (threshold !== undefined) {
+      pass.uniforms.uBloomThreshold.value = threshold;
+    }
   };
 
   pass.applyTuning = (tuning: Partial<MiniatureTuning>) => {

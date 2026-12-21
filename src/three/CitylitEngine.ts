@@ -16,7 +16,6 @@ import { getEraMorphStage } from '../lib/atmosphereMoods';
 import { frameThrottleMs, stageQuiet } from '../lib/framePacing';
 import { detectMobileProfile, type MobileRenderProfile } from '../lib/mobileProfile';
 import { computeDeterministicExposure } from './engine/exposure';
-import { createMobileBloomPass, type MobileBloomPass } from './engine/mobileBloom';
 import type { OsmPlaceData } from '../services/osmService';
 import type {
   AmbientSiteProfile,
@@ -256,7 +255,6 @@ export class CitylitEngine {
   private autoExposureValue = 1.08;
   private readonly mobileProfile: MobileRenderProfile = detectMobileProfile();
   private readonly bloomPass: UnrealBloomPass;
-  private readonly mobileBloomPass: MobileBloomPass;
   private readonly miniaturePass: MiniaturePass;
   private readonly smaaPass: SMAAPass;
   private smaaHasDither = false;
@@ -830,7 +828,6 @@ export class CitylitEngine {
     this.bloomPass.setSize = (width: number, height: number) => {
       baseBloomSetSize(Math.max(1, Math.floor(width * 0.5)), Math.max(1, Math.floor(height * 0.5)));
     };
-    this.mobileBloomPass = createMobileBloomPass(window.innerWidth, window.innerHeight, 0.18, 0.92);
     this.miniaturePass = createMiniaturePass(this.miniatureTuning);
     this.smaaPass = new SMAAPass();
     this.smaaHasDither = injectDitherIntoSmaaPass(this.smaaPass);
@@ -839,7 +836,6 @@ export class CitylitEngine {
     this.composer.addPass(this.renderPass);
     this.composer.addPass(this.n8aoPass);
     this.composer.addPass(this.bloomPass);
-    this.composer.addPass(this.mobileBloomPass);
     // Tone mapping, grading and depth-of-field live in the miniature pass, so
     // SMAA goes last: its edge detection expects final sRGB pixels, not the
     // linear HDR buffer that the earlier passes operate on.
@@ -3340,9 +3336,12 @@ export class CitylitEngine {
     this.renderPass.enabled = postFx && !allowRealtimeAo;
 
     const bloomAllowed = postFx && this.studioWeight < 0.99;
-    const useMobileBloom = bloomAllowed && (this.mobileProfile.preferMobileBloom || idx === 1);
-    this.mobileBloomPass.enabled = useMobileBloom;
-    this.bloomPass.enabled = bloomAllowed && !useMobileBloom;
+    const useInlineBloom = bloomAllowed && (this.mobileProfile.preferMobileBloom || idx === 1);
+    this.bloomPass.enabled = bloomAllowed && !useInlineBloom;
+    this.miniaturePass.setInlineBloom(
+      useInlineBloom ? this.targetBloomStrength : 0,
+      this.targetBloomThreshold
+    );
 
     this.dofEnabled = postFx;
     this.miniaturePass.enabled = postFx && !this.resizeTransient;
@@ -3548,8 +3547,9 @@ export class CitylitEngine {
         this.studioWeight = 1;
         this.bloomPass.threshold = this.targetBloomThreshold;
         this.bloomPass.strength = this.targetBloomStrength;
-        this.mobileBloomPass.threshold = this.targetBloomThreshold;
-        this.mobileBloomPass.strength = this.targetBloomStrength;
+        if (this.mobileProfile.preferMobileBloom || this.qualityIndex === 1) {
+          this.miniaturePass.setInlineBloom(this.targetBloomStrength, this.targetBloomThreshold);
+        }
         (this.scene.background as THREE.Color).set('#f7f7f4');
       }
       // A narrow FOV from far away reads as orthographic without changing any camera paths.
@@ -3594,8 +3594,9 @@ export class CitylitEngine {
       this.ringMat.emissiveIntensity = this.targetRingEmissive;
       this.bloomPass.threshold = this.targetBloomThreshold;
       this.bloomPass.strength = this.targetBloomStrength;
-      this.mobileBloomPass.threshold = this.targetBloomThreshold;
-      this.mobileBloomPass.strength = this.targetBloomStrength;
+      if (this.mobileProfile.preferMobileBloom || this.qualityIndex === 1) {
+        this.miniaturePass.setInlineBloom(this.targetBloomStrength, this.targetBloomThreshold);
+      }
     }
     this.animateVehicleNightLights(0, immediate);
     this.updateNighttimeEmissives(0, immediate);
@@ -6044,16 +6045,20 @@ export class CitylitEngine {
           const nightBloomMix = THREE.MathUtils.smoothstep(nightVal, 0.15, 0.8);
           const horVal = WU.sunHor.value;
 
+          const useInlineBloom = this.mobileProfile.preferMobileBloom || this.qualityIndex === 1;
+          const bloomActive =
+            !this.isSoftwareGl &&
+            this.qualityIndex < 2 &&
+            this.studioWeight < 0.99 &&
+            (nightBloomMix > 0.02 ||
+              horVal > 0.06 ||
+              litStrength > 0.08 ||
+              this.hasDayBloomEmitters);
           if (!this.isSoftwareGl && this.qualityIndex < 2) {
-            const bloomActive =
-              this.studioWeight < 0.99 &&
-              (nightBloomMix > 0.02 ||
-                horVal > 0.06 ||
-                litStrength > 0.08 ||
-                this.hasDayBloomEmitters);
-            const useMobileBloom = this.mobileProfile.preferMobileBloom || this.qualityIndex === 1;
-            this.mobileBloomPass.enabled = bloomActive && useMobileBloom;
-            this.bloomPass.enabled = bloomActive && !useMobileBloom;
+            this.bloomPass.enabled = bloomActive && !useInlineBloom;
+            if (!bloomActive && useInlineBloom) {
+              this.miniaturePass.setInlineBloom(0, this.targetBloomThreshold);
+            }
           }
 
           if (
@@ -6102,18 +6107,25 @@ export class CitylitEngine {
             );
           }
 
-          if (this.bloomPass.enabled || this.mobileBloomPass.enabled) {
+          if (bloomActive) {
             const bloomGoalThreshold = this.isStudio()
               ? 1.15
               : THREE.MathUtils.lerp(1.22, 0.8, nightBloomMix) - horVal * 0.06;
             const bloomGoalStrength = this.isStudio()
               ? 0.14
               : THREE.MathUtils.lerp(0.16, 0.26, nightBloomMix) + horVal * 0.04;
-            const activeBloom = this.mobileBloomPass.enabled
-              ? this.mobileBloomPass
-              : this.bloomPass;
-            activeBloom.threshold += (bloomGoalThreshold - activeBloom.threshold) * themeLerp;
-            activeBloom.strength += (bloomGoalStrength - activeBloom.strength) * themeLerp;
+            if (useInlineBloom) {
+              const curThr = this.miniaturePass.uniforms.uBloomThreshold.value as number;
+              const curStr = this.miniaturePass.uniforms.uBloomStrength.value as number;
+              this.miniaturePass.setInlineBloom(
+                curStr + (bloomGoalStrength - curStr) * themeLerp,
+                curThr + (bloomGoalThreshold - curThr) * themeLerp
+              );
+            } else if (this.bloomPass.enabled) {
+              this.bloomPass.threshold +=
+                (bloomGoalThreshold - this.bloomPass.threshold) * themeLerp;
+              this.bloomPass.strength += (bloomGoalStrength - this.bloomPass.strength) * themeLerp;
+            }
           }
 
           const desiredSkyProbe =
@@ -6311,7 +6323,6 @@ export class CitylitEngine {
     this.roomEnvTex.dispose();
     this.n8aoPass.dispose();
     this.bloomPass.dispose();
-    this.mobileBloomPass.dispose();
     this.miniaturePass.dispose();
     this.smaaPass.dispose();
     this.composer.dispose();

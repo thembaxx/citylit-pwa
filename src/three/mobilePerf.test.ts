@@ -112,17 +112,36 @@ test('resolveMobileProfile picks TBDR mobile flags for phones/tablets and preser
   assert.equal(desktop.mobileFastGrade, false);
 });
 
-test('MiniaturePass exposes inline FXAA and mobile-fast shader toggles', () => {
+test('MiniaturePass exposes inline FXAA, single-pass bloom, and fast tone-mapping toggles', () => {
   const miniature = createMiniaturePass();
   const frag = miniature.material.fragmentShader;
   assert.ok(frag.includes('uFxaaActive'));
   assert.ok(frag.includes('uMobileFast'));
+  assert.ok(frag.includes('uBloomStrength'));
+  assert.ok(frag.includes('uBloomThreshold'));
+  assert.ok(frag.includes('gradeFast'));
+  assert.ok(frag.includes('linearToSrgbFast'));
+
+  const mobileStart = frag.indexOf('if (uMobileFast >= 0.5)');
+  const mobileEnd = frag.indexOf('return;', mobileStart);
+  assert.ok(mobileStart >= 0 && mobileEnd > mobileStart);
+  const mobileBranch = frag.slice(mobileStart, mobileEnd);
+  assert.equal(mobileBranch.includes('fwidth('), false, 'mobile path skips fwidth derivatives');
+  assert.equal(mobileBranch.includes('sin('), false, 'mobile dither must be trig-free');
+  assert.equal(mobileBranch.includes('pow('), false, 'mobile sRGB must avoid pow()');
+
   assert.equal(miniature.uniforms.uFxaaActive.value, 0);
   assert.equal(miniature.uniforms.uMobileFast.value, 0);
+  assert.equal(miniature.uniforms.uBloomStrength.value, 0);
   miniature.setFxaaEnabled(true);
   miniature.setMobileFast(true);
+  miniature.setInlineBloom(0.24, 0.85);
   assert.equal(miniature.uniforms.uFxaaActive.value, 1);
   assert.equal(miniature.uniforms.uMobileFast.value, 1);
+  assert.equal(miniature.uniforms.uBloomStrength.value, 0.24);
+  assert.equal(miniature.uniforms.uBloomThreshold.value, 0.85);
+  miniature.setInlineBloom(-1);
+  assert.equal(miniature.uniforms.uBloomStrength.value, 0);
   miniature.setFxaaEnabled(false);
   miniature.setMobileFast(false);
   assert.equal(miniature.uniforms.uFxaaActive.value, 0);
@@ -130,7 +149,10 @@ test('MiniaturePass exposes inline FXAA and mobile-fast shader toggles', () => {
   miniature.dispose();
 });
 
-test('createMobileBloomPass handles sizing, zero-strength skip, and disposal', () => {
+test('createMobileBloomPass is single-pass with zero extra render targets and handles zero-strength skip', () => {
+  const bloomSrc = readFileSync(new URL('./engine/mobileBloom.ts', import.meta.url), 'utf8');
+  assert.equal(bloomSrc.includes('new THREE.WebGLRenderTarget'), false);
+
   const bloom = createMobileBloomPass(390, 844, 0.2, 0.9);
   assert.equal(bloom.strength, 0.2);
   assert.equal(bloom.threshold, 0.9);
@@ -150,8 +172,9 @@ test('detailPass and CitylitEngine wire mobile fast paths without GPU pixel read
   const engineSrc = readFileSync(new URL('./CitylitEngine.ts', import.meta.url), 'utf8');
   assert.equal(engineSrc.includes('readRenderTargetPixelsAsync'), false);
   assert.equal(engineSrc.includes('exposureSampleRT'), false);
+  assert.equal(engineSrc.includes('mobileBloomPass'), false);
   assert.ok(engineSrc.includes('computeDeterministicExposure'));
-  assert.ok(engineSrc.includes('createMobileBloomPass'));
+  assert.ok(engineSrc.includes('setInlineBloom'));
   assert.ok(engineSrc.includes('detectMobileProfile'));
   assert.ok(engineSrc.includes('setFxaaEnabled'));
   assert.ok(engineSrc.includes('setMobileFast'));
