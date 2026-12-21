@@ -411,8 +411,6 @@ export function createMiniaturePass(initialTuning: Partial<MiniatureTuning> = {}
       blurTarget.setSize(w, h);
     }
   };
-  ensureBlurTarget(1280, 720);
-
   pass.setResolution = (width: number, height: number) => {
     const res = pass.uniforms.uResolution.value as THREE.Vector2;
     res.set(Math.max(1, width), Math.max(1, height));
@@ -422,7 +420,7 @@ export function createMiniaturePass(initialTuning: Partial<MiniatureTuning> = {}
   pass.setSize = (width: number, height: number) => {
     baseSetSize(width, height);
     pass.setResolution(width, height);
-    ensureBlurTarget(width, height);
+    if (blurTarget) ensureBlurTarget(width, height);
   };
 
   pass.setDepth = (texture, near, far) => {
@@ -493,6 +491,10 @@ export function createMiniaturePass(initialTuning: Partial<MiniatureTuning> = {}
   pass.render = (renderer, writeBuffer, readBuffer, deltaTime, maskActive) => {
     const blurActive =
       (pass.uniforms.uMaxBlur.value as number) * (pass.uniforms.uAperture.value as number) > 0.005;
+    if (blurActive) {
+      const res = pass.uniforms.uResolution.value as THREE.Vector2;
+      ensureBlurTarget(res.x, res.y);
+    }
     if (blurActive && blurTarget) {
       blurPass.uniforms.tDiffuse.value = readBuffer.texture;
       const prevTarget = renderer.getRenderTarget();

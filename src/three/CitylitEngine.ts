@@ -523,10 +523,13 @@ export class CitylitEngine {
   private contextLost = false;
   private usingSkyHdr = false;
   private shadowFrameCounter = 0;
+  private animalLodFrameCounter = 0;
+  private sunGlowZero = false;
   private hasAnimatedShadowScene = false;
   private hasDayBloomEmitters = false;
   private lastGlowLit = -1;
   private hoveredMarkerIndex = -1;
+  private lastHoveredMarkerIndex = -2;
   private hoveredHero = false;
   private hoverRimBoost = 0;
   private readonly hoverRaycaster = new THREE.Raycaster();
@@ -596,6 +599,10 @@ export class CitylitEngine {
   private readonly lastLodCamPos = new THREE.Vector3(Infinity, Infinity, Infinity);
   private lastLodQuality = -1;
   private readonly lastShadowKeyPos = new THREE.Vector3(Infinity, Infinity, Infinity);
+  private lastAudioMode: 'hero' | 'places' | '' = '';
+  private readonly lastAudioCamPos = new THREE.Vector3(Infinity, Infinity, Infinity);
+  private readonly lastAudioCamQuat = new THREE.Quaternion(0, 0, 0, 1);
+  private readonly lastAudioTarget = new THREE.Vector3(Infinity, Infinity, Infinity);
   private readonly tmpCasterSize = new THREE.Vector3();
   private readonly tmpAnimalLodPos = new THREE.Vector3();
   private readonly fitSizeTmp = new THREE.Vector3();
@@ -3013,6 +3020,9 @@ export class CitylitEngine {
     this.idleSimDtAccum = 0;
     this.exposureStableCount = 0;
     this.hoveredMarkerIndex = -1;
+    this.lastHoveredMarkerIndex = -2;
+    this.animalLodFrameCounter = 0;
+    this.lastAudioMode = '';
     this.hoveredHero = false;
     this.lastLodCamPos.set(Infinity, Infinity, Infinity);
     this.lastShadowKeyPos.set(Infinity, Infinity, Infinity);
@@ -4995,6 +5005,31 @@ export class CitylitEngine {
     this.miniaturePass.setDepth(depth ?? null, camera.near, camera.far);
   }
 
+  private syncSpatialAudio(
+    mode: 'hero' | 'places',
+    camera: THREE.Camera,
+    target: THREE.Vector3
+  ): void {
+    if (!ambientAudio.isEnabled()) return;
+    const poseChanged =
+      this.lastAudioMode !== mode ||
+      camera.position.distanceToSquared(this.lastAudioCamPos) > 1e-6 ||
+      Math.abs(camera.quaternion.dot(this.lastAudioCamQuat)) < 0.999999 ||
+      target.distanceToSquared(this.lastAudioTarget) > 1e-6;
+    if (!poseChanged) return;
+    this.lastAudioMode = mode;
+    this.lastAudioCamPos.copy(camera.position);
+    this.lastAudioCamQuat.copy(camera.quaternion);
+    this.lastAudioTarget.copy(target);
+    camera.updateMatrixWorld();
+    audioRight.setFromMatrixColumn(camera.matrixWorld, 0).normalize();
+    audioForward.setFromMatrixColumn(camera.matrixWorld, 2).normalize().negate();
+    ambientAudio.setCameraYaw(
+      Math.atan2(camera.position.x - target.x, camera.position.z - target.z)
+    );
+    setSpatialListener(camera, audioRight, audioForward, mode === 'hero' ? target : undefined);
+  }
+
   private renderCurrentPass(): void {
     if (this.visualReview.mode !== 'none') {
       if (this.visualReview.mode !== 'neutral') {
@@ -5823,16 +5858,7 @@ export class CitylitEngine {
             placesMode: true,
           });
 
-          this.places.camera.updateMatrixWorld();
-          audioRight.setFromMatrixColumn(this.places.camera.matrixWorld, 0).normalize();
-          audioForward.setFromMatrixColumn(this.places.camera.matrixWorld, 2).normalize().negate();
-          ambientAudio.setCameraYaw(
-            Math.atan2(
-              this.places.camera.position.x - this.places.controls.target.x,
-              this.places.camera.position.z - this.places.controls.target.z
-            )
-          );
-          setSpatialListener(this.places.camera, audioRight, audioForward);
+          this.syncSpatialAudio('places', this.places.camera, this.places.controls.target);
           ambientAudio.update(
             simDt,
             this.elapsed,
@@ -5847,14 +5873,14 @@ export class CitylitEngine {
           );
 
           const hasAnimatedSlice = Boolean(this.places.slices[0]?.tick);
-          if (
-            !this.isSoftwareGl &&
-            this.qualityIndex < 2 &&
-            (sliceChanged ||
-              this.places.isTransitioning() ||
-              (hasAnimatedSlice && this.motionScale > 0 && (this.shadowFrameCounter++ & 3) === 0))
-          ) {
-            this.renderer.shadowMap.needsUpdate = true;
+          if (!this.isSoftwareGl && this.qualityIndex < 2) {
+            const forcePlaceShadow = sliceChanged || this.places.isTransitioning();
+            if (
+              forcePlaceShadow ||
+              (hasAnimatedSlice && this.motionScale > 0 && this.shadowFrameCounter++ % 6 === 0)
+            ) {
+              this.renderer.shadowMap.needsUpdate = true;
+            }
           }
           this.renderCurrentPass();
           this.lastRenderAt = now;
@@ -6006,11 +6032,16 @@ export class CitylitEngine {
             this.dioramaPhysics.step(physDt);
           }
 
-          for (let i = 0; i < this.activeAnimalLods.length; i++) {
-            const target = this.activeAnimalLods[i];
-            const setLod = target.userData.updateAnimalLod as (distance: number) => void;
-            target.getWorldPosition(this.tmpAnimalLodPos);
-            setLod(this.camera.position.distanceTo(this.tmpAnimalLodPos));
+          if (
+            this.activeAnimalLods.length > 0 &&
+            (camDeltaSq >= 1e-6 || this.animalLodFrameCounter++ % 3 === 0)
+          ) {
+            for (let i = 0; i < this.activeAnimalLods.length; i++) {
+              const target = this.activeAnimalLods[i];
+              const setLod = target.userData.updateAnimalLod as (distance: number) => void;
+              target.getWorldPosition(this.tmpAnimalLodPos);
+              setLod(this.camera.position.distanceTo(this.tmpAnimalLodPos));
+            }
           }
           const litStrength = WU.lit.value;
           this.updateNighttimeEmissives(simDt);
@@ -6020,29 +6051,37 @@ export class CitylitEngine {
           this.updateAnimalAudio(simDt);
 
           // Fact pin & private User Pin sprite pulse + float + pop-in + hover boost
-          for (let i = 0; i < this.markerSprites.length; i++) {
-            const sp = this.markerSprites[i];
-            const isUserNote = sp.userData.pinKind === 'note';
-            if (isUserNote) {
-              const baseY = (sp.userData.baseY as number | undefined) ?? sp.position.y;
-              sp.position.y =
-                baseY + Math.sin(this.elapsed * 2.1 * this.motionScale + i * 1.3) * 0.05;
-              let popMul = 1;
-              const noteId = sp.userData.noteId as string | undefined;
-              if (noteId) {
-                const pop = this.userPinPopTimers.get(noteId);
-                if (pop !== undefined) {
-                  const nextPop = Math.max(0, pop - simDt * 2.2);
-                  if (nextPop <= 0) this.userPinPopTimers.delete(noteId);
-                  else this.userPinPopTimers.set(noteId, nextPop);
-                  popMul = 1 + Math.sin(nextPop * Math.PI) * 0.42;
+          if (
+            this.markerSprites.length > 0 &&
+            (this.motionScale > 0 ||
+              this.userPinPopTimers.size > 0 ||
+              this.hoveredMarkerIndex !== this.lastHoveredMarkerIndex)
+          ) {
+            this.lastHoveredMarkerIndex = this.hoveredMarkerIndex;
+            for (let i = 0; i < this.markerSprites.length; i++) {
+              const sp = this.markerSprites[i];
+              const isUserNote = sp.userData.pinKind === 'note';
+              if (isUserNote) {
+                const baseY = (sp.userData.baseY as number | undefined) ?? sp.position.y;
+                sp.position.y =
+                  baseY + Math.sin(this.elapsed * 2.1 * this.motionScale + i * 1.3) * 0.05;
+                let popMul = 1;
+                const noteId = sp.userData.noteId as string | undefined;
+                if (noteId) {
+                  const pop = this.userPinPopTimers.get(noteId);
+                  if (pop !== undefined) {
+                    const nextPop = Math.max(0, pop - simDt * 2.2);
+                    if (nextPop <= 0) this.userPinPopTimers.delete(noteId);
+                    else this.userPinPopTimers.set(noteId, nextPop);
+                    popMul = 1 + Math.sin(nextPop * Math.PI) * 0.42;
+                  }
                 }
+                const base = 0.66 + 0.065 * Math.sin(this.elapsed * 2.6 * this.motionScale + i);
+                sp.scale.setScalar((i === this.hoveredMarkerIndex ? base * 1.28 : base) * popMul);
+              } else {
+                const base = 0.56 + 0.08 * Math.sin(this.elapsed * 3 * this.motionScale + i);
+                sp.scale.setScalar(i === this.hoveredMarkerIndex ? base * 1.24 : base);
               }
-              const base = 0.66 + 0.065 * Math.sin(this.elapsed * 2.6 * this.motionScale + i);
-              sp.scale.setScalar((i === this.hoveredMarkerIndex ? base * 1.28 : base) * popMul);
-            } else {
-              const base = 0.56 + 0.08 * Math.sin(this.elapsed * 3 * this.motionScale + i);
-              sp.scale.setScalar(i === this.hoveredMarkerIndex ? base * 1.24 : base);
             }
           }
 
@@ -6236,7 +6275,9 @@ export class CitylitEngine {
             !this.isSoftwareGl &&
             this.qualityIndex === 0 &&
             GOD_RAYS_ENABLED &&
-            this.studioWeight < 0.5
+            this.studioWeight < 0.5 &&
+            horVal > 0.01 &&
+            nightVal < 0.99
           ) {
             const disc = this.weather.sunDisc;
             this.sunScreenTmp.copy(disc.position).project(this.camera);
@@ -6246,13 +6287,15 @@ export class CitylitEngine {
               Math.abs(this.sunScreenTmp.x) < 1.2 &&
               Math.abs(this.sunScreenTmp.y) < 1.2;
             const glow = onScreen ? (disc.material as THREE.MeshBasicMaterial).opacity : 0;
+            this.sunGlowZero = false;
             this.miniaturePass.setSunGlow(
               this.sunScreenTmp.x * 0.5 + 0.5,
               this.sunScreenTmp.y * 0.5 + 0.5,
               glow,
               GOD_RAY_STRENGTH * horVal * (1 - nightVal)
             );
-          } else {
+          } else if (!this.sunGlowZero) {
+            this.sunGlowZero = true;
             this.miniaturePass.setSunGlow(0.5, 0.85, 0, 0);
           }
 
@@ -6351,16 +6394,7 @@ export class CitylitEngine {
           this.updateLods(this.camera);
 
           const lm = LANDMARKS[this.activeIndex] ?? LANDMARKS[0];
-          this.camera.updateMatrixWorld();
-          audioRight.setFromMatrixColumn(this.camera.matrixWorld, 0).normalize();
-          audioForward.setFromMatrixColumn(this.camera.matrixWorld, 2).normalize().negate();
-          ambientAudio.setCameraYaw(
-            Math.atan2(
-              this.camera.position.x - this.controls.target.x,
-              this.camera.position.z - this.controls.target.z
-            )
-          );
-          setSpatialListener(this.camera, audioRight, audioForward, this.controls.target);
+          this.syncSpatialAudio('hero', this.camera, this.controls.target);
           ambientAudio.update(
             simDt,
             this.elapsed,
@@ -6374,19 +6408,20 @@ export class CitylitEngine {
             this.weather.current.timeOfDay
           );
 
-          const shadowStride = this.isUserOrbiting ? 4 : 3;
-          const keyMoved = this.keyLight.position.distanceToSquared(this.lastShadowKeyPos) > 0.002;
-          const animateShadows =
-            this.hasAnimatedShadowScene &&
-            this.motionScale > 0 &&
-            this.shadowFrameCounter++ % shadowStride === 0;
-          if (
-            !this.isSoftwareGl &&
-            this.qualityIndex < 2 &&
-            (this.dissolvePhase > 0 || keyMoved || animateShadows)
-          ) {
-            this.renderer.shadowMap.needsUpdate = true;
-            this.lastShadowKeyPos.copy(this.keyLight.position);
+          if (!this.isSoftwareGl && this.qualityIndex < 2) {
+            const shadowStride = this.isUserOrbiting ? 6 : 4;
+            const keyMoved =
+              this.keyLight.position.distanceToSquared(this.lastShadowKeyPos) > 0.002;
+            const forceShadow = this.dissolvePhase > 0 || keyMoved;
+            const animateShadows =
+              !forceShadow &&
+              this.hasAnimatedShadowScene &&
+              this.motionScale > 0 &&
+              this.shadowFrameCounter++ % shadowStride === 0;
+            if (forceShadow || animateShadows) {
+              this.renderer.shadowMap.needsUpdate = true;
+              this.lastShadowKeyPos.copy(this.keyLight.position);
+            }
           }
           const renderStart =
             this.qualityBenchmark || (this.qualitySetting === 'auto' && !this.isSoftwareGl)

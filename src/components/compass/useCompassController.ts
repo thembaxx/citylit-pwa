@@ -109,7 +109,10 @@ export function useCompassController({
       return NOOP;
     }
     let raf = 0;
+    let disposed = false;
     let lastTelemetryPush = 0;
+    let lastNextOffset: number | null = null;
+    let lastNextAngle = Number.NaN;
 
     const pushTelemetry = (state: CompassState) => {
       const rounded = ((Math.round(state.bearingDeg) % 360) + 360) % 360;
@@ -144,7 +147,11 @@ export function useCompassController({
       }
     };
 
-    const loop = (now: number) => {
+    const tick = (now: number) => {
+      if (disposed || document.hidden) {
+        raf = 0;
+        return;
+      }
       const e = getEngine();
       if (e) {
         const state = e.getCompassState();
@@ -157,21 +164,49 @@ export function useCompassController({
           angle.jump(target);
           setRotateAttr(needleRef.current, target);
           setRotateAttr(roseRef.current, target);
-        } else {
+        } else if (Math.abs(target - current) > 0.02) {
           heading.set(target);
         }
         if (state.nextBearingDeg !== null) {
-          setRotateAttr(nextBearingRef.current, angle.get() + state.nextBearingDeg);
+          const curAngle = angle.get();
+          const offsetChanged =
+            lastNextOffset === null || Math.abs(state.nextBearingDeg - lastNextOffset) > 0.02;
+          const angleChanged =
+            Number.isNaN(lastNextAngle) || Math.abs(curAngle - lastNextAngle) > 0.02;
+          if (offsetChanged || angleChanged) {
+            lastNextOffset = state.nextBearingDeg;
+            lastNextAngle = curAngle;
+            setRotateAttr(nextBearingRef.current, curAngle + state.nextBearingDeg);
+          }
+        } else {
+          lastNextOffset = null;
         }
         if (showReadoutRef.current && now - lastTelemetryPush >= 48) {
           lastTelemetryPush = now;
           pushTelemetry(state);
         }
       }
-      raf = requestAnimationFrame(loop);
+      raf = requestAnimationFrame(tick);
     };
-    raf = requestAnimationFrame(loop);
-    return () => cancelAnimationFrame(raf);
+
+    const onVisibilityChange = () => {
+      if (document.hidden) {
+        if (raf) {
+          cancelAnimationFrame(raf);
+          raf = 0;
+        }
+      } else if (!raf && !disposed) {
+        raf = requestAnimationFrame(tick);
+      }
+    };
+
+    document.addEventListener('visibilitychange', onVisibilityChange);
+    if (!document.hidden) raf = requestAnimationFrame(tick);
+    return () => {
+      disposed = true;
+      document.removeEventListener('visibilitychange', onVisibilityChange);
+      if (raf) cancelAnimationFrame(raf);
+    };
   }, [visible, getEngine, heading, angle]);
 
   useEffect(() => {
