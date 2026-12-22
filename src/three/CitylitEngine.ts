@@ -6,7 +6,7 @@ import { EffectComposer } from 'three/examples/jsm/postprocessing/EffectComposer
 import { RenderPass } from 'three/examples/jsm/postprocessing/RenderPass.js';
 import { SMAAPass } from 'three/examples/jsm/postprocessing/SMAAPass.js';
 import { UnrealBloomPass } from 'three/examples/jsm/postprocessing/UnrealBloomPass.js';
-import { N8AOPass } from 'n8ao';
+import type { N8AOPass } from 'n8ao';
 import { ambientAudio } from '../audio/ambientAudio';
 import { LANDMARKS } from '../data/landmarks';
 import { clampPropScale, PROP_SCALE_GROUP_IDS } from '../data/scaleFacts';
@@ -16,6 +16,7 @@ import { getEraMorphStage } from '../lib/atmosphereMoods';
 import { frameThrottleMs, stageQuiet } from '../lib/framePacing';
 import { detectMobileProfile, type MobileRenderProfile } from '../lib/mobileProfile';
 import { computeDeterministicExposure } from './engine/exposure';
+import { resolveQualityPassPolicy } from './engine/qualityPolicy';
 import type { OsmPlaceData } from '../services/osmService';
 import type {
   AmbientSiteProfile,
@@ -251,7 +252,8 @@ export class CitylitEngine {
   private readonly nightEnvTex: THREE.Texture;
   private readonly composer: EffectComposer;
   private readonly renderPass: RenderPass;
-  private readonly n8aoPass: N8AOPass;
+  private n8aoPass: N8AOPass | null = null;
+  private n8aoLoading: Promise<void> | null = null;
   private autoExposureValue = 1.08;
   private readonly mobileProfile: MobileRenderProfile = detectMobileProfile();
   private readonly bloomPass: UnrealBloomPass;
@@ -618,7 +620,7 @@ export class CitylitEngine {
     // development, drop them in production (all shaders are exercised in dev).
     if (import.meta.env.PROD) this.renderer.debug.checkShaderErrors = false;
     this.renderer.setSize(window.innerWidth, window.innerHeight);
-    this.renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, this.isSoftwareGl ? 1 : 2));
+    this.renderer.setPixelRatio(this.isSoftwareGl ? 1 : this.mobileProfile.maxPixelRatio);
     this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
     this.renderer.toneMappingExposure = 1.08;
     if (!this.isSoftwareGl) {
@@ -804,16 +806,8 @@ export class CitylitEngine {
     this.composer.setSize(window.innerWidth, window.innerHeight);
 
     this.renderPass = new RenderPass(this.scene, this.camera);
-    this.n8aoPass = new N8AOPass(this.scene, this.camera, window.innerWidth, window.innerHeight);
-    this.n8aoPass.configuration.gammaCorrection = false;
-    this.n8aoPass.configuration.halfRes = true;
-    this.n8aoPass.configuration.aoRadius = 0.58;
-    this.n8aoPass.configuration.distanceFalloff = 1.05;
-    this.n8aoPass.configuration.intensity = 2.4;
-    this.n8aoPass.configuration.color.set('#0c1528');
-    // setQualityIndex immediately applies the exact mode ('Performance' for
-    // standard tiers, 'High' for Cinematic); skip an intermediate High switch.
-    this.n8aoPass.setQualityMode('Performance');
+    // N8AO is lazy-loaded only on desktop High/Cinematic so mobile GPUs never
+    // download, parse, or allocate AO render targets.
 
     this.bloomPass = new UnrealBloomPass(
       new THREE.Vector2(
@@ -834,7 +828,6 @@ export class CitylitEngine {
     this.miniaturePass.setInlineDither(!this.smaaHasDither);
 
     this.composer.addPass(this.renderPass);
-    this.composer.addPass(this.n8aoPass);
     this.composer.addPass(this.bloomPass);
     // Tone mapping, grading and depth-of-field live in the miniature pass, so
     // SMAA goes last: its edge detection expects final sRGB pixels, not the
@@ -2925,7 +2918,7 @@ export class CitylitEngine {
       (this.currentGroup.userData.biome as string | undefined) ?? lmMeta.biome
     );
     if (!this.isStudio()) {
-      this.n8aoPass.configuration.color.set(visual.aoShadowColor);
+      this.n8aoPass?.configuration.color.set(visual.aoShadowColor);
       this.targetRingCol.set(
         this.theme === 'daylight' ? visual.plinthRingDay : visual.plinthRingNight
       );
@@ -3174,7 +3167,7 @@ export class CitylitEngine {
         clarity: 0.14,
         nightFactor: 0,
       });
-      this.n8aoPass.configuration.color.set('#141820');
+      this.n8aoPass?.configuration.color.set('#141820');
     } else if (this.theme === 'daylight') {
       // Clean, crisp AAA tabletop: calibrated micro-clarity & per-site split tone.
       this.baseAperture = 0.78;
@@ -3193,7 +3186,7 @@ export class CitylitEngine {
         highlightTint: g.highlightTint,
         clarity: g.clarity,
       });
-      this.n8aoPass.configuration.color.set(this.activeSiteVisual.aoShadowColor);
+      this.n8aoPass?.configuration.color.set(this.activeSiteVisual.aoShadowColor);
     } else {
       // Dark: wider focus band, gentle vignette, and chromatic shadow relief keep architecture vivid.
       this.baseAperture = 0.82;
@@ -3212,7 +3205,7 @@ export class CitylitEngine {
         highlightTint: g.highlightTint,
         clarity: g.clarity * 0.92,
       });
-      this.n8aoPass.configuration.color.set(this.activeSiteVisual.aoShadowColor);
+      this.n8aoPass?.configuration.color.set(this.activeSiteVisual.aoShadowColor);
     }
     this.renderer.setPostFXGrade(
       {
@@ -3238,7 +3231,9 @@ export class CitylitEngine {
     // Shadow-casting lights stay at their weather-driven night levels; the
     // non-shadowing bounce adds separation to the miniature's shaded faces.
     this.bounceLight.intensity = this.theme === 'dark' ? 1.02 : 0.74;
-    this.n8aoPass.configuration.intensity = this.n8aoThemeIntensity();
+    if (this.n8aoPass) {
+      this.n8aoPass.configuration.intensity = this.n8aoThemeIntensity();
+    }
     this.renderer.toneMappingExposure = this.themeExposure();
     this.miniaturePass.setExposure(this.renderer.toneMappingExposure);
     // Remember the authored split tone so the per-frame time-of-day shift can
@@ -3248,24 +3243,68 @@ export class CitylitEngine {
     this.lastGradeHour = -Infinity;
   }
 
+  private ensureN8aoLoaded(): void {
+    if (
+      this.n8aoPass ||
+      this.n8aoLoading ||
+      this.isSoftwareGl ||
+      this.mobileProfile.disableRealtimeAo ||
+      this.disposed
+    ) {
+      return;
+    }
+    this.n8aoLoading = import('n8ao')
+      .then(({ N8AOPass }) => {
+        if (this.disposed || this.n8aoPass) return;
+        const pass = new N8AOPass(this.scene, this.camera, window.innerWidth, window.innerHeight);
+        pass.configuration.gammaCorrection = false;
+        pass.configuration.halfRes = true;
+        pass.configuration.aoRadius = 0.58;
+        pass.configuration.distanceFalloff = 1.05;
+        pass.configuration.intensity = this.n8aoThemeIntensity();
+        pass.configuration.color.set(
+          this.theme === 'studio' ? '#141820' : this.activeSiteVisual.aoShadowColor
+        );
+        pass.setQualityMode('Performance');
+        pass.enabled = false;
+        const insertAt = this.composer.passes.indexOf(this.renderPass);
+        this.composer.passes.splice(insertAt >= 0 ? insertAt + 1 : 1, 0, pass);
+        pass.setSize(window.innerWidth, window.innerHeight);
+        this.n8aoPass = pass;
+        this.setQualityIndex(this.qualityIndex);
+      })
+      .catch(() => {
+        // Leave RenderPass active if the optional AO chunk fails to load.
+      })
+      .finally(() => {
+        this.n8aoLoading = null;
+      });
+  }
+
+  private currentQualityPolicy(idx: QualityIndex) {
+    return resolveQualityPassPolicy({
+      qualityIndex: idx,
+      qualitySetting: this.qualitySetting,
+      isSoftwareGl: this.isSoftwareGl,
+      cinematic: this.cinematic,
+      studioWeight: this.studioWeight,
+      mobileProfile: this.mobileProfile,
+      devicePixelRatio: window.devicePixelRatio || 1,
+      motionActive: this.isUserOrbiting || this.timeLapsePlaying,
+      hasAoPass: this.n8aoPass !== null,
+    });
+  }
+
   private updateDynamicAoState(): void {
     if (this.isSoftwareGl || this.qualityIndex !== 0) return;
-    if (this.mobileProfile.disableRealtimeAo) {
-      this.n8aoPass.enabled = false;
-      this.renderPass.enabled = true;
-      return;
+    const policy = this.currentQualityPolicy(this.qualityIndex);
+    if (policy.wantsRealtimeAo && !this.n8aoPass) {
+      this.ensureN8aoLoaded();
     }
-    if (this.cinematic) {
-      this.n8aoPass.enabled = true;
-      this.renderPass.enabled = false;
-      return;
+    if (this.n8aoPass) {
+      this.n8aoPass.enabled = policy.aoEnabled;
     }
-    const suspendAo =
-      (this.isUserOrbiting || this.timeLapsePlaying) &&
-      this.qualitySetting === 'auto' &&
-      (window.devicePixelRatio || 1) > 1.5;
-    this.n8aoPass.enabled = !suspendAo;
-    this.renderPass.enabled = suspendAo;
+    this.renderPass.enabled = policy.renderPassEnabled;
   }
 
   setTimeLapsePlaying(active: boolean): void {
@@ -3320,70 +3359,50 @@ export class CitylitEngine {
       /* halfResNormals */ idx >= 2
     );
 
-    const highFx = !this.isSoftwareGl && idx === 0;
-    const midFx = !this.isSoftwareGl && idx === 1;
-    const postFx = highFx || midFx;
-    const cinematicDesktop =
-      this.cinematic && !this.isSoftwareGl && !this.mobileProfile.isMobileGpu;
-    const suspendAoForMotion =
-      (this.isUserOrbiting || this.timeLapsePlaying) &&
-      this.qualitySetting === 'auto' &&
-      (window.devicePixelRatio || 1) > 1.5;
-    const allowRealtimeAo =
-      (highFx && !this.mobileProfile.disableRealtimeAo && !suspendAoForMotion) ||
-      (cinematicDesktop && idx < 2);
-    this.n8aoPass.enabled = allowRealtimeAo;
-    this.renderPass.enabled = postFx && !allowRealtimeAo;
+    const policy = this.currentQualityPolicy(idx);
+    if (policy.wantsRealtimeAo && !this.n8aoPass) {
+      this.ensureN8aoLoaded();
+    }
+    if (this.n8aoPass) {
+      this.n8aoPass.enabled = policy.aoEnabled;
+    }
+    this.renderPass.enabled = policy.renderPassEnabled;
 
-    const bloomAllowed = postFx && this.studioWeight < 0.99;
-    const useInlineBloom = bloomAllowed && (this.mobileProfile.preferMobileBloom || idx === 1);
-    this.bloomPass.enabled = bloomAllowed && !useInlineBloom;
+    this.bloomPass.enabled = policy.legacyBloomEnabled;
     this.miniaturePass.setInlineBloom(
-      useInlineBloom ? this.targetBloomStrength : 0,
+      policy.useInlineBloom ? this.targetBloomStrength : 0,
       this.targetBloomThreshold
     );
 
-    this.dofEnabled = postFx;
-    this.miniaturePass.enabled = postFx && !this.resizeTransient;
+    this.dofEnabled = policy.postFx;
+    this.miniaturePass.enabled = policy.postFx && !this.resizeTransient;
 
-    const useInlineFxaa =
-      postFx && (this.mobileProfile.preferInlineFxaa || idx === 1) && !cinematicDesktop;
-    this.smaaPass.enabled = postFx && !useInlineFxaa;
-    this.miniaturePass.setFxaaEnabled(useInlineFxaa);
-    this.miniaturePass.setInlineDither(useInlineFxaa || !this.smaaHasDither);
-    this.miniaturePass.setMobileFast(this.mobileProfile.mobileFastGrade || idx >= 1);
+    this.smaaPass.enabled = policy.smaaEnabled;
+    this.miniaturePass.setFxaaEnabled(policy.useInlineFxaa);
+    this.miniaturePass.setInlineDither(policy.useInlineFxaa || !this.smaaHasDither);
+    this.miniaturePass.setMobileFast(policy.mobileFast);
 
-    const shadowsOn = !this.isSoftwareGl && idx < 2;
-    this.renderer.shadowMap.enabled = shadowsOn;
-    if (shadowsOn) {
-      this.setShadowMapSize(
-        idx === 0
-          ? this.mobileProfile.shadowMapSize
-          : Math.min(1024, this.mobileProfile.shadowMapSize)
-      );
+    this.renderer.shadowMap.enabled = policy.shadowsOn;
+    if (policy.shadowsOn) {
+      this.setShadowMapSize(policy.shadowMapSize);
       this.renderer.shadowMap.needsUpdate = true;
     }
 
-    if (cinematicDesktop) {
-      // Best-effort WebGL stand-in for a native path tracer: crisp 4096 shadow
-      // maps, full-res AO, warm cinema exposure.
-      this.setShadowMapSize(4096);
-      this.renderer.shadowMap.needsUpdate = true;
-      this.renderer.toneMappingExposure = this.themeExposure();
-      this.n8aoPass.configuration.halfRes = false;
-      this.n8aoPass.configuration.aoRadius = 0.72;
-      this.n8aoPass.configuration.intensity = this.n8aoThemeIntensity();
-      this.n8aoPass.configuration.distanceFalloff = 1.25;
-      this.n8aoPass.setQualityMode('High');
-      this.n8aoPass.enabled = idx < 2;
-      this.renderPass.enabled = postFx && !this.n8aoPass.enabled;
-    } else {
-      this.renderer.toneMappingExposure = this.themeExposure();
-      this.n8aoPass.configuration.halfRes = true;
-      this.n8aoPass.configuration.aoRadius = 0.58;
-      this.n8aoPass.configuration.intensity = this.n8aoThemeIntensity();
-      this.n8aoPass.configuration.distanceFalloff = 1.05;
-      this.n8aoPass.setQualityMode('Performance');
+    this.renderer.toneMappingExposure = this.themeExposure();
+    if (this.n8aoPass) {
+      if (policy.cinematicDesktop) {
+        this.n8aoPass.configuration.halfRes = false;
+        this.n8aoPass.configuration.aoRadius = 0.72;
+        this.n8aoPass.configuration.intensity = this.n8aoThemeIntensity();
+        this.n8aoPass.configuration.distanceFalloff = 1.25;
+        this.n8aoPass.setQualityMode('High');
+      } else {
+        this.n8aoPass.configuration.halfRes = true;
+        this.n8aoPass.configuration.aoRadius = 0.58;
+        this.n8aoPass.configuration.intensity = this.n8aoThemeIntensity();
+        this.n8aoPass.configuration.distanceFalloff = 1.05;
+        this.n8aoPass.setQualityMode('Performance');
+      }
     }
   }
 
@@ -3396,15 +3415,7 @@ export class CitylitEngine {
   /** Apply the current quality tier's pixel ratio scaled by the 60fps target. */
   private applyRenderScale(): void {
     if (this.isSoftwareGl) return;
-    // HiDPI already resolves fine detail; shading 4x CSS pixels (and higher
-    // tiers above) is pure cost. The auto-quality monitor still fine-tunes
-    // `renderScale` from here down to 0.75 when a device needs less.
-    const dpr = devicePixelRatio || 1;
-    const base = this.mobileProfile.isMobileGpu
-      ? [this.mobileProfile.maxPixelRatio, Math.min(this.mobileProfile.maxPixelRatio, 1.15), 1][
-          this.qualityIndex
-        ]
-      : [Math.min(dpr, 1.5), Math.min(dpr, 1.25), 1][this.qualityIndex];
+    const base = this.currentQualityPolicy(this.qualityIndex).basePixelRatio;
     const pr = Math.max(0.6, base * this.renderScale * (this.resizeTransient ? 0.7 : 1));
     if (Math.abs(this.appliedRenderScale - pr) < 0.001) return;
     this.appliedRenderScale = pr;
@@ -4783,7 +4794,7 @@ export class CitylitEngine {
       this.miniaturePass.setFocus(dist, depthRange, aperture);
     }
     this.miniaturePass.setExposure(this.renderer.toneMappingExposure);
-    const depth = this.n8aoPass.enabled
+    const depth = this.n8aoPass?.enabled
       ? this.n8aoPass.beautyRenderTarget.depthTexture
       : this.composer.readBuffer.depthTexture;
     this.miniaturePass.setDepth(depth ?? null, camera.near, camera.far);
@@ -4847,7 +4858,7 @@ export class CitylitEngine {
       this.renderer.render(this.globe.group, this.globe.camera);
     } else if (this.places.isOpen) {
       this.renderPass.camera = this.places.camera;
-      this.n8aoPass.camera = this.places.camera;
+      if (this.n8aoPass) this.n8aoPass.camera = this.places.camera;
       if (useComposer) {
         this.syncMiniatureDepth(this.places.camera, this.places.controls.target);
         this.composer.render();
@@ -4856,7 +4867,7 @@ export class CitylitEngine {
       }
     } else {
       this.renderPass.camera = this.camera;
-      this.n8aoPass.camera = this.camera;
+      if (this.n8aoPass) this.n8aoPass.camera = this.camera;
       if (useComposer) {
         this.syncMiniatureDepth(this.camera, this.controls.target);
         this.composer.render();
@@ -5393,7 +5404,7 @@ export class CitylitEngine {
     return frameThrottleMs({
       fpsCapMs: this.fpsCapMs,
       reducedStaticIdle: this.motionScale === 0 && reducedQuiet && reducedExtraQuiet,
-      batterySoftIdle: this.isSoftwareGl && quiet,
+      batterySoftIdle: (this.isSoftwareGl || this.mobileProfile.isMobileGpu) && quiet,
       quietIdle: quiet,
     });
   }
@@ -6321,7 +6332,7 @@ export class CitylitEngine {
     this.goldenEnvTex.dispose();
     this.nightEnvTex.dispose();
     this.roomEnvTex.dispose();
-    this.n8aoPass.dispose();
+    this.n8aoPass?.dispose();
     this.bloomPass.dispose();
     this.miniaturePass.dispose();
     this.smaaPass.dispose();

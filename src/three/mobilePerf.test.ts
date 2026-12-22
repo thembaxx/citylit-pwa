@@ -4,6 +4,7 @@ import test from 'node:test';
 import { resolveMobileProfile } from '../lib/mobileProfile.ts';
 import { computeDeterministicExposure } from './engine/exposure.ts';
 import { createMobileBloomPass } from './engine/mobileBloom.ts';
+import { resolveQualityPassPolicy } from './engine/qualityPolicy.ts';
 import { createMiniaturePass } from './postfx.ts';
 
 test('computeDeterministicExposure stays within safe bounds across themes and weather', () => {
@@ -178,4 +179,106 @@ test('detailPass and CitylitEngine wire mobile fast paths without GPU pixel read
   assert.ok(engineSrc.includes('detectMobileProfile'));
   assert.ok(engineSrc.includes('setFxaaEnabled'));
   assert.ok(engineSrc.includes('setMobileFast'));
+  assert.ok(engineSrc.includes('resolveQualityPassPolicy'));
+  assert.ok(engineSrc.includes("import type { N8AOPass } from 'n8ao'"));
+  assert.ok(engineSrc.includes("import('n8ao')"));
+  assert.equal(engineSrc.includes("import { N8AOPass } from 'n8ao'"), false);
+  assert.ok(engineSrc.includes('this.mobileProfile.maxPixelRatio'));
+  assert.ok(engineSrc.includes('this.isSoftwareGl || this.mobileProfile.isMobileGpu'));
+});
+
+test('resolveQualityPassPolicy enforces mobile TBDR savings and desktop fidelity', () => {
+  const phoneProfile = resolveMobileProfile({
+    innerWidth: 390,
+    innerHeight: 844,
+    devicePixelRatio: 3,
+    coarsePointer: true,
+    hardwareConcurrency: 6,
+    deviceMemory: 4,
+  });
+  const phoneHigh = resolveQualityPassPolicy({
+    qualityIndex: 0,
+    qualitySetting: 'high',
+    isSoftwareGl: false,
+    cinematic: true,
+    studioWeight: 0,
+    mobileProfile: phoneProfile,
+    devicePixelRatio: 3,
+    motionActive: false,
+    hasAoPass: false,
+  });
+  assert.equal(phoneHigh.wantsRealtimeAo, false);
+  assert.equal(phoneHigh.aoEnabled, false);
+  assert.equal(phoneHigh.renderPassEnabled, true);
+  assert.equal(phoneHigh.useInlineBloom, true);
+  assert.equal(phoneHigh.legacyBloomEnabled, false);
+  assert.equal(phoneHigh.useInlineFxaa, true);
+  assert.equal(phoneHigh.smaaEnabled, false);
+  assert.equal(phoneHigh.mobileFast, true);
+  assert.equal(phoneHigh.shadowMapSize, 512);
+  assert.equal(phoneHigh.basePixelRatio, 1);
+
+  const desktopProfile = resolveMobileProfile({
+    innerWidth: 1440,
+    innerHeight: 900,
+    devicePixelRatio: 2,
+    coarsePointer: false,
+    hardwareConcurrency: 12,
+    deviceMemory: 16,
+  });
+  const desktopPendingAo = resolveQualityPassPolicy({
+    qualityIndex: 0,
+    qualitySetting: 'high',
+    isSoftwareGl: false,
+    cinematic: false,
+    studioWeight: 0,
+    mobileProfile: desktopProfile,
+    devicePixelRatio: 2,
+    motionActive: false,
+    hasAoPass: false,
+  });
+  assert.equal(desktopPendingAo.wantsRealtimeAo, true);
+  assert.equal(desktopPendingAo.aoEnabled, false);
+  assert.equal(desktopPendingAo.renderPassEnabled, true);
+
+  const desktopCine = resolveQualityPassPolicy({
+    qualityIndex: 0,
+    qualitySetting: 'high',
+    isSoftwareGl: false,
+    cinematic: true,
+    studioWeight: 0,
+    mobileProfile: desktopProfile,
+    devicePixelRatio: 2,
+    motionActive: false,
+    hasAoPass: true,
+  });
+  assert.equal(desktopCine.cinematicDesktop, true);
+  assert.equal(desktopCine.aoEnabled, true);
+  assert.equal(desktopCine.renderPassEnabled, false);
+  assert.equal(desktopCine.legacyBloomEnabled, true);
+  assert.equal(desktopCine.smaaEnabled, true);
+  assert.equal(desktopCine.mobileFast, false);
+  assert.equal(desktopCine.shadowMapSize, 4096);
+});
+
+test('MiniaturePass clears uBlurActive on mobile fast mode and skips half-res blur', () => {
+  const postfxSrc = readFileSync(new URL('./postfx.ts', import.meta.url), 'utf8');
+  assert.ok(
+    postfxSrc.includes('const mobileFast = (pass.uniforms.uMobileFast.value as number) >= 0.5')
+  );
+  assert.ok(postfxSrc.includes('!mobileFast &&'));
+
+  const miniature = createMiniaturePass({ blur: 1.2, aperture: 1.0 });
+  miniature.uniforms.uBlurActive.value = 1;
+  miniature.setMobileFast(true);
+  assert.equal(miniature.uniforms.uBlurActive.value, 0);
+  miniature.dispose();
+});
+
+test('vite.config.ts keeps n8ao out of eager three chunk and excludes optional WebGPU/N8AO chunks from eager precache', () => {
+  const viteSrc = readFileSync(new URL('../../vite.config.ts', import.meta.url), 'utf8');
+  assert.equal(viteSrc.includes("path.includes('/n8ao/')"), false);
+  assert.ok(viteSrc.includes('**/assets/three-webgpu-*.js'));
+  assert.ok(viteSrc.includes('**/assets/N8AO-*.js'));
+  assert.ok(viteSrc.includes('citylit-optional-chunks'));
 });

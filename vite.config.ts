@@ -73,9 +73,17 @@ export default defineConfig({
         maximumFileSizeToCacheInBytes: 5 * 1024 * 1024,
         // Generated/AI Studio experiments are not referenced by the app. Keep
         // them out of the precache if they are ever restored under public/.
-        globIgnores: ['**/aistudio/**'],
+        globIgnores: [
+          '**/aistudio/**',
+          '**/assets/three-webgpu-*.js',
+          '**/assets/three.webgpu-*.js',
+          '**/assets/three.tsl-*.js',
+          '**/assets/N8AO-*.js',
+        ],
         // Named-place lookups survive offline after a single successful visit.
         // Overpass/elevation responses are cached by osmService in localStorage.
+        // Optional WebGPU and desktop-only N8AO chunks cache on demand so mobile
+        // WebGL installs stay lean.
         runtimeCaching: [
           {
             urlPattern: /^https:\/\/nominatim\.openstreetmap\.org\/search/,
@@ -83,6 +91,15 @@ export default defineConfig({
             options: {
               cacheName: 'citylit-geocode',
               expiration: { maxEntries: 40, maxAgeSeconds: 60 * 60 * 24 * 30 },
+              cacheableResponse: { statuses: [0, 200] },
+            },
+          },
+          {
+            urlPattern: /\/assets\/(three-webgpu|three\.webgpu|three\.tsl|N8AO)-.*\.js$/,
+            handler: 'CacheFirst',
+            options: {
+              cacheName: 'citylit-optional-chunks',
+              expiration: { maxEntries: 12, maxAgeSeconds: 60 * 60 * 24 * 30 },
               cacheableResponse: { statuses: [0, 200] },
             },
           },
@@ -135,11 +152,7 @@ export default defineConfig({
           ) {
             return 'three-webgpu';
           }
-          if (
-            path.includes('/three/') ||
-            path.includes('/n8ao/') ||
-            path.includes('/postprocessing/')
-          ) {
+          if (path.includes('/three/') || path.includes('/postprocessing/')) {
             return 'three';
           }
           if (

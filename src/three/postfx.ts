@@ -572,6 +572,9 @@ export function createMiniaturePass(initialTuning: Partial<MiniatureTuning> = {}
 
   pass.setMobileFast = (enabled: boolean) => {
     pass.uniforms.uMobileFast.value = enabled ? 1 : 0;
+    if (enabled) {
+      pass.uniforms.uBlurActive.value = 0;
+    }
   };
 
   pass.setInlineBloom = (strength: number, threshold?: number) => {
@@ -594,7 +597,9 @@ export function createMiniaturePass(initialTuning: Partial<MiniatureTuning> = {}
   // so the blur stage takes its source directly from readBuffer.
   const baseRender = pass.render.bind(pass);
   pass.render = (renderer, writeBuffer, readBuffer, deltaTime, maskActive) => {
+    const mobileFast = (pass.uniforms.uMobileFast.value as number) >= 0.5;
     const blurActive =
+      !mobileFast &&
       (pass.uniforms.uMaxBlur.value as number) * (pass.uniforms.uAperture.value as number) > 0.005;
     if (blurActive) {
       const res = pass.uniforms.uResolution.value as THREE.Vector2;

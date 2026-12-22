@@ -20,7 +20,7 @@ export interface CaptureHost {
   controls: OrbitControls;
   composer: EffectComposer;
   renderPass: RenderPass;
-  n8aoPass: N8AOPass;
+  n8aoPass: N8AOPass | null;
   isSoftwareGl: boolean;
   heroRoot: THREE.Group;
   plinthGroup: THREE.Group;
@@ -304,7 +304,7 @@ export function generateThumbnailsSync(host: CaptureHost): Record<number, string
     host.composer.setPixelRatio(1);
     host.composer.setSize(210, 140);
     host.renderPass.camera = thumbCam;
-    host.n8aoPass.camera = thumbCam;
+    if (host.n8aoPass) host.n8aoPass.camera = thumbCam;
     host.syncMiniatureDepth(thumbCam, new THREE.Vector3(0, 1.4, 0));
   }
 
@@ -328,7 +328,7 @@ export function generateThumbnailsSync(host: CaptureHost): Record<number, string
 
   if (savedGroup) host.heroRoot.add(savedGroup);
   host.renderPass.camera = host.camera;
-  host.n8aoPass.camera = host.camera;
+  if (host.n8aoPass) host.n8aoPass.camera = host.camera;
   host.setQualityIndex(prevQuality);
   host.renderer.setSize(window.innerWidth, window.innerHeight, false);
   restoreSceneVisibility(host, savedVis);
