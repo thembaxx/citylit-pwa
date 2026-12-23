@@ -1,23 +1,52 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { useMotionValue, useSpring } from 'motion/react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { ambientAudio } from '../../audio/ambientAudio';
-import { noBounce, SPRING } from '../../lib/motion';
 import type { CitylitEngine } from '../../three/CitylitEngine';
 import type { CompassState } from '../../types/citylit';
 import {
   CARDINAL_TARGETS,
-  DIAL_CENTER,
+  COMPASS_SPRINGS,
+  computeFlipOffset,
   formatBearing,
+  isSpringSettled,
   pointerToDialInfo,
   shortestWrappedAngle,
+  type SpringConfig,
+  type SpringState,
+  stepAnalyticalSpring,
 } from './compassMath';
 
 const NOOP = () => {};
 
-function setRotateAttr(el: SVGGElement | null, deg: number) {
+function effectiveConfig(config: SpringConfig, reduce: boolean): SpringConfig {
+  return reduce ? { response: Math.min(config.response, 0.22), dampingRatio: 1 } : config;
+}
+
+function setLayerRotation(el: HTMLElement | null, deg: number) {
   if (!el || !Number.isFinite(deg)) return;
-  const wanted = `rotate(${deg.toFixed(2)} ${DIAL_CENTER} ${DIAL_CENTER})`;
-  if (el.getAttribute('transform') !== wanted) el.setAttribute('transform', wanted);
+  const rounded = Math.round(deg * 100) / 100;
+  el.style.transform = `translate3d(0, 0, 0) rotate(${rounded}deg)`;
+}
+
+function setFaceTilt(el: HTMLElement | null, tiltDeg: number) {
+  if (!el || !Number.isFinite(tiltDeg)) return;
+  if (Math.abs(tiltDeg) < 0.05) {
+    el.style.transform = '';
+    return;
+  }
+  const rounded = Math.round(tiltDeg * 100) / 100;
+  el.style.transform = `perspective(240px) rotateX(${rounded}deg)`;
+}
+
+function setRootFlip(el: HTMLElement | null, x: number, y: number, scale: number) {
+  if (!el) return;
+  if (Math.abs(x) < 0.15 && Math.abs(y) < 0.15 && Math.abs(scale - 1) < 0.002) {
+    el.style.transform = '';
+    return;
+  }
+  const rx = Math.round(x * 10) / 10;
+  const ry = Math.round(y * 10) / 10;
+  const rs = Math.round(scale * 1000) / 1000;
+  el.style.transform = `translate3d(${rx}px, ${ry}px, 0) scale(${rs})`;
 }
 
 export function useCompassController({
@@ -35,10 +64,11 @@ export function useCompassController({
 }) {
   const rootRef = useRef<HTMLDivElement>(null);
   const dialRef = useRef<HTMLButtonElement>(null);
-  const roseRef = useRef<SVGGElement>(null);
-  const needleRef = useRef<SVGGElement>(null);
-  const nextBearingRef = useRef<SVGGElement>(null);
-  const hoverMarkerRef = useRef<SVGGElement>(null);
+  const faceRef = useRef<HTMLDivElement>(null);
+  const roseRef = useRef<HTMLDivElement>(null);
+  const needleRef = useRef<HTMLDivElement>(null);
+  const nextBearingRef = useRef<HTMLDivElement>(null);
+  const hoverMarkerRef = useRef<HTMLDivElement>(null);
   const faceHintRef = useRef<HTMLSpanElement>(null);
   const bearingTextRef = useRef<HTMLSpanElement>(null);
   const cardinalTextRef = useRef<HTMLSpanElement>(null);
@@ -55,6 +85,11 @@ export function useCompassController({
   const lastReadoutRef = useRef({ bearing: -1, tilt: Number.NaN, mode: '', active: '' });
   const showReadout = hovered || focused || dragging || readoutPinned;
   const showReadoutRef = useRef(showReadout);
+  const reduceRef = useRef(reduce);
+
+  useEffect(() => {
+    reduceRef.current = reduce;
+  }, [reduce]);
 
   useEffect(() => {
     showReadoutRef.current = showReadout;
@@ -72,47 +107,39 @@ export function useCompassController({
     moved: boolean;
   } | null>(null);
 
-  const compassSpring = useMemo(
-    () => (reduce ? noBounce(SPRING.compass) : SPRING.compass),
-    [reduce]
-  );
-  const hoverSpring = useMemo(() => (reduce ? noBounce(SPRING.snappy) : SPRING.snappy), [reduce]);
-
-  const heading = useMotionValue(0);
-  const angle = useSpring(heading, compassSpring);
-  const hoverHeading = useMotionValue(0);
-  const hoverAngle = useSpring(hoverHeading, hoverSpring);
-  const latestNextOffsetRef = useRef<number | null>(null);
+  // Unified analytical spring states (single rAF loop, zero duplicate Framer Motion loops).
+  const needleSpringRef = useRef<SpringState>({ value: 0, velocity: 0 });
+  const roseSpringRef = useRef<SpringState>({ value: 0, velocity: 0 });
+  const markerSpringRef = useRef<SpringState>({ value: 0, velocity: 0 });
+  const markerTargetRef = useRef<number | null>(null);
+  const tiltSpringRef = useRef<SpringState>({ value: 0, velocity: 0 });
+  const flipXRef = useRef<SpringState>({ value: 0, velocity: 0 });
+  const flipYRef = useRef<SpringState>({ value: 0, velocity: 0 });
+  const flipScaleRef = useRef<SpringState>({ value: 1, velocity: 0 });
+  const lastModeRef = useRef<CompassState['mode'] | null>(null);
   const didInitNeedleRef = useRef(false);
   const didInitHoverRef = useRef(false);
-
-  useEffect(() => {
-    return angle.on('change', (deg) => {
-      setRotateAttr(needleRef.current, deg);
-      setRotateAttr(roseRef.current, deg);
-      if (latestNextOffsetRef.current !== null) {
-        setRotateAttr(nextBearingRef.current, deg + latestNextOffsetRef.current);
-      }
-    });
-  }, [angle]);
-
-  useEffect(() => {
-    return hoverAngle.on('change', (deg) => {
-      setRotateAttr(hoverMarkerRef.current, deg);
-    });
-  }, [hoverAngle]);
 
   useEffect(() => {
     if (!visible) {
       didInitNeedleRef.current = false;
       didInitHoverRef.current = false;
+      lastModeRef.current = null;
       return NOOP;
     }
+
     let raf = 0;
     let disposed = false;
+    let lastNow = 0;
     let lastTelemetryPush = 0;
-    let lastNextOffset: number | null = null;
-    let lastNextAngle = Number.NaN;
+    let lastWrittenNeedle = Number.NaN;
+    let lastWrittenRose = Number.NaN;
+    let lastWrittenNext = Number.NaN;
+    let lastWrittenMarker = Number.NaN;
+    let lastWrittenTilt = Number.NaN;
+    let lastWrittenFlipKey = '';
+    let lastKnownRect = rootRef.current?.getBoundingClientRect() ?? null;
+    let pendingFlipFrame = 0;
 
     const pushTelemetry = (state: CompassState) => {
       const rounded = ((Math.round(state.bearingDeg) % 360) + 360) % 360;
@@ -147,45 +174,191 @@ export function useCompassController({
       }
     };
 
+    const triggerOrientationFlip = () => {
+      const el = rootRef.current;
+      if (!el || reduceRef.current || pendingFlipFrame) return;
+      const prevRect = lastKnownRect;
+      if (!prevRect) return;
+      // Wait one frame for iOS Safari portrait <-> landscape layout & safe-area-inset to commit.
+      pendingFlipFrame = requestAnimationFrame(() => {
+        pendingFlipFrame = 0;
+        const targetEl = rootRef.current;
+        if (!targetEl || disposed) return;
+        const savedTransform = targetEl.style.transform;
+        targetEl.style.transform = '';
+        const nextRect = targetEl.getBoundingClientRect();
+        lastKnownRect = nextRect;
+        const flip = computeFlipOffset(prevRect, nextRect);
+        if (flip) {
+          // Stop forwards fill-mode transform on compass-enter so inline FLIP owns the layer.
+          targetEl.style.animation = 'none';
+          targetEl.style.opacity = '1';
+          flipXRef.current.value = flip.dx;
+          flipYRef.current.value = flip.dy;
+          flipScaleRef.current.value = flip.scale;
+          setRootFlip(targetEl, flip.dx, flip.dy, flip.scale);
+          // Subtle physical impulse on the floating dial when the phone rotates.
+          needleSpringRef.current.velocity += 22;
+          roseSpringRef.current.velocity -= 14;
+        } else {
+          targetEl.style.transform = savedTransform;
+        }
+      });
+    };
+
     const tick = (now: number) => {
       if (disposed || document.hidden) {
         raf = 0;
         return;
       }
+      const dt = lastNow > 0 ? Math.min(0.05, Math.max(0.001, (now - lastNow) * 0.001)) : 1 / 60;
+      lastNow = now;
+      const isReduced = reduceRef.current;
+
       const e = getEngine();
       if (e) {
         const state = e.getCompassState();
-        latestNextOffsetRef.current = state.nextBearingDeg;
-        const current = heading.get();
-        const target = shortestWrappedAngle(current, state.needleDeg);
+        const needle = needleSpringRef.current;
+        const rose = roseSpringRef.current;
+        const needleTarget = shortestWrappedAngle(needle.value, state.needleDeg);
+        const roseTarget = shortestWrappedAngle(rose.value, state.needleDeg);
+
         if (!didInitNeedleRef.current) {
           didInitNeedleRef.current = true;
-          heading.jump(target);
-          angle.jump(target);
-          setRotateAttr(needleRef.current, target);
-          setRotateAttr(roseRef.current, target);
-        } else if (Math.abs(target - current) > 0.02) {
-          heading.set(target);
+          needle.value = needleTarget;
+          needle.velocity = 0;
+          rose.value = roseTarget;
+          rose.velocity = 0;
+          lastModeRef.current = state.mode;
+          lastWrittenNeedle = needleTarget;
+          lastWrittenRose = roseTarget;
+          setLayerRotation(needleRef.current, needleTarget);
+          setLayerRotation(roseRef.current, roseTarget);
+        } else {
+          if (lastModeRef.current !== null && lastModeRef.current !== state.mode && !isReduced) {
+            // Tactile detent impulse when switching between diorama, places, and globe.
+            needle.velocity += 18;
+          }
+          lastModeRef.current = state.mode;
+
+          stepAnalyticalSpring(
+            needle,
+            needleTarget,
+            effectiveConfig(COMPASS_SPRINGS.needle, isReduced),
+            dt
+          );
+          stepAnalyticalSpring(
+            rose,
+            roseTarget,
+            effectiveConfig(COMPASS_SPRINGS.rose, isReduced),
+            dt
+          );
+
+          if (isSpringSettled(needle, needleTarget)) {
+            needle.value = needleTarget;
+            needle.velocity = 0;
+          }
+          if (isSpringSettled(rose, roseTarget)) {
+            rose.value = roseTarget;
+            rose.velocity = 0;
+          }
+
+          if (
+            Number.isNaN(lastWrittenNeedle) ||
+            Math.abs(needle.value - lastWrittenNeedle) > 0.02
+          ) {
+            lastWrittenNeedle = needle.value;
+            setLayerRotation(needleRef.current, needle.value);
+          }
+          if (Number.isNaN(lastWrittenRose) || Math.abs(rose.value - lastWrittenRose) > 0.02) {
+            lastWrittenRose = rose.value;
+            setLayerRotation(roseRef.current, rose.value);
+          }
         }
+
         if (state.nextBearingDeg !== null) {
-          const curAngle = angle.get();
-          const offsetChanged =
-            lastNextOffset === null || Math.abs(state.nextBearingDeg - lastNextOffset) > 0.02;
-          const angleChanged =
-            Number.isNaN(lastNextAngle) || Math.abs(curAngle - lastNextAngle) > 0.02;
-          if (offsetChanged || angleChanged) {
-            lastNextOffset = state.nextBearingDeg;
-            lastNextAngle = curAngle;
-            setRotateAttr(nextBearingRef.current, curAngle + state.nextBearingDeg);
+          const nextDeg = needle.value + state.nextBearingDeg;
+          if (Number.isNaN(lastWrittenNext) || Math.abs(nextDeg - lastWrittenNext) > 0.02) {
+            lastWrittenNext = nextDeg;
+            setLayerRotation(nextBearingRef.current, nextDeg);
           }
         } else {
-          lastNextOffset = null;
+          lastWrittenNext = Number.NaN;
         }
+
+        // Subtle 2.5D dial tilt tracking 3D camera pitch.
+        const targetTilt = isReduced ? 0 : Math.max(-10, Math.min(10, (state.tiltDeg - 22) * 0.24));
+        const tilt = tiltSpringRef.current;
+        stepAnalyticalSpring(
+          tilt,
+          targetTilt,
+          effectiveConfig(COMPASS_SPRINGS.tilt, isReduced),
+          dt
+        );
+        if (isSpringSettled(tilt, targetTilt, 0.04, 0.08)) {
+          tilt.value = targetTilt;
+          tilt.velocity = 0;
+        }
+        if (Number.isNaN(lastWrittenTilt) || Math.abs(tilt.value - lastWrittenTilt) > 0.05) {
+          lastWrittenTilt = tilt.value;
+          setFaceTilt(faceRef.current, tilt.value);
+        }
+
         if (showReadoutRef.current && now - lastTelemetryPush >= 48) {
           lastTelemetryPush = now;
           pushTelemetry(state);
         }
       }
+
+      // Hover / tap marker spring (integrated in the same unified rAF loop).
+      if (markerTargetRef.current !== null) {
+        const marker = markerSpringRef.current;
+        stepAnalyticalSpring(
+          marker,
+          markerTargetRef.current,
+          effectiveConfig(COMPASS_SPRINGS.marker, isReduced),
+          dt
+        );
+        if (isSpringSettled(marker, markerTargetRef.current)) {
+          marker.value = markerTargetRef.current;
+          marker.velocity = 0;
+        }
+        if (Number.isNaN(lastWrittenMarker) || Math.abs(marker.value - lastWrittenMarker) > 0.02) {
+          lastWrittenMarker = marker.value;
+          setLayerRotation(hoverMarkerRef.current, marker.value);
+        }
+      }
+
+      // Viewport orientation-change FLIP spring settle.
+      const fx = flipXRef.current;
+      const fy = flipYRef.current;
+      const fs = flipScaleRef.current;
+      const flipActive =
+        !isSpringSettled(fx, 0, 0.15, 0.5) ||
+        !isSpringSettled(fy, 0, 0.15, 0.5) ||
+        !isSpringSettled(fs, 1, 0.002, 0.01);
+      if (flipActive) {
+        const orientCfg = effectiveConfig(COMPASS_SPRINGS.orientation, isReduced);
+        stepAnalyticalSpring(fx, 0, orientCfg, dt);
+        stepAnalyticalSpring(fy, 0, orientCfg, dt);
+        stepAnalyticalSpring(fs, 1, orientCfg, dt);
+        const key = `${fx.value.toFixed(1)},${fy.value.toFixed(1)},${fs.value.toFixed(3)}`;
+        if (key !== lastWrittenFlipKey) {
+          lastWrittenFlipKey = key;
+          setRootFlip(rootRef.current, fx.value, fy.value, fs.value);
+        }
+      } else if (lastWrittenFlipKey !== '') {
+        fx.value = 0;
+        fx.velocity = 0;
+        fy.value = 0;
+        fy.velocity = 0;
+        fs.value = 1;
+        fs.velocity = 0;
+        lastWrittenFlipKey = '';
+        setRootFlip(rootRef.current, 0, 0, 1);
+        lastKnownRect = rootRef.current?.getBoundingClientRect() ?? lastKnownRect;
+      }
+
       raf = requestAnimationFrame(tick);
     };
 
@@ -195,19 +368,29 @@ export function useCompassController({
           cancelAnimationFrame(raf);
           raf = 0;
         }
+        lastNow = 0;
       } else if (!raf && !disposed) {
+        lastNow = 0;
         raf = requestAnimationFrame(tick);
       }
     };
 
     document.addEventListener('visibilitychange', onVisibilityChange);
+    window.addEventListener('orientationchange', triggerOrientationFlip);
+    window.addEventListener('resize', triggerOrientationFlip, { passive: true });
+    window.visualViewport?.addEventListener('resize', triggerOrientationFlip, { passive: true });
     if (!document.hidden) raf = requestAnimationFrame(tick);
+
     return () => {
       disposed = true;
       document.removeEventListener('visibilitychange', onVisibilityChange);
+      window.removeEventListener('orientationchange', triggerOrientationFlip);
+      window.removeEventListener('resize', triggerOrientationFlip);
+      window.visualViewport?.removeEventListener('resize', triggerOrientationFlip);
+      if (pendingFlipFrame) cancelAnimationFrame(pendingFlipFrame);
       if (raf) cancelAnimationFrame(raf);
     };
-  }, [visible, getEngine, heading, angle]);
+  }, [visible, getEngine]);
 
   useEffect(() => {
     const el = rootRef.current;
@@ -245,42 +428,39 @@ export function useCompassController({
     onResetCamera?.();
   }, [getEngine, onResetCamera]);
 
-  const updateHoverMarker = useCallback(
-    (bearing: number | null) => {
-      const marker = hoverMarkerRef.current;
-      if (marker) {
-        if (bearing === null) {
-          marker.style.opacity = '0';
-          didInitHoverRef.current = false;
-        } else {
-          const targetHover = didInitHoverRef.current
-            ? shortestWrappedAngle(hoverHeading.get(), bearing)
-            : bearing;
-          if (!didInitHoverRef.current) {
-            didInitHoverRef.current = true;
-            hoverHeading.jump(targetHover);
-            hoverAngle.jump(targetHover);
-            setRotateAttr(marker, targetHover);
-          } else {
-            hoverHeading.set(targetHover);
-          }
-          marker.style.opacity = '1';
+  const updateHoverMarker = useCallback((bearing: number | null) => {
+    const marker = hoverMarkerRef.current;
+    if (marker) {
+      if (bearing === null) {
+        marker.style.opacity = '0';
+        markerTargetRef.current = null;
+        didInitHoverRef.current = false;
+      } else {
+        const targetHover = didInitHoverRef.current
+          ? shortestWrappedAngle(markerSpringRef.current.value, bearing)
+          : bearing;
+        markerTargetRef.current = targetHover;
+        if (!didInitHoverRef.current) {
+          didInitHoverRef.current = true;
+          markerSpringRef.current.value = targetHover;
+          markerSpringRef.current.velocity = 0;
+          setLayerRotation(marker, targetHover);
         }
+        marker.style.opacity = '1';
       }
-      const hint = faceHintRef.current;
-      if (hint) {
-        if (bearing === null) {
-          hint.textContent = '';
-          hint.classList.add('hidden');
-        } else {
-          const { padded, cardinal } = formatBearing(bearing);
-          hint.textContent = `Face ${padded}° ${cardinal}`;
-          hint.classList.remove('hidden');
-        }
+    }
+    const hint = faceHintRef.current;
+    if (hint) {
+      if (bearing === null) {
+        hint.textContent = '';
+        hint.classList.add('hidden');
+      } else {
+        const { padded, cardinal } = formatBearing(bearing);
+        hint.textContent = `Face ${padded}° ${cardinal}`;
+        hint.classList.remove('hidden');
       }
-    },
-    [hoverHeading, hoverAngle]
-  );
+    }
+  }, []);
 
   const handlePointerDown = (e: React.PointerEvent<HTMLButtonElement>) => {
     const info = pointerToDialInfo(dialRef.current, e.clientX, e.clientY);
@@ -369,6 +549,7 @@ export function useCompassController({
   return {
     rootRef,
     dialRef,
+    faceRef,
     roseRef,
     needleRef,
     nextBearingRef,

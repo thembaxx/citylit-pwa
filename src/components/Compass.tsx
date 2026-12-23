@@ -46,6 +46,7 @@ export function Compass({
   const {
     rootRef,
     dialRef,
+    faceRef,
     roseRef,
     needleRef,
     nextBearingRef,
@@ -121,6 +122,7 @@ export function Compass({
           }
         >
           <CompassDialSvg
+            faceRef={faceRef}
             hoverMarkerRef={hoverMarkerRef}
             nextBearingRef={nextBearingRef}
             roseRef={roseRef}

@@ -443,6 +443,10 @@ body,
   color: #f3efe6;
   pointer-events: auto;
   user-select: none;
+  -webkit-user-select: none;
+  -webkit-touch-callout: none;
+  -webkit-tap-highlight-color: transparent;
+  will-change: transform;
   opacity: 0;
   animation: compass-enter var(--duration-fast) var(--ease-smooth-out) forwards;
 }
@@ -462,11 +466,40 @@ body,
     inset 0 1px 0 rgba(255, 255, 255, 0.12),
     inset 0 -1px 0 rgba(0, 0, 0, 0.42);
   touch-action: none;
+  -webkit-user-select: none;
+  -webkit-touch-callout: none;
+  -webkit-tap-highlight-color: transparent;
   cursor: grab;
   transition:
     border-color 180ms ease,
     box-shadow 180ms ease,
     transform 180ms var(--ease-smooth-out);
+}
+
+.compass__face {
+  position: relative;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+  transform-style: preserve-3d;
+  will-change: transform;
+}
+
+.compass__layer {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  transform-origin: 50% 50%;
+  backface-visibility: hidden;
+  -webkit-backface-visibility: hidden;
+  will-change: transform;
+}
+
+.compass__svg {
+  display: block;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
 }
 
 .compass__dial:focus-within {
@@ -601,9 +634,12 @@ body,
     height: 46px;
   }
 
-  .compass__dial svg {
-    width: 46px;
-    height: 46px;
+  /* Invisible hit-area expander keeps thumb taps comfortable on iPhone landscape. */
+  .compass__dial::after {
+    content: '';
+    position: absolute;
+    inset: -6px;
+    border-radius: 50%;
   }
 }
 
