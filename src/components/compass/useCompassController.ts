@@ -104,6 +104,7 @@ export function useCompassController({
     startY: number;
     lastX: number;
     lastAngle: number | null;
+    lastCardinal: 'N' | 'E' | 'S' | 'W' | null;
     moved: boolean;
   } | null>(null);
 
@@ -411,8 +412,10 @@ export function useCompassController({
     (deg: number) => {
       const e = getEngine();
       if (!e) return;
-      ambientAudio.playUi('tap', { intensity: 0.7 });
-      ambientAudio.vibrate(8);
+      const norm = ((deg % 360) + 360) % 360;
+      const isTrueNorth = Math.min(norm, 360 - norm) <= 12;
+      ambientAudio.playUi('tap', { intensity: isTrueNorth ? 0.85 : 0.72 });
+      ambientAudio.haptic(isTrueNorth ? 'cardinalN' : 'cardinal');
       e.snapCompassHeading(deg);
     },
     [getEngine]
@@ -422,7 +425,7 @@ export function useCompassController({
     const e = getEngine();
     if (!e) return;
     ambientAudio.playUi('tap', { intensity: 0.78 });
-    ambientAudio.vibrate(10);
+    ambientAudio.haptic('reset');
     e.resetToDefaultOrientation();
     setResetPulseSeq((s) => s + 1);
     onResetCamera?.();
@@ -466,12 +469,16 @@ export function useCompassController({
     const info = pointerToDialInfo(dialRef.current, e.clientX, e.clientY);
     if (!info || !dialRef.current) return;
     dialRef.current.setPointerCapture(e.pointerId);
+    const initialCardinal =
+      CARDINAL_TARGETS.find((c) => Math.abs(((info.bearing - c.deg + 540) % 360) - 180) <= 9)
+        ?.label ?? null;
     dragSession.current = {
       pointerId: e.pointerId,
       startX: e.clientX,
       startY: e.clientY,
       lastX: e.clientX,
       lastAngle: info.radial > 10 ? Math.atan2(info.ry, info.rx) : null,
+      lastCardinal: initialCardinal,
       moved: false,
     };
     setDragging(true);
@@ -491,6 +498,18 @@ export function useCompassController({
 
     const engine = getEngine();
     if (!engine) return;
+    if (info.radial > 11) {
+      const crossed =
+        CARDINAL_TARGETS.find((c) => Math.abs(((info.bearing - c.deg + 540) % 360) - 180) <= 9)
+          ?.label ?? null;
+      if (crossed && crossed !== sess.lastCardinal) {
+        sess.lastCardinal = crossed;
+        ambientAudio.playUi('tick');
+        ambientAudio.haptic(crossed === 'N' ? 'cardinal' : 'tick');
+      } else if (!crossed && sess.lastCardinal) {
+        sess.lastCardinal = null;
+      }
+    }
     let deltaRad: number;
     if (info.radial > 11 && sess.lastAngle !== null) {
       const nextAngle = Math.atan2(info.ry, info.rx);

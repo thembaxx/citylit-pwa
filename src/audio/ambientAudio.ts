@@ -1,3 +1,9 @@
+import {
+  disposeHaptics,
+  type HapticPreset,
+  triggerHapticPattern,
+  triggerHapticPreset,
+} from '../lib/haptics';
 import type {
   AmbientKind,
   AmbientMixerSettings,
@@ -468,12 +474,15 @@ class AmbientAudioController {
   }
 
   vibrate(pattern: number | number[]): void {
-    try {
-      if (this.hapticsEnabled && !this.reducedMotion && navigator.vibrate) {
-        navigator.vibrate(pattern);
-      }
-    } catch {
-      // Ignore unsupported vibration environments
+    if (this.hapticsEnabled && !this.reducedMotion) {
+      triggerHapticPattern(pattern);
+    }
+  }
+
+  /** Trigger a semantic tactile cue (works on both iPhone Taptic Engine and Android). */
+  haptic(preset: HapticPreset): void {
+    if (this.hapticsEnabled && !this.reducedMotion) {
+      triggerHapticPreset(preset);
     }
   }
 
@@ -1779,6 +1788,7 @@ class AmbientAudioController {
   }
 
   dispose(): void {
+    disposeHaptics();
     for (const [id, emitters] of this.retireTimers.entries()) {
       window.clearTimeout(id);
       this.stopRetiringEmitters(emitters);

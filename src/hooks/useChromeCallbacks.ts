@@ -133,14 +133,14 @@ export function useChromeCallbacks(deps: ChromeCallbacksDeps) {
     });
   }, [setCompact]);
 
-  const onPrev = useCallback(
-    () => selectLandmark(displayIndex - 1),
-    [selectLandmark, displayIndex]
-  );
-  const onNext = useCallback(
-    () => selectLandmark(displayIndex + 1),
-    [selectLandmark, displayIndex]
-  );
+  const onPrev = useCallback(() => {
+    ambientAudio.haptic('landmark');
+    selectLandmark(displayIndex - 1);
+  }, [selectLandmark, displayIndex]);
+  const onNext = useCallback(() => {
+    ambientAudio.haptic('landmark');
+    selectLandmark(displayIndex + 1);
+  }, [selectLandmark, displayIndex]);
   const onToggleFavorite = useCallback(
     () => toggleFavorite(displayIndex),
     [toggleFavorite, displayIndex]
@@ -170,6 +170,7 @@ export function useChromeCallbacks(deps: ChromeCallbacksDeps) {
   const onApplyCameraPreset = useCallback(
     (preset: CameraPreset) => {
       ambientAudio.playUi('tap', { intensity: 0.7 });
+      ambientAudio.haptic('cardinal');
       engineRef.current?.applyCameraPreset(preset);
     },
     [engineRef]
