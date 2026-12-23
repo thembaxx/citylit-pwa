@@ -362,13 +362,15 @@ function occlusionAtScalar(
       const gz = fz | 0;
       if (gx >= dimX || gy >= dimY || gz >= dimZ) break;
       if (solid[(gz * dimY + gy) * dimX + gx]) {
-        blocked++;
+        // Weight closer contacts more heavily so tight seams and eaves stay crisp
+        // while distant overhangs produce softer broad occlusion.
+        blocked += 1 - 0.45 * (t / reach);
         break;
       }
     }
   }
 
-  return 1 - 0.66 * (blocked / RAY_COUNT);
+  return 1 - 0.72 * (blocked / RAY_COUNT);
 }
 
 const INSTANCED_PROBE_DIRS: ReadonlyArray<readonly [number, number, number]> = [
@@ -605,10 +607,14 @@ export function bakeGroupSurfaces(
         wnz /= nLen;
 
         const shade = occlusionAtScalar(grid, wx, wy, wz, wnx, wny, wnz, ++seed);
+        // Subtle vertical sky/ground bounce lift plus cool sky-fill tint in deep
+        // crevices keep baked shadows sculptural on mobile GPUs without N8AO.
+        const skyLift = 1 + wny * 0.05;
+        const cool = shade < 0.88 ? Math.min(0.08, (0.88 - shade) * 0.16) : 0;
         const i3 = i * 3;
-        data[i3] = bounded(data[i3] * shade);
-        data[i3 + 1] = bounded(data[i3 + 1] * shade);
-        data[i3 + 2] = bounded(data[i3 + 2] * shade);
+        data[i3] = bounded(data[i3] * shade * skyLift * (1 - cool * 0.6));
+        data[i3 + 1] = bounded(data[i3 + 1] * shade * skyLift * (1 - cool * 0.18));
+        data[i3 + 2] = bounded(data[i3 + 2] * shade * skyLift * (1 + cool * 0.55));
       }
       colour.needsUpdate = true;
     }

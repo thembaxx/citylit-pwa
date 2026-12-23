@@ -32,6 +32,8 @@ export interface QualityPassPolicy {
   mobileFast: boolean;
   shadowsOn: boolean;
   shadowMapSize: number;
+  shadowStride: number;
+  maxAnisotropyCap: number;
   basePixelRatio: number;
 }
 
@@ -79,6 +81,8 @@ export function resolveQualityPassPolicy(input: QualityPolicyInput): QualityPass
     : idx === 0
       ? mobileProfile.shadowMapSize
       : Math.min(1024, mobileProfile.shadowMapSize);
+  const shadowStride = mobileProfile.isMobileGpu ? (motionActive ? 12 : 8) : motionActive ? 6 : 4;
+  const maxAnisotropyCap = mobileProfile.isMobileGpu ? 4 : 16;
 
   const dpr = devicePixelRatio || 1;
   const basePixelRatio = mobileProfile.isMobileGpu
@@ -101,6 +105,8 @@ export function resolveQualityPassPolicy(input: QualityPolicyInput): QualityPass
     mobileFast,
     shadowsOn,
     shadowMapSize,
+    shadowStride,
+    maxAnisotropyCap,
     basePixelRatio,
   };
 }

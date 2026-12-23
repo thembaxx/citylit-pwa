@@ -23,6 +23,35 @@ export function configureDioramaShadow(light: THREE.DirectionalLight): void {
   light.shadow.intensity = 0.66;
 }
 
+/** Scale PCF penumbra radius to the active shadow map resolution so 512/1024 mobile maps stay crisp. */
+export function shadowRadiusScaleForMapSize(mapSize: number): number {
+  if (mapSize >= 3072) return 1;
+  if (mapSize >= 1536) return 0.72;
+  if (mapSize >= 768) return 0.53;
+  return 0.38;
+}
+
+/** Tune bias, normalBias, and PCF radius for the active shadow map size to avoid blur and Peter-Panning. */
+export function applyShadowMapTuning(light: THREE.DirectionalLight, mapSize: number): void {
+  if (mapSize >= 3072) {
+    light.shadow.bias = -0.00024;
+    light.shadow.normalBias = 0.015;
+    light.shadow.radius = 3.6;
+  } else if (mapSize >= 1536) {
+    light.shadow.bias = -0.00032;
+    light.shadow.normalBias = 0.02;
+    light.shadow.radius = 2.6;
+  } else if (mapSize >= 768) {
+    light.shadow.bias = -0.00048;
+    light.shadow.normalBias = 0.028;
+    light.shadow.radius = 1.9;
+  } else {
+    light.shadow.bias = -0.00072;
+    light.shadow.normalBias = 0.04;
+    light.shadow.radius = 1.35;
+  }
+}
+
 const tmpShadowSize = new THREE.Vector3();
 
 /** Fit the shadow frustum tightly around the active landmark bounds for sharper shadows. */
@@ -55,7 +84,9 @@ export function updateShadowMood(
   const outdoorIntensity =
     THREE.MathUtils.lerp(0.68, 0.44, THREE.MathUtils.clamp(night, 0, 1)) - hor * 0.06;
   const targetIntensity = THREE.MathUtils.lerp(outdoorIntensity, 0.5, studioWeight);
-  const targetRadius = THREE.MathUtils.lerp(3.5 + hor * 0.68 + night * 0.58, 4.6, studioWeight);
+  const radiusScale = shadowRadiusScaleForMapSize(light.shadow.mapSize.x);
+  const targetRadius =
+    THREE.MathUtils.lerp(3.5 + hor * 0.68 + night * 0.58, 4.6, studioWeight) * radiusScale;
   light.shadow.intensity += (targetIntensity - light.shadow.intensity) * k;
   light.shadow.radius += (targetRadius - light.shadow.radius) * k;
 }

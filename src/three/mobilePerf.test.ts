@@ -1,10 +1,16 @@
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import test from 'node:test';
+import * as THREE from 'three';
 import { resolveMobileProfile } from '../lib/mobileProfile.ts';
 import { computeDeterministicExposure } from './engine/exposure.ts';
 import { createMobileBloomPass } from './engine/mobileBloom.ts';
 import { resolveQualityPassPolicy } from './engine/qualityPolicy.ts';
+import {
+  applyShadowMapTuning,
+  shadowRadiusScaleForMapSize,
+  updateShadowMood,
+} from './lightingRig.ts';
 import { createMiniaturePass } from './postfx.ts';
 
 test('computeDeterministicExposure stays within safe bounds across themes and weather', () => {
@@ -130,6 +136,11 @@ test('MiniaturePass exposes inline FXAA, single-pass bloom, and fast tone-mappin
   assert.equal(mobileBranch.includes('fwidth('), false, 'mobile path skips fwidth derivatives');
   assert.equal(mobileBranch.includes('sin('), false, 'mobile dither must be trig-free');
   assert.equal(mobileBranch.includes('pow('), false, 'mobile sRGB must avoid pow()');
+  assert.ok(mobileBranch.includes('uWhiteKnee'), 'mobile path applies soft white-shoulder rolloff');
+  assert.ok(
+    frag.includes('col.rgb - 0.25 * (n + s + e + w)'),
+    'inline FXAA reuses neighbor taps for free focal micro-clarity'
+  );
 
   assert.equal(miniature.uniforms.uFxaaActive.value, 0);
   assert.equal(miniature.uniforms.uMobileFast.value, 0);
@@ -169,6 +180,12 @@ test('detailPass and CitylitEngine wire mobile fast paths without GPU pixel read
   const detailSrc = readFileSync(new URL('./detailPass.ts', import.meta.url), 'utf8');
   assert.ok(detailSrc.includes('dFastSingle'));
   assert.ok(detailSrc.includes('uDetailQuality < 0.75'));
+  assert.ok(detailSrc.includes('0.62 * s.a + 0.38 * s.b'));
+
+  const bakeSrc = readFileSync(new URL('./surfaceBakePass.ts', import.meta.url), 'utf8');
+  assert.ok(bakeSrc.includes('1 - 0.45 * (t / reach)'));
+  assert.ok(bakeSrc.includes('cool * 0.55'));
+  assert.ok(bakeSrc.includes('1 + wny * 0.05'));
 
   const engineSrc = readFileSync(new URL('./CitylitEngine.ts', import.meta.url), 'utf8');
   assert.equal(engineSrc.includes('readRenderTargetPixelsAsync'), false);
@@ -183,6 +200,34 @@ test('detailPass and CitylitEngine wire mobile fast paths without GPU pixel read
   assert.ok(engineSrc.includes("import type { N8AOPass } from 'n8ao'"));
   assert.ok(engineSrc.includes("import('n8ao')"));
   assert.equal(engineSrc.includes("import { N8AOPass } from 'n8ao'"), false);
+  assert.ok(
+    engineSrc.includes(
+      "import type { UnrealBloomPass } from 'three/examples/jsm/postprocessing/UnrealBloomPass.js'"
+    )
+  );
+  assert.ok(engineSrc.includes("import('three/examples/jsm/postprocessing/UnrealBloomPass.js')"));
+  assert.equal(
+    engineSrc.includes(
+      "import { UnrealBloomPass } from 'three/examples/jsm/postprocessing/UnrealBloomPass.js'"
+    ),
+    false
+  );
+  assert.ok(
+    engineSrc.includes(
+      "import type { SMAAPass } from 'three/examples/jsm/postprocessing/SMAAPass.js'"
+    )
+  );
+  assert.ok(engineSrc.includes("import('three/examples/jsm/postprocessing/SMAAPass.js')"));
+  assert.equal(
+    engineSrc.includes("import { SMAAPass } from 'three/examples/jsm/postprocessing/SMAAPass.js'"),
+    false
+  );
+  assert.ok(engineSrc.includes('stencilBuffer: false'));
+  assert.ok(engineSrc.includes('getGoldenEnvTex()'));
+  assert.ok(engineSrc.includes('getNightEnvTex()'));
+  assert.ok(engineSrc.includes('getRoomEnvTex()'));
+  assert.ok(engineSrc.includes('applyShadowMapTuning(this.keyLight, size)'));
+  assert.ok(engineSrc.includes('policy.maxAnisotropyCap'));
   assert.ok(engineSrc.includes('this.mobileProfile.maxPixelRatio'));
   assert.ok(engineSrc.includes('this.isSoftwareGl || this.mobileProfile.isMobileGpu'));
 });
@@ -216,6 +261,8 @@ test('resolveQualityPassPolicy enforces mobile TBDR savings and desktop fidelity
   assert.equal(phoneHigh.smaaEnabled, false);
   assert.equal(phoneHigh.mobileFast, true);
   assert.equal(phoneHigh.shadowMapSize, 512);
+  assert.equal(phoneHigh.shadowStride, 8);
+  assert.equal(phoneHigh.maxAnisotropyCap, 4);
   assert.equal(phoneHigh.basePixelRatio, 1);
 
   const desktopProfile = resolveMobileProfile({
@@ -259,6 +306,8 @@ test('resolveQualityPassPolicy enforces mobile TBDR savings and desktop fidelity
   assert.equal(desktopCine.smaaEnabled, true);
   assert.equal(desktopCine.mobileFast, false);
   assert.equal(desktopCine.shadowMapSize, 4096);
+  assert.equal(desktopCine.shadowStride, 4);
+  assert.equal(desktopCine.maxAnisotropyCap, 16);
 });
 
 test('MiniaturePass clears uBlurActive on mobile fast mode and skips half-res blur', () => {
@@ -281,4 +330,31 @@ test('vite.config.ts keeps n8ao out of eager three chunk and excludes optional W
   assert.ok(viteSrc.includes('**/assets/three-webgpu-*.js'));
   assert.ok(viteSrc.includes('**/assets/N8AO-*.js'));
   assert.ok(viteSrc.includes('citylit-optional-chunks'));
+});
+
+test('shadow map tuning and mood radius scale down cleanly for mobile 512/1024 maps', () => {
+  const light = new THREE.DirectionalLight('#ffffff', 1.2);
+  light.shadow.mapSize.set(512, 512);
+  applyShadowMapTuning(light, 512);
+  const mobileRadius = light.shadow.radius;
+  const mobileNormalBias = light.shadow.normalBias;
+  assert.ok(mobileRadius < 1.5);
+  assert.ok(mobileNormalBias >= 0.035);
+
+  updateShadowMood(light, 0, 0, 1, 0.016, 0);
+  assert.ok(
+    Math.abs(light.shadow.radius - 4.6 * shadowRadiusScaleForMapSize(512)) < 1e-4,
+    'studio mood radius must stay scaled for 512 shadow maps'
+  );
+
+  light.shadow.mapSize.set(1024, 1024);
+  applyShadowMapTuning(light, 1024);
+  assert.ok(light.shadow.radius > mobileRadius && light.shadow.radius < 2.2);
+
+  light.shadow.mapSize.set(4096, 4096);
+  applyShadowMapTuning(light, 4096);
+  assert.equal(light.shadow.radius, 3.6);
+  assert.equal(light.shadow.normalBias, 0.015);
+  updateShadowMood(light, 0, 0, 1, 0.016, 0);
+  assert.equal(light.shadow.radius, 4.6);
 });

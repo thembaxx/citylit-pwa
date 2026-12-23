@@ -4,8 +4,8 @@ import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment
 import { HDRLoader } from 'three/examples/jsm/loaders/HDRLoader.js';
 import { EffectComposer } from 'three/examples/jsm/postprocessing/EffectComposer.js';
 import { RenderPass } from 'three/examples/jsm/postprocessing/RenderPass.js';
-import { SMAAPass } from 'three/examples/jsm/postprocessing/SMAAPass.js';
-import { UnrealBloomPass } from 'three/examples/jsm/postprocessing/UnrealBloomPass.js';
+import type { SMAAPass } from 'three/examples/jsm/postprocessing/SMAAPass.js';
+import type { UnrealBloomPass } from 'three/examples/jsm/postprocessing/UnrealBloomPass.js';
 import type { N8AOPass } from 'n8ao';
 import { ambientAudio } from '../audio/ambientAudio';
 import { LANDMARKS } from '../data/landmarks';
@@ -137,6 +137,7 @@ import {
 } from './shaders';
 import {
   AUTO_EXPOSURE_ADAPT_RATE,
+  applyShadowMapTuning,
   configureDioramaShadow,
   GOD_RAYS_ENABLED,
   GOD_RAY_STRENGTH,
@@ -248,17 +249,19 @@ export class CitylitEngine {
   private readonly pmrem: PMREMGeneratorLike;
   private envTex: THREE.Texture;
   private dayEnvTex: THREE.Texture;
-  private readonly goldenEnvTex: THREE.Texture;
-  private readonly nightEnvTex: THREE.Texture;
+  private goldenEnvTex: THREE.Texture | null = null;
+  private nightEnvTex: THREE.Texture | null = null;
   private readonly composer: EffectComposer;
   private readonly renderPass: RenderPass;
   private n8aoPass: N8AOPass | null = null;
   private n8aoLoading: Promise<void> | null = null;
   private autoExposureValue = 1.08;
   private readonly mobileProfile: MobileRenderProfile = detectMobileProfile();
-  private readonly bloomPass: UnrealBloomPass;
+  private bloomPass: UnrealBloomPass | null = null;
+  private bloomLoading: Promise<void> | null = null;
   private readonly miniaturePass: MiniaturePass;
-  private readonly smaaPass: SMAAPass;
+  private smaaPass: SMAAPass | null = null;
+  private smaaLoading: Promise<void> | null = null;
   private smaaHasDither = false;
   /** Shared obstruction-beacon mesh for the active landmark. */
   private beaconMesh: THREE.InstancedMesh | null = null;
@@ -331,8 +334,8 @@ export class CitylitEngine {
   private readonly plinthRing: THREE.Mesh;
   private readonly defaultPlinthRingGeo: THREE.BufferGeometry;
   private readonly ringMat: THREE.MeshStandardMaterial;
-  /** Kept alive so Studio mode can switch away from the sky HDRI without breaking it. */
-  private readonly roomEnvTex: THREE.Texture;
+  /** Lazily built so daytime/mobile boots skip the extra RoomEnvironment PMREM bake. */
+  private roomEnvTex: THREE.Texture | null = null;
   /** Soft elliptical shadow that makes the block read as a floating paper miniature. */
   private readonly studioShadow: THREE.Mesh;
   private readonly heroRoot: THREE.Group;
@@ -634,8 +637,9 @@ export class CitylitEngine {
     // texture is generated; software GL keeps the cheaper height-map path.
     // halfResNormals starts false here; setQualityIndex overrides it once the
     // quality tier is resolved.
+    const maxAniso = this.mobileProfile.isMobileGpu ? 4 : 16;
     configureTextureQuality(
-      this.renderer.capabilities.getMaxAnisotropy(),
+      Math.min(this.renderer.capabilities.getMaxAnisotropy(), maxAniso),
       !this.isSoftwareGl,
       false
     );
@@ -663,7 +667,6 @@ export class CitylitEngine {
     this.controls.autoRotateSpeed = 0.3;
 
     this.pmrem = this.renderer.createPMREM();
-    this.roomEnvTex = this.pmrem.fromScene(new RoomEnvironment(), 0.04).texture;
     this.dayEnvTex = this.createProceduralSkyEnv(
       '#5c95d6',
       '#cce2f2',
@@ -672,22 +675,8 @@ export class CitylitEngine {
       [10, 14, 8],
       1.15
     );
-    this.goldenEnvTex = this.createProceduralSkyEnv(
-      '#465f92',
-      '#f39f5e',
-      '#ffd280',
-      '#453129',
-      [14, 4, 8],
-      1.35
-    );
-    this.nightEnvTex = this.createProceduralSkyEnv(
-      '#0d1830',
-      '#253c66',
-      '#98b9e8',
-      '#101724',
-      [-9, 10, -8],
-      0.95
-    );
+    // Golden, night, and studio PMREM cubemaps are generated on first use so
+    // mobile boots perform 1 cubemap convolution instead of 4.
     this.envTex = this.dayEnvTex;
     this.scene.environment = this.envTex;
     this.scene.environmentIntensity = 0.6;
@@ -799,6 +788,7 @@ export class CitylitEngine {
     const composerTarget = new THREE.WebGLRenderTarget(initialW, initialH, {
       type: THREE.HalfFloatType,
       samples: 0,
+      stencilBuffer: false,
       depthTexture: new THREE.DepthTexture(initialW, initialH),
     });
     this.composer = new EffectComposer(this.renderer.raw as THREE.WebGLRenderer, composerTarget);
@@ -806,34 +796,16 @@ export class CitylitEngine {
     this.composer.setSize(window.innerWidth, window.innerHeight);
 
     this.renderPass = new RenderPass(this.scene, this.camera);
-    // N8AO is lazy-loaded only on desktop High/Cinematic so mobile GPUs never
-    // download, parse, or allocate AO render targets.
-
-    this.bloomPass = new UnrealBloomPass(
-      new THREE.Vector2(
-        Math.max(1, Math.floor(window.innerWidth * 0.5)),
-        Math.max(1, Math.floor(window.innerHeight * 0.5))
-      ),
-      0.18,
-      0.62,
-      0.9
-    );
-    const baseBloomSetSize = this.bloomPass.setSize.bind(this.bloomPass);
-    this.bloomPass.setSize = (width: number, height: number) => {
-      baseBloomSetSize(Math.max(1, Math.floor(width * 0.5)), Math.max(1, Math.floor(height * 0.5)));
-    };
+    // N8AO, UnrealBloomPass, and SMAAPass are lazy-loaded only on desktop
+    // High/Cinematic so mobile GPUs never download, parse, or allocate their
+    // extra render targets, lookup textures, or shader programs at boot.
     this.miniaturePass = createMiniaturePass(this.miniatureTuning);
-    this.smaaPass = new SMAAPass();
-    this.smaaHasDither = injectDitherIntoSmaaPass(this.smaaPass);
-    this.miniaturePass.setInlineDither(!this.smaaHasDither);
+    this.miniaturePass.setInlineDither(true);
 
     this.composer.addPass(this.renderPass);
-    this.composer.addPass(this.bloomPass);
     // Tone mapping, grading and depth-of-field live in the miniature pass, so
-    // SMAA goes last: its edge detection expects final sRGB pixels, not the
-    // linear HDR buffer that the earlier passes operate on.
+    // SMAA goes last when loaded: its edge detection expects final sRGB pixels.
     this.composer.addPass(this.miniaturePass);
-    this.composer.addPass(this.smaaPass);
 
     // Plinth & glowing ring
     this.plinthGroup = new THREE.Group();
@@ -3108,6 +3080,7 @@ export class CitylitEngine {
       this.keyLight.shadow.map?.dispose();
       this.keyLight.shadow.map = null;
     }
+    applyShadowMapTuning(this.keyLight, size);
   }
 
   /** Exposure lift for Dark so shaded albedo still reads as a lit miniature. */
@@ -3281,6 +3254,118 @@ export class CitylitEngine {
       });
   }
 
+  private ensureBloomLoaded(): void {
+    if (
+      this.bloomPass ||
+      this.bloomLoading ||
+      this.isSoftwareGl ||
+      this.mobileProfile.preferMobileBloom ||
+      this.disposed
+    ) {
+      return;
+    }
+    this.bloomLoading = import('three/examples/jsm/postprocessing/UnrealBloomPass.js')
+      .then(({ UnrealBloomPass }) => {
+        if (this.disposed || this.bloomPass) return;
+        const pass = new UnrealBloomPass(
+          new THREE.Vector2(
+            Math.max(1, Math.floor(window.innerWidth * 0.5)),
+            Math.max(1, Math.floor(window.innerHeight * 0.5))
+          ),
+          this.targetBloomStrength,
+          0.62,
+          this.targetBloomThreshold
+        );
+        const baseBloomSetSize = pass.setSize.bind(pass);
+        pass.setSize = (width: number, height: number) => {
+          baseBloomSetSize(
+            Math.max(1, Math.floor(width * 0.5)),
+            Math.max(1, Math.floor(height * 0.5))
+          );
+        };
+        pass.enabled = false;
+        const insertAt = this.composer.passes.indexOf(this.miniaturePass);
+        this.composer.passes.splice(
+          insertAt >= 0 ? insertAt : this.composer.passes.length,
+          0,
+          pass
+        );
+        pass.setSize(window.innerWidth, window.innerHeight);
+        this.bloomPass = pass;
+        this.setQualityIndex(this.qualityIndex);
+      })
+      .catch(() => {
+        // Inline bloom or unbloomed HDR stays active if the optional bloom chunk fails.
+      })
+      .finally(() => {
+        this.bloomLoading = null;
+      });
+  }
+
+  private ensureSmaaLoaded(): void {
+    if (
+      this.smaaPass ||
+      this.smaaLoading ||
+      this.isSoftwareGl ||
+      (this.mobileProfile.preferInlineFxaa && !this.cinematic) ||
+      this.disposed
+    ) {
+      return;
+    }
+    this.smaaLoading = import('three/examples/jsm/postprocessing/SMAAPass.js')
+      .then(({ SMAAPass }) => {
+        if (this.disposed || this.smaaPass) return;
+        const pass = new SMAAPass();
+        this.smaaHasDither = injectDitherIntoSmaaPass(pass);
+        pass.enabled = false;
+        this.composer.addPass(pass);
+        pass.setSize(window.innerWidth, window.innerHeight);
+        this.smaaPass = pass;
+        this.setQualityIndex(this.qualityIndex);
+      })
+      .catch(() => {
+        // Inline FXAA + dither stays active if the optional SMAA chunk fails.
+      })
+      .finally(() => {
+        this.smaaLoading = null;
+      });
+  }
+
+  private getRoomEnvTex(): THREE.Texture {
+    if (!this.roomEnvTex) {
+      this.roomEnvTex = this.pmrem.fromScene(new RoomEnvironment(), 0.04).texture;
+    }
+    return this.roomEnvTex;
+  }
+
+  private getGoldenEnvTex(): THREE.Texture {
+    if (!this.goldenEnvTex) {
+      this.goldenEnvTex = this.createProceduralSkyEnv(
+        '#465f92',
+        '#f39f5e',
+        '#ffd280',
+        '#453129',
+        [14, 4, 8],
+        1.35
+      );
+    }
+    return this.goldenEnvTex;
+  }
+
+  private getNightEnvTex(): THREE.Texture {
+    if (!this.nightEnvTex) {
+      this.nightEnvTex = this.createProceduralSkyEnv(
+        '#0d1830',
+        '#253c66',
+        '#98b9e8',
+        '#101724',
+        [-9, 10, -8],
+        0.95
+      );
+    }
+    return this.nightEnvTex;
+  }
+
   private currentQualityPolicy(idx: QualityIndex) {
     return resolveQualityPassPolicy({
       qualityIndex: idx,
@@ -3351,15 +3436,15 @@ export class CitylitEngine {
     setMicroDetailQuality(idx);
     this.appliedRenderScale = -1;
     this.applyRenderScale();
+    const policy = this.currentQualityPolicy(idx);
     // Regenerate normal maps at half resolution on low-end devices (tier 2).
     // The call is idempotent once textures are cached, so it's safe to repeat.
     configureTextureQuality(
-      this.renderer.capabilities.getMaxAnisotropy(),
+      Math.min(this.renderer.capabilities.getMaxAnisotropy(), policy.maxAnisotropyCap),
       !this.isSoftwareGl,
       /* halfResNormals */ idx >= 2
     );
 
-    const policy = this.currentQualityPolicy(idx);
     if (policy.wantsRealtimeAo && !this.n8aoPass) {
       this.ensureN8aoLoaded();
     }
@@ -3368,7 +3453,12 @@ export class CitylitEngine {
     }
     this.renderPass.enabled = policy.renderPassEnabled;
 
-    this.bloomPass.enabled = policy.legacyBloomEnabled;
+    if (policy.legacyBloomEnabled && !this.bloomPass) {
+      this.ensureBloomLoaded();
+    }
+    if (this.bloomPass) {
+      this.bloomPass.enabled = policy.legacyBloomEnabled;
+    }
     this.miniaturePass.setInlineBloom(
       policy.useInlineBloom ? this.targetBloomStrength : 0,
       this.targetBloomThreshold
@@ -3377,9 +3467,18 @@ export class CitylitEngine {
     this.dofEnabled = policy.postFx;
     this.miniaturePass.enabled = policy.postFx && !this.resizeTransient;
 
-    this.smaaPass.enabled = policy.smaaEnabled;
-    this.miniaturePass.setFxaaEnabled(policy.useInlineFxaa);
-    this.miniaturePass.setInlineDither(policy.useInlineFxaa || !this.smaaHasDither);
+    if (policy.smaaEnabled && !this.smaaPass) {
+      this.ensureSmaaLoaded();
+    }
+    if (this.smaaPass) {
+      this.smaaPass.enabled = policy.smaaEnabled;
+    }
+    this.miniaturePass.setFxaaEnabled(
+      policy.useInlineFxaa || (policy.smaaEnabled && !this.smaaPass)
+    );
+    this.miniaturePass.setInlineDither(
+      policy.useInlineFxaa || !policy.smaaEnabled || !this.smaaHasDither
+    );
     this.miniaturePass.setMobileFast(policy.mobileFast);
 
     this.renderer.shadowMap.enabled = policy.shadowsOn;
@@ -3551,13 +3650,15 @@ export class CitylitEngine {
 
     if (resolvedTheme === 'studio') {
       this.stopCinematicSweep();
-      this.scene.environment = this.roomEnvTex;
+      this.scene.environment = this.getRoomEnvTex();
       this.targetBloomThreshold = 1.15;
       this.targetBloomStrength = 0.14;
       if (immediate) {
         this.studioWeight = 1;
-        this.bloomPass.threshold = this.targetBloomThreshold;
-        this.bloomPass.strength = this.targetBloomStrength;
+        if (this.bloomPass) {
+          this.bloomPass.threshold = this.targetBloomThreshold;
+          this.bloomPass.strength = this.targetBloomStrength;
+        }
         if (this.mobileProfile.preferMobileBloom || this.qualityIndex === 1) {
           this.miniaturePass.setInlineBloom(this.targetBloomStrength, this.targetBloomThreshold);
         }
@@ -3603,8 +3704,10 @@ export class CitylitEngine {
       this.ringMat.color.copy(this.targetRingCol);
       this.ringMat.emissive.copy(this.targetRingCol);
       this.ringMat.emissiveIntensity = this.targetRingEmissive;
-      this.bloomPass.threshold = this.targetBloomThreshold;
-      this.bloomPass.strength = this.targetBloomStrength;
+      if (this.bloomPass) {
+        this.bloomPass.threshold = this.targetBloomThreshold;
+        this.bloomPass.strength = this.targetBloomStrength;
+      }
       if (this.mobileProfile.preferMobileBloom || this.qualityIndex === 1) {
         this.miniaturePass.setInlineBloom(this.targetBloomStrength, this.targetBloomThreshold);
       }
@@ -5569,26 +5672,26 @@ export class CitylitEngine {
           this.weather.stormCurtain.visible = false;
           const placesEnvLerp = this.motionScale === 0 ? 1 : 1 - Math.exp(-simDt * 2.8);
           if (this.isStudio()) {
-            if (this.scene.environment !== this.roomEnvTex) {
-              this.scene.environment = this.roomEnvTex;
+            const roomEnv = this.getRoomEnvTex();
+            if (this.scene.environment !== roomEnv) {
+              this.scene.environment = roomEnv;
             }
             this.scene.environmentIntensity +=
               (0.55 - this.scene.environmentIntensity) * placesEnvLerp;
           } else {
-            const desiredPlacesProbe =
-              this.weather.current.night > 0.55
-                ? this.nightEnvTex
-                : WU.sunHor.value > 0.35
-                  ? this.goldenEnvTex
-                  : this.dayEnvTex;
+            const isNightProbe = this.weather.current.night > 0.55;
+            const desiredPlacesProbe = isNightProbe
+              ? this.getNightEnvTex()
+              : WU.sunHor.value > 0.35
+                ? this.getGoldenEnvTex()
+                : this.dayEnvTex;
             this.envTex = desiredPlacesProbe;
             if (this.scene.environment !== desiredPlacesProbe) {
               this.scene.environment = desiredPlacesProbe;
             }
             const envCeiling =
               this.usingSkyHdr && desiredPlacesProbe === this.dayEnvTex ? 0.38 : 0.62;
-            const envFloor =
-              desiredPlacesProbe === this.nightEnvTex ? 0.28 : this.usingSkyHdr ? 0.14 : 0.24;
+            const envFloor = isNightProbe ? 0.28 : this.usingSkyHdr ? 0.14 : 0.24;
             const placesRainBoost = 1 + this.weather.current.rain * 0.24;
             const targetPlacesEnv =
               (envFloor +
@@ -6066,7 +6169,13 @@ export class CitylitEngine {
               litStrength > 0.08 ||
               this.hasDayBloomEmitters);
           if (!this.isSoftwareGl && this.qualityIndex < 2) {
-            this.bloomPass.enabled = bloomActive && !useInlineBloom;
+            const wantLegacyBloom = bloomActive && !useInlineBloom;
+            if (wantLegacyBloom && !this.bloomPass) {
+              this.ensureBloomLoaded();
+            }
+            if (this.bloomPass) {
+              this.bloomPass.enabled = wantLegacyBloom;
+            }
             if (!bloomActive && useInlineBloom) {
               this.miniaturePass.setInlineBloom(0, this.targetBloomThreshold);
             }
@@ -6132,24 +6241,27 @@ export class CitylitEngine {
                 curStr + (bloomGoalStrength - curStr) * themeLerp,
                 curThr + (bloomGoalThreshold - curThr) * themeLerp
               );
-            } else if (this.bloomPass.enabled) {
+            } else if (this.bloomPass?.enabled) {
               this.bloomPass.threshold +=
                 (bloomGoalThreshold - this.bloomPass.threshold) * themeLerp;
               this.bloomPass.strength += (bloomGoalStrength - this.bloomPass.strength) * themeLerp;
             }
           }
 
-          const desiredSkyProbe =
-            nightVal > 0.55 ? this.nightEnvTex : horVal > 0.35 ? this.goldenEnvTex : this.dayEnvTex;
+          const isNightProbe = nightVal > 0.55;
+          const desiredSkyProbe = isNightProbe
+            ? this.getNightEnvTex()
+            : horVal > 0.35
+              ? this.getGoldenEnvTex()
+              : this.dayEnvTex;
           this.envTex = desiredSkyProbe;
-          const desiredEnv = this.studioWeight > 0.5 ? this.roomEnvTex : desiredSkyProbe;
+          const desiredEnv = this.studioWeight > 0.5 ? this.getRoomEnvTex() : desiredSkyProbe;
           if (this.scene.environment !== desiredEnv) {
             this.scene.environment = desiredEnv;
           }
 
           const envCeiling = this.usingSkyHdr && desiredSkyProbe === this.dayEnvTex ? 0.44 : 0.68;
-          const envFloor =
-            desiredSkyProbe === this.nightEnvTex ? 0.36 : this.usingSkyHdr ? 0.22 : 0.32;
+          const envFloor = isNightProbe ? 0.36 : this.usingSkyHdr ? 0.22 : 0.32;
           const rainSpecularBoost = 1 + this.weather.current.rain * 0.28;
           const skyEnvIntensity =
             (envFloor +
@@ -6221,7 +6333,13 @@ export class CitylitEngine {
           );
 
           if (!this.isSoftwareGl && this.qualityIndex < 2) {
-            const shadowStride = this.isUserOrbiting ? 6 : 4;
+            const shadowStride = this.mobileProfile.isMobileGpu
+              ? this.isUserOrbiting
+                ? 12
+                : 8
+              : this.isUserOrbiting
+                ? 6
+                : 4;
             const keyMoved =
               this.keyLight.position.distanceToSquared(this.lastShadowKeyPos) > 0.002;
             const forceShadow = this.dissolvePhase > 0 || keyMoved;
@@ -6329,13 +6447,13 @@ export class CitylitEngine {
     this.atmosphere.dispose();
     this.pmrem.dispose();
     this.dayEnvTex.dispose();
-    this.goldenEnvTex.dispose();
-    this.nightEnvTex.dispose();
-    this.roomEnvTex.dispose();
+    this.goldenEnvTex?.dispose();
+    this.nightEnvTex?.dispose();
+    this.roomEnvTex?.dispose();
     this.n8aoPass?.dispose();
-    this.bloomPass.dispose();
+    this.bloomPass?.dispose();
     this.miniaturePass.dispose();
-    this.smaaPass.dispose();
+    this.smaaPass?.dispose();
     this.composer.dispose();
     this.renderer.dispose();
     if (this.renderer.domElement.parentNode === this.container) {

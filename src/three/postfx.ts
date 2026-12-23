@@ -207,6 +207,11 @@ const MiniatureShader = {
           vec3 pair = horz >= vert ? 0.5 * (n + s) : 0.5 * (e + w);
           float blend = clamp((contrast - 0.03) * 1.4, 0.0, 0.45);
           col.rgb = mix(col.rgb, pair, blend);
+        } else {
+          // Reuse the 4 neighbor taps already fetched above for free mobile
+          // micro-clarity on flat masonry, moldings, and foliage interiors.
+          vec3 detail = col.rgb - 0.25 * (n + s + e + w);
+          col.rgb = max(vec3(0.0), col.rgb + detail * 0.20);
         }
       } else if (uMobileFast < 0.5 && blurAmt <= 0.025 && uClarity > 0.005) {
         // Fast 4-tap focal micro-clarity inside the sharp plane so fine stonework, leaves,
@@ -244,8 +249,12 @@ const MiniatureShader = {
         float r2 = dot(centered, centered);
         col.rgb *= 1.0 - clamp((r2 - 0.18) * 2.0, 0.0, 1.0) * uVignette;
 
+        // Soft branchless white-shoulder rolloff preserves sunlit cream walls and domes.
+        vec3 over = max(col.rgb - uWhiteKnee, vec3(0.0));
+        col.rgb = col.rgb - over + uWhiteRange * (over / (over + uWhiteRange));
+
         // Optimized branchless Narkowicz ACES tone mapping (no fwidth, no extra
-        // white-shoulder division, precomputed 1/0.6 = 1.6666667).
+        // division, precomputed 1/0.6 = 1.6666667).
         vec3 t = max(col.rgb * (toneMappingExposure * 1.6666667), vec3(0.0));
         vec3 mapped = clamp((t * (2.51 * t + 0.03)) / (t * (2.43 * t + 0.59) + 1.46), 0.0, 1.0);
         vec3 srgb = linearToSrgbFast(mapped);

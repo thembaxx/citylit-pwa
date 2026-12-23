@@ -140,7 +140,8 @@ float dFastSingle(vec3 p, vec3 n){
   vec2 uv = an.y >= an.x && an.y >= an.z
     ? p.xz * 0.125
     : (an.x >= an.z ? p.zy * 0.125 : p.xy * 0.125);
-  return texture2D(uDetailTex, uv).a;
+  vec4 s = texture2D(uDetailTex, uv);
+  return 0.62 * s.a + 0.38 * s.b;
 }
 `;
 
@@ -149,7 +150,7 @@ const FRAGMENT_BODY = `
 {
   float detail;
   if (uDetailQuality < 0.75) {
-    // Mobile/Balanced/Low fast path: 1 precomputed FBM fetch instead of up to 6 triplanar fetches.
+    // Mobile/Balanced/Low fast path: 1 precomputed FBM + high-frequency grain fetch instead of up to 6 triplanar fetches.
     detail = dFastSingle(vDetailPos * uDetailScale, vDetailNormal);
   } else {
     float d0 = dTriplanar(vDetailPos * uDetailScale, vDetailNormal);
@@ -176,7 +177,8 @@ const FRAGMENT_BODY = `
       float gLen = length(surfGrad);
       surfGrad = surfGrad / (1.0 + 0.25 * gLen);
       float fade = 1.0 - smoothstep(18.0, 26.0, vDetailDist);
-      normal = normalize(normal - (viewMatrix * vec4(surfGrad, 0.0)).xyz * (uDetailBump * 0.72 * fade));
+      float bumpGain = uDetailQuality < 0.75 ? 0.86 : 0.72;
+      normal = normalize(normal - (viewMatrix * vec4(surfGrad, 0.0)).xyz * (uDetailBump * bumpGain * fade));
     }
   }
 }
