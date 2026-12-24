@@ -1,14 +1,14 @@
 #!/usr/bin/env node
 /** Production-browser smoke checks for landmark selection, deep links and dialog keyboard behavior. */
 import assert from 'node:assert/strict';
-import puppeteer from 'puppeteer';
+import { launchQaBrowser } from './qaBrowser.mjs';
 import { startQaServer } from './qaServer.mjs';
 
 const port = Number(process.env.QA_SMOKE_PORT ?? 4175);
 const server = await startQaServer({ mode: 'preview', port });
 let browser;
 try {
-  browser = await puppeteer.launch({ headless: true, args: ['--no-sandbox'] });
+  browser = await launchQaBrowser();
   const page = await browser.newPage({ viewport: { width: 1280, height: 900 } });
   const errors = [];
   page.on('pageerror', (error) => errors.push(error.message));

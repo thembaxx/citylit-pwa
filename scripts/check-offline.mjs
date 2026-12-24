@@ -1,7 +1,12 @@
 #!/usr/bin/env node
 /** Verifies the built PWA shell can reload offline after its service worker controls it. */
-import puppeteer from 'puppeteer';
+import { launchQaBrowser } from './qaBrowser.mjs';
 import { startQaServer } from './qaServer.mjs';
+
+// Software rendering is slower than a GPU: give the offline reload and the
+// offline notice room to finish on a busy CI runner.
+const RELOAD_TIMEOUT_MS = 60000;
+const NOTICE_TIMEOUT_MS = 30000;
 
 const server = await startQaServer({
   mode: 'preview',
@@ -9,18 +14,29 @@ const server = await startQaServer({
 });
 let browser;
 try {
-  browser = await puppeteer.launch({ headless: true, args: ['--no-sandbox'] });
+  browser = await launchQaBrowser();
   const page = await browser.newPage({ viewport: { width: 900, height: 700 } });
   const errors = [];
+  const waitForEngine = async () => {
+    try {
+      await page.waitForFunction(() => Boolean(window.citylitEngine?.rendererBackend), {
+        timeout: 120000,
+      });
+    } catch {
+      const detail = errors.length > 0 ? `: ${errors.join('; ')}` : '';
+      throw new Error(`3D engine did not boot within 120000ms${detail}`);
+    }
+  };
   page.on('pageerror', (error) => errors.push(error.message));
-  page.on('requestfailed', (request) =>
-    errors.push(`requestfailed: ${request.url()} (${request.failure()?.errorText})`)
-  );
+  page.on('requestfailed', (request) => {
+    // Third-party weather/photo lookups are expected to fail offline; the app
+    // reports them through the offline notice. Only the app shell must load.
+    if (!request.url().startsWith(server.url)) return;
+    errors.push(`requestfailed: ${request.url()} (${request.failure()?.errorText})`);
+  });
 
   await page.goto(`${server.url}/`, { waitUntil: 'networkidle2', timeout: 90000 });
-  await page.waitForFunction(() => Boolean(window.citylitEngine?.rendererBackend), {
-    timeout: 90000,
-  });
+  await waitForEngine();
   await page.evaluate(async () => {
     if (!('serviceWorker' in navigator)) throw new Error('Service workers are unsupported');
     await navigator.serviceWorker.ready;
@@ -32,9 +48,7 @@ try {
     await page.waitForFunction(() => Boolean(navigator.serviceWorker.controller), {
       timeout: 30000,
     });
-    await page.waitForFunction(() => Boolean(window.citylitEngine?.rendererBackend), {
-      timeout: 90000,
-    });
+    await waitForEngine();
     controlled = true;
   }
   await page.waitForFunction(() => Boolean(navigator.serviceWorker.controller), {
@@ -62,7 +76,7 @@ try {
       }))
     )
   );
-  await page.reload({ waitUntil: 'domcontentloaded', timeout: 30000 }).catch((error) => {
+  await page.reload({ waitUntil: 'domcontentloaded', timeout: RELOAD_TIMEOUT_MS }).catch((error) => {
     console.error(`Offline navigation error: ${error.message}`);
   });
   try {
@@ -71,7 +85,7 @@ try {
         [...document.querySelectorAll('[role="status"]')].some((node) =>
           node.textContent?.includes('Offline')
         ) && Boolean(document.querySelector('#root')),
-      { timeout: 15000 }
+      { timeout: NOTICE_TIMEOUT_MS }
     );
   } catch {
     const diagnostics = await page.evaluate(() => ({

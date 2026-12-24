@@ -140,6 +140,20 @@ test('pnpm-lock.yaml overrides and specifiers match package.json and pnpm-worksp
   );
 });
 
+test('browser QA checks launch Chrome with software WebGL for GPU-less runners', () => {
+  // Headless Chrome refuses a WebGL context without SwiftShader when there is
+  // no GPU (GitHub's runners). Both checks wait on window.citylitEngine, so
+  // without these flags they died with "Waiting failed: 90000ms exceeded".
+  const launcher = read('scripts/qaBrowser.mjs');
+  assert.match(launcher, /'--enable-unsafe-swiftshader'/);
+  assert.match(launcher, /'--use-angle=swiftshader'/);
+  for (const script of ['scripts/check-offline.mjs', 'scripts/smoke-browser.mjs']) {
+    const text = read(script);
+    assert.match(text, /launchQaBrowser\(\)/, `${script} must launch Chrome through qaBrowser.mjs`);
+    assert.doesNotMatch(text, /puppeteer\.launch\(/, `${script} bypasses the QA Chrome flags`);
+  }
+});
+
 test('three.js version is pinned identically in package.json and pnpm-workspace.yaml', () => {
   const pkg = JSON.parse(read('package.json')) as { dependencies: Record<string, string> };
   const workspace = read('pnpm-workspace.yaml');
