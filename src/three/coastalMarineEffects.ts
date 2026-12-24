@@ -378,11 +378,13 @@ export function createCoastalTideIndicator(waterBaseY: number): CoastalTideIndic
         buoyGroup.rotation.set(0, 0, 0);
       }
 
-      // Waterline halo expands gently on high spring tides & shines brighter with lunar radiance
+      // Waterline halo expands gently on high spring tides & pulses smoothly with ocean cadence
       const targetRingScale =
         0.88 + 0.34 * currentNormalizedTide + (lunar.tidalKind === 'Spring Tide' ? 0.14 : 0);
       currentRingScale += (targetRingScale - currentRingScale) * dampRate;
-      const pulse = motionScale === 0 ? 1 : 1 + Math.sin(elapsed * 1.8) * 0.05;
+      const pulseFreq = 1.45 + currentNormalizedTide * 0.65;
+      const pulseWave = motionScale === 0 ? 0.5 : 0.5 + 0.5 * Math.sin(elapsed * pulseFreq);
+      const pulse = motionScale === 0 ? 1 : 0.94 + pulseWave * 0.16;
       tideRing.position.y = waterBaseY + tideOffset + 0.012;
       tideRing.scale.setScalar(currentRingScale * pulse);
 
@@ -390,15 +392,17 @@ export function createCoastalTideIndicator(waterBaseY: number): CoastalTideIndic
       const nightGlow = THREE.MathUtils.clamp(nightStrength, 0, 1);
       rippleMat.color.copy(moonColNew).lerp(moonColFull, mRad);
       rippleMat.opacity =
-        (0.1 + 0.14 * currentNormalizedTide) * (1 - nightGlow * 0.3) +
-        nightGlow * (0.14 + 0.28 * mRad);
+        ((0.1 + 0.14 * currentNormalizedTide) * (1 - nightGlow * 0.3) +
+          nightGlow * (0.14 + 0.28 * mRad)) *
+        (0.84 + pulseWave * 0.3);
 
       // Lantern & pointer glow shift cyan on high/spring tides and amber on low/ebb tides
       beaconMat.color.copy(signalWarm).lerp(signalHigh, currentNormalizedTide);
       beaconMat.emissive.copy(beaconMat.color);
       beaconMat.emissiveIntensity =
-        0.24 + nightGlow * (0.45 + 0.48 * mRad) + currentNormalizedTide * 0.24;
-      signalMat.emissiveIntensity = 0.16 + currentNormalizedTide * 0.28 + nightGlow * 0.22;
+        0.24 + nightGlow * (0.45 + 0.48 * mRad) + currentNormalizedTide * 0.24 + pulseWave * 0.28;
+      signalMat.emissiveIntensity =
+        0.16 + currentNormalizedTide * 0.28 + nightGlow * 0.22 + pulseWave * 0.16;
     },
     dispose() {
       for (let i = 0; i < disposables.length; i++) {

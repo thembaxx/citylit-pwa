@@ -1,9 +1,3 @@
-import {
-  disposeHaptics,
-  type HapticPreset,
-  triggerHapticPattern,
-  triggerHapticPreset,
-} from '../lib/haptics';
 import type {
   AmbientKind,
   AmbientMixerSettings,
@@ -11,6 +5,16 @@ import type {
   LandmarkBiome,
   SpatialAudioSource,
 } from '../types/citylit';
+
+export type HapticPreset = 'tick' | 'cardinal' | 'cardinalN' | 'reset' | 'landmark';
+
+const HAPTIC_PRESET_PATTERNS: Record<HapticPreset, number | number[]> = {
+  tick: 8,
+  cardinal: 14,
+  cardinalN: [12, 58, 16],
+  reset: [10, 56, 18],
+  landmark: [16, 62, 12],
+};
 
 const clamp01 = (v: number): number => Math.max(0, Math.min(1, v));
 
@@ -474,16 +478,18 @@ class AmbientAudioController {
   }
 
   vibrate(pattern: number | number[]): void {
-    if (this.hapticsEnabled && !this.reducedMotion) {
-      triggerHapticPattern(pattern);
+    try {
+      if (this.hapticsEnabled && !this.reducedMotion && navigator.vibrate) {
+        navigator.vibrate(pattern);
+      }
+    } catch {
+      // Ignore unsupported vibration environments
     }
   }
 
-  /** Trigger a semantic tactile cue (works on both iPhone Taptic Engine and Android). */
+  /** Trigger a semantic tactile cue via the active haptic backend. */
   haptic(preset: HapticPreset): void {
-    if (this.hapticsEnabled && !this.reducedMotion) {
-      triggerHapticPreset(preset);
-    }
+    this.vibrate(HAPTIC_PRESET_PATTERNS[preset]);
   }
 
   /** Build a unique haptic signature combining biome character and provincial cadence. */
@@ -1788,7 +1794,6 @@ class AmbientAudioController {
   }
 
   dispose(): void {
-    disposeHaptics();
     for (const [id, emitters] of this.retireTimers.entries()) {
       window.clearTimeout(id);
       this.stopRetiringEmitters(emitters);

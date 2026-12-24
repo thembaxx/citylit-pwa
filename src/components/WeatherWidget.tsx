@@ -3,7 +3,8 @@ import { AnimatePresence, m } from 'motion/react';
 import { ambientAudio } from '../audio/ambientAudio';
 import { getExtremeWeatherWarnings } from '../data/weatherData';
 import type { AtmosphereMoodPreset } from '../lib/atmosphereMoods';
-import { DURATION, EASE_SMOOTH_OUT, PRESS_SCALE, SPRING, springFromResponse } from '../lib/motion';
+import { PRESS_SCALE } from '../lib/motion';
+import { getWeatherPanelMotion } from '../lib/weatherWidgetMotion';
 import type {
   AtmosphereMoodId,
   ForecastSlot,
@@ -25,39 +26,6 @@ import {
   WeatherUpcoming,
 } from './weather/WeatherEventsSection';
 import { WeatherTrigger } from './weather/WeatherTrigger';
-
-const WEATHER_PANEL_SPRING = springFromResponse(0.44, 0.86);
-const INSTANT_TRANSITION = { duration: 0 };
-
-function getPanelMotion(reducedMotion: boolean) {
-  if (reducedMotion) {
-    return {
-      panelTransition: INSTANT_TRANSITION,
-      detailsInitial: { opacity: 0 },
-      detailsAnimate: { opacity: 1 },
-      detailsExit: { opacity: 0 },
-      detailsTransition: INSTANT_TRANSITION,
-      controlsInitial: false as const,
-      controlsTransition: INSTANT_TRANSITION,
-      globeLayout: false as const,
-    };
-  }
-  return {
-    panelTransition: WEATHER_PANEL_SPRING,
-    detailsInitial: { height: 0, opacity: 0, y: -8, scale: 0.96 },
-    detailsAnimate: { height: 'auto', opacity: 1, y: 0, scale: 1 },
-    detailsExit: { height: 0, opacity: 0, y: -6, scale: 0.97 },
-    detailsTransition: {
-      height: WEATHER_PANEL_SPRING,
-      y: WEATHER_PANEL_SPRING,
-      scale: WEATHER_PANEL_SPRING,
-      opacity: { duration: DURATION.fast, ease: EASE_SMOOTH_OUT },
-    },
-    controlsInitial: { opacity: 0, y: 8 },
-    controlsTransition: { ...SPRING.morph, delay: 0.08 },
-    globeLayout: 'position' as const,
-  };
-}
 
 interface WeatherWidgetProps {
   landmarkIndex?: number;
@@ -122,13 +90,14 @@ export function WeatherWidget({
     (p) => Math.abs(activeTimeHour - p.hour) < 1.5
   )?.value;
   const warnings = weather.live ? getExtremeWeatherWarnings(weather.live) : [];
-  const motionProps = getPanelMotion(reducedMotion);
+  const motionProps = getWeatherPanelMotion(expanded, reducedMotion);
 
   return (
     <div className={`weather-island ${expanded ? 'weather-island--expanded' : ''}`}>
       <m.div
         layout={!reducedMotion}
         transition={motionProps.panelTransition}
+        style={{ originY: 0 }}
         className={`weather-panel bg-[#121319]/92 border border-white/15 squircle-card shadow-lg ${
           expanded
             ? 'w-[min(350px,calc(100vw-72px))] py-3.5 px-4 overflow-y-auto overscroll-contain no-scrollbar'
@@ -141,6 +110,7 @@ export function WeatherWidget({
           expanded={expanded}
           timeLapseActive={timeLapseActive}
           reducedMotion={reducedMotion}
+          caretTransition={motionProps.caretTransition}
           onToggle={() => {
             ambientAudio.playUi(expanded ? 'collapse' : 'expand', { intensity: 0.7 });
             onToggleExpand();
@@ -152,28 +122,35 @@ export function WeatherWidget({
           {expanded && (
             <m.div
               key="weather-details"
+              data-weather-expansion-panel=""
               initial={motionProps.detailsInitial}
               animate={motionProps.detailsAnimate}
               exit={motionProps.detailsExit}
-              transition={motionProps.detailsTransition}
-              className="overflow-hidden origin-top"
+              className="overflow-hidden origin-top will-change-[height,transform,opacity]"
             >
               <div className="mt-3.5 pt-3 border-t border-white/10 space-y-3 max-h-[calc(100dvh-135px)] overflow-y-auto no-scrollbar">
-                <HourlyForecast
-                  landmarkIndex={landmarkIndex}
-                  month={month}
-                  forecast={forecast}
-                  liveWeather={weather.live}
-                  activeTimeHour={activeTimeHour}
-                  reducedMotion={reducedMotion}
-                  onSelectHour={onSelectTimePreset}
-                />
+                <m.div
+                  initial={motionProps.forecastInitial}
+                  animate={motionProps.forecastAnimate}
+                  exit={motionProps.forecastExit}
+                  className="origin-top"
+                >
+                  <HourlyForecast
+                    landmarkIndex={landmarkIndex}
+                    month={month}
+                    forecast={forecast}
+                    liveWeather={weather.live}
+                    activeTimeHour={activeTimeHour}
+                    reducedMotion={reducedMotion}
+                    onSelectHour={onSelectTimePreset}
+                  />
+                </m.div>
 
                 <m.div
                   initial={motionProps.controlsInitial}
-                  animate={{ opacity: 1, y: 0 }}
-                  transition={motionProps.controlsTransition}
-                  className="space-y-3"
+                  animate={motionProps.controlsAnimate}
+                  exit={motionProps.controlsExit}
+                  className="space-y-3 origin-top"
                 >
                   <WeatherLiveConditions weather={weather} warnings={warnings} />
                   <WeatherTimeControls

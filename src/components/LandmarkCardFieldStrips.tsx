@@ -178,16 +178,29 @@ export function CoastalTideBadge({
   const lunar = computeLunarPhase(calendarYear, month, calendarDay);
   const tide = getCoastalTideState(activeTimeHour, lunar.tidalRangeMultiplier);
   const moonPct = Math.round(lunar.illumination * 100);
+  const phaseTone =
+    tide.phase === 'High Tide'
+      ? 'high'
+      : tide.phase === 'Rising Tide'
+        ? 'rising'
+        : tide.phase === 'Ebbing Tide'
+          ? 'ebbing'
+          : 'low';
 
   return (
     <div
       role="status"
+      data-tide-phase={phaseTone}
       aria-label={`Tide state: ${tide.phase}, ${tide.heightMeters} metres, ${tide.tidalKind ?? ''}, ${lunar.phaseName} ${moonPct}%`}
-      className="mt-2 px-2.5 py-1.5 rounded-xl bg-sky-500/10 border border-sky-400/25 text-[11px] space-y-1"
+      className="mt-2 px-2.5 py-1.5 rounded-xl bg-sky-500/10 border border-sky-400/25 text-[11px] space-y-1 tide-card"
     >
       <div className="flex items-center justify-between gap-2">
         <span className="inline-flex items-center gap-1.5 text-sky-200 font-medium">
-          <Waves size={13} weight="fill" className="text-sky-400 shrink-0" />
+          <span className="tide-pulse" data-phase={phaseTone} aria-hidden="true">
+            <span className="tide-pulse__ring" />
+            <span className="tide-pulse__dot" />
+          </span>
+          <Waves size={13} weight="fill" className="text-sky-400 shrink-0 tide-wave-icon" />
           <span>{tide.phase}</span>
           <span className="text-[9.5px] text-sky-300/80 uppercase tracking-wide">
             {tide.rising ? '↑' : '↓'} {tide.tidalKind}
@@ -197,11 +210,13 @@ export function CoastalTideBadge({
           {tide.heightMeters.toFixed(2)} m · {tide.percent}%
         </span>
       </div>
-      <div className="h-1 w-full rounded-full bg-sky-950/70 overflow-hidden">
+      <div className="relative h-1 w-full rounded-full bg-sky-950/70 overflow-hidden">
         <div
-          className="h-full rounded-full bg-gradient-to-r from-teal-400 via-sky-300 to-indigo-300 transition-[width] duration-300"
+          className="relative h-full rounded-full bg-gradient-to-r from-teal-400 via-sky-300 to-indigo-300 transition-[width] duration-300 overflow-hidden"
           style={{ width: `${tide.percent}%` }}
-        />
+        >
+          <span className="tide-bar__sheen" data-phase={phaseTone} aria-hidden="true" />
+        </div>
       </div>
       <div className="flex items-center justify-between gap-2 text-[10px] text-[#c7d3e0]">
         <span className="inline-flex items-center gap-1 truncate">

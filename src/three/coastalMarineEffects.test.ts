@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
 import test from 'node:test';
 import * as THREE from 'three';
 import { computeLunarPhase } from '../lib/lunarPhase.ts';
@@ -129,4 +130,87 @@ test('findCoastalTideAnchor avoids solid terrain/buildings and anchors on open m
     assert.notEqual(`${anchor.x},${anchor.z}`, '3.6,5.1');
     assert.ok(Math.abs(anchor.waterY - 0.1) < 0.05);
   });
+});
+
+test('coastal tide indicator pulses smoothly in 3D and UI while honoring reduced motion', async () => {
+  await withMarineModule(({ createCoastalTideIndicator }) => {
+    const indicator = createCoastalTideIndicator(0.06);
+    const fullLunar = computeLunarPhase(2026, 3, 3);
+    const highOffset = computeCoastalTideOffset(6.5, 0, 0, fullLunar.tidalRangeMultiplier);
+
+    const ring = indicator.group.children.find(
+      (c): c is THREE.Mesh => c instanceof THREE.Mesh && c.geometry instanceof THREE.RingGeometry
+    );
+    assert.ok(ring, 'expected waterline tide ring mesh');
+    const ringMat = ring.material as THREE.MeshBasicMaterial;
+
+    indicator.update({
+      tideOffset: highOffset,
+      lunar: fullLunar,
+      elapsed: 0,
+      nightStrength: 0.5,
+      moonRadiance: fullLunar.radiance,
+      isStudio: false,
+      dt: 0,
+      motionScale: 1,
+      immediate: true,
+    });
+    const scaleA = ring.scale.x;
+    const opacityA = ringMat.opacity;
+
+    indicator.update({
+      tideOffset: highOffset,
+      lunar: fullLunar,
+      elapsed: 0.85,
+      nightStrength: 0.5,
+      moonRadiance: fullLunar.radiance,
+      isStudio: false,
+      dt: 0.016,
+      motionScale: 1,
+      immediate: true,
+    });
+    assert.ok(ring.scale.x > scaleA, 'tide ring should pulse outward smoothly');
+    assert.ok(ringMat.opacity > opacityA, 'tide ring opacity should breathe smoothly');
+
+    // Reduced motion keeps the pulse completely still across elapsed time.
+    indicator.update({
+      tideOffset: highOffset,
+      lunar: fullLunar,
+      elapsed: 0,
+      nightStrength: 0.5,
+      moonRadiance: fullLunar.radiance,
+      isStudio: false,
+      dt: 0,
+      motionScale: 0,
+      immediate: true,
+    });
+    const rmScale0 = ring.scale.x;
+    indicator.update({
+      tideOffset: highOffset,
+      lunar: fullLunar,
+      elapsed: 0.85,
+      nightStrength: 0.5,
+      moonRadiance: fullLunar.radiance,
+      isStudio: false,
+      dt: 0.016,
+      motionScale: 0,
+      immediate: true,
+    });
+    assert.equal(ring.scale.x, rmScale0);
+    indicator.dispose();
+  });
+
+  const stripSrc = readFileSync(
+    new URL('../components/LandmarkCardFieldStrips.tsx', import.meta.url),
+    'utf8'
+  );
+  const cssSrc = readFileSync(new URL('../index.css', import.meta.url), 'utf8');
+  assert.ok(stripSrc.includes('tide-pulse__ring'));
+  assert.ok(stripSrc.includes('tide-pulse__dot'));
+  assert.ok(stripSrc.includes('tide-bar__sheen'));
+  assert.ok(stripSrc.includes('data-tide-phase={phaseTone}'));
+  assert.ok(cssSrc.includes('@keyframes tide-ring-expand'));
+  assert.ok(cssSrc.includes('@keyframes tide-dot-breathe'));
+  assert.ok(cssSrc.includes('@keyframes tide-bar-sweep'));
+  assert.ok(cssSrc.includes("[data-motion='reduce'] .tide-pulse__ring"));
 });

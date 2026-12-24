@@ -32,19 +32,17 @@ export const smallButtonClass =
 
 export const cardItemVariants: Variants = {
   initial: ({ dir, reduced }: SlideCustom) =>
-    reduced ? { opacity: 1 } : { opacity: 0, x: dir * 12, y: 6, filter: 'blur(3px)' },
+    reduced ? { opacity: 1 } : { opacity: 0, x: dir * 14, y: 8 },
   animate: ({ reduced }: SlideCustom) => ({
     opacity: 1,
     x: 0,
     y: 0,
-    filter: 'blur(0px)',
     transition: reduced
       ? { duration: 0 }
       : {
-          x: { ...SPRING.surface },
-          y: { ...SPRING.surface },
-          opacity: { duration: DURATION.medium, ease: EASE_SMOOTH_OUT },
-          filter: { duration: DURATION.medium, ease: EASE_SMOOTH_OUT },
+          x: { ...SPRING.card },
+          y: { ...SPRING.card },
+          opacity: { duration: DURATION.fast, ease: EASE_SMOOTH_OUT },
         },
   }),
   exit: ({ dir, reduced }: SlideCustom) =>
@@ -54,8 +52,7 @@ export const cardItemVariants: Variants = {
           opacity: 0,
           x: -dir * 10,
           y: -4,
-          filter: 'blur(2px)',
-          transition: { duration: DURATION.quick, ease: EASE_SMOOTH_OUT },
+          transition: { duration: DURATION.micro, ease: EASE_SMOOTH_OUT },
         },
 };
 
@@ -64,14 +61,14 @@ export const cardContentVariants: Variants = {
   animate: ({ reduced }: SlideCustom) => ({
     opacity: 1,
     transition: {
-      duration: reduced ? 0 : DURATION.medium,
+      duration: reduced ? 0 : DURATION.fast,
       ease: EASE_SMOOTH_OUT,
-      staggerChildren: reduced ? 0 : 0.05,
+      staggerChildren: reduced ? 0 : 0.04,
     },
   }),
   exit: ({ reduced }: SlideCustom) => ({
     opacity: 0,
-    transition: { duration: reduced ? 0 : DURATION.quick, ease: EASE_SMOOTH_OUT },
+    transition: { duration: reduced ? 0 : DURATION.micro, ease: EASE_SMOOTH_OUT },
   }),
 };
 

@@ -749,6 +749,13 @@ body,
   .compass--reduced {
     animation: compass-enter-reduced 200ms ease-out both !important;
   }
+
+  .tide-pulse__ring,
+  .tide-pulse__dot,
+  .tide-wave-icon,
+  .tide-bar__sheen {
+    animation: none !important;
+  }
 }
 
 /* Settings-driven "reduced motion" must behave identically. */
@@ -762,4 +769,149 @@ body.rm *::after {
 }
 body.rm .compass {
   animation: compass-enter-reduced 200ms ease-out both !important;
+}
+
+body.rm .tide-pulse__ring,
+body.rm .tide-pulse__dot,
+body.rm .tide-wave-icon,
+body.rm .tide-bar__sheen,
+[data-motion='reduce'] .tide-pulse__ring,
+[data-motion='reduce'] .tide-pulse__dot,
+[data-motion='reduce'] .tide-wave-icon,
+[data-motion='reduce'] .tide-bar__sheen {
+  animation: none !important;
+}
+
+/* Smooth GPU-composited pulse animation for coastal tide phase indicator */
+.tide-pulse {
+  --tide-color: #7dd3fc;
+  --tide-period: 3s;
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 8px;
+  height: 8px;
+  flex-shrink: 0;
+}
+
+.tide-pulse[data-phase='high'] {
+  --tide-color: #5fe3ff;
+  --tide-period: 3.4s;
+}
+
+.tide-pulse[data-phase='rising'] {
+  --tide-color: #5eead4;
+  --tide-period: 2.5s;
+}
+
+.tide-pulse[data-phase='ebbing'] {
+  --tide-color: #93c5fd;
+  --tide-period: 3.2s;
+}
+
+.tide-pulse[data-phase='low'] {
+  --tide-color: #f5b96b;
+  --tide-period: 4s;
+}
+
+.tide-pulse__dot {
+  position: relative;
+  width: 5px;
+  height: 5px;
+  border-radius: 9999px;
+  background: var(--tide-color);
+  will-change: transform, opacity;
+  animation: tide-dot-breathe var(--tide-period) ease-in-out infinite;
+}
+
+.tide-pulse__ring {
+  position: absolute;
+  inset: -2px;
+  border-radius: 9999px;
+  border: 1px solid var(--tide-color);
+  opacity: 0;
+  will-change: transform, opacity;
+  animation: tide-ring-expand var(--tide-period) cubic-bezier(0.22, 1, 0.36, 1) infinite;
+}
+
+.tide-wave-icon {
+  will-change: transform;
+  animation: tide-wave-bob 3.6s ease-in-out infinite;
+}
+
+.tide-bar__sheen {
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(
+    90deg,
+    transparent 0%,
+    rgba(255, 255, 255, 0.45) 50%,
+    transparent 100%
+  );
+  will-change: transform, opacity;
+  animation: tide-bar-sweep 3.2s ease-in-out infinite;
+}
+
+.tide-bar__sheen[data-phase='ebbing'] {
+  animation-direction: reverse;
+}
+
+.tide-bar__sheen[data-phase='low'] {
+  animation-duration: 4.4s;
+  opacity: 0.65;
+}
+
+@keyframes tide-ring-expand {
+  0% {
+    transform: scale(0.55);
+    opacity: 0.72;
+  }
+  70% {
+    transform: scale(1.9);
+    opacity: 0;
+  }
+  100% {
+    transform: scale(1.9);
+    opacity: 0;
+  }
+}
+
+@keyframes tide-dot-breathe {
+  0%,
+  100% {
+    transform: scale(0.92);
+    opacity: 0.78;
+  }
+  50% {
+    transform: scale(1.16);
+    opacity: 1;
+  }
+}
+
+@keyframes tide-wave-bob {
+  0%,
+  100% {
+    transform: translateY(0.5px);
+  }
+  50% {
+    transform: translateY(-1px);
+  }
+}
+
+@keyframes tide-bar-sweep {
+  0% {
+    transform: translateX(-100%);
+    opacity: 0;
+  }
+  20% {
+    opacity: 0.85;
+  }
+  80% {
+    opacity: 0.85;
+  }
+  100% {
+    transform: translateX(100%);
+    opacity: 0;
+  }
 }

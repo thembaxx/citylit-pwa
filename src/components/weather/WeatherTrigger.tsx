@@ -7,7 +7,7 @@ import {
   Wind,
   type Icon,
 } from '@phosphor-icons/react';
-import { AnimatePresence, m } from 'motion/react';
+import { AnimatePresence, m, type Transition } from 'motion/react';
 import type { ExtremeWeatherWarningKind, getExtremeWeatherWarnings } from '../../data/weatherData';
 import { PRESS_SCALE, SPRING, swapTransition } from '../../lib/motion';
 import type { WeatherDisplayState } from '../../types/citylit';
@@ -109,6 +109,7 @@ export function WeatherTrigger({
   expanded,
   timeLapseActive,
   reducedMotion = false,
+  caretTransition,
   onToggle,
 }: {
   weather: WeatherDisplayState;
@@ -116,6 +117,7 @@ export function WeatherTrigger({
   expanded: boolean;
   timeLapseActive: boolean;
   reducedMotion?: boolean;
+  caretTransition?: Transition;
   onToggle: () => void;
 }) {
   const tm = getTriggerMotion(reducedMotion);
@@ -180,7 +182,7 @@ export function WeatherTrigger({
         aria-hidden="true"
         layout={tm.layoutPos}
         animate={{ rotate: expanded ? 180 : 0 }}
-        transition={tm.caretTrans}
+        transition={caretTransition ?? tm.caretTrans}
         className="shrink-0 text-[#a9a69e] group-hover:text-[#e8b04a] transition-colors"
       >
         <CaretDown size={13} weight="bold" />

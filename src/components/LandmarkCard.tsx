@@ -11,6 +11,7 @@ import {
   typicalHumidity,
   type SlideCustom,
 } from '../lib/landmarkCardModel';
+import { computeSwitchDirection, type SwitchDirection } from '../lib/landmarkCardMotion';
 import { resolvePlaceEditorial } from '../lib/placeEditorial';
 import { animate, DURATION, EASE_SMOOTH_OUT, project, SPRING } from '../lib/motion';
 import { getCoastalTideState } from '../lib/tide';
@@ -39,6 +40,7 @@ import {
   LandmarkCardRouteBanner,
   LandmarkCardWeatherInsight,
 } from './LandmarkCardPanels';
+import { useLandmarkSwitchSpring } from './useLandmarkSwitchSpring';
 import type { MenuItem } from './ui/Menu';
 
 interface LandmarkCardProps {
@@ -160,15 +162,15 @@ export const LandmarkCard = memo(function LandmarkCard({
   const [exploreOpen, setExploreOpen] = useState(false);
   const showExploreControls =
     exploreOpen || notesOpen || weatherInsightOpen || cutawayActive || directionActive;
-  const [{ current: trackedIndex, dir: direction }, setNavState] = useState({
+  const [{ current: trackedIndex, dir: direction }, setNavState] = useState<{
+    current: number;
+    dir: SwitchDirection;
+  }>({
     current: index,
     dir: 1,
   });
   if (index !== trackedIndex) {
-    const count = LANDMARKS.length;
-    let nextDir = index > trackedIndex ? 1 : -1;
-    if (trackedIndex === count - 1 && index === 0) nextDir = 1;
-    else if (trackedIndex === 0 && index === count - 1) nextDir = -1;
+    const nextDir = computeSwitchDirection(trackedIndex, index, LANDMARKS.length);
     setNavState({ current: index, dir: nextDir });
     setActivePreset('default');
     setDraftNote('');
@@ -177,6 +179,12 @@ export const LandmarkCard = memo(function LandmarkCard({
     setEditingDraft('');
   }
   const slideCustom: SlideCustom = { dir: direction, reduced: reducedMotion };
+  const switchSpring = useLandmarkSwitchSpring(
+    index,
+    direction,
+    reducedMotion,
+    visible && !compact
+  );
   const cardWrapRef = useRef<HTMLDivElement>(null);
   const cardShellRef = useRef<HTMLDivElement>(null);
   const cardTitleRef = useRef<HTMLDivElement>(null);
@@ -365,6 +373,7 @@ export const LandmarkCard = memo(function LandmarkCard({
       <LandmarkCardCompact
         landmark={lm}
         index={index}
+        direction={direction}
         progressPct={progressPct}
         isFavorite={isFavorite}
         reducedMotion={reducedMotion}
@@ -391,58 +400,243 @@ export const LandmarkCard = memo(function LandmarkCard({
     },
   }));
 
+  const fadeTransition = reducedMotion
+    ? { duration: 0 }
+    : { duration: DURATION.quick, ease: EASE_SMOOTH_OUT };
+  const fadeExit = { opacity: 0, transition: fadeTransition };
+
   return (
     <AnimatePresence initial={false}>
       <m.div
         key="card-full"
         ref={cardWrapRef}
-        exit={
-          reducedMotion
-            ? { opacity: 0, transition: { duration: 0 } }
-            : { opacity: 0, transition: { duration: DURATION.quick, ease: EASE_SMOOTH_OUT } }
-        }
+        exit={fadeExit}
         className="fixed left-[var(--cl-stage-inset)] bottom-0 z-10 w-full max-w-[560px] landscape:max-w-[380px] md:max-w-[490px] md:landscape:max-w-[490px] lg:max-w-[560px] lg:landscape:max-w-[560px] pl-[calc(0.875rem+env(safe-area-inset-left,0px))] pr-[calc(0.875rem+env(safe-area-inset-right,0px))] pb-[calc(14px+env(safe-area-inset-bottom,0px))] pointer-events-none"
       >
         <m.div
-          ref={cardShellRef}
-          layoutId="landmark-card-shell"
-          layout={!reducedMotion}
-          initial={reducedMotion ? false : { opacity: 0 }}
-          animate={{ opacity: 1 }}
-          exit={
-            reducedMotion
-              ? { opacity: 0, transition: { duration: 0 } }
-              : { opacity: 0, transition: { duration: DURATION.quick, ease: EASE_SMOOTH_OUT } }
-          }
-          transition={
-            reducedMotion
-              ? { duration: 0 }
-              : {
-                  layout: SPRING.morph,
-                  opacity: { duration: DURATION.quick, ease: EASE_SMOOTH_OUT },
-                }
-          }
-          onContextMenu={(e) => {
-            e.preventDefault();
-            openRadial(e.clientX, e.clientY);
-          }}
-          className="relative bg-[#121319]/92 border border-white/15 squircle-card px-4 py-[18px] landscape:px-3.5 landscape:py-3.5 md:landscape:px-4 md:landscape:py-[18px] [@media(max-height:700px)]:px-3.5 [@media(max-height:700px)]:py-3.5 pointer-events-auto shadow-2xl max-h-[calc(100dvh-104px)] overflow-y-auto overscroll-contain no-scrollbar"
-          data-peeked={peeked ? 'true' : undefined}
-          style={cardHeightReady ? { maxHeight: cardMaxHeight } : undefined}
+          data-landmark-switch-stage={index}
+          style={{ ...switchSpring, transformOrigin: '50% 100%' }}
+          className="will-change-transform"
         >
-          {activeRoute && (
-            <LandmarkCardRouteBanner
-              activeRoute={activeRoute}
-              routeStopIdx={routeStopIdx}
-              routeNextLandmarkName={routeNextLandmark?.k ?? null}
-              routeLegKm={routeLegKm}
-              reducedMotion={reducedMotion}
-              onPreviousRouteStop={onPreviousRouteStop}
-              onNextRouteStop={onNextRouteStop}
-              onClearRoute={onClearRoute}
+          <m.div
+            ref={cardShellRef}
+            layoutId="landmark-card-shell"
+            layout={!reducedMotion}
+            initial={reducedMotion ? false : { opacity: 0 }}
+            animate={{ opacity: 1 }}
+            exit={fadeExit}
+            transition={
+              reducedMotion ? fadeTransition : { layout: SPRING.morph, opacity: fadeTransition }
+            }
+            onContextMenu={(e) => {
+              e.preventDefault();
+              openRadial(e.clientX, e.clientY);
+            }}
+            className="relative bg-[#121319]/92 border border-white/15 squircle-card px-4 py-[18px] landscape:px-3.5 landscape:py-3.5 md:landscape:px-4 md:landscape:py-[18px] [@media(max-height:700px)]:px-3.5 [@media(max-height:700px)]:py-3.5 pointer-events-auto shadow-2xl max-h-[calc(100dvh-104px)] overflow-y-auto overscroll-contain no-scrollbar"
+            data-peeked={peeked ? 'true' : undefined}
+            style={cardHeightReady ? { maxHeight: cardMaxHeight } : undefined}
+          >
+            {activeRoute && (
+              <LandmarkCardRouteBanner
+                activeRoute={activeRoute}
+                routeStopIdx={routeStopIdx}
+                routeNextLandmarkName={routeNextLandmark?.k ?? null}
+                routeLegKm={routeLegKm}
+                reducedMotion={reducedMotion}
+                onPreviousRouteStop={onPreviousRouteStop}
+                onNextRouteStop={onNextRouteStop}
+                onClearRoute={onClearRoute}
+              />
+            )}
+            <div className="flex items-start justify-between gap-3">
+              <AnimatePresence mode="wait" initial={false} custom={slideCustom}>
+                <m.div
+                  key={index}
+                  custom={slideCustom}
+                  variants={cardContentVariants}
+                  initial="initial"
+                  animate="animate"
+                  exit="exit"
+                >
+                  <m.div
+                    {...headerDrag}
+                    ref={cardTitleRef}
+                    style={{ x: dragX }}
+                    variants={cardItemVariants}
+                    initial="initial"
+                    animate="animate"
+                    exit="exit"
+                    custom={slideCustom}
+                    title="Drag sideways to switch landmarks · drag down to peek"
+                    className="group min-w-0 flex-1 overflow-hidden cursor-grab touch-none active:cursor-grabbing"
+                    onTouchStart={(e) => {
+                      clearHold();
+                      const t = e.touches[0];
+                      holdTimer.current = window.setTimeout(
+                        () => openRadial(t.clientX, t.clientY),
+                        450
+                      );
+                    }}
+                    onTouchEnd={clearHold}
+                    onTouchMove={() => clearHold()}
+                  >
+                    <div className="mb-1 flex flex-wrap items-center gap-2">
+                      <small className="block text-[#e8b04a] tracking-[0.12em] uppercase text-[11px] [@media(max-width:374px)]:text-[10px] [@media(max-width:374px)]:tracking-[0.08em]">
+                        {lm.c}
+                      </small>
+                      <span
+                        aria-hidden="true"
+                        className="h-[3px] w-7 rounded-full bg-white/15 group-hover:bg-[#e8b04a]/55 transition-colors"
+                      />
+                      {onSetPassportStatus && (
+                        <PassportStampStrip
+                          status={passportStatus}
+                          reducedMotion={reducedMotion}
+                          onSetStatus={onSetPassportStatus}
+                        />
+                      )}
+                    </div>
+                    <m.h1
+                      layoutId="landmark-title"
+                      transition={reducedMotion ? { duration: 0 } : SPRING.morph}
+                      className="mt-1 mb-2.5 font-serif-display italic text-[27px] landscape:text-[21px] landscape:mb-2 [@media(max-height:700px)]:text-[23px] [@media(max-height:700px)]:mb-2 leading-[1.15] text-[#f3efe6] pr-2"
+                    >
+                      {lm.k}
+                    </m.h1>
+                  </m.div>
+
+                  <div className="overflow-hidden">
+                    <m.p
+                      custom={slideCustom}
+                      variants={cardItemVariants}
+                      initial="initial"
+                      animate="animate"
+                      exit="exit"
+                      className="text-[13.5px] landscape:text-[12.5px] leading-relaxed text-[#a9a69e] m-0 landscape:line-clamp-2 [@media(max-height:700px)]:line-clamp-2"
+                    >
+                      {lm.f}
+                    </m.p>
+                  </div>
+
+                  <LandmarkCardActionPills
+                    landmarkName={lm.k}
+                    nextLandmarkName={nextLm.k}
+                    cardinal={cardinal}
+                    km={km}
+                    notesCount={notes.length}
+                    notesOpen={notesOpen}
+                    directionActive={directionActive}
+                    cutawayActive={cutawayActive}
+                    showCutaway={Boolean(onToggleCutaway && cutawaySupported)}
+                    hasWeather={Boolean(weather)}
+                    weatherInsightOpen={weatherInsightOpen}
+                    reducedMotion={reducedMotion}
+                    slideCustom={slideCustom}
+                    onToggleDirection={onToggleDirection}
+                    onToggleNotes={() =>
+                      setNotesOpen((v) => {
+                        ambientAudio.playUi(v ? 'collapse' : 'expand');
+                        return !v;
+                      })
+                    }
+                    onToggleCutaway={onToggleCutaway}
+                    onToggleWeatherInsight={() =>
+                      setWeatherInsightOpen((v) => {
+                        ambientAudio.playUi(v ? 'collapse' : 'expand');
+                        return !v;
+                      })
+                    }
+                  />
+                </m.div>
+              </AnimatePresence>
+              <LandmarkCardQuickIcons
+                isFavorite={isFavorite}
+                reducedMotion={reducedMotion}
+                onOpenPostcard={onOpenPostcard}
+                onOpenGallery={onOpenGallery}
+                onToggleFavorite={onToggleFavorite}
+              />
+            </div>
+
+            {cutawayActive && cutawaySupported && onChangeCutawayDepth && (
+              <CutawayDepthStrip
+                depthRatio={cutawayDepth}
+                landmarkName={lm.k}
+                reducedMotion={reducedMotion}
+                onChangeDepth={onChangeCutawayDepth}
+              />
+            )}
+
+            <CoastalTideBadge
+              biome={lm.biome}
+              activeTimeHour={activeTimeHour}
+              calendarYear={calendarYear}
+              month={month}
+              calendarDay={calendarDay}
             />
-          )}
-          <div className="flex items-start justify-between gap-3">
+
+            {onToggleStargazing && (
+              <StargazingControlAndSky
+                isNight={isNight}
+                stargazingActive={stargazingActive}
+                activeTimeHour={activeTimeHour}
+                coords={lm.coords}
+                month={month}
+                reducedMotion={reducedMotion}
+                onToggleStargazing={onToggleStargazing}
+              />
+            )}
+
+            {showExploreControls && (
+              <LandmarkCardCameraRow
+                slideCustom={slideCustom}
+                index={index}
+                reducedMotion={reducedMotion}
+                activePreset={activePreset}
+                cameraMenuItems={cameraMenuItems}
+                hasCameraMenu={onApplyCameraPreset !== undefined}
+                onStepPin={onStepPin}
+                totalInteractivePins={totalInteractivePins}
+              />
+            )}
+
+            <AnimatePresence initial={false}>
+              {notesOpen && (
+                <LandmarkCardNotes
+                  landmarkName={lm.k}
+                  reducedMotion={reducedMotion}
+                  noteCategory={noteCategory}
+                  onNoteCategoryChange={setNoteCategory}
+                  onTogglePinDrop={onTogglePinDrop}
+                  pinDropMode={pinDropMode}
+                  pendingDropPos={pendingDropPos}
+                  onClearPendingDrop={onClearPendingDrop}
+                  weatherSummary={weatherSummary}
+                  draftNote={draftNote}
+                  onDraftNoteChange={setDraftNote}
+                  noteInputRef={noteInputRef}
+                  onSubmitDraftNote={submitDraftNote}
+                  onCloseNotes={() => setNotesOpen(false)}
+                  notes={notes}
+                  activeNoteId={activeNoteId}
+                  editingNoteId={editingNoteId}
+                  editingDraft={editingDraft}
+                  onEditingDraftChange={setEditingDraft}
+                  onBeginEdit={(note) => {
+                    setEditingNoteId(note.id);
+                    setEditingDraft(note.text);
+                  }}
+                  onSaveEdit={(noteId, cleanText) => {
+                    onUpdateNote(noteId, cleanText);
+                    setEditingNoteId(null);
+                  }}
+                  onCancelEdit={() => setEditingNoteId(null)}
+                  onFocusNote={onFocusNote}
+                  onDeleteNote={onDeleteNote}
+                />
+              )}
+            </AnimatePresence>
+
             <AnimatePresence mode="wait" initial={false} custom={slideCustom}>
               <m.div
                 key={index}
@@ -452,224 +646,37 @@ export const LandmarkCard = memo(function LandmarkCard({
                 animate="animate"
                 exit="exit"
               >
-                <m.div
-                  {...headerDrag}
-                  ref={cardTitleRef}
-                  style={{ x: dragX }}
-                  variants={cardItemVariants}
-                  initial="initial"
-                  animate="animate"
-                  exit="exit"
-                  custom={slideCustom}
-                  title="Drag sideways to switch landmarks · drag down to peek"
-                  className="group min-w-0 flex-1 overflow-hidden cursor-grab touch-none active:cursor-grabbing"
-                  onTouchStart={(e) => {
-                    clearHold();
-                    const t = e.touches[0];
-                    holdTimer.current = window.setTimeout(
-                      () => openRadial(t.clientX, t.clientY),
-                      450
-                    );
-                  }}
-                  onTouchEnd={clearHold}
-                  onTouchMove={() => clearHold()}
-                >
-                  <div className="mb-1 flex flex-wrap items-center gap-2">
-                    <small className="block text-[#e8b04a] tracking-[0.12em] uppercase text-[11px] [@media(max-width:374px)]:text-[10px] [@media(max-width:374px)]:tracking-[0.08em]">
-                      {lm.c}
-                    </small>
-                    <span
-                      aria-hidden="true"
-                      className="h-[3px] w-7 rounded-full bg-white/15 group-hover:bg-[#e8b04a]/55 transition-colors"
-                    />
-                    {onSetPassportStatus && (
-                      <PassportStampStrip
-                        status={passportStatus}
-                        reducedMotion={reducedMotion}
-                        onSetStatus={onSetPassportStatus}
-                      />
-                    )}
-                  </div>
-                  <m.h1
-                    layoutId="landmark-title"
-                    transition={reducedMotion ? { duration: 0 } : SPRING.morph}
-                    className="mt-1 mb-2.5 font-serif-display italic text-[27px] landscape:text-[21px] landscape:mb-2 [@media(max-height:700px)]:text-[23px] [@media(max-height:700px)]:mb-2 leading-[1.15] text-[#f3efe6] pr-2"
-                  >
-                    {lm.k}
-                  </m.h1>
-                </m.div>
-
-                <div className="overflow-hidden">
-                  <m.p
-                    custom={slideCustom}
-                    variants={cardItemVariants}
-                    initial="initial"
-                    animate="animate"
-                    exit="exit"
-                    className="text-[13.5px] landscape:text-[12.5px] leading-relaxed text-[#a9a69e] m-0 landscape:line-clamp-2 [@media(max-height:700px)]:line-clamp-2"
-                  >
-                    {lm.f}
-                  </m.p>
-                </div>
-
-                <LandmarkCardActionPills
-                  landmarkName={lm.k}
-                  nextLandmarkName={nextLm.k}
-                  cardinal={cardinal}
-                  km={km}
-                  notesCount={notes.length}
-                  notesOpen={notesOpen}
-                  directionActive={directionActive}
-                  cutawayActive={cutawayActive}
-                  showCutaway={Boolean(onToggleCutaway && cutawaySupported)}
-                  hasWeather={Boolean(weather)}
-                  weatherInsightOpen={weatherInsightOpen}
-                  reducedMotion={reducedMotion}
+                <LandmarkCardFooterRow
+                  index={index}
+                  totalCount={LANDMARKS.length}
+                  progressPct={progressPct}
+                  editorial={editorial}
                   slideCustom={slideCustom}
-                  onToggleDirection={onToggleDirection}
-                  onToggleNotes={() =>
-                    setNotesOpen((v) => {
-                      ambientAudio.playUi(v ? 'collapse' : 'expand');
-                      return !v;
-                    })
-                  }
-                  onToggleCutaway={onToggleCutaway}
-                  onToggleWeatherInsight={() =>
-                    setWeatherInsightOpen((v) => {
-                      ambientAudio.playUi(v ? 'collapse' : 'expand');
-                      return !v;
-                    })
-                  }
+                  showExploreControls={showExploreControls}
+                  reducedMotion={reducedMotion}
+                  onOpenInfo={onOpenInfo}
+                  onToggleExplore={() => {
+                    ambientAudio.playUi(showExploreControls ? 'collapse' : 'expand');
+                    setExploreOpen((v) => !v);
+                  }}
+                  onPrev={onPrev}
+                  onNext={onNext}
+                  onToggleCompact={onToggleCompact}
                 />
+
+                <AnimatePresence initial={false}>
+                  {weather && weatherInsightOpen && insight && humidityText !== null && (
+                    <LandmarkCardWeatherInsight
+                      weather={weather}
+                      insight={insight}
+                      humidityText={humidityText}
+                      reducedMotion={reducedMotion}
+                    />
+                  )}
+                </AnimatePresence>
               </m.div>
             </AnimatePresence>
-            <LandmarkCardQuickIcons
-              isFavorite={isFavorite}
-              reducedMotion={reducedMotion}
-              onOpenPostcard={onOpenPostcard}
-              onOpenGallery={onOpenGallery}
-              onToggleFavorite={onToggleFavorite}
-            />
-          </div>
-
-          {cutawayActive && cutawaySupported && onChangeCutawayDepth && (
-            <CutawayDepthStrip
-              depthRatio={cutawayDepth}
-              landmarkName={lm.k}
-              reducedMotion={reducedMotion}
-              onChangeDepth={onChangeCutawayDepth}
-            />
-          )}
-
-          <CoastalTideBadge
-            biome={lm.biome}
-            activeTimeHour={activeTimeHour}
-            calendarYear={calendarYear}
-            month={month}
-            calendarDay={calendarDay}
-          />
-
-          {onToggleStargazing && (
-            <StargazingControlAndSky
-              isNight={isNight}
-              stargazingActive={stargazingActive}
-              activeTimeHour={activeTimeHour}
-              coords={lm.coords}
-              month={month}
-              reducedMotion={reducedMotion}
-              onToggleStargazing={onToggleStargazing}
-            />
-          )}
-
-          {showExploreControls && (
-            <LandmarkCardCameraRow
-              slideCustom={slideCustom}
-              index={index}
-              reducedMotion={reducedMotion}
-              activePreset={activePreset}
-              cameraMenuItems={cameraMenuItems}
-              hasCameraMenu={onApplyCameraPreset !== undefined}
-              onStepPin={onStepPin}
-              totalInteractivePins={totalInteractivePins}
-            />
-          )}
-
-          <AnimatePresence initial={false}>
-            {notesOpen && (
-              <LandmarkCardNotes
-                landmarkName={lm.k}
-                reducedMotion={reducedMotion}
-                noteCategory={noteCategory}
-                onNoteCategoryChange={setNoteCategory}
-                onTogglePinDrop={onTogglePinDrop}
-                pinDropMode={pinDropMode}
-                pendingDropPos={pendingDropPos}
-                onClearPendingDrop={onClearPendingDrop}
-                weatherSummary={weatherSummary}
-                draftNote={draftNote}
-                onDraftNoteChange={setDraftNote}
-                noteInputRef={noteInputRef}
-                onSubmitDraftNote={submitDraftNote}
-                onCloseNotes={() => setNotesOpen(false)}
-                notes={notes}
-                activeNoteId={activeNoteId}
-                editingNoteId={editingNoteId}
-                editingDraft={editingDraft}
-                onEditingDraftChange={setEditingDraft}
-                onBeginEdit={(note) => {
-                  setEditingNoteId(note.id);
-                  setEditingDraft(note.text);
-                }}
-                onSaveEdit={(noteId, cleanText) => {
-                  onUpdateNote(noteId, cleanText);
-                  setEditingNoteId(null);
-                }}
-                onCancelEdit={() => setEditingNoteId(null)}
-                onFocusNote={onFocusNote}
-                onDeleteNote={onDeleteNote}
-              />
-            )}
-          </AnimatePresence>
-
-          <AnimatePresence mode="wait" initial={false} custom={slideCustom}>
-            <m.div
-              key={index}
-              custom={slideCustom}
-              variants={cardContentVariants}
-              initial="initial"
-              animate="animate"
-              exit="exit"
-            >
-              <LandmarkCardFooterRow
-                index={index}
-                totalCount={LANDMARKS.length}
-                progressPct={progressPct}
-                editorial={editorial}
-                slideCustom={slideCustom}
-                showExploreControls={showExploreControls}
-                reducedMotion={reducedMotion}
-                onOpenInfo={onOpenInfo}
-                onToggleExplore={() => {
-                  ambientAudio.playUi(showExploreControls ? 'collapse' : 'expand');
-                  setExploreOpen((v) => !v);
-                }}
-                onPrev={onPrev}
-                onNext={onNext}
-                onToggleCompact={onToggleCompact}
-              />
-
-              <AnimatePresence initial={false}>
-                {weather && weatherInsightOpen && insight && humidityText !== null && (
-                  <LandmarkCardWeatherInsight
-                    weather={weather}
-                    insight={insight}
-                    humidityText={humidityText}
-                    reducedMotion={reducedMotion}
-                  />
-                )}
-              </AnimatePresence>
-            </m.div>
-          </AnimatePresence>
+          </m.div>
         </m.div>
       </m.div>
 
