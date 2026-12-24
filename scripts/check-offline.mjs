@@ -76,9 +76,11 @@ try {
       }))
     )
   );
-  await page.reload({ waitUntil: 'domcontentloaded', timeout: RELOAD_TIMEOUT_MS }).catch((error) => {
-    console.error(`Offline navigation error: ${error.message}`);
-  });
+  await page
+    .reload({ waitUntil: 'domcontentloaded', timeout: RELOAD_TIMEOUT_MS })
+    .catch((error) => {
+      console.error(`Offline navigation error: ${error.message}`);
+    });
   try {
     await page.waitForFunction(
       () =>

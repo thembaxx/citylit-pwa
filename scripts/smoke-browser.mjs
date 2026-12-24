@@ -10,6 +10,9 @@ let browser;
 try {
   browser = await launchQaBrowser();
   const page = await browser.newPage({ viewport: { width: 1280, height: 900 } });
+  // Software WebGL renders slowly on GPU-less CI runners; React effects and exit
+  // animations can take tens of seconds to settle. Give every wait room for it.
+  page.setDefaultTimeout(120000);
   const errors = [];
   page.on('pageerror', (error) => errors.push(error.message));
   await page.goto(`${server.url}/`, { waitUntil: 'domcontentloaded', timeout: 90000 });
@@ -38,7 +41,7 @@ try {
   const waitForHidden = async (selector) =>
     page.waitForFunction(
       (query) => !document.querySelector(query)?.checkVisibility(),
-      { timeout: 15000 },
+      { timeout: 120000 },
       selector
     );
 
@@ -52,7 +55,7 @@ try {
   });
   await page.waitForSelector('button[aria-label="Visit Union Buildings"]');
   await page.$eval('button[aria-label="Visit Union Buildings"]', (button) => button.click());
-  await page.waitForFunction(() => location.hash === '#union-buildings', { timeout: 10000 });
+  await page.waitForFunction(() => location.hash === '#union-buildings', { timeout: 30000 });
   await page.waitForFunction(() => document.body.innerText.includes('Union Buildings'));
 
   await page.reload({ waitUntil: 'domcontentloaded' });
