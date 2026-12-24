@@ -1,5 +1,7 @@
 import { Bird, Waves } from '@phosphor-icons/react';
+import { m } from 'motion/react';
 import type { ComponentType } from 'react';
+import { DURATION, EASE_SMOOTH_OUT, SPRING } from '../lib/motion';
 import { LiquidToggle } from './ui/LiquidToggle';
 
 interface AmbientLoopRowProps {
@@ -12,6 +14,7 @@ interface AmbientLoopRowProps {
   reducedMotion: boolean;
   onChange: (next: boolean) => void;
   compact?: boolean;
+  staggerIndex?: number;
 }
 
 function AmbientLoopRow({
@@ -24,13 +27,31 @@ function AmbientLoopRow({
   reducedMotion,
   onChange,
   compact = false,
+  staggerIndex = 0,
 }: AmbientLoopRowProps) {
   const iconTone = highlighted
     ? 'bg-[#e8b04a]/16 border-[#e8b04a]/45 text-[#e8b04a]'
     : 'bg-white/[0.04] border-white/10 text-[#a9a69e]';
 
   return (
-    <div className="flex items-center justify-between gap-3">
+    <m.div
+      initial={compact && !reducedMotion ? { opacity: 0, x: -6, y: 4 } : false}
+      animate={{ opacity: 1, x: 0, y: 0 }}
+      transition={
+        reducedMotion
+          ? { duration: 0 }
+          : {
+              x: { ...SPRING.card, delay: staggerIndex * 0.045 },
+              y: { ...SPRING.card, delay: staggerIndex * 0.045 },
+              opacity: {
+                duration: DURATION.fast,
+                ease: EASE_SMOOTH_OUT,
+                delay: staggerIndex * 0.045,
+              },
+            }
+      }
+      className="flex items-center justify-between gap-3"
+    >
       <div className="flex items-start gap-2.5 min-w-0">
         {compact ? (
           <span
@@ -54,7 +75,7 @@ function AmbientLoopRow({
         width={compact ? 46 : 52}
         height={compact ? 26 : 30}
       />
-    </div>
+    </m.div>
   );
 }
 
@@ -87,6 +108,7 @@ export function AmbientLoopToggles({
         highlighted={soundOn && wildlifeOn}
         reducedMotion={reducedMotion}
         compact={compact}
+        staggerIndex={0}
         onChange={onToggleWildlife}
       />
       <AmbientLoopRow
@@ -98,6 +120,7 @@ export function AmbientLoopToggles({
         highlighted={soundOn && coastalWindOn}
         reducedMotion={reducedMotion}
         compact={compact}
+        staggerIndex={1}
         onChange={onToggleCoastalWind}
       />
     </div>

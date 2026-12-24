@@ -134,6 +134,7 @@ export function createWindParticles(scene: THREE.Scene): WindParticlesController
       uNight: { value: 0 },
       uOpacity: { value: 0.5 },
       uPointScale: { value: 160 },
+      uBiomeMode: { value: 0 },
       uColA: { value: targetColA.clone() },
       uColB: { value: targetColB.clone() },
       uMap: { value: leafTex },
@@ -148,6 +149,7 @@ export function createWindParticles(scene: THREE.Scene): WindParticlesController
       uniform float uFog;
       uniform float uStorm;
       uniform float uPointScale;
+      uniform float uBiomeMode;
       varying float vAlpha;
       varying float vSpin;
       varying float vMix;
@@ -155,21 +157,23 @@ export function createWindParticles(scene: THREE.Scene): WindParticlesController
       void main() {
         float phase = aSeed.w * 6.283185;
         float speed = (0.35 + uWind * 1.45 + uStorm * 1.2) * (0.75 + 0.5 * fract(aSeed.w * 13.7));
-        float travel = uTime * speed;
+        float travel = uTime * speed * (uBiomeMode > 1.5 ? 1.25 : 1.0);
 
         // Advect along the live wind direction vector and wrap smoothly over a 16x16 diorama volume.
         vec2 windAxis = normalize(uWindDir + vec2(0.0001, 0.0));
         vec2 perpAxis = vec2(-windAxis.y, windAxis.x);
 
-        float swirl = sin(uTime * (0.9 + uWind * 0.45) + phase) * (0.45 + uFog * 0.35);
+        float swirlScale = uBiomeMode > 1.5 ? 0.72 : (uBiomeMode > 0.5 ? 0.58 : 0.45);
+        float swirl = sin(uTime * (0.9 + uWind * 0.45) + phase) * (swirlScale + uFog * 0.35);
         float gust = sin(uTime * 1.35 + aSeed.x * 0.4 + phase) * (0.28 + uStorm * 0.35);
 
         vec2 xz = aSeed.xz + windAxis * (travel + gust) + perpAxis * swirl;
         xz = mod(xz + 8.4, 16.8) - 8.4;
 
-        // Weather affects flight altitude & vertical flutter:
-        // rain/storm keeps leaves low & whipped; clear breezes carry wisps higher.
-        float heightSpan = mix(4.2, 2.1, clamp(uRain * 0.8 + uStorm * 0.4, 0.0, 1.0));
+        // Weather & biome affect flight altitude & vertical flutter:
+        // rain/storm and desert dust stay lower; coastal sea-spray lifts softly.
+        float baseHeightSpan = uBiomeMode > 1.5 ? 2.5 : (uBiomeMode > 0.5 ? 4.8 : 4.2);
+        float heightSpan = mix(baseHeightSpan, 2.1, clamp(uRain * 0.8 + uStorm * 0.4, 0.0, 1.0));
         float baseY = mod(aSeed.y - uTime * (0.14 + uRain * 0.62) + 4.8, heightSpan) + 0.18;
         float flutterY = sin(uTime * (2.2 + uWind * 0.8) + phase * 1.7) * (0.16 + 0.12 * uWind);
         vec3 wp = vec3(xz.x, baseY + flutterY, xz.y);
@@ -183,7 +187,8 @@ export function createWindParticles(scene: THREE.Scene): WindParticlesController
         vMix = aMeta.z;
 
         vec4 mvPosition = modelViewMatrix * vec4(wp, 1.0);
-        gl_PointSize = clamp((aMeta.x * (0.11 + 0.032 * clamp(uWind, 0.0, 2.5)) * uPointScale) / max(1.4, -mvPosition.z), 2.5, 14.5);
+        float sizeBias = uBiomeMode > 0.5 && uBiomeMode < 1.5 ? 1.25 : 1.0;
+        gl_PointSize = clamp((aMeta.x * sizeBias * (0.11 + 0.032 * clamp(uWind, 0.0, 2.5)) * uPointScale) / max(1.4, -mvPosition.z), 2.5, 16.5);
         gl_Position = projectionMatrix * mvPosition;
       }
     `,
@@ -194,6 +199,7 @@ export function createWindParticles(scene: THREE.Scene): WindParticlesController
       uniform float uOpacity;
       uniform float uNight;
       uniform float uRain;
+      uniform float uBiomeMode;
       varying float vAlpha;
       varying float vSpin;
       varying float vMix;
@@ -204,13 +210,19 @@ export function createWindParticles(scene: THREE.Scene): WindParticlesController
         float s = sin(vSpin);
         vec2 rotUv = mat2(c, -s, s, c) * p + 0.5;
         vec4 tex = texture2D(uMap, rotUv);
-        if (tex.a < 0.04) discard;
+        float radial = 1.0 - smoothstep(0.1, 0.5, length(p));
+        // Blend between leaf cutout and soft mist/dust mote silhouette by biome mode.
+        float mistAlpha = mix(tex.a, radial * 0.72, uBiomeMode > 0.5 ? 0.68 : 0.22);
+        if (mistAlpha < 0.04) discard;
 
         vec3 col = mix(uColA, uColB, vMix);
+        // Sunlit golden pollen shimmer in clear daytime botanical/highland biomes.
+        float pollenBoost = (1.0 - uNight) * (1.0 - uRain) * (uBiomeMode < 0.5 ? 0.14 : 0.0);
+        col += vec3(0.95, 0.85, 0.52) * pollenBoost * smoothstep(0.65, 1.0, vMix);
         // Slightly darker wet leaves during rain, and softer cool tint at night.
         col *= mix(1.0, 0.72, uRain * 0.85);
         col = mix(col, col * vec3(0.52, 0.62, 0.82), uNight * 0.7);
-        gl_FragColor = vec4(col, tex.a * vAlpha * uOpacity);
+        gl_FragColor = vec4(col, mistAlpha * vAlpha * uOpacity);
       }
     `,
   });
@@ -243,6 +255,8 @@ export function createWindParticles(scene: THREE.Scene): WindParticlesController
     ) {
       targetColB.copy(jacarandaCol);
     }
+    mat.uniforms.uBiomeMode.value =
+      biome === 'coastal' || biome === 'waterfall' ? 1 : biome === 'desert' ? 2 : 0;
   };
 
   const setHidden = (nextHidden: boolean) => {

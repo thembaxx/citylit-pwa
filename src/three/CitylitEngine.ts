@@ -157,6 +157,17 @@ import { createWeatherScene, type WeatherSceneController } from './weatherScene'
 import { createWindParticles, type WindParticlesController } from './windParticles';
 import { attachEquirect, installGI } from './globalIllumination';
 import {
+  createDioramaArrivalState,
+  stepDioramaArrival,
+  triggerDioramaArrival,
+} from '../lib/dioramaArrival';
+import {
+  createPostRainWetness,
+  stepPostRainWetness,
+  wetnessEnvBoost,
+} from '../lib/postRainWetness';
+import { resolveAdaptiveShadowStride } from '../lib/thermalPacing';
+import {
   collectStreetLampAnchors,
   createStreetLampPool,
   lampTintForBiome,
@@ -456,6 +467,8 @@ export class CitylitEngine {
   private rackFocusBlend = 0;
   private switchDir: 1 | -1 = 1;
   private switchSettle = 0;
+  private readonly arrivalSpring = createDioramaArrivalState();
+  private readonly postRainWetness = createPostRainWetness();
   private cardParallaxTarget = 0;
   private cardParallaxCurrent = 0;
   private baseTargetX = 0;
@@ -2876,6 +2889,12 @@ export class CitylitEngine {
     const isInitialSwap = wasEmpty;
 
     setContactShadowFade(this.currentGroup, 1);
+    if (!isInitialSwap) {
+      triggerDioramaArrival(this.arrivalSpring, this.motionScale === 0);
+      this.currentGroup.position.y = this.arrivalSpring.offsetY;
+    } else {
+      this.currentGroup.position.y = 0;
+    }
     ambientAudio.setSiteProfile(
       (this.currentGroup.userData.audioProfile as AmbientSiteProfile | undefined) ?? null
     );
@@ -6262,7 +6281,12 @@ export class CitylitEngine {
 
           const envCeiling = this.usingSkyHdr && desiredSkyProbe === this.dayEnvTex ? 0.44 : 0.68;
           const envFloor = isNightProbe ? 0.36 : this.usingSkyHdr ? 0.22 : 0.32;
-          const rainSpecularBoost = 1 + this.weather.current.rain * 0.28;
+          const surfaceWetness = stepPostRainWetness(
+            this.postRainWetness,
+            this.weather.current.rain,
+            simDt
+          );
+          const rainSpecularBoost = 1 + wetnessEnvBoost(surfaceWetness) * 2;
           const skyEnvIntensity =
             (envFloor +
               (envCeiling - envFloor) *
@@ -6272,7 +6296,11 @@ export class CitylitEngine {
           const targetEnvIntensity = skyEnvIntensity + (0.55 - skyEnvIntensity) * this.studioWeight;
           this.scene.environmentIntensity +=
             (targetEnvIntensity - this.scene.environmentIntensity) * envLerp;
-          updateWetSurfaces(this.weather.current.rain);
+          updateWetSurfaces(surfaceWetness);
+          if (this.currentGroup) {
+            const arrivalY = stepDioramaArrival(this.arrivalSpring, simDt, this.motionScale === 0);
+            this.currentGroup.position.y = arrivalY;
+          }
 
           const fog = this.scene.fog;
           const fogColor =
@@ -6333,13 +6361,12 @@ export class CitylitEngine {
           );
 
           if (!this.isSoftwareGl && this.qualityIndex < 2) {
-            const shadowStride = this.mobileProfile.isMobileGpu
-              ? this.isUserOrbiting
-                ? 12
-                : 8
-              : this.isUserOrbiting
-                ? 6
-                : 4;
+            const shadowStride = resolveAdaptiveShadowStride({
+              isMobileGpu: this.mobileProfile.isMobileGpu,
+              isUserOrbiting: this.isUserOrbiting,
+              idleSeconds: Math.max(0, this.elapsed - this.lastInteractAt),
+              hasActiveTransition: this.dissolvePhase > 0,
+            });
             const keyMoved =
               this.keyLight.position.distanceToSquared(this.lastShadowKeyPos) > 0.002;
             const forceShadow = this.dissolvePhase > 0 || keyMoved;

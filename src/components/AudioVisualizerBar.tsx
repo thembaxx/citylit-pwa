@@ -1,7 +1,7 @@
 import { useEffect, useRef } from 'react';
 import { AnimatePresence, m } from 'motion/react';
 import { ambientAudio } from '../audio/ambientAudio';
-import { DURATION, EASE_SMOOTH_OUT } from '../lib/motion';
+import { DURATION, EASE_SMOOTH_OUT, SPRING } from '../lib/motion';
 import { resolveTheme } from '../lib/theme';
 import type { ThemeSetting } from '../types/citylit';
 
@@ -50,6 +50,7 @@ export function AudioVisualizerBar({
 
     const rawBands = new Float32Array(BAND_COUNT);
     const smoothBands = new Float32Array(BAND_COUNT);
+    const bandVelocities = new Float32Array(BAND_COUNT);
 
     let cssW = canvas.clientWidth || 186;
     let cssH = canvas.clientHeight || 11;
@@ -91,13 +92,16 @@ export function AudioVisualizerBar({
 
       ambientAudio.sampleFrequencyBars(rawBands);
 
-      const attack = 1 - Math.exp(-dt * (reducedMotion ? 6 : 22));
-      const decay = 1 - Math.exp(-dt * (reducedMotion ? 4 : 9));
+      const stiffness = reducedMotion ? 90 : 210;
+      const damping = reducedMotion ? 22 : 20;
+      const stepDt = Math.min(0.032, dt);
 
       for (let i = 0; i < BAND_COUNT; i++) {
         const target = rawBands[i];
-        const k = target > smoothBands[i] ? attack : decay;
-        smoothBands[i] += (target - smoothBands[i]) * k;
+        const disp = smoothBands[i] - target;
+        const accel = -stiffness * disp - damping * bandVelocities[i];
+        bandVelocities[i] += accel * stepDt;
+        smoothBands[i] = Math.max(0, Math.min(1, smoothBands[i] + bandVelocities[i] * stepDt));
       }
 
       ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
@@ -155,10 +159,18 @@ export function AudioVisualizerBar({
         <m.div
           key="audio-visualizer"
           aria-hidden="true"
-          initial={reducedMotion ? { opacity: 0 } : { opacity: 0, y: 4 }}
-          animate={{ opacity: 1, y: 0 }}
-          exit={reducedMotion ? { opacity: 0 } : { opacity: 0, y: 4 }}
-          transition={{ duration: reducedMotion ? 0 : DURATION.fast, ease: EASE_SMOOTH_OUT }}
+          initial={reducedMotion ? { opacity: 0 } : { opacity: 0, y: 6, scaleX: 0.85 }}
+          animate={{ opacity: 1, y: 0, scaleX: 1 }}
+          exit={reducedMotion ? { opacity: 0 } : { opacity: 0, y: 6, scaleX: 0.9 }}
+          transition={
+            reducedMotion
+              ? { duration: 0 }
+              : {
+                  y: SPRING.card,
+                  scaleX: SPRING.card,
+                  opacity: { duration: DURATION.fast, ease: EASE_SMOOTH_OUT },
+                }
+          }
           className="fixed left-1/2 -translate-x-1/2 bottom-[calc(3px+env(safe-area-inset-bottom,0px))] z-20 pointer-events-none select-none"
         >
           <canvas ref={canvasRef} className="block w-[164px] sm:w-[208px] h-[11px]" />

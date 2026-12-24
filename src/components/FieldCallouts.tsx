@@ -1,9 +1,51 @@
 import { MapPin, Sparkle, Trash, X } from '@phosphor-icons/react';
 import { AnimatePresence, m } from 'motion/react';
 import type { WildlifeSpot } from '../data/wildlife';
-import { swapTransition, swapVariants, toastVariants } from '../lib/motion';
+import {
+  DURATION,
+  EASE_SMOOTH_OUT,
+  SPRING,
+  springFromResponse,
+  swapTransition,
+  swapVariants,
+} from '../lib/motion';
 import type { LandmarkNote, NoteCategory } from '../types/citylit';
 import { WildlifeSightingToast } from './WildlifeSightingToast';
+
+const CALLOUT_EXIT_SPRING = springFromResponse(0.24, 0.96);
+
+function calloutMotion(reducedMotion: boolean) {
+  if (reducedMotion) {
+    return {
+      initial: { opacity: 0 },
+      animate: { opacity: 1, transition: { duration: 0 } },
+      exit: { opacity: 0, transition: { duration: 0 } },
+    };
+  }
+  return {
+    initial: { opacity: 0, y: 18, scale: 0.93 },
+    animate: {
+      opacity: 1,
+      y: 0,
+      scale: 1,
+      transition: {
+        y: SPRING.card,
+        scale: SPRING.pop,
+        opacity: { duration: DURATION.fast, ease: EASE_SMOOTH_OUT },
+      },
+    },
+    exit: {
+      opacity: 0,
+      y: 10,
+      scale: 0.95,
+      transition: {
+        y: CALLOUT_EXIT_SPRING,
+        scale: CALLOUT_EXIT_SPRING,
+        opacity: { duration: DURATION.quick, ease: EASE_SMOOTH_OUT },
+      },
+    },
+  };
+}
 
 interface FieldCalloutsProps {
   wildlifeCard: { id: number; spot: WildlifeSpot; isNew: boolean } | null;
@@ -38,14 +80,21 @@ function FactCalloutBanner({
     <m.div
       key="fact"
       role="status"
-      variants={toastVariants}
-      initial="initial"
-      animate="animate"
-      exit="exit"
-      transition={reducedMotion ? { duration: 0 } : undefined}
-      className="fixed left-[calc(0.875rem+env(safe-area-inset-left,0px))] bottom-[calc(var(--cl-card-h,218px)+env(safe-area-inset-bottom,0px)+26px)] z-20 w-[min(532px,calc(100vw-28px))] px-4 py-3 bg-[#121319]/95 border border-[#e8b04a]/45 rounded-2xl text-[13.5px] text-[#f3efe6] flex items-start gap-2.5 shadow-xl cursor-pointer"
+      {...calloutMotion(reducedMotion)}
+      className="fixed left-[calc(0.875rem+env(safe-area-inset-left,0px))] bottom-[calc(var(--cl-card-h,218px)+env(safe-area-inset-bottom,0px)+26px)] z-20 w-[min(532px,calc(100vw-28px))] px-4 py-3 bg-[#121319]/95 border border-[#e8b04a]/45 rounded-2xl text-[13.5px] text-[#f3efe6] flex items-start gap-2.5 shadow-xl cursor-pointer will-change-transform"
     >
-      <Sparkle size={16} weight="fill" className="text-[#e8b04a] shrink-0 mt-0.5" />
+      <span className="relative shrink-0 mt-0.5 grid place-items-center">
+        {!reducedMotion && (
+          <m.span
+            aria-hidden="true"
+            initial={{ scale: 0.6, opacity: 0.7 }}
+            animate={{ scale: 2.1, opacity: 0 }}
+            transition={{ duration: 0.75, ease: EASE_SMOOTH_OUT }}
+            className="absolute inset-0 rounded-full bg-[#e8b04a]/45 pointer-events-none"
+          />
+        )}
+        <Sparkle size={16} weight="fill" className="relative text-[#e8b04a]" />
+      </span>
       <AnimatePresence mode="wait" initial={false}>
         <m.span
           key={factText}
@@ -88,19 +137,22 @@ function PinnedNoteCallout({
     <m.div
       key={`user-note-${pinnedNote.id}`}
       role="status"
-      variants={toastVariants}
-      initial="initial"
-      animate="animate"
-      exit="exit"
-      transition={reducedMotion ? { duration: 0 } : undefined}
-      className={`fixed left-[calc(0.875rem+env(safe-area-inset-left,0px))] bottom-[calc(var(--cl-card-h,218px)+env(safe-area-inset-bottom,0px)+26px)] z-20 w-[min(532px,calc(100vw-28px))] px-4 py-3 bg-[#121319]/95 border ${catInfo.border} rounded-2xl text-[13.5px] text-[#f3efe6] flex items-start gap-2.5 shadow-xl`}
+      {...calloutMotion(reducedMotion)}
+      className={`fixed left-[calc(0.875rem+env(safe-area-inset-left,0px))] bottom-[calc(var(--cl-card-h,218px)+env(safe-area-inset-bottom,0px)+26px)] z-20 w-[min(532px,calc(100vw-28px))] px-4 py-3 bg-[#121319]/95 border ${catInfo.border} rounded-2xl text-[13.5px] text-[#f3efe6] flex items-start gap-2.5 shadow-xl will-change-transform`}
     >
-      <MapPin
-        size={17}
-        weight="fill"
-        style={{ color: catInfo.color }}
-        className="shrink-0 mt-0.5"
-      />
+      <span className="relative shrink-0 mt-0.5 grid place-items-center">
+        {!reducedMotion && (
+          <m.span
+            aria-hidden="true"
+            initial={{ scale: 0.6, opacity: 0.7 }}
+            animate={{ scale: 2.2, opacity: 0 }}
+            transition={{ duration: 0.75, ease: EASE_SMOOTH_OUT }}
+            style={{ backgroundColor: catInfo.color }}
+            className="absolute inset-0 rounded-full opacity-40 pointer-events-none"
+          />
+        )}
+        <MapPin size={17} weight="fill" style={{ color: catInfo.color }} className="relative" />
+      </span>
       <div className="flex-1 min-w-0">
         <div
           className="flex items-center gap-2 text-[10.5px] uppercase tracking-[0.12em] mb-0.5"

@@ -3,6 +3,7 @@ import { LANDMARK_DETAILS } from '../../data/landmarkDetails';
 import { haversineKm } from '../../data/routes';
 import { getBestMonths } from '../../data/weatherData';
 import { loadJournalPhoto } from '../../services/journalPhotoService';
+import { formatFieldTripMarkdown } from '../../lib/itineraryExport';
 import type { LandmarkNote, LandmarkVisitDetails } from '../../types/citylit';
 
 export function kmForItinerary(indices: readonly number[]): number {
@@ -109,4 +110,52 @@ export async function exportTripPackJson(
     note: 'This file contains the bundled guide text and your notes for these stops. Opening hours and accessibility details are not supplied by Citylit; verify these with each venue before travelling.',
     stops: packedStops,
   });
+}
+
+export function exportFieldTripCardMarkdown(
+  stops: readonly number[],
+  notesByLandmark: Readonly<Record<number, readonly LandmarkNote[]>>,
+  visitDetails: Readonly<Record<number, LandmarkVisitDetails>>
+): void {
+  const input = stops.map((index, order) => {
+    const lm = LANDMARKS[index];
+    const prev = order > 0 ? LANDMARKS[stops[order - 1]] : null;
+    return {
+      order: order + 1,
+      name: lm.k,
+      location: lm.c,
+      coordinates: lm.coords,
+      biome: lm.biome,
+      bestMonths: getBestMonths(index),
+      distanceFromPrevKm: prev ? haversineKm(prev.coords, lm.coords) : 0,
+      visitDetails: visitDetails[index] ?? null,
+      notes: notesByLandmark[index] ?? [],
+    };
+  });
+  const markdown = formatFieldTripMarkdown(
+    'Citylit Field Trip Card',
+    input,
+    new Date().toISOString()
+  );
+  const blob = new Blob([markdown], { type: 'text/markdown;charset=utf-8' });
+  const url = URL.createObjectURL(blob);
+  const link = document.createElement('a');
+  link.href = url;
+  link.download = 'citylit-field-card.md';
+  link.click();
+  window.setTimeout(() => URL.revokeObjectURL(url), 1000);
+}
+
+export function formatItinerarySummary(
+  stops: readonly number[],
+  visited: ReadonlySet<number>,
+  passportStatuses: Readonly<Record<number, string>>
+): string {
+  const lines = stops.map((stopIdx, i) => {
+    const lm = LANDMARKS[stopIdx];
+    const st = passportStatuses[stopIdx] ?? (visited.has(stopIdx) ? 'visited' : 'none');
+    const tag = st === 'visited' ? ' [Visited]' : st === 'wishlist' ? ' [Wishlist]' : '';
+    return `${String(i + 1).padStart(2, '0')}. ${lm.k} (${lm.c})${tag}`;
+  });
+  return `Citylit South Africa Itinerary (${stops.length} stops · ~${Math.round(kmForItinerary(stops))} km)\n${lines.join('\n')}`;
 }

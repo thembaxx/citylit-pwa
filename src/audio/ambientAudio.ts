@@ -1603,7 +1603,9 @@ class AmbientAudioController {
       0.45
     );
     this.coastalBreezeBand?.fl.frequency.setTargetAtTime(360 + gustSwell * 310, t, 0.5);
-    this.coastalBreezePanner?.pan.setTargetAtTime(breezeDrift, t, 0.65);
+    const headingPan = Math.sin(this.cameraYaw) * 0.42;
+    const coastalPan = Math.max(-0.85, Math.min(0.85, breezeDrift + headingPan));
+    this.coastalBreezePanner?.pan.setTargetAtTime(coastalPan, t, 0.45);
 
     // Subtle natural wildlife canopy chorus & leaf rustle bed.
     const wildlifeBedScale =

@@ -5,6 +5,7 @@ import { ambientAudio } from '../audio/ambientAudio';
 import { PRESS_SCALE } from '../lib/motion';
 import { composeVintagePostcardDataUrl } from '../lib/postcardFrame';
 import type { LandmarkNote, PostcardFramingId } from '../types/citylit';
+import { PostcardPhotoModeRow } from './PostcardPhotoModeRow';
 import { PostcardPreview } from './PostcardPreview';
 import { AdaptiveDialog } from './ui/AdaptiveDialog';
 
@@ -60,6 +61,8 @@ export function PostcardModal({
   onClose,
 }: PostcardModalProps) {
   const [vintageFrame, setVintageFrame] = useState(false);
+  const [ruleOfThirds, setRuleOfThirds] = useState(false);
+  const goldenHourActive = Math.abs(previewHour - 17.3) < 0.6 && framing === 'hero';
   const runExport = async (cb: (exportUrl?: string) => void) => {
     const out = vintageFrame ? await composeVintagePostcardDataUrl(dataUrl, landmarkName) : dataUrl;
     cb(out);
@@ -91,11 +94,21 @@ export function PostcardModal({
         dataUrl={dataUrl}
         landmarkName={landmarkName}
         vintageFrame={vintageFrame}
+        showRuleOfThirds={ruleOfThirds}
         reducedMotion={reducedMotion}
       />
 
       {onRegeneratePostcard && (
         <div className="mt-3 space-y-2">
+          <PostcardPhotoModeRow
+            goldenHourActive={goldenHourActive}
+            ruleOfThirds={ruleOfThirds}
+            onSelectGoldenHour={() => {
+              setRuleOfThirds(true);
+              onRegeneratePostcard({ hour: 17.3, framing: 'hero', apertureScale: 1.35 });
+            }}
+            onToggleThirds={() => setRuleOfThirds((v) => !v)}
+          />
           <div className="flex items-center justify-between gap-2">
             <span className="text-[11px] uppercase tracking-[0.1em] text-[#a9a69e]">Sky Time</span>
             <div className="inline-flex items-center gap-1 p-0.5 rounded-full bg-white/[0.05] border border-white/12">

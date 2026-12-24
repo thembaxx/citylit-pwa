@@ -6,31 +6,21 @@ import { ambientAudio } from '../audio/ambientAudio';
 import { LANDMARKS } from '../data/landmarks';
 import { DURATION, EASE_SMOOTH_OUT, PRESS_SCALE, SPRING } from '../lib/motion';
 import type { ScaleReferenceKind } from '../types/citylit';
-import { PillNavigation, type PillOption } from './ui/PillNavigation';
+import {
+  barWidth,
+  REFERENCE_OPTIONS,
+  SCALE_OPTIONS,
+  SORT_OPTIONS,
+  type RulerRow,
+  type RulerScale,
+  type RulerSort,
+} from '../lib/scaleRulerModel';
+import { PillNavigation } from './ui/PillNavigation';
 import { SettleModal } from './ui/SettleModal';
 import { Sheet } from './ui/Sheet';
 import { UnfoldAccordion } from './ui/UnfoldAccordion';
 import { useIsPhone } from './ui/Menu';
-
-type RulerSort = 'tallest' | 'province' | 'visited';
-type RulerScale = 'log' | 'linear';
-
-const SORT_OPTIONS: PillOption<RulerSort>[] = [
-  { value: 'tallest', label: 'Tallest', ariaLabel: 'Sort by largest dimension' },
-  { value: 'province', label: 'Province', ariaLabel: 'Sort by province' },
-  { value: 'visited', label: 'Visited', ariaLabel: 'Sort by visited status' },
-];
-
-const SCALE_OPTIONS: PillOption<RulerScale>[] = [
-  { value: 'log', label: 'Log', ariaLabel: 'Logarithmic scale' },
-  { value: 'linear', label: 'Linear', ariaLabel: 'Linear scale' },
-];
-
-const REFERENCE_OPTIONS: PillOption<ScaleReferenceKind>[] = [
-  { value: 'person', label: 'Person', ariaLabel: 'Compare with a person' },
-  { value: 'springbok', label: 'Springbok', ariaLabel: 'Compare with a springbok' },
-  { value: 'eiffel', label: 'Eiffel', ariaLabel: 'Compare with the Eiffel Tower' },
-];
+import { LandmarkCompareCard } from './LandmarkCompareCard';
 
 interface ScaleRulerModalProps {
   open: boolean;
@@ -40,29 +30,6 @@ interface ScaleRulerModalProps {
   onChangeReference: (kind: ScaleReferenceKind) => void;
   onClose: () => void;
   onSelectLandmark: (index: number) => void;
-}
-
-interface RulerRow {
-  index: number;
-  name: string;
-  province: string;
-  magnitudeM: number;
-  label: string;
-  visited: boolean;
-  width: number;
-}
-
-function barWidth(magnitudeM: number, min: number, max: number, scale: RulerScale): number {
-  if (scale === 'linear') {
-    // Vredefort exceeds every other entry by 3 orders of magnitude; clip so bars stay readable.
-    const chartMax = Math.min(max, 2000);
-    return Math.max(0.015, Math.min(1, magnitudeM / chartMax));
-  }
-  const lo = Math.log10(Math.max(1, min));
-  const hi = Math.log10(Math.max(10, max));
-  if (hi <= lo) return 1;
-  const value = (Math.log10(Math.max(1, magnitudeM)) - lo) / (hi - lo);
-  return Math.max(0.02, Math.min(1, value));
 }
 
 export function ScaleRulerModal({
@@ -77,6 +44,8 @@ export function ScaleRulerModal({
   const [sort, setSort] = useState<RulerSort>('tallest');
   const [scale, setScale] = useState<RulerScale>('log');
   const [expanded, setExpanded] = useState(false);
+  const [compareA, setCompareA] = useState(0);
+  const [compareB, setCompareB] = useState(Math.min(1, LANDMARKS.length - 1));
   const isPhone = useIsPhone();
 
   const rows = useMemo<RulerRow[]>(() => {
@@ -211,6 +180,14 @@ export function ScaleRulerModal({
             ),
           },
         ]}
+      />
+
+      <LandmarkCompareCard
+        indexA={compareA}
+        indexB={compareB}
+        visited={visited}
+        onChangeA={setCompareA}
+        onChangeB={setCompareB}
       />
 
       <div

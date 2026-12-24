@@ -80,7 +80,7 @@ test('full and compact landmark cards wire GPU-only spring switch stage', () => 
     assert.match(src, /useLandmarkSwitchSpring\(/);
     assert.match(src, /data-landmark-switch-stage=\{index\}/);
     assert.match(src, /transformOrigin:\s*'50% 100%'/);
-    assert.match(src, /className="will-change-transform"/);
+    assert.match(src, /className="[^"]*will-change-transform[^"]*"/);
   }
 
   assert.match(card, /computeSwitchDirection\(/);

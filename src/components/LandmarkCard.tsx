@@ -13,9 +13,8 @@ import {
 } from '../lib/landmarkCardModel';
 import { computeSwitchDirection, type SwitchDirection } from '../lib/landmarkCardMotion';
 import { resolvePlaceEditorial } from '../lib/placeEditorial';
-import { animate, DURATION, EASE_SMOOTH_OUT, project, SPRING } from '../lib/motion';
+import { animate, DURATION, EASE_SMOOTH_OUT, SPRING } from '../lib/motion';
 import { getCoastalTideState } from '../lib/tide';
-import { useDrag } from '../lib/useDrag';
 import type {
   CameraPreset,
   HeritageRoute,
@@ -40,6 +39,8 @@ import {
   LandmarkCardRouteBanner,
   LandmarkCardWeatherInsight,
 } from './LandmarkCardPanels';
+import { LandmarkCardSwipePeek } from './LandmarkCardSwipePeek';
+import { useLandmarkCardDrag } from './useLandmarkCardDrag';
 import { useLandmarkSwitchSpring } from './useLandmarkSwitchSpring';
 import type { MenuItem } from './ui/Menu';
 
@@ -191,13 +192,10 @@ export const LandmarkCard = memo(function LandmarkCard({
   const noteInputRef = useRef<HTMLTextAreaElement>(null);
   const holdTimer = useRef<number | null>(null);
   const dragX = useMotionValue(0);
-  const dragOrigin = useRef(0);
   const [peeked, setPeeked] = useState(false);
   const peekedRef = useRef(false);
   const [cardHeightReady, setCardHeightReady] = useState(false);
   const cardMaxHeight = useMotionValue(0);
-  const cardHeightStart = useRef(0);
-  const dragAxis = useRef<'x' | 'y' | null>(null);
   const naturalHeight = useRef(0);
   const peekHeight = useRef(0);
   const measuredKey = useRef('');
@@ -272,51 +270,17 @@ export const LandmarkCard = memo(function LandmarkCard({
     };
   }, [visible, cardContentKey, cardMaxHeight]);
 
-  const headerDrag = useDrag({
-    onStart: () => {
-      dragX.stop();
-      dragOrigin.current = dragX.get();
-      dragAxis.current = null;
-      cardHeightStart.current = cardMaxHeight.get();
-    },
-    onMove: (delta) => {
-      if (delta.x !== 0) {
-        dragAxis.current = 'x';
-        const nextX = dragOrigin.current + delta.x * 0.7;
-        dragX.set(nextX);
-        onDragParallax?.(nextX);
-        return;
-      }
-      if (delta.y === 0) return;
-      dragAxis.current = 'y';
-      const min = peekHeight.current;
-      const max = naturalHeight.current;
-      if (!min || !max || compact) return;
-      cardMaxHeight.set(Math.max(min, Math.min(max, cardHeightStart.current - delta.y)));
-    },
-    onEnd: (velocity) => {
-      const landing = dragX.get() + project(velocity.x * 0.5);
-      animate(dragX, 0, { ...SPRING.surface, velocity: velocity.x });
-      onDragParallax?.(0);
-      if (dragAxis.current === 'x') {
-        if (landing < -64) onNext();
-        else if (landing > 64) onPrev();
-        return;
-      }
-      if (dragAxis.current !== 'y') return;
-      const min = peekHeight.current;
-      const max = naturalHeight.current;
-      if (!min || !max || compact) {
-        cardMaxHeight.set(max);
-        return;
-      }
-      const current = cardMaxHeight.get();
-      const mid = (min + max) / 2;
-      const target = velocity.y > 0.3 ? min : velocity.y < -0.3 ? max : current > mid ? max : min;
-      peekedRef.current = target === min;
-      setPeeked(peekedRef.current);
-      animate(cardMaxHeight, target, { ...SPRING.surface, velocity: velocity.y });
-    },
+  const { headerDrag, swipePeekDir } = useLandmarkCardDrag({
+    compact,
+    dragX,
+    cardMaxHeight,
+    peekHeight,
+    naturalHeight,
+    peekedRef,
+    setPeeked,
+    onDragParallax,
+    onPrev,
+    onNext,
   });
 
   if (!visible) return null;
@@ -331,6 +295,7 @@ export const LandmarkCard = memo(function LandmarkCard({
       ? `${Math.round(weather.live.humidity)}%`
       : `${typicalHumidity(weather.condition)}%`
     : null;
+  const prevLm = LANDMARKS[(index - 1 + LANDMARKS.length) % LANDMARKS.length];
   const nextLm = LANDMARKS[(index + 1) % LANDMARKS.length];
   const { cardinal, km } = nextBearingSummary(lm.coords, nextLm.coords);
   const progressPct = ((index + 1) / LANDMARKS.length) * 100;
@@ -416,8 +381,14 @@ export const LandmarkCard = memo(function LandmarkCard({
         <m.div
           data-landmark-switch-stage={index}
           style={{ ...switchSpring, transformOrigin: '50% 100%' }}
-          className="will-change-transform"
+          className="relative will-change-transform"
         >
+          <LandmarkCardSwipePeek
+            direction={swipePeekDir}
+            prevName={prevLm.k}
+            nextName={nextLm.k}
+            reducedMotion={reducedMotion}
+          />
           <m.div
             ref={cardShellRef}
             layoutId="landmark-card-shell"

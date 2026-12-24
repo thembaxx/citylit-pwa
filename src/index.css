@@ -605,11 +605,26 @@ body,
     left: auto;
     right: calc(0.75rem + env(safe-area-inset-right, 0px));
     transform: none;
-    max-width: calc(100vw - 24px);
+    max-width: calc(
+      100vw - 24px - env(safe-area-inset-left, 0px) - env(safe-area-inset-right, 0px)
+    );
   }
 
   .weather-panel {
     max-height: calc(100dvh - 86px);
+  }
+}
+
+/* Dynamic Island–friendly landscape clearance on short iPhone viewports. */
+@media (max-height: 520px) and (orientation: landscape) {
+  .topbar {
+    padding-left: max(0.75rem, env(safe-area-inset-left, 0px));
+    padding-right: max(0.75rem, env(safe-area-inset-right, 0px));
+  }
+
+  .weather-island {
+    top: calc(58px + env(safe-area-inset-top, 0px));
+    right: max(0.75rem, env(safe-area-inset-right, 0px));
   }
 }
 

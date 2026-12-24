@@ -5,6 +5,7 @@ interface PostcardPreviewProps {
   dataUrl: string;
   landmarkName: string;
   vintageFrame: boolean;
+  showRuleOfThirds?: boolean;
   reducedMotion: boolean;
 }
 
@@ -12,6 +13,7 @@ export function PostcardPreview({
   dataUrl,
   landmarkName,
   vintageFrame,
+  showRuleOfThirds = false,
   reducedMotion,
 }: PostcardPreviewProps) {
   return (
@@ -26,8 +28,21 @@ export function PostcardPreview({
       }`}
     >
       {dataUrl && (
-        <div className={vintageFrame ? 'relative border border-[#b9aa8b]/60 overflow-hidden' : ''}>
+        <div
+          className={`relative overflow-hidden ${vintageFrame ? 'border border-[#b9aa8b]/60' : ''}`}
+        >
           <img src={dataUrl} alt={`${landmarkName} 3D postcard`} className="w-full h-auto block" />
+          {showRuleOfThirds && (
+            <div
+              aria-hidden="true"
+              data-rule-of-thirds=""
+              className="pointer-events-none absolute inset-0 grid grid-cols-3 grid-rows-3"
+            >
+              {Array.from({ length: 9 }).map((_, idx) => (
+                <div key={idx} className="border border-[#e8b04a]/35" />
+              ))}
+            </div>
+          )}
           {vintageFrame && (
             <div className="pointer-events-none absolute top-2 right-2 px-1.5 py-0.5 rounded-[2px] border border-dashed border-[#5c4830]/60 bg-[#f6f1e5]/85 text-[8.5px] font-mono uppercase tracking-[0.14em] text-[#5c4830]">
               ZA · AIR

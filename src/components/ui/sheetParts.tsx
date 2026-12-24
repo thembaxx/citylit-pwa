@@ -2,10 +2,17 @@ import { X } from '@phosphor-icons/react';
 import { useEffect, useRef, type ReactNode, type RefObject } from 'react';
 import { m, type PanInfo, type useDragControls } from 'motion/react';
 import { ambientAudio } from '../../audio/ambientAudio';
-import { EASE_SMOOTH_OUT, PRESS_SCALE, SPRING, shouldDismiss } from '../../lib/motion';
+import {
+  EASE_SMOOTH_OUT,
+  PRESS_SCALE,
+  SPRING,
+  springFromResponse,
+  shouldDismiss,
+} from '../../lib/motion';
 import { clearSafeArea, setSafeArea } from '../../lib/uiSafeArea';
 
-const SHEET_SPRING = SPRING.surface;
+const SHEET_OPEN_SPRING = SPRING.card;
+const SHEET_CLOSE_SPRING = springFromResponse(0.3, 0.96);
 
 /** Publishes the sheet footprint and runs the open/close audio + focus cycle. */
 export function useSheetLifecycle(
@@ -140,7 +147,11 @@ function sheetMotionProps(
       transition: { duration: 0.2, ease: EASE_SMOOTH_OUT },
     };
   }
-  return { initial: from, animate: to, exit: from, transition: SHEET_SPRING };
+  return {
+    initial: from,
+    animate: { ...to, transition: SHEET_OPEN_SPRING },
+    exit: { ...from, transition: SHEET_CLOSE_SPRING },
+  };
 }
 
 function sheetDragProps(
@@ -155,9 +166,11 @@ function sheetDragProps(
     dragControls: controls,
     dragListener: false,
     dragConstraints: { top: 0, left: 0, right: 0, bottom: 0 },
-    dragElastic: horizontal ? { left: 0, right: 0.55 } : { top: onExpand ? 0.55 : 0, bottom: 0.55 },
+    dragElastic: horizontal
+      ? { left: 0.08, right: 0.6 }
+      : { top: onExpand ? 0.58 : 0.08, bottom: 0.6 },
     dragMomentum: false,
-    dragTransition: { bounceStiffness: 700, bounceDamping: 45 },
+    dragTransition: { bounceStiffness: 620, bounceDamping: 38 },
     onDragEnd: end,
     onPointerDown: horizontal
       ? (e: React.PointerEvent) => {

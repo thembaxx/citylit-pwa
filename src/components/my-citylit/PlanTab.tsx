@@ -27,6 +27,7 @@ export function PlanTab({
   onMoveStop,
   onSetItinerary,
   onDownloadTripPack,
+  onDownloadFieldCard,
   onCopySummary,
   onShareCollection,
 }: {
@@ -43,6 +44,7 @@ export function PlanTab({
   onMoveStop: (from: number, to: number) => void;
   onSetItinerary: (indices: number[]) => void;
   onDownloadTripPack: () => void;
+  onDownloadFieldCard?: () => void;
   onCopySummary?: () => void;
   onShareCollection: (name: string, indices: readonly number[]) => void;
 }) {
@@ -93,6 +95,15 @@ export function PlanTab({
                 className="inline-flex min-h-9 items-center gap-1.5 rounded-full border border-white/15 px-3 text-[11px] text-[#e9e4d9] cursor-pointer"
               >
                 <Copy size={14} /> Copy itinerary
+              </button>
+            )}
+            {onDownloadFieldCard && (
+              <button
+                type="button"
+                onClick={onDownloadFieldCard}
+                className="inline-flex min-h-9 items-center gap-1.5 rounded-full border border-white/15 px-3 text-[11px] text-[#e9e4d9] cursor-pointer"
+              >
+                <DownloadSimple size={14} /> Field card
               </button>
             )}
             <button

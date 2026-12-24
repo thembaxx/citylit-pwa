@@ -10,9 +10,10 @@ import type { LandmarkNote, LandmarkPassportStatus, LandmarkVisitDetails } from 
 import { CollectionsTab } from './my-citylit/CollectionsTab';
 import { JournalPhotoPreview, JournalTab } from './my-citylit/JournalTab';
 import {
+  exportFieldTripCardMarkdown,
   exportJournalJson,
   exportTripPackJson,
-  kmForItinerary,
+  formatItinerarySummary,
 } from './my-citylit/myCitylitExport';
 import { PlanTab } from './my-citylit/PlanTab';
 import { PillNavigation, type PillOption } from './ui/PillNavigation';
@@ -178,15 +179,8 @@ export function MyCitylitSheet({
 
   const copyItinerarySummary = async () => {
     const stops = itinerary.length ? itinerary : [currentIndex];
-    const lines = stops.map((stopIdx, i) => {
-      const lm = LANDMARKS[stopIdx];
-      const st = passportStatuses[stopIdx] ?? (visited.has(stopIdx) ? 'visited' : 'none');
-      const tag = st === 'visited' ? ' [Visited]' : st === 'wishlist' ? ' [Wishlist]' : '';
-      return `${String(i + 1).padStart(2, '0')}. ${lm.k} (${lm.c})${tag}`;
-    });
-    const text = `Citylit South Africa Itinerary (${stops.length} stops · ~${Math.round(kmForItinerary(stops))} km)\n${lines.join('\n')}`;
     try {
-      await navigator.clipboard.writeText(text);
+      await navigator.clipboard.writeText(formatItinerarySummary(stops, visited, passportStatuses));
       onToast('Itinerary summary copied');
     } catch {
       onToast('Could not copy itinerary summary');
@@ -254,6 +248,14 @@ export function MyCitylitSheet({
             onMoveStop={onMoveStop}
             onSetItinerary={onSetItinerary}
             onDownloadTripPack={() => void downloadTripPack()}
+            onDownloadFieldCard={() => {
+              exportFieldTripCardMarkdown(
+                itinerary.length ? itinerary : [currentIndex],
+                notesByLandmark,
+                visitDetails
+              );
+              onToast('Offline field trip card downloaded (.md)');
+            }}
             onCopySummary={() => void copyItinerarySummary()}
             onShareCollection={(name, indices) => void shareCollection(name, indices)}
           />

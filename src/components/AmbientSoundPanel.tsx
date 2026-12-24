@@ -2,7 +2,16 @@ import { CaretDown, SpeakerHigh, SpeakerSlash, X } from '@phosphor-icons/react';
 import { useEffect, useRef, useState } from 'react';
 import { AnimatePresence, m } from 'motion/react';
 import { ambientAudio } from '../audio/ambientAudio';
-import { DURATION, EASE_SMOOTH_OUT, PRESS_SCALE, SPRING, Z } from '../lib/motion';
+import {
+  DURATION,
+  EASE_SMOOTH_OUT,
+  PRESS_SCALE,
+  SPRING,
+  springFromResponse,
+  Z,
+} from '../lib/motion';
+
+const SOUND_CLOSE_SPRING = springFromResponse(0.24, 0.96);
 import { AmbientLoopToggles } from './AmbientLoopToggles';
 import { AnimatedNumber } from './ui/AnimatedNumber';
 
@@ -75,12 +84,37 @@ function AmbientSoundPopover(props: {
       key="ambient-sound-popover"
       role="dialog"
       aria-label="Ambient sound controls"
-      initial={reducedMotion ? { opacity: 0 } : { opacity: 0, y: -6, scale: 0.97 }}
-      animate={{ opacity: 1, y: 0, scale: 1 }}
-      exit={reducedMotion ? { opacity: 0 } : { opacity: 0, y: -4, scale: 0.97 }}
-      transition={{ duration: reducedMotion ? 0 : DURATION.quick, ease: EASE_SMOOTH_OUT }}
-      style={{ zIndex: Z.menu }}
-      className="fixed right-[calc(1rem+env(safe-area-inset-right,0px))] top-[calc(62px+env(safe-area-inset-top,0px))] w-[min(296px,calc(100vw-32px))] rounded-2xl bg-[#121319]/95 border border-white/15 p-3.5 text-[#f3efe6] shadow-[0_18px_48px_rgba(0,0,0,0.6),inset_0_1px_0_rgba(255,255,255,0.06)] pointer-events-auto"
+      initial={reducedMotion ? { opacity: 0 } : { opacity: 0, y: -10, scale: 0.94 }}
+      animate={
+        reducedMotion
+          ? { opacity: 1, transition: { duration: 0 } }
+          : {
+              opacity: 1,
+              y: 0,
+              scale: 1,
+              transition: {
+                y: SPRING.card,
+                scale: SPRING.card,
+                opacity: { duration: DURATION.fast, ease: EASE_SMOOTH_OUT },
+              },
+            }
+      }
+      exit={
+        reducedMotion
+          ? { opacity: 0, transition: { duration: 0 } }
+          : {
+              opacity: 0,
+              y: -8,
+              scale: 0.95,
+              transition: {
+                y: SOUND_CLOSE_SPRING,
+                scale: SOUND_CLOSE_SPRING,
+                opacity: { duration: DURATION.quick, ease: EASE_SMOOTH_OUT },
+              },
+            }
+      }
+      style={{ zIndex: Z.menu, transformOrigin: '92% 0%' }}
+      className="fixed right-[calc(1rem+env(safe-area-inset-right,0px))] top-[calc(62px+env(safe-area-inset-top,0px))] w-[min(296px,calc(100vw-32px))] rounded-2xl bg-[#121319]/95 border border-white/15 p-3.5 text-[#f3efe6] shadow-[0_18px_48px_rgba(0,0,0,0.6),inset_0_1px_0_rgba(255,255,255,0.06)] pointer-events-auto will-change-transform"
     >
       <div className="flex items-start justify-between gap-2 pb-3 border-b border-white/10">
         <div className="min-w-0">
@@ -203,11 +237,14 @@ export function AmbientSoundSplitControl(props: AmbientSoundControlsProps) {
           title="Configure wildlife and coastal wind loops"
           className={`w-6 sm:w-7 h-full pr-0.5 rounded-r-full grid place-items-center cursor-pointer transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#e8b04a] ${styles.caretTone}`}
         >
-          <CaretDown
-            size={12}
-            weight="bold"
-            className={`transition-transform duration-150 ${open ? 'rotate-180' : ''}`}
-          />
+          <m.span
+            aria-hidden="true"
+            animate={{ rotate: open ? 180 : 0 }}
+            transition={reducedMotion ? { duration: 0 } : SPRING.snappy}
+            className="grid place-items-center"
+          >
+            <CaretDown size={12} weight="bold" />
+          </m.span>
         </button>
       </div>
 

@@ -18,6 +18,7 @@ import {
   ForecastHeaderRow,
 } from './HourlyForecastChart';
 import { WeatherIcon } from './WeatherIcon';
+import { ForecastScrubSurface } from './weather/ForecastScrubSurface';
 import { PrecipitationRadarPanel } from './weather/PrecipitationRadarPanel';
 import { SolarPresetRow } from './weather/SolarPresetRow';
 
@@ -158,14 +159,22 @@ export function HourlyForecast({
         )}
       </AnimatePresence>
 
-      <ForecastChart
+      <ForecastScrubSurface
         slots={slots}
-        curve={curve}
-        activeSlotIndex={activeSlotIndex}
+        activeTimeHour={activeTimeHour}
         reducedMotion={reducedMotion}
-        gradientId={gradId}
-        columnWidth={colWidth}
-      />
+        onHoverIndex={setHoveredIndex}
+        onSelectHour={onSelectHour}
+      >
+        <ForecastChart
+          slots={slots}
+          curve={curve}
+          activeSlotIndex={activeSlotIndex}
+          reducedMotion={reducedMotion}
+          gradientId={gradId}
+          columnWidth={colWidth}
+        />
+      </ForecastScrubSurface>
 
       <div
         className="grid gap-0.5 mt-0.5"
