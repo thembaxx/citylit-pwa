@@ -72,6 +72,74 @@ test('format and format:check cover the same tree', () => {
   assert.deepEqual(targets(pkg.scripts.format), targets(pkg.scripts['format:check']));
 });
 
+function parseOverrides(yaml: string): Record<string, string> {
+  const block = yaml.match(/^overrides:\n((?:[ \t]+.*\n?)+)/m);
+  assert.ok(block, 'missing overrides block');
+  const entries: Record<string, string> = {};
+  for (const line of block[1].split('\n')) {
+    const trimmed = line.trim();
+    if (trimmed === '' || trimmed.startsWith('#')) continue;
+    const match = trimmed.match(/^(?:"([^"]+)"|([^:]+?)):\s*(?:"([^"]+)"|(\S+))$/);
+    assert.ok(match, `unparseable override line: ${line}`);
+    entries[match[1] ?? match[2].trim()] = match[3] ?? match[4];
+  }
+  return entries;
+}
+
+function parseImporterSpecifiers(lockfile: string) {
+  const section = lockfile.match(/^importers:\n([\s\S]*?)^packages:/m);
+  assert.ok(section, 'missing importers section');
+  const groups: Record<string, Record<string, string>> = {
+    dependencies: {},
+    devDependencies: {},
+  };
+  let group = '';
+  let name = '';
+  for (const line of section[1].split('\n')) {
+    const groupMatch = line.match(/^    (dependencies|devDependencies):\s*$/);
+    if (groupMatch) {
+      group = groupMatch[1];
+      name = '';
+      continue;
+    }
+    const nameMatch = line.match(/^      ('[^']+'|[^:\s]+):\s*$/);
+    if (nameMatch) {
+      name = nameMatch[1].replace(/^'|'/g, '');
+      continue;
+    }
+    const specMatch = line.match(/^        specifier:\s*(\S+)\s*$/);
+    if (specMatch && group && name) {
+      groups[group][name] = specMatch[1];
+      name = '';
+    }
+  }
+  return groups;
+}
+
+test('pnpm-lock.yaml overrides and specifiers match package.json and pnpm-workspace.yaml', () => {
+  // A stale lockfile from another branch overwrote main's on 22 Dec 2026: it
+  // dropped the react-redux override and the beta.26 specifiers, so
+  // `pnpm install --frozen-lockfile` failed with ERR_PNPM_LOCKFILE_CONFIG_MISMATCH
+  // on Vercel. Keep the three dependency files in step at unit-test speed.
+  const pkg = JSON.parse(read('package.json')) as {
+    dependencies: Record<string, string>;
+    devDependencies: Record<string, string>;
+  };
+  const lockfile = read('pnpm-lock.yaml');
+  assert.deepEqual(
+    parseOverrides(lockfile),
+    parseOverrides(read('pnpm-workspace.yaml')),
+    'pnpm-lock.yaml overrides must equal pnpm-workspace.yaml overrides'
+  );
+  const importer = parseImporterSpecifiers(lockfile);
+  assert.deepEqual(importer.dependencies, pkg.dependencies, 'lockfile dependencies out of date');
+  assert.deepEqual(
+    importer.devDependencies,
+    pkg.devDependencies,
+    'lockfile devDependencies out of date'
+  );
+});
+
 test('three.js version is pinned identically in package.json and pnpm-workspace.yaml', () => {
   const pkg = JSON.parse(read('package.json')) as { dependencies: Record<string, string> };
   const workspace = read('pnpm-workspace.yaml');
