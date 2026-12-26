@@ -50,6 +50,8 @@ export interface CaptureHost {
     atmosphere: boolean;
   };
   buildLandmarkGroup: (index: number) => THREE.Group;
+  isLandmarkBuilderReady?: (index: number) => boolean;
+  ensureLandmarkBuilder?: (index: number) => Promise<void>;
   disposeTransientResources: (root: THREE.Object3D) => void;
   forceLodLevel0: (root: THREE.Object3D) => void;
   syncMiniatureDepth: (camera: THREE.PerspectiveCamera, target: THREE.Vector3) => void;
@@ -199,6 +201,25 @@ export function generateThumbnailsAsync(
       return;
     }
 
+    if (
+      host.isLandmarkBuilderReady &&
+      host.ensureLandmarkBuilder &&
+      !host.isLandmarkBuilderReady(cursor)
+    ) {
+      void host
+        .ensureLandmarkBuilder(cursor)
+        .then(() => {
+          if (!cancelled && !host.getDisposed()) schedule(step);
+        })
+        .catch(() => {
+          if (!cancelled && !host.getDisposed()) {
+            cursor += 1;
+            schedule(step);
+          }
+        });
+      return;
+    }
+
     const savedVis = captureSceneVisibility(host);
     const savedGroup = host.getCurrentGroup();
     if (savedGroup) host.heroRoot.remove(savedGroup);
@@ -219,6 +240,9 @@ export function generateThumbnailsAsync(
     try {
       host.renderer.setRenderTarget(rt);
       for (; cursor < batchEnd; cursor++) {
+        if (host.isLandmarkBuilderReady && !host.isLandmarkBuilderReady(cursor)) {
+          break;
+        }
         const grp = host.buildLandmarkGroup(cursor);
         captureGroup = grp;
         host.forceLodLevel0(grp);

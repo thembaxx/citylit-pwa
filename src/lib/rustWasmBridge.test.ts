@@ -166,6 +166,7 @@ test('linear-memory adapter marshals all kernels and frees every allocation', ()
   const physicsOut = adapter.stepPhysicsBatch(physicsIn, 1);
   assert.ok(physicsOut && physicsOut[0] === 1);
 
+  adapter.dispose();
   assert.equal(liveAllocations.size, 0, 'adapter leaked scratch memory allocations');
 });
 

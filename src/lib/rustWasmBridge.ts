@@ -73,6 +73,7 @@ export interface RustWasmAdapter {
     radius: number,
     exclude?: readonly (readonly number[])[]
   ) => Float32Array;
+  dispose: () => void;
 }
 
 const OUTPUT_BODY_DOUBLES = 10;
@@ -221,10 +222,37 @@ function freeBytes(exports: RustWasmExports, ptr: number, byteLen: number): void
   }
 }
 
+interface ScratchSlot {
+  ptr: number;
+  capBytes: number;
+}
+
+function ensureScratch(exports: RustWasmExports, slot: ScratchSlot, byteLen: number): number {
+  if (byteLen <= slot.capBytes && slot.ptr !== 0) {
+    return slot.ptr;
+  }
+  const nextCap = Math.max(byteLen, slot.capBytes * 2, 256);
+  const nextPtr = allocBytes(exports, nextCap);
+  if (slot.ptr !== 0) {
+    freeBytes(exports, slot.ptr, slot.capBytes);
+  }
+  slot.ptr = nextPtr;
+  slot.capBytes = nextCap;
+  return nextPtr;
+}
+
+function releaseScratch(exports: RustWasmExports, slot: ScratchSlot): void {
+  if (slot.ptr !== 0 && slot.capBytes > 0) {
+    freeBytes(exports, slot.ptr, slot.capBytes);
+    slot.ptr = 0;
+    slot.capBytes = 0;
+  }
+}
+
 /**
  * Wrap raw `citylit-wasm` exports in a safe marshaling adapter that always
  * recreates TypedArray views after allocation/calls (in case linear memory grew)
- * and releases scratch buffers in `finally` blocks.
+ * and reuses per-kernel scratch slabs to eliminate per-tick allocator churn.
  */
 export function createRustWasmAdapter(exports: RustWasmExports): RustWasmAdapter {
   const abiVersion = exports.citylit_wasm_abi_version();
@@ -234,27 +262,27 @@ export function createRustWasmAdapter(exports: RustWasmExports): RustWasmAdapter
     );
   }
 
+  const sepAxSlot: ScratchSlot = { ptr: 0, capBytes: 0 };
+  const sepAzSlot: ScratchSlot = { ptr: 0, capBytes: 0 };
+  const sepScalesSlot: ScratchSlot = { ptr: 0, capBytes: 0 };
+  const fbmOutSlot: ScratchSlot = { ptr: 0, capBytes: 0 };
+  const rngOutSlot: ScratchSlot = { ptr: 0, capBytes: 0 };
+
   return {
     abiVersion,
 
     separateCircleAgentsXZ(ax, az, scales, count, baseRadius) {
       if (count < 2) return;
       const bytes = count * 4;
-      const axPtr = allocBytes(exports, bytes);
-      const azPtr = allocBytes(exports, bytes);
-      const scalesPtr = allocBytes(exports, bytes);
-      try {
-        new Float32Array(exports.memory.buffer, axPtr, count).set(ax.subarray(0, count));
-        new Float32Array(exports.memory.buffer, azPtr, count).set(az.subarray(0, count));
-        new Float32Array(exports.memory.buffer, scalesPtr, count).set(scales.subarray(0, count));
-        exports.separate_circle_agents_xz(axPtr, azPtr, scalesPtr, count, baseRadius);
-        ax.set(new Float32Array(exports.memory.buffer, axPtr, count));
-        az.set(new Float32Array(exports.memory.buffer, azPtr, count));
-      } finally {
-        freeBytes(exports, scalesPtr, bytes);
-        freeBytes(exports, azPtr, bytes);
-        freeBytes(exports, axPtr, bytes);
-      }
+      const axPtr = ensureScratch(exports, sepAxSlot, bytes);
+      const azPtr = ensureScratch(exports, sepAzSlot, bytes);
+      const scalesPtr = ensureScratch(exports, sepScalesSlot, bytes);
+      new Float32Array(exports.memory.buffer, axPtr, count).set(ax.subarray(0, count));
+      new Float32Array(exports.memory.buffer, azPtr, count).set(az.subarray(0, count));
+      new Float32Array(exports.memory.buffer, scalesPtr, count).set(scales.subarray(0, count));
+      exports.separate_circle_agents_xz(axPtr, azPtr, scalesPtr, count, baseRadius);
+      ax.set(new Float32Array(exports.memory.buffer, axPtr, count));
+      az.set(new Float32Array(exports.memory.buffer, azPtr, count));
     },
 
     stepPhysicsBatch(input, bodyCount) {
@@ -278,33 +306,25 @@ export function createRustWasmAdapter(exports: RustWasmExports): RustWasmAdapter
       const total = Math.max(0, width * height);
       if (total === 0) return new Float32Array(0);
       const outBytes = total * 4;
-      const outPtr = allocBytes(exports, outBytes);
-      try {
-        const written = exports.fill_fbm2_grid(
-          outPtr,
-          width,
-          height,
-          originX,
-          originY,
-          stepX,
-          stepY
-        );
-        return new Float32Array(exports.memory.buffer, outPtr, written).slice();
-      } finally {
-        freeBytes(exports, outPtr, outBytes);
-      }
+      const outPtr = ensureScratch(exports, fbmOutSlot, outBytes);
+      const written = exports.fill_fbm2_grid(outPtr, width, height, originX, originY, stepX, stepY);
+      return new Float32Array(exports.memory.buffer, outPtr, written).slice();
     },
 
     mulberry32Fill(seed, count) {
       if (count <= 0) return new Float32Array(0);
       const outBytes = count * 4;
-      const outPtr = allocBytes(exports, outBytes);
-      try {
-        const written = exports.mulberry32_fill(seed >>> 0, outPtr, count);
-        return new Float32Array(exports.memory.buffer, outPtr, written).slice();
-      } finally {
-        freeBytes(exports, outPtr, outBytes);
-      }
+      const outPtr = ensureScratch(exports, rngOutSlot, outBytes);
+      const written = exports.mulberry32_fill(seed >>> 0, outPtr, count);
+      return new Float32Array(exports.memory.buffer, outPtr, written).slice();
+    },
+
+    dispose() {
+      releaseScratch(exports, sepScalesSlot);
+      releaseScratch(exports, sepAzSlot);
+      releaseScratch(exports, sepAxSlot);
+      releaseScratch(exports, fbmOutSlot);
+      releaseScratch(exports, rngOutSlot);
     },
 
     generatePolyDots(poly, step, radius, exclude) {

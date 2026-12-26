@@ -73,7 +73,12 @@ import {
   type UiInsets,
 } from '../lib/viewportFraming';
 import { setAnimalSeasonMonth } from './builders/animalKit';
-import { LANDMARK_BUILDERS } from './builders/landmarksB';
+import {
+  getLoadedLandmarkBuilder,
+  isLandmarkBuilderLoaded,
+  loadLandmarkBuilder,
+  prefetchLandmarkBuilder,
+} from './builders/lazyLandmarkBuilders';
 import { publishCreatureEnvironment } from './creatures/env';
 import {
   glowMaterials,
@@ -707,7 +712,24 @@ export class CitylitEngine {
         const raw = hdrTex.image?.data as unknown as Uint16Array | Float32Array | undefined;
         if (raw) {
           const isFloat32 = raw instanceof Float32Array;
+          // IEEE-754 half-float representation of 3.0 is 0x4200. For non-negative
+          // sky colors where every channel is <= 3.0, luminance is guaranteed <= 3.0,
+          // skipping ~1.5M fromHalfFloat calls on the main thread during startup.
           for (let i = 0; i < raw.length; i += 4) {
+            if (!isFloat32) {
+              const hr = raw[i];
+              const hg = raw[i + 1];
+              const hb = raw[i + 2];
+              if (
+                (hr === 0 || (hr < 0x8000 && hr <= 0x4200)) &&
+                (hg === 0 || (hg < 0x8000 && hg <= 0x4200)) &&
+                (hb === 0 || (hb < 0x8000 && hb <= 0x4200))
+              ) {
+                continue;
+              }
+            } else if (raw[i] <= 3.0 && raw[i + 1] <= 3.0 && raw[i + 2] <= 3.0) {
+              continue;
+            }
             const r = isFloat32 ? raw[i] : THREE.DataUtils.fromHalfFloat(raw[i]);
             const g = isFloat32 ? raw[i + 1] : THREE.DataUtils.fromHalfFloat(raw[i + 1]);
             const b = isFloat32 ? raw[i + 2] : THREE.DataUtils.fromHalfFloat(raw[i + 2]);
@@ -2342,7 +2364,7 @@ export class CitylitEngine {
   }
   private buildLandmarkGroup(index: number): THREE.Group {
     const meta = LANDMARKS[index];
-    const builder = LANDMARK_BUILDERS[meta.k];
+    const builder = getLoadedLandmarkBuilder(meta.k);
     const group = builder ? builder() : new THREE.Group();
     // Contact first, then everything else. A tyre, a foot or a bench leg that
     // floats is dropped onto the surface under it before the audit and the
@@ -2460,6 +2482,27 @@ export class CitylitEngine {
       this.landmarkCache.has(targetIndex) ||
       this.prewarmInFlight.has(targetIndex)
     ) {
+      return;
+    }
+
+    const meta = LANDMARKS[targetIndex];
+    if (!isLandmarkBuilderLoaded(meta.k)) {
+      this.prewarmInFlight.add(targetIndex);
+      void loadLandmarkBuilder(meta.k)
+        .then(() => {
+          this.prewarmInFlight.delete(targetIndex);
+          if (
+            !this.disposed &&
+            !this.globe.isOpen &&
+            !this.places.isOpen &&
+            targetIndex !== this.activeIndex
+          ) {
+            this.prewarmLandmarkIndex(targetIndex);
+          }
+        })
+        .catch(() => {
+          this.prewarmInFlight.delete(targetIndex);
+        });
       return;
     }
 
@@ -2794,6 +2837,17 @@ export class CitylitEngine {
       for (const m of cached.glow) glowMaterials.push(m);
       for (const s of cached.sway) swayItems.push(s);
       for (const w of cached.wet) wetMaterials.push(w);
+    } else if (!isLandmarkBuilderLoaded(LANDMARKS[index].k)) {
+      this.currentGroup = new THREE.Group();
+      const requestedName = LANDMARKS[index].k;
+      void loadLandmarkBuilder(requestedName)
+        .then(() => {
+          if (this.disposed || this.activeIndex !== index) return;
+          this.showLandmarkImmediate(index);
+        })
+        .catch((err) => {
+          console.error('[citylit] lazy builder load failed for', requestedName, err);
+        });
     } else {
       try {
         this.currentGroup = this.buildLandmarkGroup(index);
@@ -3014,6 +3068,7 @@ export class CitylitEngine {
     this.dissolveT = 0;
     this.lastSwitchAt = this.elapsed;
     const lm = LANDMARKS[index];
+    prefetchLandmarkBuilder(lm.k);
     ambientAudio.playSfx('whoosh');
     ambientAudio.vibrateForLandmark(lm.biome, lm.c);
   }
@@ -4843,6 +4898,10 @@ export class CitylitEngine {
         this.atmosphere.setHidden(flags.atmosphere);
       },
       buildLandmarkGroup: (idx) => this.buildLandmarkGroup(idx),
+      isLandmarkBuilderReady: (idx) => isLandmarkBuilderLoaded(LANDMARKS[idx].k),
+      ensureLandmarkBuilder: async (idx) => {
+        await loadLandmarkBuilder(LANDMARKS[idx].k);
+      },
       disposeTransientResources: (root) => this.disposeTransientResources(root),
       forceLodLevel0: (root) => this.forceLodLevel0(root),
       syncMiniatureDepth: (cam, target) => this.syncMiniatureDepth(cam, target),

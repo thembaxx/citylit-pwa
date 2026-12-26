@@ -156,12 +156,13 @@ export default defineConfig({
             return 'three';
           }
           if (
-            path.includes('/react/') ||
-            path.includes('/react-dom/') ||
-            path.includes('/scheduler/')
+            path.includes('/node_modules/react/') ||
+            path.includes('/node_modules/react-dom/') ||
+            path.includes('/node_modules/scheduler/')
           ) {
             return 'react';
           }
+          if (path.includes('/@ui-sdk/')) return 'ui-sdk';
           if (path.includes('/motion/') || path.includes('/phosphor-icons/')) return 'ui';
         },
       },
