@@ -246,6 +246,7 @@ class WebGPUSceneRenderer implements SceneRenderer {
   private compat: WebGPUCompat;
   private readonly module: NonNullable<RendererSelection['webgpuModule']>;
   private readonly tslModule: NonNullable<RendererSelection['tslModule']>;
+  private readonly adapterProfile: RendererSelection['adapterProfile'];
   private postFX: WebGPUPostFX | null = null;
   private lastGpuMs: number | null = null;
   private timestampPending = false;
@@ -256,6 +257,7 @@ class WebGPUSceneRenderer implements SceneRenderer {
     this.domElement = this.raw.domElement;
     this.module = selection.webgpuModule!;
     this.tslModule = selection.tslModule!;
+    this.adapterProfile = selection.adapterProfile;
     const compat = createWebGPUCompat(this.module, this.tslModule);
     this.compat = compat;
     const raw = this.raw;
@@ -377,6 +379,7 @@ class WebGPUSceneRenderer implements SceneRenderer {
       raw: this.raw,
       webgpuModule: this.module,
       tslModule: this.tslModule,
+      adapterProfile: this.adapterProfile,
     };
   }
   compute(computeNode: unknown) {

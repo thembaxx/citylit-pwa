@@ -1,13 +1,32 @@
 import * as THREE from 'three';
 import type { LandmarkBiome, QualityIndex } from '../types/citylit';
 import type { CoastalShorelineSite } from './coastalSurfEffects';
-import type { WebGPUResources } from './renderer/types';
+import type { WebGPUAdapterProfile, WebGPUResources } from './renderer/types';
+
+export type GpuArchitectureFamily =
+  | 'adreno'
+  | 'mali'
+  | 'apple'
+  | 'powervr'
+  | 'amd-rdna'
+  | 'amd-gcn'
+  | 'intel'
+  | 'nvidia'
+  | 'unknown';
+
+export type ComputeParticleWorkload = 'ambient' | 'coastal';
 
 export interface ComputeParticleBudget {
   readonly ambientCapacity: number;
   readonly coastalCapacity: number;
   readonly maxCoastalSites: number;
+  /** Ambient dust/pollen workgroup size (kept as `workgroupSize` for callers). */
   readonly workgroupSize: number;
+  readonly ambientWorkgroupSize: number;
+  readonly coastalWorkgroupSize: number;
+  readonly ambientDispatchGroups: number;
+  readonly coastalDispatchGroups: number;
+  readonly architecture: GpuArchitectureFamily;
 }
 
 export interface ComputeAmbientOptions {
@@ -50,7 +69,7 @@ export interface WebGPUParticleComputeController {
   dispose: () => void;
 }
 
-const WORKGROUP_SIZE = 64;
+const DEFAULT_MAX_WORKGROUP_X = 256;
 const MAX_COASTAL_SITES = 16;
 
 const BIOME_PALETTES: Record<LandmarkBiome, readonly [string, string]> = {
@@ -63,37 +82,217 @@ const BIOME_PALETTES: Record<LandmarkBiome, readonly [string, string]> = {
   urban: ['#89aa6d', '#c796e8'],
 };
 
+function floorPowerOfTwo(value: number): number {
+  let n = Math.max(1, Math.floor(value));
+  n |= n >> 1;
+  n |= n >> 2;
+  n |= n >> 4;
+  n |= n >> 8;
+  n |= n >> 16;
+  return n - (n >> 1);
+}
+
+function ceilPowerOfTwo(value: number): number {
+  let n = Math.max(1, Math.ceil(value));
+  n -= 1;
+  n |= n >> 1;
+  n |= n >> 2;
+  n |= n >> 4;
+  n |= n >> 8;
+  n |= n >> 16;
+  return n + 1;
+}
+
 /**
- * Compute adaptive particle capacities scaled to GPU tier and viewport size.
+ * Map WebGPU adapter metadata into a GPU microarchitecture family whose native
+ * subgroup/wavefront width governs optimal 1D compute workgroup sizing.
+ */
+export function classifyGpuArchitecture(profile?: WebGPUAdapterProfile): GpuArchitectureFamily {
+  if (!profile) return 'unknown';
+  const hay = [profile.vendor, profile.architecture, profile.device, profile.description]
+    .filter((s): s is string => typeof s === 'string' && s.length > 0)
+    .join(' ')
+    .toLowerCase();
+  if (!hay) return 'unknown';
+
+  if (hay.includes('adreno') || hay.includes('qualcomm')) return 'adreno';
+  if (
+    hay.includes('mali') ||
+    hay.includes('immortalis') ||
+    hay.includes('valhall') ||
+    hay.includes('bifrost') ||
+    hay.includes('midgard') ||
+    /\barm\b/.test(hay)
+  ) {
+    return 'mali';
+  }
+  if (hay.includes('apple') || /\bagx\b/.test(hay) || hay.includes('metal-3')) return 'apple';
+  if (
+    hay.includes('powervr') ||
+    hay.includes('imgtec') ||
+    hay.includes('imagination') ||
+    hay.includes('rogue') ||
+    /\b(bxt|bxs|cxt|dxt)\b/.test(hay)
+  ) {
+    return 'powervr';
+  }
+  if (
+    hay.includes('gcn') ||
+    hay.includes('vega') ||
+    hay.includes('polaris') ||
+    hay.includes('ellesmere')
+  ) {
+    return 'amd-gcn';
+  }
+  if (
+    hay.includes('xclipse') ||
+    hay.includes('rdna') ||
+    hay.includes('samsung') ||
+    hay.includes('radeon') ||
+    /\bamd\b/.test(hay)
+  ) {
+    return 'amd-rdna';
+  }
+  if (
+    hay.includes('intel') ||
+    hay.includes('alchemist') ||
+    hay.includes('battlemage') ||
+    hay.includes('uhd') ||
+    hay.includes('iris') ||
+    /\bgen-\d/.test(hay) ||
+    /\bxe\b/.test(hay)
+  ) {
+    return 'intel';
+  }
+  if (
+    hay.includes('nvidia') ||
+    hay.includes('geforce') ||
+    hay.includes('rtx') ||
+    hay.includes('ampere') ||
+    hay.includes('turing') ||
+    hay.includes('hopper') ||
+    hay.includes('blackwell') ||
+    hay.includes('pascal') ||
+    /\bada\b/.test(hay)
+  ) {
+    return 'nvidia';
+  }
+  return 'unknown';
+}
+
+/**
+ * Pick the highest-occupancy power-of-two 1D workgroup size for a particle kernel:
+ * - Adreno (64-wide wavefront): always 64 to avoid 50% wasted lanes.
+ * - Mali Valhall/Immortalis (16-wide warp): 64 ambient (latency hiding), 32 coastal (core spread).
+ * - Apple AGX (32-wide SIMD): 64 ambient (32 on compact <=256), 32 coastal.
+ * - PowerVR (32-wide USC, register-sensitive): 32 coastal & compact/<=512 ambient.
+ * - AMD RDNA / Samsung Xclipse (Wave32/Wave64): 64 prevents half-empty Wave64s.
+ * - AMD GCN (Wave64): 64 always.
+ * - Intel Xe / NVIDIA (16-32 wide): 64 ambient (more SMs/EUs), 32 coastal on compact/<=256.
+ * Always aligns up to `subgroupMinSize` (if reported) and clamps to device limits & capacity.
+ */
+export function selectOptimalWorkgroupSize(
+  family: GpuArchitectureFamily,
+  workload: ComputeParticleWorkload,
+  capacity: number,
+  isCompact: boolean,
+  profile?: WebGPUAdapterProfile
+): number {
+  let target = 64;
+  switch (family) {
+    case 'adreno':
+    case 'amd-gcn':
+    case 'amd-rdna':
+      target = 64;
+      break;
+    case 'mali':
+      target = workload === 'coastal' ? 32 : 64;
+      break;
+    case 'apple':
+      target = workload === 'coastal' ? 32 : isCompact && capacity <= 256 ? 32 : 64;
+      break;
+    case 'powervr':
+      target = workload === 'coastal' || isCompact || capacity <= 512 ? 32 : 64;
+      break;
+    case 'intel':
+    case 'nvidia':
+    case 'unknown':
+    default:
+      target = workload === 'coastal' && (isCompact || capacity <= 256) ? 32 : 64;
+      break;
+  }
+
+  // Respect explicit hardware minimum subgroup width so waves never dispatch half-empty.
+  const minSubgroup = profile?.subgroupMinSize;
+  if (typeof minSubgroup === 'number' && Number.isFinite(minSubgroup) && minSubgroup >= 4) {
+    const alignedMin = ceilPowerOfTwo(Math.min(128, minSubgroup));
+    if (target < alignedMin) target = alignedMin;
+  }
+
+  const limitX =
+    typeof profile?.maxComputeWorkgroupSizeX === 'number' &&
+    Number.isFinite(profile.maxComputeWorkgroupSizeX) &&
+    profile.maxComputeWorkgroupSizeX > 0
+      ? profile.maxComputeWorkgroupSizeX
+      : DEFAULT_MAX_WORKGROUP_X;
+  const limitInv =
+    typeof profile?.maxComputeInvocationsPerWorkgroup === 'number' &&
+    Number.isFinite(profile.maxComputeInvocationsPerWorkgroup) &&
+    profile.maxComputeInvocationsPerWorkgroup > 0
+      ? profile.maxComputeInvocationsPerWorkgroup
+      : DEFAULT_MAX_WORKGROUP_X;
+
+  const hardCap = Math.max(1, Math.min(capacity, limitX, limitInv));
+  return floorPowerOfTwo(Math.min(target, hardCap));
+}
+
+/**
+ * Compute adaptive particle capacities and GPU-architecture-tuned workgroup sizes.
  * Pure helper kept free of WebGPU imports so unit tests run directly in Node.
  */
 export function planComputeParticleBudget(
   qualityIndex: QualityIndex,
   isCompact: boolean,
-  deviceMemoryGb?: number
+  deviceMemoryGb?: number,
+  adapterProfile?: WebGPUAdapterProfile
 ): ComputeParticleBudget {
   const lowMem = deviceMemoryGb !== undefined && deviceMemoryGb > 0 && deviceMemoryGb <= 4;
+  let ambientCapacity = 1024;
+  let coastalCapacity = 512;
   if (qualityIndex >= 2 || (isCompact && lowMem)) {
-    return {
-      ambientCapacity: 256,
-      coastalCapacity: 128,
-      maxCoastalSites: MAX_COASTAL_SITES,
-      workgroupSize: WORKGROUP_SIZE,
-    };
+    ambientCapacity = 256;
+    coastalCapacity = 128;
+  } else if (qualityIndex === 1 || isCompact || lowMem) {
+    ambientCapacity = 512;
+    coastalCapacity = 256;
   }
-  if (qualityIndex === 1 || isCompact || lowMem) {
-    return {
-      ambientCapacity: 512,
-      coastalCapacity: 256,
-      maxCoastalSites: MAX_COASTAL_SITES,
-      workgroupSize: WORKGROUP_SIZE,
-    };
-  }
+
+  const architecture = classifyGpuArchitecture(adapterProfile);
+  const ambientWorkgroupSize = selectOptimalWorkgroupSize(
+    architecture,
+    'ambient',
+    ambientCapacity,
+    isCompact,
+    adapterProfile
+  );
+  const coastalWorkgroupSize = selectOptimalWorkgroupSize(
+    architecture,
+    'coastal',
+    coastalCapacity,
+    isCompact,
+    adapterProfile
+  );
+
   return {
-    ambientCapacity: 1024,
-    coastalCapacity: 512,
+    ambientCapacity,
+    coastalCapacity,
     maxCoastalSites: MAX_COASTAL_SITES,
-    workgroupSize: WORKGROUP_SIZE,
+    workgroupSize: ambientWorkgroupSize,
+    ambientWorkgroupSize,
+    coastalWorkgroupSize,
+    ambientDispatchGroups: Math.ceil(ambientCapacity / ambientWorkgroupSize),
+    coastalDispatchGroups: Math.ceil(coastalCapacity / coastalWorkgroupSize),
+    architecture,
   };
 }
 
@@ -139,9 +338,20 @@ export function createWebGPUParticleCompute(
   isCompact: boolean,
   deviceMemoryGb?: number
 ): WebGPUParticleComputeController {
-  const { raw, webgpuModule, tslModule: tsl } = resources;
-  const budget = planComputeParticleBudget(initialQuality, isCompact, deviceMemoryGb);
-  const { ambientCapacity, coastalCapacity, maxCoastalSites, workgroupSize } = budget;
+  const { raw, webgpuModule, tslModule: tsl, adapterProfile } = resources;
+  const budget = planComputeParticleBudget(
+    initialQuality,
+    isCompact,
+    deviceMemoryGb,
+    adapterProfile
+  );
+  const {
+    ambientCapacity,
+    coastalCapacity,
+    maxCoastalSites,
+    ambientWorkgroupSize,
+    coastalWorkgroupSize,
+  } = budget;
 
   // --- Shared Ambient Dust / Mist / Pollen Compute State ---
   const ambientPosLife = tsl.instancedArray(ambientCapacity, 'vec4');
@@ -196,18 +406,16 @@ export function createWebGPUParticleCompute(
       // Keep fIdx referenced cleanly if future drivers optimise unused expressions.
       ambientPosLife.element(idx).w.assign(tsl.fract(h4.add(fIdx.mul(0.0001))));
     })()
-    .compute(ambientCapacity, [workgroupSize]);
+    .compute(ambientCapacity, [ambientWorkgroupSize]);
 
   const ambientUpdate = tsl
     .Fn(() => {
       const idx = tsl.instanceIndex;
       const posL = ambientPosLife.element(idx);
-      const velS = ambientVelScale.element(idx);
       const colA = ambientColAlpha.element(idx);
 
       const pos = posL.xyz.toVar();
       const phase = posL.w.toFloat().toVar();
-      const scale = velS.w.toFloat();
       const seedMix = tsl.fract(idx.toFloat().mul(0.61803399));
 
       const windAxis = tsl.normalize(uAmbWindDir.add(tsl.vec2(0.0001, 0)));
@@ -284,7 +492,6 @@ export function createWebGPUParticleCompute(
 
       phase.assign(tsl.fract(phase.add(uAmbDt.mul(0.08))));
       posL.assign(tsl.vec4(pos, phase));
-      velS.assign(tsl.vec4(horizStep.x, fallRate.negate(), horizStep.y, scale));
 
       const edgeDist = tsl.max(tsl.abs(pos.x), tsl.abs(pos.z));
       const edgeFade = tsl.float(1).sub(tsl.smoothstep(6.2, 8.3, edgeDist));
@@ -319,7 +526,7 @@ export function createWebGPUParticleCompute(
       const finalCol = tsl.mix(litCol, litCol.mul(tsl.vec3(0.52, 0.62, 0.82)), uAmbNight.mul(0.7));
       colA.assign(tsl.vec4(finalCol, alpha));
     })()
-    .compute(ambientCapacity, [workgroupSize]);
+    .compute(ambientCapacity, [ambientWorkgroupSize]);
 
   const ambientGeo = new THREE.BufferGeometry();
   ambientGeo.setAttribute(
@@ -363,6 +570,8 @@ export function createWebGPUParticleCompute(
   const coastalSiteDir = tsl.instancedArray(initialDirData, 'vec4');
   const coastalPosLife = tsl.instancedArray(coastalCapacity, 'vec4');
   const coastalColAlpha = tsl.instancedArray(coastalCapacity, 'vec4');
+  // Constant per-particle random seeds hoisted into init to cut per-frame hash ALU and register pressure.
+  const coastalSeed = tsl.instancedArray(coastalCapacity, 'vec4');
 
   const uCoastDt = tsl.uniform(0.016);
   const uCoastTide = tsl.uniform(0);
@@ -380,27 +589,33 @@ export function createWebGPUParticleCompute(
     .Fn(() => {
       const idx = tsl.instanceIndex;
       const h1 = tsl.hash(idx.add(17));
+      const hAlong = tsl.hash(idx.add(31)).sub(0.5).mul(0.94);
+      const hOut = tsl.hash(idx.add(73)).sub(0.35).mul(0.24);
+      const hArc = tsl.hash(idx.add(131)).mul(0.42).add(0.22);
+      const hDrift = tsl.hash(idx.add(199)).mul(0.75).add(0.35);
       coastalPosLife.element(idx).assign(tsl.vec4(0, -50, 0, h1));
       coastalColAlpha.element(idx).assign(tsl.vec4(0.9, 0.96, 1.0, 0));
+      coastalSeed.element(idx).assign(tsl.vec4(hAlong, hOut, hArc, hDrift));
     })()
-    .compute(coastalCapacity, [workgroupSize]);
+    .compute(coastalCapacity, [coastalWorkgroupSize]);
 
   const coastalUpdate = tsl
     .Fn(() => {
       const idx = tsl.instanceIndex;
       const posL = coastalPosLife.element(idx);
       const colA = coastalColAlpha.element(idx);
+      const seed = coastalSeed.element(idx);
 
       const safeCount = tsl.max(uCoastSiteCount, tsl.float(1));
       const siteIdx = tsl.mod(idx.toFloat(), safeCount).toUint();
       const originInfo = coastalSiteOrigin.element(siteIdx);
       const dirInfo = coastalSiteDir.element(siteIdx);
 
-      const hAlong = tsl.hash(idx.add(31)).sub(0.5).mul(0.94);
-      const hOut = tsl.hash(idx.add(73)).sub(0.35).mul(0.24);
-      const hArc = tsl.hash(idx.add(131)).mul(0.42).add(0.22);
-      const hDrift = tsl.hash(idx.add(199)).mul(0.75).add(0.35);
-      const hWarm = tsl.hash(idx.add(263));
+      const hAlong = seed.x;
+      const hOut = seed.y;
+      const hArc = seed.z;
+      const hDrift = seed.w;
+      const hWarm = tsl.fract(hAlong.add(hDrift).mul(3.17));
 
       const speed = tsl
         .clamp(uCoastTideNorm, 0, 1)
@@ -456,7 +671,7 @@ export function createWebGPUParticleCompute(
       );
       colA.assign(tsl.vec4(col, alpha));
     })()
-    .compute(coastalCapacity, [workgroupSize]);
+    .compute(coastalCapacity, [coastalWorkgroupSize]);
 
   const coastalGeo = new THREE.BufferGeometry();
   coastalGeo.setAttribute(

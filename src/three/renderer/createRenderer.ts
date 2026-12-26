@@ -1,5 +1,10 @@
 import * as THREE from 'three';
-import type { RendererBackend, RendererPreference, RendererSelection } from './types';
+import type {
+  RendererBackend,
+  RendererPreference,
+  RendererSelection,
+  WebGPUAdapterProfile,
+} from './types';
 
 const PREFERENCE_KEY = 'cl-renderer-pref';
 
@@ -18,6 +23,53 @@ interface GPUCapableNavigator {
     requestAdapter(options?: {
       powerPreference?: 'high-performance' | 'low-power';
     }): Promise<unknown>;
+  };
+}
+
+interface GPUAdapterLike {
+  readonly info?: {
+    readonly vendor?: string;
+    readonly architecture?: string;
+    readonly device?: string;
+    readonly description?: string;
+    readonly subgroupMinSize?: number;
+    readonly subgroupMaxSize?: number;
+  };
+  readonly limits?: {
+    readonly maxComputeWorkgroupSizeX?: number;
+    readonly maxComputeInvocationsPerWorkgroup?: number;
+  };
+}
+
+function readAdapterProfile(rawAdapter: unknown): WebGPUAdapterProfile | undefined {
+  if (!rawAdapter || typeof rawAdapter !== 'object') return undefined;
+  const adapter = rawAdapter as GPUAdapterLike;
+  const info = adapter.info;
+  const limits = adapter.limits;
+  if (!info && !limits) return undefined;
+  return {
+    vendor: typeof info?.vendor === 'string' ? info.vendor : undefined,
+    architecture: typeof info?.architecture === 'string' ? info.architecture : undefined,
+    device: typeof info?.device === 'string' ? info.device : undefined,
+    description: typeof info?.description === 'string' ? info.description : undefined,
+    subgroupMinSize:
+      typeof info?.subgroupMinSize === 'number' && Number.isFinite(info.subgroupMinSize)
+        ? info.subgroupMinSize
+        : undefined,
+    subgroupMaxSize:
+      typeof info?.subgroupMaxSize === 'number' && Number.isFinite(info.subgroupMaxSize)
+        ? info.subgroupMaxSize
+        : undefined,
+    maxComputeWorkgroupSizeX:
+      typeof limits?.maxComputeWorkgroupSizeX === 'number' &&
+      Number.isFinite(limits.maxComputeWorkgroupSizeX)
+        ? limits.maxComputeWorkgroupSizeX
+        : undefined,
+    maxComputeInvocationsPerWorkgroup:
+      typeof limits?.maxComputeInvocationsPerWorkgroup === 'number' &&
+      Number.isFinite(limits.maxComputeInvocationsPerWorkgroup)
+        ? limits.maxComputeInvocationsPerWorkgroup
+        : undefined,
   };
 }
 
@@ -142,10 +194,12 @@ export async function selectRenderer(softwareGl: boolean): Promise<RendererSelec
       return createWebGLRendererSelection(softwareGl, decision.reason);
     }
 
+    const adapterProfile = readAdapterProfile(adapter);
     return {
       backend: 'webgpu',
       renderer: candidate,
       reason: decision.reason,
+      adapterProfile,
       webgpuModule: webgpu,
       tslModule: tsl,
       bloomModule,

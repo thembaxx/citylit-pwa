@@ -7,11 +7,24 @@ export type RendererPreference = 'auto' | 'webgpu' | 'webgl';
 
 export type AnyRenderer = THREE.WebGLRenderer | WebGPURenderer;
 
+export interface WebGPUAdapterProfile {
+  readonly vendor?: string;
+  readonly architecture?: string;
+  readonly device?: string;
+  readonly description?: string;
+  readonly subgroupMinSize?: number;
+  readonly subgroupMaxSize?: number;
+  readonly maxComputeWorkgroupSizeX?: number;
+  readonly maxComputeInvocationsPerWorkgroup?: number;
+}
+
 export interface RendererSelection {
   backend: RendererBackend;
   renderer: AnyRenderer;
   /** Human-readable explanation, logged once for diagnostics. */
   reason: string;
+  /** Adapter architecture & compute limits captured during WebGPU probe. */
+  adapterProfile?: WebGPUAdapterProfile;
   /** Set when the WebGPU modules were loaded, so the engine can build node PMREM/FX. */
   webgpuModule?: typeof import('three/webgpu');
   tslModule?: typeof import('three/tsl');
@@ -24,6 +37,7 @@ export interface WebGPUResources {
   readonly raw: WebGPURenderer;
   readonly webgpuModule: typeof import('three/webgpu');
   readonly tslModule: typeof import('three/tsl');
+  readonly adapterProfile?: WebGPUAdapterProfile;
 }
 
 export interface PMREMResult {

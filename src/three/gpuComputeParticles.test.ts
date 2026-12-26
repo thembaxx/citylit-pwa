@@ -1,21 +1,36 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import type { CoastalShorelineSite } from './coastalSurfEffects.ts';
-import { packCoastalSiteBuffers, planComputeParticleBudget } from './gpuComputeParticles.ts';
+import {
+  classifyGpuArchitecture,
+  packCoastalSiteBuffers,
+  planComputeParticleBudget,
+  selectOptimalWorkgroupSize,
+} from './gpuComputeParticles.ts';
 
-test('planComputeParticleBudget scales workgroups cleanly across device tiers', () => {
+test('planComputeParticleBudget scales capacities and dispatch groups across device tiers', () => {
   const highDesktop = planComputeParticleBudget(0, false, 8);
   assert.equal(highDesktop.ambientCapacity, 1024);
   assert.equal(highDesktop.coastalCapacity, 512);
+  assert.equal(highDesktop.ambientWorkgroupSize, 64);
+  assert.equal(highDesktop.coastalWorkgroupSize, 64);
   assert.equal(highDesktop.workgroupSize, 64);
+  assert.equal(highDesktop.ambientDispatchGroups, 16);
+  assert.equal(highDesktop.coastalDispatchGroups, 8);
+  assert.equal(highDesktop.architecture, 'unknown');
 
   const mediumDesktop = planComputeParticleBudget(1, false, 8);
   assert.equal(mediumDesktop.ambientCapacity, 512);
   assert.equal(mediumDesktop.coastalCapacity, 256);
+  assert.equal(mediumDesktop.ambientWorkgroupSize, 64);
+  assert.equal(mediumDesktop.coastalWorkgroupSize, 32);
+  assert.equal(mediumDesktop.coastalDispatchGroups, 8);
 
   const compactNormal = planComputeParticleBudget(0, true, 8);
   assert.equal(compactNormal.ambientCapacity, 512);
   assert.equal(compactNormal.coastalCapacity, 256);
+  assert.equal(compactNormal.ambientWorkgroupSize, 64);
+  assert.equal(compactNormal.coastalWorkgroupSize, 32);
 
   const lowMemDesktop = planComputeParticleBudget(0, false, 4);
   assert.equal(lowMemDesktop.ambientCapacity, 512);
@@ -24,10 +39,102 @@ test('planComputeParticleBudget scales workgroups cleanly across device tiers', 
   const compactLowMem = planComputeParticleBudget(0, true, 4);
   assert.equal(compactLowMem.ambientCapacity, 256);
   assert.equal(compactLowMem.coastalCapacity, 128);
+  assert.equal(compactLowMem.coastalWorkgroupSize, 32);
+  assert.equal(compactLowMem.coastalDispatchGroups, 4);
 
   const lowTier = planComputeParticleBudget(2, false, 16);
   assert.equal(lowTier.ambientCapacity, 256);
   assert.equal(lowTier.coastalCapacity, 128);
+});
+
+test('classifyGpuArchitecture identifies diverse mobile and desktop GPU families', () => {
+  assert.equal(
+    classifyGpuArchitecture({ vendor: 'qualcomm', architecture: 'adreno-7xx' }),
+    'adreno'
+  );
+  assert.equal(classifyGpuArchitecture({ vendor: 'arm', architecture: 'valhall' }), 'mali');
+  assert.equal(classifyGpuArchitecture({ description: 'Immortalis-G720 MC12' }), 'mali');
+  assert.equal(classifyGpuArchitecture({ vendor: 'apple', architecture: 'metal-3' }), 'apple');
+  assert.equal(
+    classifyGpuArchitecture({ vendor: 'imagination', description: 'PowerVR BXM-8-256' }),
+    'powervr'
+  );
+  assert.equal(
+    classifyGpuArchitecture({ vendor: 'samsung', description: 'Xclipse 940' }),
+    'amd-rdna'
+  );
+  assert.equal(classifyGpuArchitecture({ vendor: 'amd', architecture: 'gcn-5' }), 'amd-gcn');
+  assert.equal(classifyGpuArchitecture({ vendor: 'intel', architecture: 'xe-lpg' }), 'intel');
+  assert.equal(classifyGpuArchitecture({ vendor: 'nvidia', architecture: 'ampere' }), 'nvidia');
+  assert.equal(classifyGpuArchitecture({}), 'unknown');
+  assert.equal(classifyGpuArchitecture(undefined), 'unknown');
+});
+
+test('workgroup sizing tunes occupancy per mobile GPU family with zero wasted tail threads', () => {
+  // Adreno (64-wide wavefront): never drops below 64 even on compact coastal dispatches.
+  const adreno = planComputeParticleBudget(0, true, 4, {
+    vendor: 'qualcomm',
+    architecture: 'adreno-7xx',
+  });
+  assert.equal(adreno.architecture, 'adreno');
+  assert.equal(adreno.ambientWorkgroupSize, 64);
+  assert.equal(adreno.coastalWorkgroupSize, 64);
+  assert.equal(adreno.ambientCapacity % adreno.ambientWorkgroupSize, 0);
+  assert.equal(adreno.coastalCapacity % adreno.coastalWorkgroupSize, 0);
+
+  // Mali Valhall (16-wide warp): 64 ambient hides latency, 32 coastal spreads across cores.
+  const mali = planComputeParticleBudget(0, true, 8, {
+    vendor: 'arm',
+    architecture: 'valhall',
+    subgroupMinSize: 16,
+    subgroupMaxSize: 16,
+  });
+  assert.equal(mali.architecture, 'mali');
+  assert.equal(mali.ambientWorkgroupSize, 64);
+  assert.equal(mali.coastalWorkgroupSize, 32);
+
+  // Apple AGX mobile compact low-tier uses 32 for both workloads to saturate shader cores.
+  const appleLow = planComputeParticleBudget(2, true, 4, {
+    vendor: 'apple',
+    architecture: 'metal-3',
+  });
+  assert.equal(appleLow.ambientWorkgroupSize, 32);
+  assert.equal(appleLow.coastalWorkgroupSize, 32);
+
+  // PowerVR keeps register pressure low on compact/midrange devices.
+  const powervr = planComputeParticleBudget(0, false, 4, {
+    vendor: 'imagination',
+    description: 'PowerVR Rogue GE8320',
+  });
+  assert.equal(powervr.ambientWorkgroupSize, 32);
+  assert.equal(powervr.coastalWorkgroupSize, 32);
+
+  // Samsung Xclipse (RDNA-derived) keeps 64 to avoid half-empty Wave64 wavefronts.
+  const xclipse = planComputeParticleBudget(1, true, 8, {
+    vendor: 'samsung',
+    description: 'Xclipse 940',
+  });
+  assert.equal(xclipse.ambientWorkgroupSize, 64);
+  assert.equal(xclipse.coastalWorkgroupSize, 64);
+
+  // Respects explicit subgroupMinSize upscaling and device maxComputeWorkgroupSizeX clamping.
+  assert.equal(
+    selectOptimalWorkgroupSize('mali', 'coastal', 128, true, { subgroupMinSize: 64 }),
+    64
+  );
+  assert.equal(
+    selectOptimalWorkgroupSize('adreno', 'ambient', 256, true, {
+      maxComputeWorkgroupSizeX: 48,
+    }),
+    32
+  );
+  assert.equal(
+    selectOptimalWorkgroupSize('unknown', 'coastal', 128, false, {
+      maxComputeInvocationsPerWorkgroup: 16,
+    }),
+    16
+  );
+  assert.equal(selectOptimalWorkgroupSize('adreno', 'coastal', 24, true), 16);
 });
 
 test('packCoastalSiteBuffers packs shoreline records into vec4 storage slabs and clamps count', () => {
