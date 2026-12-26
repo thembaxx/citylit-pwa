@@ -87,15 +87,28 @@ function parseOverrides(yaml: string): Record<string, string> {
 }
 
 function parseImporterSpecifiers(lockfile: string) {
-  const section = lockfile.match(/^importers:\n([\s\S]*?)^packages:/m);
-  assert.ok(section, 'missing importers section');
   const groups: Record<string, Record<string, string>> = {
     dependencies: {},
     devDependencies: {},
   };
+  // pnpm 12 writes a pinned-packageManager lockfile as two YAML documents:
+  // the first `importers:` block holds only config/packageManager deps and
+  // the real specifiers sit in the second document. Merge every block.
+  let inImporters = false;
   let group = '';
   let name = '';
-  for (const line of section[1].split('\n')) {
+  for (const line of lockfile.split('\n')) {
+    if (/^importers:\s*$/.test(line)) {
+      inImporters = true;
+      group = '';
+      name = '';
+      continue;
+    }
+    if (inImporters && (/^[A-Za-z]/.test(line) || line === '---')) {
+      inImporters = false;
+      continue;
+    }
+    if (!inImporters) continue;
     const groupMatch = line.match(/^    (dependencies|devDependencies):\s*$/);
     if (groupMatch) {
       group = groupMatch[1];
@@ -113,6 +126,10 @@ function parseImporterSpecifiers(lockfile: string) {
       name = '';
     }
   }
+  assert.ok(
+    Object.keys(groups.dependencies).length > 0,
+    'no importer dependencies parsed from lockfile'
+  );
   return groups;
 }
 
