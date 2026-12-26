@@ -1,4 +1,6 @@
 import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import path from 'node:path';
 import test from 'node:test';
 import {
   RUST_WASM_ABI_VERSION,
@@ -9,6 +11,7 @@ import {
   generatePolyDotsFast,
   generatePolyDotsJs,
   getRustWasmBackend,
+  instantiateRustWasmBytes,
   mulberry32FillFast,
   mulberry32FillJs,
   resetRustWasmForTests,
@@ -16,7 +19,12 @@ import {
   type RustWasmExports,
 } from './rustWasmBridge.ts';
 import { mulberry32, latLonToVec3 } from './globeMath.ts';
-import { separateCircleAgentsXZ } from './dioramaPhysics.ts';
+import {
+  createPhysicsScratch,
+  separateCircleAgentsXZ,
+  stepPhysicsConstraints,
+  type RigidBodyState,
+} from './dioramaPhysics.ts';
 
 function createMockExports(): { exports: RustWasmExports; liveAllocations: Map<number, number> } {
   const memory = new WebAssembly.Memory({ initial: 4 });
@@ -168,4 +176,184 @@ test('adapter rejects mismatched ABI versions', () => {
     citylit_wasm_abi_version: () => RUST_WASM_ABI_VERSION + 1,
   };
   assert.throws(() => createRustWasmAdapter(badExports), /ABI mismatch/);
+});
+
+test('compiled citylit_wasm.wasm matches JS outputs across all kernels', async (t) => {
+  const wasmPath = path.resolve(import.meta.dirname, '../../public/wasm/citylit_wasm.wasm');
+  if (!fs.existsSync(wasmPath)) {
+    t.skip('public/wasm/citylit_wasm.wasm not present');
+    return;
+  }
+
+  resetRustWasmForTests();
+  try {
+    const adapter = await instantiateRustWasmBytes(fs.readFileSync(wasmPath));
+    assert.equal(adapter.abiVersion, RUST_WASM_ABI_VERSION);
+
+    // 1. fbm2 grid parity
+    const fbmJs = fillFbm2GridJs(32, 32, -3, -3, 0.25, 0.25);
+    const fbmWasm = adapter.fillFbm2Grid(32, 32, -3, -3, 0.25, 0.25);
+    assert.equal(fbmWasm.length, fbmJs.length);
+    for (let i = 0; i < fbmJs.length; i++) {
+      assert.ok(Math.abs(fbmJs[i] - fbmWasm[i]) < 1e-6, `fbm2 mismatch at ${i}`);
+    }
+
+    // 2. mulberry32 parity
+    const rngJs = mulberry32FillJs(0x5a17c1, 1024);
+    const rngWasm = adapter.mulberry32Fill(0x5a17c1, 1024);
+    assert.equal(rngWasm.length, rngJs.length);
+    for (let i = 0; i < rngJs.length; i++) {
+      assert.equal(rngWasm[i], rngJs[i], `mulberry32 mismatch at ${i}`);
+    }
+
+    // 3. globe dot-cloud parity (with exclusion hole)
+    const saPoly = [
+      16.45, -28.6, 20, -24.8, 22.8, -25.4, 25.4, -25.7, 29.5, -22.1, 31.8, -24, 32.9, -26.8, 31.2,
+      -29.8, 27.9, -33, 23, -34.2, 18.4, -34.3, 17.8, -32,
+    ];
+    const lesotho = [27, -30.6, 29.4, -30.6, 29.4, -28.6, 27, -28.6];
+    const dotsJs = generatePolyDotsJs(saPoly, 0.35, 5.015, [lesotho]);
+    const dotsWasm = adapter.generatePolyDots(saPoly, 0.35, 5.015, [lesotho]);
+    assert.equal(dotsWasm.length, dotsJs.length);
+    for (let i = 0; i < dotsJs.length; i++) {
+      assert.ok(Math.abs(dotsJs[i] - dotsWasm[i]) < 1e-5, `globeDots mismatch at ${i}`);
+    }
+
+    // 4. separateCircleAgentsXZ parity
+    const axJs = new Float32Array([0, 0.1, 0.25, 0.26, -0.1]);
+    const azJs = new Float32Array([0, 0.05, 0.1, 0.12, -0.05]);
+    const axWasm = axJs.slice();
+    const azWasm = azJs.slice();
+    const scales = new Float32Array([1, 1.2, 0.9, 1.1, 1]);
+    separateCircleAgentsXZ(axJs, azJs, scales, 5, 0.24);
+    adapter.separateCircleAgentsXZ(axWasm, azWasm, scales, 5, 0.24);
+    for (let i = 0; i < 5; i++) {
+      assert.ok(Math.abs(axJs[i] - axWasm[i]) < 1e-5, `ax mismatch at ${i}`);
+      assert.ok(Math.abs(azJs[i] - azWasm[i]) < 1e-5, `az mismatch at ${i}`);
+    }
+
+    // 5. stepPhysicsBatch parity
+    const dt = 1 / 60;
+    const bodies: RigidBodyState[] = [
+      {
+        id: 1,
+        label: 'a',
+        category: 'vehicle',
+        x: 0,
+        y: 0,
+        z: 0,
+        prevX: 0,
+        prevY: 0,
+        prevZ: 0,
+        vx: 0,
+        vy: 0,
+        vz: 0,
+        halfX: 0.5,
+        halfY: 0.5,
+        halfZ: 0.5,
+        footOffsetY: 0,
+        inverseMass: 1,
+        restitution: 0.2,
+        grounded: false,
+        maxHoverGap: 0.1,
+        maxStepUp: 0.1,
+        maxSnapDown: 0.1,
+        kinematic: false,
+        collideStatic: true,
+        clampToPlinth: true,
+      },
+      {
+        id: 2,
+        label: 'b',
+        category: 'vehicle',
+        x: 0.4,
+        y: 0,
+        z: 0,
+        prevX: 0.4,
+        prevY: 0,
+        prevZ: 0,
+        vx: 0,
+        vy: 0,
+        vz: 0,
+        halfX: 0.5,
+        halfY: 0.5,
+        halfZ: 0.5,
+        footOffsetY: 0,
+        inverseMass: 1,
+        restitution: 0.2,
+        grounded: false,
+        maxHoverGap: 0.1,
+        maxStepUp: 0.1,
+        maxSnapDown: 0.1,
+        kinematic: false,
+        collideStatic: true,
+        clampToPlinth: true,
+      },
+    ];
+    const physicsInput = new Float64Array([
+      dt,
+      -5,
+      5,
+      -5,
+      5,
+      0,
+      2,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0.5,
+      0.5,
+      0.5,
+      0,
+      1,
+      0.2,
+      0.1,
+      0.1,
+      0.1,
+      0,
+      6,
+      0.4,
+      0,
+      0,
+      0.4,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0.5,
+      0.5,
+      0.5,
+      0,
+      1,
+      0.2,
+      0.1,
+      0.1,
+      0.1,
+      0,
+      6,
+    ]);
+    const jsCorrections = stepPhysicsConstraints(
+      bodies,
+      [],
+      () => 0,
+      { minX: -5, maxX: 5, minZ: -5, maxZ: 5, floorY: 0 },
+      dt,
+      createPhysicsScratch()
+    );
+    const wasmOut = adapter.stepPhysicsBatch(physicsInput, 2);
+    assert.ok(wasmOut !== null);
+    assert.equal(wasmOut[0], jsCorrections);
+    assert.ok(Math.abs(wasmOut[1] - bodies[0].x) < 1e-9);
+    assert.ok(Math.abs(wasmOut[11] - bodies[1].x) < 1e-9);
+  } finally {
+    resetRustWasmForTests();
+  }
 });

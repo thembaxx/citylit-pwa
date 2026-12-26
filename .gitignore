@@ -2,6 +2,7 @@ node_modules
 dist
 dev-dist
 dist-native/
+crates/citylit-wasm/target/
 tools/scriptc/coverage-report.json
 tools/scriptc/wasm/physics.wasm
 tools/scriptc/wasm/physics.lib.ll

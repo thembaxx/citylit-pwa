@@ -14,11 +14,11 @@ import {
   GLOBE_RADIUS,
   latLonToVec3,
   mulberry32,
-  pointInPoly,
   provinceVisitRatio,
   slerpDirectionInto,
   smootherstep,
 } from '../lib/globeMath';
+import { generatePolyDotsFast } from '../lib/rustWasmBridge';
 import type { RadarEchoCell } from '../lib/precipitationRadar';
 import { sampleRouteFlythrough } from '../lib/routeFlythrough';
 import { getSoftTexture } from './shaders';
@@ -337,30 +337,8 @@ export function createGlobeScene(
   };
   const dotSources: { params: DotParams; points: THREE.Points }[] = [];
 
-  const buildDotPositions = (params: DotParams, scale: number): number[] => {
-    const { poly, step, radius, exclude } = params;
-    let x0 = 999;
-    let x1 = -999;
-    let y0 = 999;
-    let y1 = -999;
-    for (let i = 0; i < poly.length; i += 2) {
-      x0 = Math.min(x0, poly[i]);
-      x1 = Math.max(x1, poly[i]);
-      y0 = Math.min(y0, poly[i + 1]);
-      y1 = Math.max(y1, poly[i + 1]);
-    }
-    const pts: number[] = [];
-    const s = step * scale;
-    for (let y = y0; y <= y1; y += s) {
-      for (let x = x0; x <= x1; x += s) {
-        if (pointInPoly(x, y, poly) && (!exclude || !exclude.some((ex) => pointInPoly(x, y, ex)))) {
-          const p = latLonToVec3(y, x, radius);
-          pts.push(p.x, p.y, p.z);
-        }
-      }
-    }
-    return pts;
-  };
+  const buildDotPositions = (params: DotParams, scale: number): Float32Array =>
+    generatePolyDotsFast(params.poly, params.step * scale, params.radius, params.exclude);
 
   const addPolyDots = (
     poly: readonly number[],
@@ -386,7 +364,7 @@ export function createGlobeScene(
     const points = new THREE.Points(
       new THREE.BufferGeometry().setAttribute(
         'position',
-        new THREE.Float32BufferAttribute(buildDotPositions(params, stepScale), 3)
+        new THREE.BufferAttribute(buildDotPositions(params, stepScale), 3)
       ),
       mat
     );
@@ -1383,7 +1361,7 @@ export function createGlobeScene(
       points.geometry.dispose();
       points.geometry = new THREE.BufferGeometry().setAttribute(
         'position',
-        new THREE.Float32BufferAttribute(buildDotPositions(params, stepScale), 3)
+        new THREE.BufferAttribute(buildDotPositions(params, stepScale), 3)
       );
     });
     starField.geometry.dispose();

@@ -7,7 +7,7 @@
  * and rewrites the instance matrices for that tick.
  */
 import * as THREE from 'three';
-import { separateCircleAgentsXZ } from '../../lib/dioramaPhysics';
+import { separateCircleAgentsXZFast } from '../../lib/rustWasmBridge';
 import { createRng, easeOutBack, scatterRing, type SeededRng } from './seeded';
 import { getSpeciesBuild, type SpeciesBuild, type SpeciesLod } from './species';
 import {
@@ -528,7 +528,7 @@ export class CreatureField {
       }
     }
     if (this.zone === 'ground' && this.count > 1) {
-      separateCircleAgentsXZ(this.ax, this.az, this.scale, this.count, 0.24);
+      separateCircleAgentsXZFast(this.ax, this.az, this.scale, this.count, 0.24);
       for (let i = 0; i < this.count; i++) {
         const y = this.groundHeightAt(this.ax[i], this.az[i]);
         this.groundSampleY[i] = y;

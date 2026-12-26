@@ -3,6 +3,7 @@ import { createRoot } from 'react-dom/client';
 import { LazyMotion } from 'motion/react';
 import { App } from './App';
 import { retryImport } from './lib/retryImport';
+import { loadRustWasm } from './lib/rustWasmBridge';
 import './index.css';
 
 const root = document.getElementById('root')!;
@@ -15,6 +16,8 @@ if (import.meta.env.DEV && lab === 'creatures') {
     module.mountCreaturesLab(root)
   );
 } else {
+  // Warm the optional Rust/Wasm kernels in parallel with UI/engine chunks.
+  void loadRustWasm();
   createRoot(root).render(
     <StrictMode>
       <LazyMotion
