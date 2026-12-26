@@ -39,6 +39,8 @@ export const WU = {
    */
   pollution: { value: 0 },
   dy: { value: 100 },
+  /** Site-tinted glowing edge color for model-switch dissolve sweeps. */
+  dissolveColor: { value: new THREE.Color('#ffd98a') },
   /** Shared semidiurnal coastal tide offset driven by CitylitEngine. */
   coastalTide: { value: 0 },
   /** Normalized coastal tide level [0..1] from low tide trough (0) to spring high tide (1). */
@@ -83,6 +85,7 @@ export function applyDissolveToShader(
     shader.fragmentShader.includes('#include <normal_fragment_begin>');
 
   shader.uniforms.uDY = WU.dy;
+  shader.uniforms.uDissolveCol = WU.dissolveColor;
   shader.uniforms.uGouacheHor = WU.sunHor;
   shader.uniforms.uGouacheSun = WU.sun;
   // Atmospheric in-scattering inputs: weather fog + rain thicken the air, the
@@ -105,7 +108,7 @@ vWD=(modelMatrix*vec4(transformed,1.)).xyz;
     .replace(
       '#include <common>',
       `#include <common>
-varying vec3 vWD;uniform float uDY,uGouacheHor,uGouacheSun,uFogD,uRainF;uniform vec3 uSkyF;
+varying vec3 vWD;uniform float uDY,uGouacheHor,uGouacheSun,uFogD,uRainF;uniform vec3 uSkyF,uDissolveCol;
 float dtHash(vec3 p){return fract(sin(dot(p,vec3(12.9898,78.233,37.719)))*43758.5453);}`
     )
     .replace(
@@ -117,8 +120,15 @@ float grain=dtHash(dCell);
 diffuseColor.rgb*=0.955+0.09*grain;
 float ao=smoothstep(-0.15,1.1,vWD.y);
 diffuseColor.rgb*=0.9+0.1*ao;
+if(uDY<90.&&dot(vWD.xz,vWD.xz)<110.&&vWD.y<14.){
+float dn=sin(vWD.x*1.85+vWD.z*1.45)*0.11+cos(vWD.z*2.3-vWD.x*1.1)*0.07+(grain-0.5)*0.16;
+float edgeY=uDY+dn;
+if(vWD.y>edgeY)discard;
+float band=smoothstep(edgeY-0.56,edgeY,vWD.y);
+float rim=smoothstep(edgeY-0.14,edgeY,vWD.y);
+diffuseColor.rgb+=uDissolveCol*(band*0.58+rim*1.85);
 }
-if(uDY<90.&&vWD.y>uDY&&dot(vWD.xz,vWD.xz)<110.&&vWD.y<14.)discard;diffuseColor.rgb+=vec3(1.,.75,.35)*smoothstep(uDY-.3,uDY,vWD.y)*step(vWD.y,uDY)*(uDY<90.?2.:0.);`
+}`
     );
 
   if (hasPbrNormals) {

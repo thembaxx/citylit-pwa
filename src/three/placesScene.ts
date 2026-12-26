@@ -16,6 +16,7 @@ import {
 } from './placesSliceBuilders';
 import { getBrushedNormalTexture, getBrushedRoughnessTexture, getSoftTexture, WU } from './shaders';
 import { createDissolveDustRig } from './engine/dissolveDust';
+import { sampleDissolveIn, sampleDissolveOut } from './engine/switchTransition';
 import { getSliceHighlightFocus, HIGHLIGHT_COLORS, HIGHLIGHT_FOCUS } from '../lib/placeEditorial';
 import type { OsmPlaceData } from '../services/osmService';
 import { createOsmSlice } from './osmSlice';
@@ -570,15 +571,19 @@ export function createPlacesScene(
       cancelSliceDissolve();
       return;
     }
-    const showDust = (cutY: number, opacity: number) => {
+    const showDust = (cutY: number, opacity: number, direction: -1 | 1) => {
       dustColorTmp.copy(dustSkyTmp).lerp(cloudNightTmp, Math.max(0, WU.lit.value - 0.15) * 0.7);
-      dust.show(dustColorTmp, opacity, elapsed, cutY);
+      dust.show(dustColorTmp, opacity, elapsed, cutY, {
+        accentColor: WU.dissolveColor.value,
+        direction,
+        spread: 0.78,
+      });
     };
     if (switchPhase === 1) {
       switchT += dt * 2.2;
-      const cutY = SWITCH_TOP_Y + (SWITCH_BOTTOM_Y - SWITCH_TOP_Y) * Math.min(1, switchT);
-      WU.dy.value = cutY;
-      showDust(cutY, Math.sin(Math.min(1, switchT) * Math.PI) * 0.9);
+      const sample = sampleDissolveOut(switchT, SWITCH_TOP_Y, SWITCH_BOTTOM_Y, 1);
+      WU.dy.value = sample.cutY;
+      showDust(sample.cutY, sample.dustOpacity, -1);
       if (switchT >= 1) {
         if (pendingSliceIndex !== null) applyActiveSlice(pendingSliceIndex, pendingSliceAnimate);
         pendingSliceIndex = null;
@@ -586,11 +591,10 @@ export function createPlacesScene(
         switchT = 0;
       }
     } else {
-      switchT += dt * 2.1;
-      const progress = Math.min(1, switchT);
-      const cutY = SWITCH_BOTTOM_Y + (SWITCH_TOP_Y - SWITCH_BOTTOM_Y) * progress;
-      WU.dy.value = cutY;
-      showDust(cutY, Math.sin(progress * Math.PI) * 0.85);
+      switchT += dt * 1.8;
+      const sample = sampleDissolveIn(switchT, SWITCH_BOTTOM_Y, SWITCH_TOP_Y, 1);
+      WU.dy.value = sample.cutY;
+      showDust(sample.cutY, sample.dustOpacity, 1);
       if (switchT >= 1) {
         switchPhase = 0;
         WU.dy.value = 100;

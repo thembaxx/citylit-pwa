@@ -225,6 +225,11 @@ import { CinematicCamera, type CinematicCameraDebugState } from './cinematic/Cin
 import { DioramaPhysicsController, type PhysicsStats } from './dioramaPhysicsSystem';
 import { CutawayController } from './engine/cutaway';
 import { createDissolveDustRig, type DissolveDustRig } from './engine/dissolveDust';
+import {
+  computeDissolveSweepBounds,
+  sampleDissolveIn,
+  sampleDissolveOut,
+} from './engine/switchTransition';
 import { computeTrailCameraFraming } from '../lib/eyeLevelCamera';
 import {
   collectNightEmissives,
@@ -404,6 +409,17 @@ export class CitylitEngine {
 
   private dissolvePhase = 0;
   private dissolveT = 0;
+  private dissolveTopY = 6.5;
+  private dissolveBottomY = -0.35;
+  private dissolveOutDuration = 0.44;
+  private dissolveInDuration = 0.62;
+  private dissolveOutColor = new THREE.Color('#ffd98a');
+  private dissolveInColor = new THREE.Color('#ffd98a');
+  private readonly dissolveWarmGold = new THREE.Color('#ffd98a');
+  private readonly dissolveMistCol = new THREE.Color('#e9eef5');
+  private switchYawOffset = 0;
+  private switchScale = 1;
+  private ringTransitionBoost = 0;
   private pendingIndex: number | null = null;
   private lastTick = 0;
   private elapsed = 0;
@@ -2832,9 +2848,21 @@ export class CitylitEngine {
     this.dissolvePhase = 0;
     this.dissolveT = 0;
     this.pendingIndex = null;
+    this.switchYawOffset = 0;
+    this.switchScale = 1;
+    this.ringTransitionBoost = 0;
     WU.dy.value = 100;
     this.dust.hide();
     if (this.currentGroup) setContactShadowFade(this.currentGroup, 1);
+  }
+
+  private sampleSiteTransitionColor(index: number, out: THREE.Color): THREE.Color {
+    const meta = LANDMARKS[index];
+    const visual = getSiteVisualProfile(meta.k, meta.biome);
+    out.set(this.theme === 'daylight' ? visual.plinthRingDay : visual.plinthRingNight);
+    // Warm slightly toward luminous gold/cream so the dissolve seam reads crisply in daylight.
+    out.lerp(this.dissolveWarmGold, this.theme === 'daylight' ? 0.52 : 0.28);
+    return out;
   }
 
   /**
@@ -2850,52 +2878,98 @@ export class CitylitEngine {
       this.dissolvePhase = 0;
       this.dissolveT = 0;
       this.pendingIndex = null;
+      this.switchYawOffset = 0;
+      this.switchScale = 1;
+      this.ringTransitionBoost = 0;
       this.dust.hide();
       if (pending !== null) this.showLandmarkImmediate(pending);
       WU.dy.value = cut;
       if (this.currentGroup) setContactShadowFade(this.currentGroup, 1);
       return;
     }
+
+    const bg = this.scene.background as THREE.Color;
+    // Blend sky tint lightly toward warm mist in daylight so particles remain crisp against blue sky.
+    this.dissolveMistCol
+      .copy(bg)
+      .lerp(this.dissolveWarmGold, this.theme === 'daylight' ? 0.36 : 0.16);
+
     if (this.dissolvePhase === 1) {
-      this.dissolveT += dt * 2.2;
-      const cutY = Math.max(-0.5, 9 * (1 - this.dissolveT));
-      WU.dy.value = cutY;
-      setContactShadowFade(this.currentGroup, Math.max(0, 1 - Math.min(1, this.dissolveT)));
-      this.dust.show(
-        this.scene.background as THREE.Color,
-        Math.sin(Math.min(1, this.dissolveT) * Math.PI) * 0.9,
-        this.elapsed,
-        cutY
+      this.dissolveT += dt / Math.max(0.18, this.dissolveOutDuration);
+      const sample = sampleDissolveOut(
+        this.dissolveT,
+        this.dissolveTopY,
+        this.dissolveBottomY,
+        this.switchDir
       );
+      WU.dy.value = sample.cutY;
+      WU.dissolveColor.value
+        .copy(this.dissolveOutColor)
+        .lerp(this.dissolveInColor, sample.eased * 0.45);
+      this.switchYawOffset = sample.yawOffset;
+      this.switchScale = sample.scale;
+      this.ringTransitionBoost = sample.ringPulse;
+      setContactShadowFade(this.currentGroup, sample.shadowFade);
+      this.dust.show(this.dissolveMistCol, sample.dustOpacity, this.elapsed, sample.cutY, {
+        accentColor: WU.dissolveColor.value,
+        direction: -1,
+        spread: 1.0,
+      });
       if (this.dissolveT >= 1) {
         if (this.pendingIndex !== null) {
-          this.showLandmarkImmediate(this.pendingIndex);
+          const nextIdx = this.pendingIndex;
           this.pendingIndex = null;
+          this.showLandmarkImmediate(nextIdx, {
+            smoothCamera: true,
+            preserveTransition: true,
+          });
+          if (this.currentGroup) {
+            const box = this.computeDioramaBounds(this.currentGroup, false, false);
+            if (!box.isEmpty()) {
+              const sweep = computeDissolveSweepBounds(box.min.y, box.max.y);
+              this.dissolveBottomY = sweep.bottomY;
+              this.dissolveTopY = sweep.topY;
+              this.dissolveInDuration = sweep.inDuration;
+            }
+          }
           this.dissolvePhase = 2;
           this.dissolveT = 0;
-          this.switchSettle = 1;
-          WU.dy.value = -0.5;
+          this.switchSettle = 0;
+          this.switchYawOffset = this.switchDir * 0.095;
+          this.switchScale = 0.964;
+          WU.dy.value = this.dissolveBottomY;
+          WU.dissolveColor.value.copy(this.dissolveInColor);
           setContactShadowFade(this.currentGroup, 0);
         } else {
-          this.dissolvePhase = 0;
-          WU.dy.value = 100;
-          this.dust.hide();
+          this.cancelHeroDissolve();
         }
       }
     } else if (this.dissolvePhase === 2) {
-      this.dissolveT += dt * 2.1;
-      const progress = Math.min(1, this.dissolveT);
-      const cutY = -0.5 + 9.5 * progress;
-      WU.dy.value = cutY;
-      setContactShadowFade(this.currentGroup, progress);
-      this.dust.show(
-        this.scene.background as THREE.Color,
-        Math.sin(progress * Math.PI) * 0.85,
-        this.elapsed,
-        cutY
+      this.dissolveT += dt / Math.max(0.24, this.dissolveInDuration);
+      const sample = sampleDissolveIn(
+        this.dissolveT,
+        this.dissolveBottomY,
+        this.dissolveTopY,
+        this.switchDir
       );
+      WU.dy.value = sample.cutY;
+      WU.dissolveColor.value.copy(this.dissolveInColor);
+      this.switchYawOffset = sample.yawOffset;
+      this.switchScale = sample.scale;
+      this.ringTransitionBoost = sample.ringPulse;
+      setContactShadowFade(this.currentGroup, sample.shadowFade);
+      this.dust.show(this.dissolveMistCol, sample.dustOpacity, this.elapsed, sample.cutY, {
+        accentColor: this.dissolveInColor,
+        direction: 1,
+        spread: 1.04,
+      });
       if (this.dissolveT >= 1) {
         this.dissolvePhase = 0;
+        this.dissolveT = 0;
+        this.switchYawOffset = 0;
+        this.switchScale = 1;
+        this.switchSettle = 0;
+        this.ringTransitionBoost = 0;
         WU.dy.value = 100;
         setContactShadowFade(this.currentGroup, 1);
         this.dust.hide();
@@ -2922,7 +2996,12 @@ export class CitylitEngine {
     this.bounceLight.intensity = baseBounce + amount * 0.42;
   }
 
-  showLandmarkImmediate(index: number): void {
+  showLandmarkImmediate(
+    index: number,
+    options?: { smoothCamera?: boolean; preserveTransition?: boolean }
+  ): void {
+    const smoothCamera = options?.smoothCamera === true;
+    const preserveTransition = options?.preserveTransition === true;
     // Restart the render loop if it was stopped by an earlier unhandled error.
     if (!this.paused && !this.disposed && !this.contextLost && this.rafId === 0) {
       this.lastTick = performance.now();
@@ -3058,12 +3137,20 @@ export class CitylitEngine {
     this.activeSiteVisual = visual;
     const isInitialSwap = wasEmpty;
 
-    setContactShadowFade(this.currentGroup, 1);
-    if (!isInitialSwap) {
-      triggerDioramaArrival(this.arrivalSpring, this.motionScale === 0);
-      this.currentGroup.position.y = this.arrivalSpring.offsetY;
+    if (!preserveTransition) {
+      setContactShadowFade(this.currentGroup, 1);
+      if (!isInitialSwap) {
+        triggerDioramaArrival(this.arrivalSpring, this.motionScale === 0);
+        this.currentGroup.position.y = this.arrivalSpring.offsetY;
+      } else {
+        this.currentGroup.position.y = 0;
+      }
     } else {
+      // During dissolve-in, let the upward sculptural reveal carry the entrance cleanly.
+      this.arrivalSpring.offsetY = 0;
+      this.arrivalSpring.velocityY = 0;
       this.currentGroup.position.y = 0;
+      setContactShadowFade(this.currentGroup, 0);
     }
     ambientAudio.setSiteProfile(
       (this.currentGroup.userData.audioProfile as AmbientSiteProfile | undefined) ?? null
@@ -3118,8 +3205,10 @@ export class CitylitEngine {
     this.animateVehicleNightLights(0, true);
     this.stopCinematicSweep();
     this.callbacks.onLandmarkMounted?.(index);
-    this.heroRoot.rotation.y = 0;
-    this.heroRoot.scale.setScalar(1);
+    if (!preserveTransition) {
+      this.heroRoot.rotation.y = 0;
+      this.heroRoot.scale.setScalar(1);
+    }
     this.computeCutawayEntries(this.currentGroup);
     if (this.cutawayActive) {
       this.cutawayAmount = this.motionScale === 0 ? 1 : 0;
@@ -3127,21 +3216,28 @@ export class CitylitEngine {
     }
     this.switchSettle = 0;
     this.rebuildMarkers(index);
-    this.dissolvePhase = 0;
-    this.camGoal = null;
-    this.targetGoalActive = false;
+    if (!preserveTransition) {
+      this.dissolvePhase = 0;
+      this.switchYawOffset = 0;
+      this.switchScale = 1;
+      this.ringTransitionBoost = 0;
+      WU.dy.value = 100;
+      this.dust.hide();
+    }
+    if (!smoothCamera) {
+      this.camGoal = null;
+      this.targetGoalActive = false;
+    }
     this.hasCustomFocus = false;
     this.rackFocusBlend = 0;
     this.cursorStrengthTarget = 0;
     this.lastInteractAt = this.elapsed;
-    WU.dy.value = 100;
-    this.dust.hide();
     // Refresh cached hover bounding sphere after fitGroupToPlinth + tick
     this.computeDioramaBounds(this.currentGroup, false, false).getBoundingSphere(
       this.hoverBoundsSphere
     );
     this.hoverBoundsSphere.radius = Math.max(2.5, this.hoverBoundsSphere.radius + 0.6);
-    this.frameCurrentLandmark();
+    this.frameCurrentLandmark(smoothCamera);
     if (!this.isSoftwareGl && !this.isStudio()) {
       const box = this.computeDioramaBounds(this.currentGroup);
       fitDioramaShadowBounds(this.keyLight, box);
@@ -3180,9 +3276,27 @@ export class CitylitEngine {
       this.showLandmarkImmediate(index);
       return;
     }
+    this.sampleSiteTransitionColor(prevIdx, this.dissolveOutColor);
+    this.sampleSiteTransitionColor(index, this.dissolveInColor);
+    const prevPhase = this.dissolvePhase;
+    const outBox = this.computeDioramaBounds(this.currentGroup, false, false);
+    if (!outBox.isEmpty()) {
+      const sweep = computeDissolveSweepBounds(outBox.min.y, outBox.max.y);
+      this.dissolveBottomY = sweep.bottomY;
+      this.dissolveTopY =
+        prevPhase > 0 && WU.dy.value < 90
+          ? Math.max(sweep.bottomY + 0.6, Math.min(sweep.topY, WU.dy.value))
+          : sweep.topY;
+      this.dissolveOutDuration = sweep.outDuration;
+    } else {
+      this.dissolveBottomY = -0.35;
+      this.dissolveTopY = 6.5;
+      this.dissolveOutDuration = 0.44;
+    }
     this.pendingIndex = index;
     this.dissolvePhase = 1;
     this.dissolveT = 0;
+    WU.dissolveColor.value.copy(this.dissolveOutColor);
     this.lastSwitchAt = this.elapsed;
     const lm = LANDMARKS[index];
     prefetchLandmarkBuilder(lm.k);
@@ -4821,13 +4935,13 @@ export class CitylitEngine {
   }
 
   /** Reframe the active landmark for the current theme/shot, never per frame. */
-  frameCurrentLandmark(): void {
+  frameCurrentLandmark(smooth = false): void {
     if (this.globe.isOpen || this.places.isOpen) return;
     this.lastInteractAt = this.elapsed;
     if (this.isStudio()) {
       this.frameStudioLandmark();
     } else {
-      this.fitHeroCamera();
+      this.fitHeroCamera(smooth);
     }
   }
 
@@ -4916,7 +5030,7 @@ export class CitylitEngine {
    * Fit the active diorama into the live FOV/aspect with safe viewport margin, along
    * the camera's current view direction so the user's orbit is preserved.
    */
-  private fitHeroCamera(): void {
+  private fitHeroCamera(smooth = false): void {
     const group = this.currentGroup;
     if (!group || this.globe.isOpen || this.places.isOpen || this.isStudio()) return;
     this.computeResponsiveFraming();
@@ -4959,8 +5073,6 @@ export class CitylitEngine {
     this.heroFitCenter.set(center.x + this.baseTargetX, targetY, center.z);
     this.hasHeroFit = true;
 
-    this.controls.target.copy(this.heroFitCenter);
-    this.camera.position.copy(this.heroFitCenter).addScaledVector(this.heroFitDirection, distance);
     this.cinematicCamera.configure(
       box,
       this.heroFitCenter,
@@ -4971,11 +5083,25 @@ export class CitylitEngine {
       this.controls.minDistance,
       this.controls.maxDistance
     );
-    this.miniaturePass.setFocus(this.camera.position.distanceTo(this.heroFitCenter));
-    this.camGoal = null;
-    this.targetGoalActive = false;
-    this.hasCustomFocus = false;
-    this.controls.update();
+    if (smooth && this.motionScale > 0) {
+      this.targetEnd.copy(this.heroFitCenter);
+      this.camTargetPos.copy(this.heroFitCenter).addScaledVector(this.heroFitDirection, distance);
+      this.camGoalOrbital = false;
+      this.camGoal = this.camTargetPos;
+      this.targetGoalActive = true;
+      this.hasCustomFocus = false;
+      this.seedCameraSpring();
+    } else {
+      this.controls.target.copy(this.heroFitCenter);
+      this.camera.position
+        .copy(this.heroFitCenter)
+        .addScaledVector(this.heroFitDirection, distance);
+      this.miniaturePass.setFocus(this.camera.position.distanceTo(this.heroFitCenter));
+      this.camGoal = null;
+      this.targetGoalActive = false;
+      this.hasCustomFocus = false;
+      this.controls.update();
+    }
   }
 
   /**
@@ -6040,12 +6166,17 @@ export class CitylitEngine {
         // Smooth choreographed switch settle + card drag swipe parallax
         const paraLerp = this.motionScale === 0 ? 1 : Math.min(1, dt * 10);
         this.cardParallaxCurrent += (this.cardParallaxTarget - this.cardParallaxCurrent) * paraLerp;
-        if (this.switchSettle > 0.001) {
-          this.switchSettle = Math.max(0, this.switchSettle - dt * 2.1);
+        if (this.dissolvePhase > 0 && this.motionScale > 0) {
+          this.heroRoot.rotation.y = this.cardParallaxCurrent + this.switchYawOffset;
+          this.heroRoot.scale.setScalar(this.switchScale);
+        } else {
+          if (this.switchSettle > 0.001) {
+            this.switchSettle = Math.max(0, this.switchSettle - dt * 2.1);
+          }
+          const settleEase = this.motionScale > 0 ? this.switchSettle * this.switchSettle : 0;
+          this.heroRoot.rotation.y = this.cardParallaxCurrent + this.switchDir * 0.06 * settleEase;
+          this.heroRoot.scale.setScalar(1 - 0.025 * settleEase);
         }
-        const settleEase = this.motionScale > 0 ? this.switchSettle * this.switchSettle : 0;
-        this.heroRoot.rotation.y = this.cardParallaxCurrent + this.switchDir * 0.06 * settleEase;
-        this.heroRoot.scale.setScalar(1 - 0.025 * settleEase);
 
         // Warm upcoming & previous landmarks in the LRU pool between transitions
         if (
@@ -6361,7 +6492,10 @@ export class CitylitEngine {
           this.ringMat.color.lerp(this.targetRingCol, themeLerp);
           this.ringMat.emissive.lerp(this.targetRingCol, themeLerp);
           this.ringMat.emissiveIntensity +=
-            (this.targetRingEmissive + this.hoverRimBoost * 0.18 - this.ringMat.emissiveIntensity) *
+            (this.targetRingEmissive +
+              this.hoverRimBoost * 0.18 +
+              this.ringTransitionBoost * 0.55 -
+              this.ringMat.emissiveIntensity) *
             themeLerp;
           const nightBloomMix = THREE.MathUtils.smoothstep(nightVal, 0.15, 0.8);
           const horVal = WU.sunHor.value;
