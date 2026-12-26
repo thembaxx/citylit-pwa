@@ -2,6 +2,7 @@
   "name": "citylit-pwa",
   "version": "1.0.0",
   "private": true,
+  "packageManager": "pnpm@12.29.0",
   "description": "Explore South African landmarks as interactive 3D places with live-style weather, time of day and ambient sound.",
   "type": "module",
   "scripts": {
