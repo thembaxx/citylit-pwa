@@ -268,7 +268,9 @@ function heightToNormalTexture(
   tex.wrapS = heightTex.wrapS;
   tex.wrapT = heightTex.wrapT;
   tex.repeat.copy(heightTex.repeat);
-  normalTextureCache[key] = prepareCanvasTexture(tex);
+  const prepared = prepareCanvasTexture(tex);
+  prepared.userData.sharedResource = true;
+  normalTextureCache[key] = prepared;
   return tex;
 }
 
@@ -308,7 +310,9 @@ function heightToRoughnessTexture(
   tex.wrapS = heightTex.wrapS;
   tex.wrapT = heightTex.wrapT;
   tex.repeat.copy(heightTex.repeat);
-  roughnessTextureCache[kind] = prepareCanvasTexture(tex);
+  const prepared = prepareCanvasTexture(tex);
+  prepared.userData.sharedResource = true;
+  roughnessTextureCache[kind] = prepared;
   return tex;
 }
 
@@ -417,6 +421,7 @@ export function getSoftTexture(): THREE.CanvasTexture {
     ctx.fillRect(0, 0, 64, 64);
   }
   softTextureCache = prepareCanvasTexture(new THREE.CanvasTexture(c));
+  softTextureCache.userData.sharedResource = true;
   return softTextureCache;
 }
 

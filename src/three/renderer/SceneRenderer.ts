@@ -168,6 +168,9 @@ class WebGLSceneRenderer implements SceneRenderer {
     this.activeQuery = null;
     this.raw.dispose();
   }
+  releaseRenderLists() {
+    this.raw.renderLists.dispose();
+  }
   createPMREM(): PMREMGeneratorLike {
     return new THREE.PMREMGenerator(this.raw);
   }

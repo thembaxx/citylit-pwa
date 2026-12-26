@@ -94,6 +94,7 @@ export interface SceneRenderer {
   ): Promise<ArrayBufferView>;
   getContext(): WebGL2RenderingContext | null;
   dispose(): void;
+  releaseRenderLists?(): void;
   createPMREM(): PMREMGeneratorLike;
   /** Replace GLSL-only materials before a WebGPU render. No-op on WebGL. */
   adaptScene(root: THREE.Object3D): void;

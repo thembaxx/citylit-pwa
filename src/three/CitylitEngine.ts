@@ -79,6 +79,7 @@ import {
   loadLandmarkBuilder,
   prefetchLandmarkBuilder,
 } from './builders/lazyLandmarkBuilders';
+import { computeMaxLandmarkCacheSize, disposeObjectResources } from './disposeUtils';
 import { publishCreatureEnvironment } from './creatures/env';
 import {
   glowMaterials,
@@ -509,6 +510,10 @@ export class CitylitEngine {
   private readonly tmpAnimalLodPos = new THREE.Vector3();
   private readonly fitSizeTmp = new THREE.Vector3();
   private readonly fitCenterTmp = new THREE.Vector3();
+  private readonly settleWorldTmp = new THREE.Vector3();
+  private readonly settleScaleTmp = new THREE.Vector3();
+  private readonly settleDeltasTmp: number[] = [];
+  private readonly settleAnchoredTmp: THREE.Object3D[] = [];
 
   private tiltEnabled = false;
   private tiltOffsetX = 0;
@@ -2285,7 +2290,7 @@ export class CitylitEngine {
     group.updateMatrixWorld(true);
     const anchored: THREE.Object3D[] = [];
     const samples: GroundSample[] = [];
-    const world = new THREE.Vector3();
+    const world = this.settleWorldTmp;
     group.traverse((object) => {
       if (object.userData.groundAnchor || object.userData.isVehicle) anchored.push(object);
     });
@@ -2327,7 +2332,8 @@ export class CitylitEngine {
    * number of props moved, which the diagnostics report and the audit both read.
    */
   private settleGroundedProps(group: THREE.Object3D, maxSnap = 2): number {
-    const anchored: THREE.Object3D[] = [];
+    const anchored = this.settleAnchoredTmp;
+    anchored.length = 0;
     group.traverse((object) => {
       if (object.userData.groundAnchor) anchored.push(object);
     });
@@ -2336,9 +2342,9 @@ export class CitylitEngine {
     // Exclude the props themselves, not every object: excluding the whole group
     // leaves the probe with no targets and nothing would ever be measured.
     const probe = makeGroundProbe(group, anchored);
-    const deltas: number[] = [];
-    const world = new THREE.Vector3();
-    const scale = new THREE.Vector3();
+    const deltas = this.settleDeltasTmp;
+    const world = this.settleWorldTmp;
+    const scale = this.settleScaleTmp;
     const pending: { object: THREE.Object3D; delta: number }[] = [];
     for (const object of anchored) {
       const anchor = object.userData.groundAnchor as GroundAnchor;
@@ -2359,6 +2365,8 @@ export class CitylitEngine {
       pending.push({ object, delta: delta / sy });
     }
     for (const { object, delta } of pending) object.position.y += delta;
+    anchored.length = 0;
+    deltas.length = 0;
     if (pending.length) group.updateMatrixWorld(true);
     return pending.length;
   }
@@ -2542,13 +2550,12 @@ export class CitylitEngine {
       for (const w of savedWet) wetMaterials.push(w);
     }
 
-    while (this.landmarkCache.size >= 4) {
-      const oldestKey = this.landmarkCache.keys().next().value;
-      if (oldestKey === undefined) break;
-      const evicted = this.landmarkCache.get(oldestKey);
-      this.landmarkCache.delete(oldestKey);
-      if (evicted) this.disposeTransientResources(evicted.group);
+    const maxCache = this.getMaxLandmarkCacheSize();
+    if (maxCache === 0) {
+      this.disposeTransientResources(entry.group);
+      return;
     }
+    this.trimLandmarkCache(maxCache - 1);
     this.landmarkCache.set(targetIndex, entry);
     this.lastGlowLit = -1;
 
@@ -2589,7 +2596,56 @@ export class CitylitEngine {
     }
   }
 
+  private getMaxLandmarkCacheSize(): number {
+    const nav =
+      typeof navigator !== 'undefined'
+        ? (navigator as Navigator & { deviceMemory?: number })
+        : null;
+    return computeMaxLandmarkCacheSize({
+      qualityIndex: this.qualityIndex,
+      isSoftwareGl: this.isSoftwareGl,
+      isCompactViewport: isCompactViewport(window.innerWidth, window.innerHeight),
+      deviceMemoryGb: nav?.deviceMemory,
+      hardwareConcurrency: nav?.hardwareConcurrency,
+    });
+  }
+
+  private trimLandmarkCache(maxKeep: number): void {
+    let evictedAny = false;
+    while (this.landmarkCache.size > maxKeep) {
+      const oldestKey = this.landmarkCache.keys().next().value;
+      if (oldestKey === undefined) break;
+      const evicted = this.landmarkCache.get(oldestKey);
+      this.landmarkCache.delete(oldestKey);
+      if (evicted) {
+        this.disposeTransientResources(evicted.group);
+        evictedAny = true;
+      }
+    }
+    if (evictedAny) {
+      this.renderer.releaseRenderLists?.();
+    }
+  }
+
+  private disposeBeaconMesh(): void {
+    if (!this.beaconMesh) return;
+    this.heroRoot.remove(this.beaconMesh);
+    if (!this.beaconMesh.geometry.userData?.sharedResource) {
+      this.beaconMesh.geometry.dispose();
+    }
+    const mats = Array.isArray(this.beaconMesh.material)
+      ? this.beaconMesh.material
+      : [this.beaconMesh.material];
+    for (let i = 0; i < mats.length; i++) {
+      if (mats[i] && !mats[i].userData?.sharedResource) mats[i].dispose();
+    }
+    // Frees InstancedMesh instanceMatrix GPU buffer (separate from geometry).
+    this.beaconMesh.dispose();
+    this.beaconMesh = null;
+  }
+
   private prewarmNextLandmark(): void {
+    if (this.getMaxLandmarkCacheSize() === 0) return;
     const next = (this.activeIndex + 1) % LANDMARKS.length;
     if (!this.landmarkCache.has(next)) {
       this.prewarmLandmarkIndex(next);
@@ -2602,8 +2658,8 @@ export class CitylitEngine {
   }
 
   /**
-   * Return a hidden landmark to the LRU pool. Only cache eviction frees its
-   * geometry and materials, so revisits stay cheap.
+   * Return a hidden landmark to the adaptive LRU pool. Lower-end mobile devices
+   * evict immediately (cap 0–1) while high-tier desktop keeps up to 4.
    */
   private recycleLandmark(
     index: number,
@@ -2617,8 +2673,10 @@ export class CitylitEngine {
       hoverSphere: THREE.Sphere;
     } | null
   ): void {
-    if (!dynamic || this.landmarkCache.has(index)) {
+    const maxCache = this.getMaxLandmarkCacheSize();
+    if (!dynamic || maxCache === 0 || this.landmarkCache.has(index)) {
       this.disposeTransientResources(group);
+      this.renderer.releaseRenderLists?.();
       return;
     }
     this.landmarkCache.set(index, {
@@ -2630,43 +2688,15 @@ export class CitylitEngine {
       hoverMeshes: dynamic.hoverMeshes,
       hoverSphere: dynamic.hoverSphere,
     });
-    while (this.landmarkCache.size > 4) {
-      const oldestKey = this.landmarkCache.keys().next().value;
-      if (oldestKey === undefined) break;
-      const evicted = this.landmarkCache.get(oldestKey);
-      this.landmarkCache.delete(oldestKey);
-      if (evicted) this.disposeTransientResources(evicted.group);
-    }
+    this.trimLandmarkCache(maxCache);
   }
 
   private disposeTransientResources(root: THREE.Object3D): void {
-    const tideIndicator = root.userData.coastalTideIndicator as
-      | CoastalTideIndicatorHandle
-      | undefined;
-    if (tideIndicator) {
-      tideIndicator.dispose();
-      delete root.userData.coastalTideIndicator;
+    const trimGeo = root.userData.plinthTrimGeo as THREE.BufferGeometry | undefined;
+    if (trimGeo && this.plinthRing.geometry === trimGeo) {
+      this.plinthRing.geometry = this.defaultPlinthRingGeo;
     }
-    const surfSpray = root.userData.coastalSurfSpray as CoastalSurfAndSprayHandle | undefined;
-    if (surfSpray) {
-      surfSpray.dispose();
-      delete root.userData.coastalSurfSpray;
-    }
-    root.traverse((obj) => {
-      if (obj instanceof THREE.Mesh || obj instanceof THREE.Points || obj instanceof THREE.Line) {
-        const geo = obj.geometry;
-        if (geo && !geo.userData?.sharedResource) {
-          geo.dispose();
-        }
-        const mats = Array.isArray(obj.material) ? obj.material : [obj.material];
-        for (let i = 0; i < mats.length; i++) {
-          const mat = mats[i];
-          if (mat && !mat.userData?.sharedResource) {
-            mat.dispose();
-          }
-        }
-      }
-    });
+    disposeObjectResources(root);
   }
 
   private updateLods(cam: THREE.Camera, force = false): void {
@@ -2887,10 +2917,12 @@ export class CitylitEngine {
     this.paletteCounterCol.set(this.nightPalette.counter);
     const denseAnchors = collectStreetLampAnchors(this.currentGroup);
     const wanted = Math.min(this.streetLampPool.length, denseAnchors.length);
-    this.streetLampAnchors = Array.from(
-      { length: wanted },
-      (_, i) => denseAnchors[Math.floor(((i + 0.5) * denseAnchors.length) / wanted)]
-    );
+    this.streetLampAnchors.length = 0;
+    for (let i = 0; i < wanted; i++) {
+      this.streetLampAnchors.push(
+        denseAnchors[Math.floor(((i + 0.5) * denseAnchors.length) / wanted)]
+      );
+    }
     this.spawnVehicleNightLights(this.currentGroup);
     this.animateVehicleNightLights(0, true);
     this.updateNighttimeEmissives(0, true);
@@ -2907,12 +2939,7 @@ export class CitylitEngine {
     this.updateDaylightBirds(0, true);
     this.updateFoliageWindSway(0, true);
 
-    if (this.beaconMesh) {
-      this.heroRoot.remove(this.beaconMesh);
-      (this.beaconMesh.material as THREE.Material).dispose();
-      this.beaconMesh.dispose();
-      this.beaconMesh = null;
-    }
+    this.disposeBeaconMesh();
     this.beaconMesh = createBeaconMesh(collectBeacons(this.currentGroup));
     if (this.beaconMesh) this.heroRoot.add(this.beaconMesh);
 
@@ -3505,6 +3532,7 @@ export class CitylitEngine {
 
   private setQualityIndex(idx: QualityIndex): void {
     this.qualityIndex = idx;
+    this.trimLandmarkCache(this.getMaxLandmarkCacheSize());
     this.renderer.setPostFXQuality(idx);
     this.globe.setQuality(idx);
     setMicroDetailQuality(idx);
@@ -5430,6 +5458,9 @@ export class CitylitEngine {
       cancelAnimationFrame(this.rafId);
       this.rafId = 0;
       window.clearTimeout(this.afterDrawTimer);
+      if (this.getMaxLandmarkCacheSize() <= 1) {
+        this.trimLandmarkCache(0);
+      }
     } else if (!this.disposed && !this.contextLost) {
       this.lastTick = performance.now();
       this.scheduleNextFrame();
@@ -6494,10 +6525,8 @@ export class CitylitEngine {
     this.cutaway.dispose();
     if (this.currentGroup) this.disposeTransientResources(this.currentGroup);
     if (this.outgoingGroup) this.disposeTransientResources(this.outgoingGroup);
-    for (const cached of this.landmarkCache.values()) {
-      this.disposeTransientResources(cached.group);
-    }
-    this.landmarkCache.clear();
+    this.disposeBeaconMesh();
+    this.trimLandmarkCache(0);
     this.activeVehiclesClear();
     this.markerSprites.forEach((s) => {
       this.markerGroup.remove(s);
