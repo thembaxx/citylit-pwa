@@ -297,6 +297,19 @@ export const AGENT_TEXT_SURFACE: readonly AgentTextFile[] = [
     ],
   },
   {
+    path: 'docs/adr/0003-rust-wasm-branch.md',
+    kind: 'adr',
+    budgetBytes: 3200,
+    claimUnit: 'section',
+    claims: [
+      {
+        section: '## Decision',
+        classification: 'judgment',
+        note: 'targeted Rust/Wasm kernels behind JS fallback and benchmark gate on a separate Vercel branch',
+      },
+    ],
+  },
+  {
     path: 'scripts/README.md',
     kind: 'tooling-doc',
     budgetBytes: 900,

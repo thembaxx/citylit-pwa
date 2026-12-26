@@ -69,7 +69,7 @@ export default defineConfig({
         ],
       },
       workbox: {
-        globPatterns: ['**/*.{js,css,html,ico,png,svg,hdr,webmanifest,woff2}'],
+        globPatterns: ['**/*.{js,css,html,ico,png,svg,hdr,webmanifest,woff2,wasm}'],
         maximumFileSizeToCacheInBytes: 5 * 1024 * 1024,
         // Generated/AI Studio experiments are not referenced by the app. Keep
         // them out of the precache if they are ever restored under public/.
