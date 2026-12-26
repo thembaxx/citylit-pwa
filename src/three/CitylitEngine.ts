@@ -168,6 +168,10 @@ import { createHorizonScenery, type HorizonSceneryController } from './horizonSc
 import { createAtmosphereScene, type AtmosphereSceneController } from './siteAtmosphere';
 import { createWeatherScene, type WeatherSceneController } from './weatherScene';
 import { createWindParticles, type WindParticlesController } from './windParticles';
+import {
+  createWebGPUParticleCompute,
+  type WebGPUParticleComputeController,
+} from './gpuComputeParticles';
 import { attachEquirect, installGI } from './globalIllumination';
 import {
   createDioramaArrivalState,
@@ -326,6 +330,7 @@ export class CitylitEngine {
   private coastalTideOffset = 0;
   private coastalTideIndicator: CoastalTideIndicatorHandle | null = null;
   private coastalSurfSpray: CoastalSurfAndSprayHandle | null = null;
+  private readonly gpuParticles: WebGPUParticleComputeController | null = null;
   private lunarPhaseInfo: MoonPhaseInfo = computeLunarPhase(2026, 6, 15);
   private readonly daylightBirds: DaylightBirdsController;
   /** Per-biome lamp colour temperature, refreshed on each landmark switch. */
@@ -1089,6 +1094,26 @@ export class CitylitEngine {
     // Weather, Wind Particles, Horizon Scenery & Globe sub-controllers
     this.weather = createWeatherScene(this.scene);
     this.windParticles = createWindParticles(this.scene);
+    const webgpuRes = this.renderer.getWebGPUResources?.() ?? null;
+    if (webgpuRes && !this.isSoftwareGl) {
+      const nav =
+        typeof navigator !== 'undefined'
+          ? (navigator as Navigator & { deviceMemory?: number })
+          : null;
+      try {
+        this.gpuParticles = createWebGPUParticleCompute(
+          this.scene,
+          webgpuRes,
+          this.qualityIndex,
+          isCompactViewport(window.innerWidth, window.innerHeight),
+          nav?.deviceMemory
+        );
+        // Compute pipeline replaces legacy GLSL wind particles on WebGPU.
+        this.windParticles.setHidden(true);
+      } catch {
+        this.gpuParticles = null;
+      }
+    }
     this.horizon = createHorizonScenery(this.scene);
     this.atmosphere = createAtmosphereScene(this.scene);
     this.globe = createLazyGlobeController(
@@ -1951,6 +1976,7 @@ export class CitylitEngine {
       | undefined;
     if (cachedSurfSpray) {
       this.coastalSurfSpray = cachedSurfSpray;
+      this.gpuParticles?.setCoastalSites(cachedSurfSpray.sites);
     } else {
       const sites = findCoastalShorelineSites(group, probeMeshes);
       if (sites.length > 0) {
@@ -1958,6 +1984,9 @@ export class CitylitEngine {
         group.add(surfHandle.group);
         group.userData.coastalSurfSpray = surfHandle;
         this.coastalSurfSpray = surfHandle;
+        this.gpuParticles?.setCoastalSites(sites);
+      } else {
+        this.gpuParticles?.setCoastalSites([]);
       }
     }
   }
@@ -1978,6 +2007,7 @@ export class CitylitEngine {
       if (this.coastalSurfSpray) {
         this.coastalSurfSpray.group.visible = false;
       }
+      this.gpuParticles?.setCoastalSites([]);
       return;
     }
     const target = this.isStudio()
@@ -2016,6 +2046,8 @@ export class CitylitEngine {
       motionScale: this.motionScale,
       immediate,
     });
+    const useGpuSpray = Boolean(this.gpuParticles?.hasCoastalSites);
+    const surfPointScale = Math.min(260, Math.max(110, this.viewportHeight * 0.24));
     this.coastalSurfSpray?.update({
       tideOffset: this.coastalTideOffset,
       tideNorm,
@@ -2028,8 +2060,23 @@ export class CitylitEngine {
       moonRadiance: WU.moonRadiance.value,
       rain: this.weather.current.rain,
       isStudio: this.isStudio(),
-      pointScale: Math.min(260, Math.max(110, this.viewportHeight * 0.24)),
+      pointScale: surfPointScale,
+      hideSprayPoints: useGpuSpray,
     });
+    if (this.gpuParticles) {
+      this.gpuParticles.updateCoastal(dt, {
+        tideOffset: this.coastalTideOffset,
+        tideNorm,
+        tidalRangeMultiplier: this.lunarPhaseInfo.tidalRangeMultiplier,
+        wind: this.weather.current.wind,
+        windDir: WU.windDir.value,
+        sun: WU.sun.value,
+        hor: WU.sunHor.value,
+        moonRadiance: WU.moonRadiance.value,
+        isStudio: this.isStudio(),
+        pointScale: surfPointScale,
+      });
+    }
   }
 
   private isDaylightBirdsActive(): boolean {
@@ -3023,6 +3070,7 @@ export class CitylitEngine {
     );
     this.atmosphere.setSite({ key: lmMeta.k, biome: lmMeta.biome });
     this.windParticles.setBiome(lmMeta.biome, lmMeta.k);
+    this.gpuParticles?.setBiome(lmMeta.biome, lmMeta.k);
     this.horizon.setBiome(lmMeta.biome);
     this.horizon.setSiteTint(visual.skyHorizonTint);
     this.weather.setSiteSkyTint(visual.skyTopTint, visual.skyHorizonTint, isInitialSwap);
@@ -4024,6 +4072,7 @@ export class CitylitEngine {
     this.dust.hide();
     this.weather.setHidden(true);
     this.windParticles.setHidden(true);
+    this.gpuParticles?.setHidden(true);
     this.horizon.setHidden(true);
     this.atmosphere.setHidden(true);
     ambientAudio.setSpatialActive(false);
@@ -4043,7 +4092,8 @@ export class CitylitEngine {
     this.updatePlinthVisibility();
     this.markerGroup.visible = true;
     this.weather.setHidden(false);
-    this.windParticles.setHidden(false);
+    if (!this.gpuParticles) this.windParticles.setHidden(false);
+    this.gpuParticles?.setHidden(false);
     this.horizon.setHidden(false);
     this.atmosphere.setHidden(false);
     this.daylightBirds.setHidden(false);
@@ -4091,6 +4141,7 @@ export class CitylitEngine {
     this.weather.rainLines.visible = false;
     this.weather.stormCurtain.visible = false;
     this.windParticles.setHidden(true);
+    this.gpuParticles?.setHidden(true);
     this.horizon.setHidden(false);
     this.atmosphere.setHidden(false);
     this.atmosphere.root.scale.setScalar(0.55);
@@ -4148,7 +4199,8 @@ export class CitylitEngine {
     this.updatePlinthVisibility();
     this.markerGroup.visible = true;
     this.weather.setHidden(false);
-    this.windParticles.setHidden(false);
+    if (!this.gpuParticles) this.windParticles.setHidden(false);
+    this.gpuParticles?.setHidden(false);
     this.horizon.setHidden(false);
     this.atmosphere.setHidden(false);
     this.daylightBirds.setHidden(false);
@@ -4957,13 +5009,16 @@ export class CitylitEngine {
       getCurrentGroup: () => this.currentGroup,
       getEnvironmentHidden: () => ({
         weather: !this.weather.root.visible,
-        wind: !this.windParticles.points.visible,
+        wind: this.gpuParticles
+          ? !this.gpuParticles.ambientPoints.visible
+          : !this.windParticles.points.visible,
         horizon: !this.horizon.root.visible,
         atmosphere: !this.atmosphere.root.visible,
       }),
       setEnvironmentHidden: (flags) => {
         this.weather.setHidden(flags.weather);
-        this.windParticles.setHidden(flags.wind);
+        this.windParticles.setHidden(this.gpuParticles ? true : flags.wind);
+        this.gpuParticles?.setHidden(flags.wind);
         this.horizon.setHidden(flags.horizon);
         this.atmosphere.setHidden(flags.atmosphere);
       },
@@ -5123,6 +5178,7 @@ export class CitylitEngine {
         this.syncMiniatureDepth(this.camera, this.controls.target);
         this.composer.render();
       } else {
+        this.gpuParticles?.dispatch();
         this.renderer.render(this.scene, this.camera, this.renderer.isWebGPU);
       }
     }
@@ -6449,20 +6505,35 @@ export class CitylitEngine {
             studioWeight: this.studioWeight,
           });
 
-          this.windParticles.update(simDt, this.elapsed, {
-            qualityIndex: this.qualityIndex,
-            motionScale: this.motionScale,
-            wind: this.weather.current.wind,
-            rain: this.weather.current.rain,
-            fog: this.weather.current.fog,
-            storm: this.weather.current.storm,
-            cover: this.weather.current.cover,
-            night: this.weather.current.night,
-            season: WU.season.value,
-            windDir: WU.windDir.value,
-          });
-          if (this.studioWeight >= 0.96) {
-            this.windParticles.points.visible = false;
+          if (this.gpuParticles) {
+            this.gpuParticles.updateAmbient(simDt, this.elapsed, {
+              qualityIndex: this.qualityIndex,
+              motionScale: this.motionScale,
+              wind: this.weather.current.wind,
+              rain: this.weather.current.rain,
+              fog: this.weather.current.fog,
+              storm: this.weather.current.storm,
+              night: this.weather.current.night,
+              season: WU.season.value,
+              windDir: WU.windDir.value,
+              studioWeight: this.studioWeight,
+            });
+          } else {
+            this.windParticles.update(simDt, this.elapsed, {
+              qualityIndex: this.qualityIndex,
+              motionScale: this.motionScale,
+              wind: this.weather.current.wind,
+              rain: this.weather.current.rain,
+              fog: this.weather.current.fog,
+              storm: this.weather.current.storm,
+              cover: this.weather.current.cover,
+              night: this.weather.current.night,
+              season: WU.season.value,
+              windDir: WU.windDir.value,
+            });
+            if (this.studioWeight >= 0.96) {
+              this.windParticles.points.visible = false;
+            }
           }
           this.horizon.update(simDt, this.motionScale, {
             fogColor,
@@ -6600,6 +6671,8 @@ export class CitylitEngine {
     this.places.dispose();
     this.daylightBirds.dispose();
     this.windParticles.dispose();
+    this.gpuParticles?.dispose();
+    this.dioramaPhysics.dispose();
     this.horizon.dispose();
     this.atmosphere.dispose();
     this.pmrem.dispose();

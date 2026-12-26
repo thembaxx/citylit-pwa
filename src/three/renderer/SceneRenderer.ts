@@ -3,7 +3,12 @@ import type { WebGPURenderer } from 'three/webgpu';
 import { createWebGPUCompat, type WebGPUCompat } from './webgpuCompat';
 import { WebGPUPostFX } from './webgpuPostFX';
 import type { MiniatureGradeOptions } from '../postfx';
-import type { PMREMGeneratorLike, RendererSelection, SceneRenderer } from './types';
+import type {
+  PMREMGeneratorLike,
+  RendererSelection,
+  SceneRenderer,
+  WebGPUResources,
+} from './types';
 
 class WebGLSceneRenderer implements SceneRenderer {
   readonly backend = 'webgl' as const;
@@ -240,6 +245,7 @@ class WebGPUSceneRenderer implements SceneRenderer {
   readonly capabilities: SceneRenderer['capabilities'];
   private compat: WebGPUCompat;
   private readonly module: NonNullable<RendererSelection['webgpuModule']>;
+  private readonly tslModule: NonNullable<RendererSelection['tslModule']>;
   private postFX: WebGPUPostFX | null = null;
   private lastGpuMs: number | null = null;
   private timestampPending = false;
@@ -249,7 +255,8 @@ class WebGPUSceneRenderer implements SceneRenderer {
     this.raw = selection.renderer as WebGPURenderer;
     this.domElement = this.raw.domElement;
     this.module = selection.webgpuModule!;
-    const compat = createWebGPUCompat(this.module, selection.tslModule!);
+    this.tslModule = selection.tslModule!;
+    const compat = createWebGPUCompat(this.module, this.tslModule);
     this.compat = compat;
     const raw = this.raw;
     let shadowEnabled = false;
@@ -364,6 +371,16 @@ class WebGPUSceneRenderer implements SceneRenderer {
     this.postFX?.dispose();
     this.compat.dispose();
     this.raw.dispose();
+  }
+  getWebGPUResources(): WebGPUResources {
+    return {
+      raw: this.raw,
+      webgpuModule: this.module,
+      tslModule: this.tslModule,
+    };
+  }
+  compute(computeNode: unknown) {
+    this.raw.compute(computeNode as Parameters<WebGPURenderer['compute']>[0]);
   }
   createPMREM(): PMREMGeneratorLike {
     return new this.module.PMREMGenerator(this.raw);

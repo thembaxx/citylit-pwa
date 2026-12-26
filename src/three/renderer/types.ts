@@ -20,6 +20,12 @@ export interface RendererSelection {
   dofModule?: typeof import('three/addons/tsl/display/DepthOfFieldNode.js');
 }
 
+export interface WebGPUResources {
+  readonly raw: WebGPURenderer;
+  readonly webgpuModule: typeof import('three/webgpu');
+  readonly tslModule: typeof import('three/tsl');
+}
+
 export interface PMREMResult {
   texture: THREE.Texture;
 }
@@ -95,6 +101,10 @@ export interface SceneRenderer {
   getContext(): WebGL2RenderingContext | null;
   dispose(): void;
   releaseRenderLists?(): void;
+  /** Live WebGPU renderer and node modules when running on the WebGPU backend. */
+  getWebGPUResources?(): WebGPUResources | null;
+  /** Execute a compiled WebGPU compute shader node synchronously after init. */
+  compute?(computeNode: unknown): void;
   createPMREM(): PMREMGeneratorLike;
   /** Replace GLSL-only materials before a WebGPU render. No-op on WebGL. */
   adaptScene(root: THREE.Object3D): void;

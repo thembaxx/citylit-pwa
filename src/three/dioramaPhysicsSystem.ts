@@ -7,6 +7,15 @@ import {
   type PlinthXZBounds,
   type RigidBodyState,
 } from '../lib/dioramaPhysics.ts';
+import {
+  PHYSICS_BODY_DOUBLES,
+  PHYSICS_HEADER_DOUBLES,
+  PHYSICS_OBSTACLE_DOUBLES,
+  PHYSICS_OUTPUT_BODY_DOUBLES,
+  createPhysicsSession,
+  isRustWasmReady,
+  type WasmPhysicsSession,
+} from '../lib/rustWasmBridge.ts';
 
 interface MountedBodyEntry {
   readonly object: THREE.Object3D;
@@ -54,6 +63,7 @@ export class DioramaPhysicsController {
   private lastCorrections = 0;
 
   private readonly scratch = createPhysicsScratch();
+  private wasmSession: WasmPhysicsSession | null = null;
   private readonly raycaster = new THREE.Raycaster();
   private readonly rayOrigin = new THREE.Vector3();
   private readonly rayDown = new THREE.Vector3(0, -1, 0);
@@ -390,14 +400,19 @@ export class DioramaPhysicsController {
       entry.body.halfZ = sinA * entry.localHalfX + cosA * entry.localHalfZ;
     }
 
-    this.lastCorrections = stepPhysicsConstraints(
-      this.bodyList,
-      this.staticObstacles,
-      this.probeGround,
-      this.plinthBounds,
-      dt,
-      this.scratch
-    );
+    const wasmCorrections = this.stepWithWasm(dt);
+    if (wasmCorrections !== null) {
+      this.lastCorrections = wasmCorrections;
+    } else {
+      this.lastCorrections = stepPhysicsConstraints(
+        this.bodyList,
+        this.staticObstacles,
+        this.probeGround,
+        this.plinthBounds,
+        dt,
+        this.scratch
+      );
+    }
 
     for (let i = 0; i < this.entries.length; i++) {
       const entry = this.entries[i];
@@ -416,6 +431,128 @@ export class DioramaPhysicsController {
       }
       entry.object.updateMatrixWorld(true);
     }
+  }
+
+  private stepWithWasm(dt: number): number | null {
+    if (!isRustWasmReady()) return null;
+    const bodyCount = this.bodyList.length;
+    const obstacleCount = this.staticObstacles.length;
+    if (bodyCount === 0) return 0;
+
+    if (!this.wasmSession || !this.wasmSession.isWasmBacked) {
+      this.wasmSession?.dispose();
+      this.wasmSession = createPhysicsSession(bodyCount, obstacleCount);
+    }
+    const session = this.wasmSession;
+    if (!session.isWasmBacked) return null;
+
+    session.ensureCapacity(bodyCount, obstacleCount);
+    session.sync();
+    const input = session.input;
+    const bounds = this.plinthBounds;
+    const safeDt = Math.max(0, Math.min(0.05, dt));
+
+    input[0] = dt;
+    input[1] = bounds.minX;
+    input[2] = bounds.maxX;
+    input[3] = bounds.minZ;
+    input[4] = bounds.maxZ;
+    input[5] = bounds.floorY;
+    input[6] = bodyCount;
+    input[7] = obstacleCount;
+
+    for (let i = 0; i < bodyCount; i++) {
+      const body = this.bodyList[i];
+      // Predict horizontal position before probing ground so rays stay over valid terrain.
+      let probeX = body.x;
+      let probeZ = body.z;
+      if (!body.kinematic && safeDt > 0) {
+        probeX += body.vx * safeDt;
+        probeZ += body.vz * safeDt;
+      }
+      if (body.clampToPlinth) {
+        const marginX = Math.min(body.halfX, (bounds.maxX - bounds.minX) * 0.25);
+        const marginZ = Math.min(body.halfZ, (bounds.maxZ - bounds.minZ) * 0.25);
+        const loX = bounds.minX + marginX;
+        const hiX = bounds.maxX - marginX;
+        const loZ = bounds.minZ + marginZ;
+        const hiZ = bounds.maxZ - marginZ;
+        if (probeX < loX) probeX = loX;
+        else if (probeX > hiX) probeX = hiX;
+        if (probeZ < loZ) probeZ = loZ;
+        else if (probeZ > hiZ) probeZ = hiZ;
+      }
+      const stepProbeUp = Math.min(Math.max(0.08, body.maxStepUp), 0.16);
+      const probeFromY = body.y + body.footOffsetY + stepProbeUp;
+      const supportY = this.probeGround(probeX, probeZ, probeFromY, body.category);
+
+      const flags =
+        (body.kinematic ? 1 : 0) |
+        (body.collideStatic ? 2 : 0) |
+        (body.clampToPlinth ? 4 : 0) |
+        (body.grounded ? 8 : 0);
+
+      const at = PHYSICS_HEADER_DOUBLES + i * PHYSICS_BODY_DOUBLES;
+      input[at] = body.x;
+      input[at + 1] = body.y;
+      input[at + 2] = body.z;
+      input[at + 3] = body.prevX;
+      input[at + 4] = body.prevY;
+      input[at + 5] = body.prevZ;
+      input[at + 6] = body.vx;
+      input[at + 7] = body.vy;
+      input[at + 8] = body.vz;
+      input[at + 9] = body.halfX;
+      input[at + 10] = body.halfY;
+      input[at + 11] = body.halfZ;
+      input[at + 12] = body.footOffsetY;
+      input[at + 13] = body.inverseMass;
+      input[at + 14] = body.restitution;
+      input[at + 15] = body.maxHoverGap;
+      input[at + 16] = body.maxStepUp;
+      input[at + 17] = body.maxSnapDown;
+      input[at + 18] = supportY !== null && Number.isFinite(supportY) ? supportY : Number.NaN;
+      input[at + 19] = flags;
+    }
+
+    const obstacleBase = PHYSICS_HEADER_DOUBLES + bodyCount * PHYSICS_BODY_DOUBLES;
+    for (let j = 0; j < obstacleCount; j++) {
+      const obs = this.staticObstacles[j];
+      const at = obstacleBase + j * PHYSICS_OBSTACLE_DOUBLES;
+      input[at] = obs.minX;
+      input[at + 1] = obs.minY;
+      input[at + 2] = obs.minZ;
+      input[at + 3] = obs.maxX;
+      input[at + 4] = obs.maxY;
+      input[at + 5] = obs.maxZ;
+    }
+
+    const written = session.step(bodyCount, obstacleCount);
+    if (written < 1 + bodyCount * PHYSICS_OUTPUT_BODY_DOUBLES) return null;
+
+    session.sync();
+    const out = session.output;
+    for (let i = 0; i < bodyCount; i++) {
+      const body = this.bodyList[i];
+      const at = 1 + i * PHYSICS_OUTPUT_BODY_DOUBLES;
+      body.x = out[at];
+      body.y = out[at + 1];
+      body.z = out[at + 2];
+      body.prevX = out[at + 3];
+      body.prevY = out[at + 4];
+      body.prevZ = out[at + 5];
+      body.vx = out[at + 6];
+      body.vy = out[at + 7];
+      body.vz = out[at + 8];
+      body.grounded = out[at + 9] !== 0;
+    }
+    return Math.round(out[0]);
+  }
+
+  dispose(): void {
+    this.wasmSession?.dispose();
+    this.wasmSession = null;
+    this.mount(null);
   }
 
   getStats(): PhysicsStats {

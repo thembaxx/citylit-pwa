@@ -15,6 +15,7 @@ export interface CoastalShorelineSite {
 export interface CoastalSurfAndSprayHandle {
   group: THREE.Group;
   siteCount: number;
+  readonly sites: readonly CoastalShorelineSite[];
   update: (opts: {
     tideOffset: number;
     tideNorm: number;
@@ -28,6 +29,7 @@ export interface CoastalSurfAndSprayHandle {
     rain: number;
     isStudio: boolean;
     pointScale: number;
+    hideSprayPoints?: boolean;
   }) => void;
   dispose: () => void;
 }
@@ -531,6 +533,7 @@ export function createCoastalSurfAndSpray(
   return {
     group,
     siteCount: sites.length,
+    sites,
     update({
       tideOffset,
       tideNorm,
@@ -544,9 +547,11 @@ export function createCoastalSurfAndSpray(
       rain,
       isStudio,
       pointScale,
+      hideSprayPoints = false,
     }) {
       group.visible = !isStudio && sites.length > 0;
       if (!group.visible) return;
+      sprayPoints.visible = !hideSprayPoints;
 
       const uB = breakerMat.uniforms;
       uB.uTime.value = elapsed;
@@ -559,6 +564,7 @@ export function createCoastalSurfAndSpray(
       uB.uMoonRad.value = moonRadiance;
       uB.uRain.value = rain;
 
+      if (hideSprayPoints) return;
       const uS = sprayMat.uniforms;
       uS.uTime.value = elapsed;
       uS.uTide.value = tideOffset;

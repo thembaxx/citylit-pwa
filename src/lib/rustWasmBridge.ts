@@ -48,6 +48,40 @@ export interface RustWasmExports {
 
 export type RustWasmBackend = 'rust-wasm' | 'js-fallback';
 
+export const PHYSICS_HEADER_DOUBLES = 8;
+export const PHYSICS_BODY_DOUBLES = 20;
+export const PHYSICS_OBSTACLE_DOUBLES = 6;
+export const PHYSICS_OUTPUT_BODY_DOUBLES = 10;
+
+export interface WasmAgentArena {
+  readonly capacity: number;
+  readonly isWasmBacked: boolean;
+  ax: Float32Array;
+  az: Float32Array;
+  scales: Float32Array;
+  /** Refresh TypedArray views if Wasm linear memory grew and detached the buffer. */
+  sync: () => void;
+  /** Run circle separation in place with zero copy when Wasm-backed. */
+  separate: (count: number, baseRadius: number) => void;
+  dispose: () => void;
+}
+
+export interface WasmPhysicsSession {
+  readonly isWasmBacked: boolean;
+  input: Float64Array;
+  output: Float64Array;
+  /** Ensure Wasm-backed input/output slabs can hold at least bodyCount & obstacleCount. */
+  ensureCapacity: (bodyCount: number, obstacleCount: number) => void;
+  /** Refresh TypedArray views if Wasm linear memory grew and detached the buffer. */
+  sync: () => void;
+  /**
+   * Execute `step_physics_batch` directly over the session's `input`/`output` views.
+   * Returns the number of `f64` elements written to `output` (0 on invalid input).
+   */
+  step: (bodyCount: number, obstacleCount: number) => number;
+  dispose: () => void;
+}
+
 export interface RustWasmAdapter {
   readonly abiVersion: number;
   separateCircleAgentsXZ: (
@@ -58,6 +92,8 @@ export interface RustWasmAdapter {
     baseRadius: number
   ) => void;
   stepPhysicsBatch: (input: Float64Array, bodyCount: number) => Float64Array | null;
+  /** Zero-copy view into Wasm output slab (valid until next stepPhysicsBatch* call). */
+  stepPhysicsBatchView: (input: Float64Array, bodyCount: number) => Float64Array | null;
   fillFbm2Grid: (
     width: number,
     height: number,
@@ -66,17 +102,37 @@ export interface RustWasmAdapter {
     stepX: number,
     stepY: number
   ) => Float32Array;
+  /** Zero-copy view into Wasm output slab (valid until next fillFbm2Grid* call). */
+  fillFbm2GridView: (
+    width: number,
+    height: number,
+    originX: number,
+    originY: number,
+    stepX: number,
+    stepY: number
+  ) => Float32Array;
   mulberry32Fill: (seed: number, count: number) => Float32Array;
+  /** Zero-copy view into Wasm output slab (valid until next mulberry32Fill* call). */
+  mulberry32FillView: (seed: number, count: number) => Float32Array;
   generatePolyDots: (
     poly: readonly number[],
     step: number,
     radius: number,
     exclude?: readonly (readonly number[])[]
   ) => Float32Array;
+  /** Zero-copy view into Wasm output slab (valid until next generatePolyDots* call). */
+  generatePolyDotsView: (
+    poly: readonly number[],
+    step: number,
+    radius: number,
+    exclude?: readonly (readonly number[])[]
+  ) => Float32Array;
+  createAgentArena: (capacity: number) => WasmAgentArena;
+  createPhysicsSession: (maxBodies: number, maxObstacles: number) => WasmPhysicsSession;
   dispose: () => void;
 }
 
-const OUTPUT_BODY_DOUBLES = 10;
+const OUTPUT_BODY_DOUBLES = PHYSICS_OUTPUT_BODY_DOUBLES;
 
 function hashSeedJs(x: number, y: number): number {
   const s = Math.sin(x * 127.1 + y * 311.7) * 43758.5453;
@@ -222,37 +278,127 @@ function freeBytes(exports: RustWasmExports, ptr: number, byteLen: number): void
   }
 }
 
-interface ScratchSlot {
+type TypedArrayCtor<T extends Float32Array | Float64Array | Uint32Array> = {
+  readonly BYTES_PER_ELEMENT: number;
+  new (buffer: ArrayBufferLike, byteOffset: number, length: number): T;
+};
+
+interface TypedScratchSlot<T extends Float32Array | Float64Array | Uint32Array> {
   ptr: number;
   capBytes: number;
+  buffer: ArrayBufferLike | null;
+  fullView: T | null;
+  subView: T | null;
+  subLen: number;
+  readonly Ctor: TypedArrayCtor<T>;
 }
 
-function ensureScratch(exports: RustWasmExports, slot: ScratchSlot, byteLen: number): number {
-  if (byteLen <= slot.capBytes && slot.ptr !== 0) {
-    return slot.ptr;
-  }
-  const nextCap = Math.max(byteLen, slot.capBytes * 2, 256);
-  const nextPtr = allocBytes(exports, nextCap);
-  if (slot.ptr !== 0) {
-    freeBytes(exports, slot.ptr, slot.capBytes);
-  }
-  slot.ptr = nextPtr;
-  slot.capBytes = nextCap;
-  return nextPtr;
+function createTypedSlot<T extends Float32Array | Float64Array | Uint32Array>(
+  Ctor: TypedArrayCtor<T>
+): TypedScratchSlot<T> {
+  return { ptr: 0, capBytes: 0, buffer: null, fullView: null, subView: null, subLen: -1, Ctor };
 }
 
-function releaseScratch(exports: RustWasmExports, slot: ScratchSlot): void {
+function ensureTypedScratch<T extends Float32Array | Float64Array | Uint32Array>(
+  exports: RustWasmExports,
+  slot: TypedScratchSlot<T>,
+  minElements: number
+): { ptr: number; view: T } {
+  const byteLen = Math.max(0, minElements) * slot.Ctor.BYTES_PER_ELEMENT;
+  if (byteLen > slot.capBytes || slot.ptr === 0) {
+    const rawCap = Math.max(byteLen, slot.capBytes * 2, 256);
+    // Keep slab sizes 8-byte aligned so f64/f32/u32 views remain properly aligned.
+    const nextCap = Math.ceil(rawCap / 8) * 8;
+    const nextPtr = allocBytes(exports, nextCap);
+    if (slot.ptr !== 0) {
+      freeBytes(exports, slot.ptr, slot.capBytes);
+    }
+    slot.ptr = nextPtr;
+    slot.capBytes = nextCap;
+    slot.buffer = null;
+    slot.fullView = null;
+    slot.subView = null;
+    slot.subLen = -1;
+  }
+  const memBuf = exports.memory.buffer;
+  if (slot.fullView === null || slot.buffer !== memBuf) {
+    const fullLen = Math.floor(slot.capBytes / slot.Ctor.BYTES_PER_ELEMENT);
+    slot.fullView = new slot.Ctor(memBuf, slot.ptr, fullLen);
+    slot.buffer = memBuf;
+    slot.subView = null;
+    slot.subLen = -1;
+  }
+  return { ptr: slot.ptr, view: slot.fullView };
+}
+
+function sliceCachedView<T extends Float32Array | Float64Array | Uint32Array>(
+  exports: RustWasmExports,
+  slot: TypedScratchSlot<T>,
+  length: number
+): T {
+  const memBuf = exports.memory.buffer;
+  if (slot.fullView === null || slot.buffer !== memBuf) {
+    const fullLen = Math.floor(slot.capBytes / slot.Ctor.BYTES_PER_ELEMENT);
+    slot.fullView = new slot.Ctor(memBuf, slot.ptr, fullLen);
+    slot.buffer = memBuf;
+    slot.subView = null;
+    slot.subLen = -1;
+  }
+  if (length === slot.fullView.length) {
+    return slot.fullView;
+  }
+  if (slot.subView !== null && slot.subLen === length) {
+    return slot.subView;
+  }
+  const view = slot.fullView.subarray(0, length) as T;
+  slot.subView = view;
+  slot.subLen = length;
+  return view;
+}
+
+function releaseTypedScratch<T extends Float32Array | Float64Array | Uint32Array>(
+  exports: RustWasmExports,
+  slot: TypedScratchSlot<T>
+): void {
   if (slot.ptr !== 0 && slot.capBytes > 0) {
     freeBytes(exports, slot.ptr, slot.capBytes);
     slot.ptr = 0;
     slot.capBytes = 0;
   }
+  slot.buffer = null;
+  slot.fullView = null;
+  slot.subView = null;
+  slot.subLen = -1;
+}
+
+const EMPTY_F32 = new Float32Array(0);
+const EMPTY_F64 = new Float64Array(0);
+
+function createJsAgentArena(capacity: number): WasmAgentArena {
+  const cap = Math.max(1, capacity | 0);
+  const ax = new Float32Array(cap);
+  const az = new Float32Array(cap);
+  const scales = new Float32Array(cap);
+  return {
+    capacity: cap,
+    isWasmBacked: false,
+    ax,
+    az,
+    scales,
+    sync() {},
+    separate(count, baseRadius) {
+      if (count < 2) return;
+      separateCircleAgentsXZ(ax, az, scales, Math.min(count, cap), baseRadius);
+    },
+    dispose() {},
+  };
 }
 
 /**
- * Wrap raw `citylit-wasm` exports in a safe marshaling adapter that always
- * recreates TypedArray views after allocation/calls (in case linear memory grew)
- * and reuses per-kernel scratch slabs to eliminate per-tick allocator churn.
+ * Wrap raw `citylit-wasm` exports in a zero-copy marshaling adapter that caches
+ * TypedArray views over linear memory (recreating them only when `memory.grow()`
+ * detaches the buffer) and reuses persistent per-kernel scratch slabs to eliminate
+ * per-frame allocator churn.
  */
 export function createRustWasmAdapter(exports: RustWasmExports): RustWasmAdapter {
   const abiVersion = exports.citylit_wasm_abi_version();
@@ -262,136 +408,320 @@ export function createRustWasmAdapter(exports: RustWasmExports): RustWasmAdapter
     );
   }
 
-  const sepAxSlot: ScratchSlot = { ptr: 0, capBytes: 0 };
-  const sepAzSlot: ScratchSlot = { ptr: 0, capBytes: 0 };
-  const sepScalesSlot: ScratchSlot = { ptr: 0, capBytes: 0 };
-  const fbmOutSlot: ScratchSlot = { ptr: 0, capBytes: 0 };
-  const rngOutSlot: ScratchSlot = { ptr: 0, capBytes: 0 };
+  let adapterDisposed = false;
+  const sepAxSlot = createTypedSlot(Float32Array);
+  const sepAzSlot = createTypedSlot(Float32Array);
+  const sepScalesSlot = createTypedSlot(Float32Array);
+  const fbmOutSlot = createTypedSlot(Float32Array);
+  const rngOutSlot = createTypedSlot(Float32Array);
+  const physInSlot = createTypedSlot(Float64Array);
+  const physOutSlot = createTypedSlot(Float64Array);
+  const polySlot = createTypedSlot(Float64Array);
+  const exclDataSlot = createTypedSlot(Float64Array);
+  const exclOffsetsSlot = createTypedSlot(Uint32Array);
+  const exclLensSlot = createTypedSlot(Uint32Array);
+  const dotsOutSlot = createTypedSlot(Float32Array);
+  const activeDisposers = new Set<() => void>();
+
+  function runPhysicsBatch(input: Float64Array, bodyCount: number): Float64Array | null {
+    const outCap = 1 + bodyCount * OUTPUT_BODY_DOUBLES;
+    const inSlot = ensureTypedScratch(exports, physInSlot, input.length);
+    const outSlot = ensureTypedScratch(exports, physOutSlot, outCap);
+    // Refresh input view in case ensuring physOutSlot grew linear memory.
+    const inView = sliceCachedView(exports, physInSlot, input.length);
+    inView.set(input);
+    const written = exports.step_physics_batch(inSlot.ptr, input.length, outSlot.ptr, outCap);
+    if (written === 0) return null;
+    return sliceCachedView(exports, physOutSlot, written);
+  }
+
+  function runFillFbm2Grid(
+    width: number,
+    height: number,
+    originX: number,
+    originY: number,
+    stepX: number,
+    stepY: number
+  ): Float32Array {
+    const total = Math.max(0, width * height);
+    if (total === 0) return EMPTY_F32;
+    const outSlot = ensureTypedScratch(exports, fbmOutSlot, total);
+    const written = exports.fill_fbm2_grid(
+      outSlot.ptr,
+      width,
+      height,
+      originX,
+      originY,
+      stepX,
+      stepY
+    );
+    return sliceCachedView(exports, fbmOutSlot, written);
+  }
+
+  function runMulberry32Fill(seed: number, count: number): Float32Array {
+    if (count <= 0) return EMPTY_F32;
+    const outSlot = ensureTypedScratch(exports, rngOutSlot, count);
+    const written = exports.mulberry32_fill(seed >>> 0, outSlot.ptr, count);
+    return sliceCachedView(exports, rngOutSlot, written);
+  }
+
+  function runGeneratePolyDots(
+    poly: readonly number[],
+    step: number,
+    radius: number,
+    exclude?: readonly (readonly number[])[]
+  ): Float32Array {
+    if (poly.length < 6 || !Number.isFinite(step) || step <= 0) {
+      return EMPTY_F32;
+    }
+    const exclRings = exclude ?? [];
+    let exclTotal = 0;
+    for (let i = 0; i < exclRings.length; i++) exclTotal += exclRings[i].length;
+    const outCapFloats = estimateMaxDotFloats(poly, step);
+
+    const polyAlloc = ensureTypedScratch(exports, polySlot, poly.length);
+    const hasExcl = exclRings.length > 0 && exclTotal > 0;
+    const exclDataPtr = hasExcl ? ensureTypedScratch(exports, exclDataSlot, exclTotal).ptr : 0;
+    const exclOffsetsPtr = hasExcl
+      ? ensureTypedScratch(exports, exclOffsetsSlot, exclRings.length).ptr
+      : 0;
+    const exclLensPtr = hasExcl
+      ? ensureTypedScratch(exports, exclLensSlot, exclRings.length).ptr
+      : 0;
+    const outAlloc = ensureTypedScratch(exports, dotsOutSlot, outCapFloats);
+
+    // Refresh all input views after the last ensureTypedScratch so any memory.grow() is handled.
+    sliceCachedView(exports, polySlot, poly.length).set(poly);
+    if (hasExcl) {
+      const exclData = sliceCachedView(exports, exclDataSlot, exclTotal);
+      const exclOffsets = sliceCachedView(exports, exclOffsetsSlot, exclRings.length);
+      const exclLens = sliceCachedView(exports, exclLensSlot, exclRings.length);
+      let offset = 0;
+      for (let i = 0; i < exclRings.length; i++) {
+        const ring = exclRings[i];
+        exclData.set(ring, offset);
+        exclOffsets[i] = offset;
+        exclLens[i] = ring.length;
+        offset += ring.length;
+      }
+    }
+    const written = exports.generate_poly_dots(
+      polyAlloc.ptr,
+      poly.length,
+      exclDataPtr,
+      hasExcl ? exclTotal : 0,
+      exclOffsetsPtr,
+      exclLensPtr,
+      hasExcl ? exclRings.length : 0,
+      step,
+      radius,
+      outAlloc.ptr,
+      outCapFloats
+    );
+    return sliceCachedView(exports, dotsOutSlot, written);
+  }
 
   return {
     abiVersion,
 
     separateCircleAgentsXZ(ax, az, scales, count, baseRadius) {
       if (count < 2) return;
-      const bytes = count * 4;
-      const axPtr = ensureScratch(exports, sepAxSlot, bytes);
-      const azPtr = ensureScratch(exports, sepAzSlot, bytes);
-      const scalesPtr = ensureScratch(exports, sepScalesSlot, bytes);
-      new Float32Array(exports.memory.buffer, axPtr, count).set(ax.subarray(0, count));
-      new Float32Array(exports.memory.buffer, azPtr, count).set(az.subarray(0, count));
-      new Float32Array(exports.memory.buffer, scalesPtr, count).set(scales.subarray(0, count));
-      exports.separate_circle_agents_xz(axPtr, azPtr, scalesPtr, count, baseRadius);
-      ax.set(new Float32Array(exports.memory.buffer, axPtr, count));
-      az.set(new Float32Array(exports.memory.buffer, azPtr, count));
+      const axAlloc = ensureTypedScratch(exports, sepAxSlot, count);
+      const azAlloc = ensureTypedScratch(exports, sepAzSlot, count);
+      const scalesAlloc = ensureTypedScratch(exports, sepScalesSlot, count);
+      sliceCachedView(exports, sepAxSlot, count).set(
+        ax.length === count ? ax : ax.subarray(0, count)
+      );
+      sliceCachedView(exports, sepAzSlot, count).set(
+        az.length === count ? az : az.subarray(0, count)
+      );
+      sliceCachedView(exports, sepScalesSlot, count).set(
+        scales.length === count ? scales : scales.subarray(0, count)
+      );
+      exports.separate_circle_agents_xz(
+        axAlloc.ptr,
+        azAlloc.ptr,
+        scalesAlloc.ptr,
+        count,
+        baseRadius
+      );
+      ax.set(sliceCachedView(exports, sepAxSlot, count));
+      az.set(sliceCachedView(exports, sepAzSlot, count));
     },
 
     stepPhysicsBatch(input, bodyCount) {
-      const outCap = 1 + bodyCount * OUTPUT_BODY_DOUBLES;
-      const inBytes = input.length * 8;
-      const outBytes = outCap * 8;
-      const inPtr = allocBytes(exports, inBytes);
-      const outPtr = allocBytes(exports, outBytes);
-      try {
-        new Float64Array(exports.memory.buffer, inPtr, input.length).set(input);
-        const written = exports.step_physics_batch(inPtr, input.length, outPtr, outCap);
-        if (written === 0) return null;
-        return new Float64Array(exports.memory.buffer, outPtr, written).slice();
-      } finally {
-        freeBytes(exports, outPtr, outBytes);
-        freeBytes(exports, inPtr, inBytes);
-      }
+      const view = runPhysicsBatch(input, bodyCount);
+      return view ? view.slice() : null;
     },
+
+    stepPhysicsBatchView: runPhysicsBatch,
 
     fillFbm2Grid(width, height, originX, originY, stepX, stepY) {
-      const total = Math.max(0, width * height);
-      if (total === 0) return new Float32Array(0);
-      const outBytes = total * 4;
-      const outPtr = ensureScratch(exports, fbmOutSlot, outBytes);
-      const written = exports.fill_fbm2_grid(outPtr, width, height, originX, originY, stepX, stepY);
-      return new Float32Array(exports.memory.buffer, outPtr, written).slice();
+      const view = runFillFbm2Grid(width, height, originX, originY, stepX, stepY);
+      return view.length === 0 ? EMPTY_F32 : view.slice();
     },
 
+    fillFbm2GridView: runFillFbm2Grid,
+
     mulberry32Fill(seed, count) {
-      if (count <= 0) return new Float32Array(0);
-      const outBytes = count * 4;
-      const outPtr = ensureScratch(exports, rngOutSlot, outBytes);
-      const written = exports.mulberry32_fill(seed >>> 0, outPtr, count);
-      return new Float32Array(exports.memory.buffer, outPtr, written).slice();
+      const view = runMulberry32Fill(seed, count);
+      return view.length === 0 ? EMPTY_F32 : view.slice();
+    },
+
+    mulberry32FillView: runMulberry32Fill,
+
+    generatePolyDots(poly, step, radius, exclude) {
+      const view = runGeneratePolyDots(poly, step, radius, exclude);
+      return view.length === 0 ? EMPTY_F32 : view.slice();
+    },
+
+    generatePolyDotsView: runGeneratePolyDots,
+
+    createAgentArena(capacity) {
+      const cap = Math.max(1, capacity | 0);
+      const strideBytes = cap * 4;
+      const totalBytes = strideBytes * 3;
+      const basePtr = allocBytes(exports, totalBytes);
+      let arenaDisposed = false;
+      let cachedBuf: ArrayBufferLike = exports.memory.buffer;
+      let ax = new Float32Array(cachedBuf, basePtr, cap);
+      let az = new Float32Array(cachedBuf, basePtr + strideBytes, cap);
+      let scales = new Float32Array(cachedBuf, basePtr + strideBytes * 2, cap);
+
+      const arena: WasmAgentArena = {
+        capacity: cap,
+        isWasmBacked: true,
+        ax,
+        az,
+        scales,
+        sync() {
+          if (arenaDisposed || adapterDisposed) return;
+          const curBuf = exports.memory.buffer;
+          if (curBuf !== cachedBuf) {
+            cachedBuf = curBuf;
+            ax = new Float32Array(curBuf, basePtr, cap);
+            az = new Float32Array(curBuf, basePtr + strideBytes, cap);
+            scales = new Float32Array(curBuf, basePtr + strideBytes * 2, cap);
+            arena.ax = ax;
+            arena.az = az;
+            arena.scales = scales;
+          }
+        },
+        separate(count, baseRadius) {
+          if (arenaDisposed || adapterDisposed || count < 2) return;
+          const clamped = Math.min(count, cap);
+          exports.separate_circle_agents_xz(
+            basePtr,
+            basePtr + strideBytes,
+            basePtr + strideBytes * 2,
+            clamped,
+            baseRadius
+          );
+          arena.sync();
+        },
+        dispose() {
+          if (arenaDisposed || adapterDisposed) return;
+          arenaDisposed = true;
+          activeDisposers.delete(arena.dispose);
+          freeBytes(exports, basePtr, totalBytes);
+        },
+      };
+      activeDisposers.add(arena.dispose);
+      return arena;
+    },
+
+    createPhysicsSession(maxBodies, maxObstacles) {
+      let bodyCap = Math.max(1, maxBodies | 0);
+      let obstacleCap = Math.max(0, maxObstacles | 0);
+      let sessionDisposed = false;
+      const inSlot = createTypedSlot(Float64Array);
+      const outSlot = createTypedSlot(Float64Array);
+
+      const initialInLen =
+        PHYSICS_HEADER_DOUBLES +
+        bodyCap * PHYSICS_BODY_DOUBLES +
+        obstacleCap * PHYSICS_OBSTACLE_DOUBLES;
+      const initialOutLen = 1 + bodyCap * PHYSICS_OUTPUT_BODY_DOUBLES;
+      let inAlloc = ensureTypedScratch(exports, inSlot, initialInLen);
+      let outAlloc = ensureTypedScratch(exports, outSlot, initialOutLen);
+
+      const session: WasmPhysicsSession = {
+        isWasmBacked: true,
+        input: sliceCachedView(exports, inSlot, initialInLen),
+        output: sliceCachedView(exports, outSlot, initialOutLen),
+        ensureCapacity(bodyCount, obstacleCount) {
+          if (sessionDisposed || adapterDisposed) return;
+          const needBodies = Math.max(bodyCap, bodyCount | 0);
+          const needObs = Math.max(obstacleCap, obstacleCount | 0);
+          if (needBodies === bodyCap && needObs === obstacleCap) {
+            session.sync();
+            return;
+          }
+          bodyCap = needBodies;
+          obstacleCap = needObs;
+          const reqIn =
+            PHYSICS_HEADER_DOUBLES +
+            bodyCap * PHYSICS_BODY_DOUBLES +
+            obstacleCap * PHYSICS_OBSTACLE_DOUBLES;
+          const reqOut = 1 + bodyCap * PHYSICS_OUTPUT_BODY_DOUBLES;
+          inAlloc = ensureTypedScratch(exports, inSlot, reqIn);
+          outAlloc = ensureTypedScratch(exports, outSlot, reqOut);
+          session.input = sliceCachedView(exports, inSlot, reqIn);
+          session.output = sliceCachedView(exports, outSlot, reqOut);
+        },
+        sync() {
+          if (sessionDisposed || adapterDisposed) return;
+          const reqIn =
+            PHYSICS_HEADER_DOUBLES +
+            bodyCap * PHYSICS_BODY_DOUBLES +
+            obstacleCap * PHYSICS_OBSTACLE_DOUBLES;
+          const reqOut = 1 + bodyCap * PHYSICS_OUTPUT_BODY_DOUBLES;
+          session.input = sliceCachedView(exports, inSlot, reqIn);
+          session.output = sliceCachedView(exports, outSlot, reqOut);
+        },
+        step(bodyCount, obstacleCount) {
+          if (sessionDisposed || adapterDisposed || bodyCount <= 0) return 0;
+          const inLen =
+            PHYSICS_HEADER_DOUBLES +
+            bodyCount * PHYSICS_BODY_DOUBLES +
+            obstacleCount * PHYSICS_OBSTACLE_DOUBLES;
+          const outCap = 1 + bodyCount * PHYSICS_OUTPUT_BODY_DOUBLES;
+          const written = exports.step_physics_batch(inAlloc.ptr, inLen, outAlloc.ptr, outCap);
+          session.sync();
+          return written;
+        },
+        dispose() {
+          if (sessionDisposed || adapterDisposed) return;
+          sessionDisposed = true;
+          activeDisposers.delete(session.dispose);
+          releaseTypedScratch(exports, outSlot);
+          releaseTypedScratch(exports, inSlot);
+          session.input = EMPTY_F64;
+          session.output = EMPTY_F64;
+        },
+      };
+      activeDisposers.add(session.dispose);
+      return session;
     },
 
     dispose() {
-      releaseScratch(exports, sepScalesSlot);
-      releaseScratch(exports, sepAzSlot);
-      releaseScratch(exports, sepAxSlot);
-      releaseScratch(exports, fbmOutSlot);
-      releaseScratch(exports, rngOutSlot);
-    },
-
-    generatePolyDots(poly, step, radius, exclude) {
-      if (poly.length < 6 || !Number.isFinite(step) || step <= 0) {
-        return new Float32Array(0);
+      if (adapterDisposed) return;
+      for (const fn of Array.from(activeDisposers)) {
+        fn();
       }
-      const exclRings = exclude ?? [];
-      let exclTotal = 0;
-      for (let i = 0; i < exclRings.length; i++) exclTotal += exclRings[i].length;
-
-      const polyBytes = poly.length * 8;
-      const exclDataBytes = exclTotal * 8;
-      const exclMetaBytes = exclRings.length * 4;
-      const outCapFloats = estimateMaxDotFloats(poly, step);
-      const outBytes = outCapFloats * 4;
-
-      const polyPtr = allocBytes(exports, polyBytes);
-      const exclDataPtr = exclDataBytes > 0 ? allocBytes(exports, exclDataBytes) : 0;
-      const exclOffsetsPtr = exclMetaBytes > 0 ? allocBytes(exports, exclMetaBytes) : 0;
-      const exclLensPtr = exclMetaBytes > 0 ? allocBytes(exports, exclMetaBytes) : 0;
-      const outPtr = allocBytes(exports, outBytes);
-
-      try {
-        new Float64Array(exports.memory.buffer, polyPtr, poly.length).set(poly);
-        if (
-          exclRings.length > 0 &&
-          exclDataPtr !== 0 &&
-          exclOffsetsPtr !== 0 &&
-          exclLensPtr !== 0
-        ) {
-          const exclData = new Float64Array(exports.memory.buffer, exclDataPtr, exclTotal);
-          const exclOffsets = new Uint32Array(
-            exports.memory.buffer,
-            exclOffsetsPtr,
-            exclRings.length
-          );
-          const exclLens = new Uint32Array(exports.memory.buffer, exclLensPtr, exclRings.length);
-          let offset = 0;
-          for (let i = 0; i < exclRings.length; i++) {
-            const ring = exclRings[i];
-            exclData.set(ring, offset);
-            exclOffsets[i] = offset;
-            exclLens[i] = ring.length;
-            offset += ring.length;
-          }
-        }
-        const written = exports.generate_poly_dots(
-          polyPtr,
-          poly.length,
-          exclDataPtr,
-          exclTotal,
-          exclOffsetsPtr,
-          exclLensPtr,
-          exclRings.length,
-          step,
-          radius,
-          outPtr,
-          outCapFloats
-        );
-        return new Float32Array(exports.memory.buffer, outPtr, written).slice();
-      } finally {
-        freeBytes(exports, outPtr, outBytes);
-        freeBytes(exports, exclLensPtr, exclMetaBytes);
-        freeBytes(exports, exclOffsetsPtr, exclMetaBytes);
-        freeBytes(exports, exclDataPtr, exclDataBytes);
-        freeBytes(exports, polyPtr, polyBytes);
-      }
+      adapterDisposed = true;
+      releaseTypedScratch(exports, sepScalesSlot);
+      releaseTypedScratch(exports, sepAzSlot);
+      releaseTypedScratch(exports, sepAxSlot);
+      releaseTypedScratch(exports, fbmOutSlot);
+      releaseTypedScratch(exports, rngOutSlot);
+      releaseTypedScratch(exports, physOutSlot);
+      releaseTypedScratch(exports, physInSlot);
+      releaseTypedScratch(exports, dotsOutSlot);
+      releaseTypedScratch(exports, exclLensSlot);
+      releaseTypedScratch(exports, exclOffsetsSlot);
+      releaseTypedScratch(exports, exclDataSlot);
+      releaseTypedScratch(exports, polySlot);
     },
   };
 }
@@ -421,6 +751,7 @@ export async function instantiateRustWasmBytes(bytes: BufferSource): Promise<Rus
   if (!isRustWasmExports(instance.exports)) {
     throw new Error('citylit-wasm binary is missing required ABI exports');
   }
+  activeAdapter?.dispose();
   const adapter = createRustWasmAdapter(instance.exports);
   activeAdapter = adapter;
   return adapter;
@@ -471,8 +802,33 @@ export function getRustWasmBackend(): RustWasmBackend {
 }
 
 export function resetRustWasmForTests(): void {
+  activeAdapter?.dispose();
   activeAdapter = null;
   loadPromise = null;
+}
+
+export function createAgentArena(capacity: number): WasmAgentArena {
+  if (activeAdapter) {
+    return activeAdapter.createAgentArena(capacity);
+  }
+  return createJsAgentArena(capacity);
+}
+
+export function createPhysicsSession(maxBodies: number, maxObstacles = 0): WasmPhysicsSession {
+  if (activeAdapter) {
+    return activeAdapter.createPhysicsSession(maxBodies, maxObstacles);
+  }
+  return {
+    isWasmBacked: false,
+    input: EMPTY_F64,
+    output: EMPTY_F64,
+    ensureCapacity() {},
+    sync() {},
+    step() {
+      return 0;
+    },
+    dispose() {},
+  };
 }
 
 export function separateCircleAgentsXZFast(

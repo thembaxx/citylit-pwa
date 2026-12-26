@@ -7,7 +7,7 @@
  * and rewrites the instance matrices for that tick.
  */
 import * as THREE from 'three';
-import { separateCircleAgentsXZFast } from '../../lib/rustWasmBridge';
+import { createAgentArena, type WasmAgentArena } from '../../lib/rustWasmBridge';
 import { createRng, easeOutBack, scatterRing, type SeededRng } from './seeded';
 import { getSpeciesBuild, type SpeciesBuild, type SpeciesLod } from './species';
 import {
@@ -86,14 +86,15 @@ export class CreatureField {
   private readonly eyeMaterial: THREE.MeshStandardMaterial | null;
   private readonly effects?: CreatureEffectsPool;
 
-  private readonly ax: Float32Array;
-  private readonly az: Float32Array;
+  private readonly agentArena: WasmAgentArena;
+  private ax: Float32Array;
+  private az: Float32Array;
   private readonly ay: Float32Array;
   private readonly heading: Float32Array;
   private readonly speed: Float32Array;
   private readonly targetSpeed: Float32Array;
   private readonly targetY: Float32Array;
-  private readonly scale: Float32Array;
+  private scale: Float32Array;
   private readonly timer: Float32Array;
   private readonly reactTimer: Float32Array;
   private readonly effectTimer: Float32Array;
@@ -145,14 +146,15 @@ export class CreatureField {
     this.triangles = Math.round(this.build.triangles * this.count);
 
     const count = this.count;
-    this.ax = new Float32Array(count);
-    this.az = new Float32Array(count);
+    this.agentArena = createAgentArena(count);
+    this.ax = this.agentArena.ax;
+    this.az = this.agentArena.az;
     this.ay = new Float32Array(count);
     this.heading = new Float32Array(count);
     this.speed = new Float32Array(count);
     this.targetSpeed = new Float32Array(count);
     this.targetY = new Float32Array(count);
-    this.scale = new Float32Array(count);
+    this.scale = this.agentArena.scales;
     this.timer = new Float32Array(count);
     this.reactTimer = new Float32Array(count);
     this.effectTimer = new Float32Array(count);
@@ -444,7 +446,15 @@ export class CreatureField {
     }
   }
 
+  private syncAgentViews(): void {
+    this.agentArena.sync();
+    this.ax = this.agentArena.ax;
+    this.az = this.agentArena.az;
+    this.scale = this.agentArena.scales;
+  }
+
   private tick(dt: number): void {
+    this.syncAgentViews();
     const steer = 1.8;
     for (let i = 0; i < this.count; i++) {
       if (this.reactTimer[i] > 0) {
@@ -528,7 +538,8 @@ export class CreatureField {
       }
     }
     if (this.zone === 'ground' && this.count > 1) {
-      separateCircleAgentsXZFast(this.ax, this.az, this.scale, this.count, 0.24);
+      this.agentArena.separate(this.count, 0.24);
+      this.syncAgentViews();
       for (let i = 0; i < this.count; i++) {
         const y = this.groundHeightAt(this.ax[i], this.az[i]);
         this.groundSampleY[i] = y;
@@ -539,6 +550,7 @@ export class CreatureField {
   }
 
   private writeMatrices(entrance: number): void {
+    this.syncAgentViews();
     const pos = this.pos;
     const quat = this.quat;
     const euler = this.euler;
@@ -626,5 +638,6 @@ export class CreatureField {
     }
     this.group.clear();
     this.shadow.dispose();
+    this.agentArena.dispose();
   }
 }

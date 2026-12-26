@@ -4,6 +4,8 @@ import path from 'node:path';
 import test from 'node:test';
 import {
   RUST_WASM_ABI_VERSION,
+  createAgentArena,
+  createPhysicsSession,
   createRustWasmAdapter,
   fbm2Js,
   fillFbm2GridFast,
@@ -354,7 +356,94 @@ test('compiled citylit_wasm.wasm matches JS outputs across all kernels', async (
     assert.equal(wasmOut[0], jsCorrections);
     assert.ok(Math.abs(wasmOut[1] - bodies[0].x) < 1e-9);
     assert.ok(Math.abs(wasmOut[11] - bodies[1].x) < 1e-9);
+
+    // 6. Zero-copy view methods return identical data without extra copy allocations
+    const fbmViewA = adapter.fillFbm2GridView(16, 16, 0, 0, 0.25, 0.25);
+    const fbmViewB = adapter.fillFbm2GridView(16, 16, 1, 1, 0.25, 0.25);
+    assert.equal(fbmViewA, fbmViewB, 'expected cached zero-copy view reuse for identical length');
+    assert.ok(Math.abs(fbmViewB[0] - fbm2Js(1, 1)) < 1e-6);
+
+    const rngView = adapter.mulberry32FillView(0x5a17c1, 1024);
+    assert.equal(rngView.length, 1024);
+    assert.equal(rngView[0], rngJs[0]);
+
+    const dotsView = adapter.generatePolyDotsView(saPoly, 0.35, 5.015, [lesotho]);
+    assert.equal(dotsView.length, dotsJs.length);
+    assert.ok(Math.abs(dotsView[0] - dotsJs[0]) < 1e-5);
+
+    const physView = adapter.stepPhysicsBatchView(physicsInput, 2);
+    assert.ok(physView !== null);
+    assert.equal(physView[0], jsCorrections);
+    assert.ok(Math.abs(physView[1] - bodies[0].x) < 1e-9);
+
+    // 7. WasmAgentArena operates directly inside linear memory with zero copy
+    const arena = createAgentArena(4);
+    assert.equal(arena.isWasmBacked, true);
+    arena.ax.set([0, 0.1, 2.0, 3.0]);
+    arena.az.set([0, 0, 0, 0]);
+    arena.scales.set([1, 1, 1, 1]);
+    arena.separate(4, 0.24);
+    assert.ok(Math.abs(arena.ax[1] - arena.ax[0]) >= 0.479);
+    arena.dispose();
+
+    // 8. WasmPhysicsSession executes zero-copy step_physics_batch parity
+    const session = createPhysicsSession(2, 0);
+    assert.equal(session.isWasmBacked, true);
+    session.input.set(physicsInput);
+    const written = session.step(2, 0);
+    assert.equal(written, 21);
+    assert.equal(session.output[0], jsCorrections);
+    assert.ok(Math.abs(session.output[1] - bodies[0].x) < 1e-9);
+    assert.ok(Math.abs(session.output[11] - bodies[1].x) < 1e-9);
+    session.dispose();
   } finally {
     resetRustWasmForTests();
   }
+});
+
+test('adapter recreates cached views after memory.grow() and frees persistent arenas', () => {
+  const { exports, liveAllocations } = createMockExports();
+  const adapter = createRustWasmAdapter(exports);
+
+  const arena = adapter.createAgentArena(4);
+  arena.ax.set([0, 0.05, 5, 6]);
+  arena.az.set([0, 0, 0, 0]);
+  arena.scales.set([1, 1, 1, 1]);
+
+  const session = adapter.createPhysicsSession(2, 0);
+  session.input.set([1 / 60, -5, 5, -5, 5, 0, 2, 0]);
+
+  const initialBuffer = exports.memory.buffer;
+  // Force linear memory growth so every existing TypedArray view becomes detached.
+  exports.memory.grow(2);
+  assert.notEqual(exports.memory.buffer, initialBuffer);
+
+  arena.sync();
+  arena.separate(2, 0.24);
+  assert.equal(arena.ax.buffer, exports.memory.buffer);
+  assert.ok(Math.abs(arena.ax[1] - arena.ax[0]) >= 0.479);
+
+  session.sync();
+  assert.equal(session.input.buffer, exports.memory.buffer);
+  assert.equal(session.output.buffer, exports.memory.buffer);
+  assert.equal(session.step(2, 0), 21);
+  assert.equal(session.output[0], 2);
+
+  // Expanding session capacity keeps views valid and frees old slabs.
+  session.ensureCapacity(6, 4);
+  assert.equal(session.input.length, 8 + 6 * 20 + 4 * 6);
+  assert.equal(session.output.length, 1 + 6 * 10);
+
+  // JS fallback arena works identically without Wasm.
+  resetRustWasmForTests();
+  const jsArena = createAgentArena(2);
+  assert.equal(jsArena.isWasmBacked, false);
+  jsArena.ax.set([0, 0.05]);
+  jsArena.scales.set([1, 1]);
+  jsArena.separate(2, 0.24);
+  assert.ok(Math.abs(jsArena.ax[1] - jsArena.ax[0]) >= 0.479);
+  jsArena.dispose();
+
+  adapter.dispose();
+  assert.equal(liveAllocations.size, 0, 'adapter leaked arena/session/scratch allocations');
 });
