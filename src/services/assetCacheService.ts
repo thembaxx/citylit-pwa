@@ -1,4 +1,9 @@
 import {
+  inspectGeometryCache,
+  pruneGeometryCache,
+  type GeometryCacheStats,
+} from '../three/geometryCache.ts';
+import {
   inspectProceduralTextureCache,
   pruneProceduralTextureCache,
   type TextureCacheStats,
@@ -15,6 +20,8 @@ const GEOCODE_CACHE_NAME = 'citylit-geocode';
 const MAX_GEOCODE_AFTER_PRUNE = 12;
 const KEEP_RECENT_OSM_TILES = 3;
 const KEEP_ESSENTIAL_TEXTURES = 6;
+const KEEP_RECENT_GEOMETRIES = 160;
+const KEEP_GEOMETRY_BYTES_AFTER_PRUNE = 12 * 1024 * 1024;
 
 export type OfflineTileCacheStatus = 'offline-ready' | 'cached-partial' | 'empty';
 export type CachePruneMode = 'prune-stale' | 'purge-3d';
@@ -27,6 +34,7 @@ export interface OfflineCacheSnapshot {
   readonly geocodeTileCount: number;
   readonly osm: OsmTileCacheStats;
   readonly textures: TextureCacheStats;
+  readonly geometries: GeometryCacheStats;
   readonly thumbnails: ThumbnailCacheStats;
   readonly totalAssetBytes: number;
   readonly totalCachedItems: number;
@@ -128,10 +136,12 @@ export function resolveOfflineCacheStatus(input: {
   osmEntryCount: number;
   geocodeTileCount: number;
   textureCount: number;
+  geometryCount?: number;
   thumbnailBundleCount: number;
 }): OfflineTileCacheStatus {
   const hasTiles = input.osmEntryCount > 0 || input.geocodeTileCount > 0;
-  const has3DAssets = input.textureCount > 0 || input.thumbnailBundleCount > 0;
+  const has3DAssets =
+    input.textureCount > 0 || (input.geometryCount ?? 0) > 0 || input.thumbnailBundleCount > 0;
   if (input.shellAssetCount > 0 || (hasTiles && has3DAssets)) {
     return 'offline-ready';
   }
@@ -144,22 +154,29 @@ export function resolveOfflineCacheStatus(input: {
 /** Gather a live telemetry snapshot of offline tiles, cached 3D assets, and PWA shell precache. */
 export async function inspectOfflineAssetCache(now = Date.now()): Promise<OfflineCacheSnapshot> {
   const osm = inspectOsmTileCache(now);
-  const [textures, thumbnails, browserCaches, quota] = await Promise.all([
+  const [textures, geometries, thumbnails, browserCaches, quota] = await Promise.all([
     inspectProceduralTextureCache(),
+    inspectGeometryCache(),
     inspectThumbnailCache(),
     inspectBrowserCaches(),
     inspectOriginQuota(),
   ]);
 
-  const totalAssetBytes = osm.bytes + textures.estimatedBytes + thumbnails.estimatedBytes;
+  const totalAssetBytes =
+    osm.bytes + textures.estimatedBytes + geometries.estimatedBytes + thumbnails.estimatedBytes;
   const totalCachedItems =
-    osm.entryCount + browserCaches.geocodeTileCount + textures.storedCount + thumbnails.bundleCount;
+    osm.entryCount +
+    browserCaches.geocodeTileCount +
+    textures.storedCount +
+    geometries.storedCount +
+    thumbnails.bundleCount;
 
   const status = resolveOfflineCacheStatus({
     shellAssetCount: browserCaches.shellAssetCount,
     osmEntryCount: osm.entryCount,
     geocodeTileCount: browserCaches.geocodeTileCount,
     textureCount: textures.storedCount,
+    geometryCount: geometries.storedCount,
     thumbnailBundleCount: thumbnails.bundleCount,
   });
 
@@ -171,6 +188,7 @@ export async function inspectOfflineAssetCache(now = Date.now()): Promise<Offlin
     geocodeTileCount: browserCaches.geocodeTileCount,
     osm,
     textures,
+    geometries,
     thumbnails,
     totalAssetBytes,
     totalCachedItems,
@@ -189,9 +207,17 @@ export async function pruneOfflineAssetStorage(
   const osmResult = pruneOsmTileCache(
     clearAll ? { clearAll: true } : { keepLatest: KEEP_RECENT_OSM_TILES }
   );
-  const [texResult, thumbResult, geocodeRemoved] = await Promise.all([
+  const [texResult, geoResult, thumbResult, geocodeRemoved] = await Promise.all([
     pruneProceduralTextureCache(
       clearAll ? { clearAll: true } : { maxEntries: KEEP_ESSENTIAL_TEXTURES }
+    ),
+    pruneGeometryCache(
+      clearAll
+        ? { clearAll: true }
+        : {
+            maxEntries: KEEP_RECENT_GEOMETRIES,
+            maxBytes: KEEP_GEOMETRY_BYTES_AFTER_PRUNE,
+          }
     ),
     pruneThumbnailCache(clearAll ? { clearAll: true } : { keepTheme: activeTheme }),
     pruneGeocodeCache(mode),
@@ -201,14 +227,19 @@ export async function pruneOfflineAssetStorage(
   return {
     mode,
     removedItems:
-      osmResult.removedCount + texResult.removedCount + thumbResult.removedCount + geocodeRemoved,
-    freedBytes: osmResult.freedBytes + texResult.freedBytes + thumbResult.freedBytes,
+      osmResult.removedCount +
+      texResult.removedCount +
+      geoResult.removedCount +
+      thumbResult.removedCount +
+      geocodeRemoved,
+    freedBytes:
+      osmResult.freedBytes + texResult.freedBytes + geoResult.freedBytes + thumbResult.freedBytes,
     snapshot,
   };
 }
 
 export interface StorageBreakdownRow {
-  readonly id: 'osm-tiles' | '3d-textures' | '3d-thumbnails' | 'app-precache';
+  readonly id: 'osm-tiles' | '3d-textures' | '3d-geometries' | '3d-thumbnails' | 'app-precache';
   readonly label: string;
   readonly bytes: number;
   readonly itemCount: number;
@@ -245,6 +276,15 @@ export function buildStorageBreakdown(
       itemCount: snapshot.textures.storedCount,
       itemUnit: snapshot.textures.storedCount === 1 ? 'map' : 'maps',
       color: '#38c793',
+      prunable: true,
+    },
+    {
+      id: '3d-geometries',
+      label: '3D model geometries',
+      bytes: snapshot.geometries.estimatedBytes,
+      itemCount: snapshot.geometries.storedCount,
+      itemUnit: snapshot.geometries.storedCount === 1 ? 'mesh' : 'meshes',
+      color: '#f472b6',
       prunable: true,
     },
     {

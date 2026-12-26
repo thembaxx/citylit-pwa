@@ -143,6 +143,14 @@ test('buildStorageBreakdown computes proportional share percentages and normaliz
       staleCount: 0,
       estimatedBytes: 400_000,
     },
+    geometries: {
+      memoryCount: 12,
+      memoryBytes: 150_000,
+      storedCount: 12,
+      staleCount: 0,
+      groupCount: 2,
+      estimatedBytes: 150_000,
+    },
     thumbnails: {
       bundleCount: 2,
       staleBundleCount: 0,
@@ -150,21 +158,24 @@ test('buildStorageBreakdown computes proportional share percentages and normaliz
       estimatedBytes: 200_000,
       themes: ['dark', 'daylight'],
     },
-    totalAssetBytes: 800_000,
-    totalCachedItems: 20,
-    originUsageBytes: 1_000_000,
+    totalAssetBytes: 950_000,
+    totalCachedItems: 32,
+    originUsageBytes: 1_150_000,
     originQuotaBytes: 50_000_000,
     inspectedAt: 0,
   });
 
-  assert.equal(rows.length, 4);
+  assert.equal(rows.length, 5);
   assert.equal(rows[0].id, 'osm-tiles');
   assert.equal(rows[0].itemCount, 10);
-  assert.equal(rows[0].sharePct, 20);
+  assert.equal(rows[0].sharePct, 17);
   assert.equal(rows[1].id, '3d-textures');
   assert.equal(rows[1].fillRatio, 1);
-  assert.equal(rows[1].sharePct, 40);
-  assert.equal(rows[3].id, 'app-precache');
-  assert.equal(rows[3].bytes, 200_000);
-  assert.equal(rows[3].prunable, false);
+  assert.equal(rows[1].sharePct, 35);
+  assert.equal(rows[2].id, '3d-geometries');
+  assert.equal(rows[2].itemCount, 12);
+  assert.equal(rows[2].sharePct, 13);
+  assert.equal(rows[4].id, 'app-precache');
+  assert.equal(rows[4].bytes, 200_000);
+  assert.equal(rows[4].prunable, false);
 });

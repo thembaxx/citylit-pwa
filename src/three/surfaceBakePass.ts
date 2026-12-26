@@ -59,6 +59,13 @@ function occludedMaterial(material: THREE.Material): THREE.Material {
   return clone;
 }
 
+/** Enable vertex-color occlusion shading on a mesh whose baked geometry was restored from cache. */
+export function applyOccludedMaterial(mesh: THREE.Mesh): void {
+  const mat = mesh.material;
+  if (Array.isArray(mat) || !(mat as THREE.MeshStandardMaterial)?.isMeshStandardMaterial) return;
+  mesh.material = occludedMaterial(mat);
+}
+
 function instancedDetailMaterial(material: THREE.Material): THREE.Material {
   const cached = instancedClones.get(material);
   if (cached && !cached.userData.bakedCloneDisposed) return cached;

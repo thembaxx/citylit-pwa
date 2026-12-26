@@ -62,7 +62,10 @@ function CacheBreakdownSummary({ snapshot }: { snapshot: OfflineCacheSnapshot })
     snapshot.osm.maxBytes > 0
       ? Math.min(100, Math.round((snapshot.osm.bytes / snapshot.osm.maxBytes) * 100))
       : 0;
-  const threeDBytes = snapshot.textures.estimatedBytes + snapshot.thumbnails.estimatedBytes;
+  const threeDBytes =
+    snapshot.textures.estimatedBytes +
+    snapshot.geometries.estimatedBytes +
+    snapshot.thumbnails.estimatedBytes;
   const tileCountLabel = `${snapshot.osm.entryCount} patch${snapshot.osm.entryCount === 1 ? '' : 'es'}`;
   const geocodeSuffix =
     snapshot.geocodeTileCount > 0 ? ` · ${snapshot.geocodeTileCount} geocode` : '';
@@ -92,10 +95,10 @@ function CacheBreakdownSummary({ snapshot }: { snapshot: OfflineCacheSnapshot })
       </div>
 
       <div className="flex items-center justify-between gap-2 pt-1 border-t border-white/[0.07] text-[#d6d1c6]">
-        <span>Cached 3D surfaces & thumbs</span>
+        <span>Cached 3D surfaces, meshes & thumbs</span>
         <span className="font-mono tabular-nums text-[#a9a69e]">
-          {snapshot.textures.storedCount} maps · {snapshot.thumbnails.thumbnailCount} thumbs ·{' '}
-          {formatByteSize(threeDBytes)}
+          {snapshot.textures.storedCount} maps · {snapshot.geometries.storedCount} meshes ·{' '}
+          {snapshot.thumbnails.thumbnailCount} thumbs · {formatByteSize(threeDBytes)}
         </span>
       </div>
 

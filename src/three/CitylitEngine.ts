@@ -80,6 +80,13 @@ import {
   prefetchLandmarkBuilder,
 } from './builders/lazyLandmarkBuilders';
 import { computeMaxLandmarkCacheSize, disposeObjectResources } from './disposeUtils';
+import {
+  DEFAULT_MEMORY_CACHE_MAX_BYTES,
+  persistGroupGeometries,
+  preloadGroupGeometries,
+  restoreGroupGeometries,
+  setGeometryMemoryBudgetBytes,
+} from './geometryCache';
 import { publishCreatureEnvironment } from './creatures/env';
 import {
   glowMaterials,
@@ -195,7 +202,7 @@ import { detectSoftwareGl as detectSoftwareGlBackend } from './renderer/detectSo
 import { createWebGLRendererSelection, selectRenderer } from './renderer/createRenderer';
 import { createSceneRenderer } from './renderer/SceneRenderer';
 import { setMicroDetailEnabled, setMicroDetailQuality } from './detailPass';
-import { bakeGroupSurfaces } from './surfaceBakePass';
+import { applyOccludedMaterial, bakeGroupSurfaces } from './surfaceBakePass';
 import { auditOpenShells } from '../lib/openShellAudit';
 import {
   applyPropScaleFactors,
@@ -612,8 +619,17 @@ export class CitylitEngine {
     const selection = await selectRenderer(softwareGl);
     if (import.meta.env.DEV)
       console.info('[citylit] renderer:', selection.backend, selection.reason);
-    // Restore cached procedural maps before any builder asks for a surface.
-    await preloadProceduralTextures();
+    const nav =
+      typeof navigator !== 'undefined'
+        ? (navigator as Navigator & { deviceMemory?: number })
+        : null;
+    if (softwareGl || (nav?.deviceMemory !== undefined && nav.deviceMemory <= 4)) {
+      setGeometryMemoryBudgetBytes(4 * 1024 * 1024);
+    } else {
+      setGeometryMemoryBudgetBytes(DEFAULT_MEMORY_CACHE_MAX_BYTES);
+    }
+    // Restore cached procedural maps and initial landmark geometries in parallel.
+    await Promise.all([preloadProceduralTextures(), preloadGroupGeometries(LANDMARKS[0].k)]);
     const instance = new CitylitEngine(container, callbacks, selection);
     if (new URLSearchParams(window.location.search).get('overdraw') === '1') {
       instance.setOverdrawDebug(true);
@@ -2381,6 +2397,14 @@ export class CitylitEngine {
     // Vehicles that never declared contact points still get the wider sweep,
     // so no hand-typed Y can leave a car standing in the air.
     settleVehicles(group);
+    // Restore any individual geometries already hydrated from IndexedDB (including
+    // baked vertex colours and bounds) before running the surface bake pass.
+    const restoredGeo = restoreGroupGeometries(meta.k, group);
+    if (restoredGeo.restoredBakedMeshes.length > 0) {
+      for (let i = 0; i < restoredGeo.restoredBakedMeshes.length; i++) {
+        applyOccludedMaterial(restoredGeo.restoredBakedMeshes[i]);
+      }
+    }
     // Depth cue: bake pocket occlusion + sky exposure into the vertex colours.
     group.userData.surfaceBake = bakeGroupSurfaces(group);
     // Contact pooling: every prop that has just been placed drops a soft dark
@@ -2424,6 +2448,24 @@ export class CitylitEngine {
       }
     });
     this.fitGroupToPlinth(group);
+    if (!this.isSoftwareGl) {
+      const cacheKey = meta.k;
+      const persistTask = () => {
+        if (this.disposed) return;
+        if (this.currentGroup !== group && !this.landmarkCache.has(index)) return;
+        persistGroupGeometries(cacheKey, group);
+      };
+      const ric = (
+        window as Window & {
+          requestIdleCallback?: (cb: () => void, opts?: { timeout: number }) => number;
+        }
+      ).requestIdleCallback;
+      if (typeof ric === 'function') {
+        ric(persistTask, { timeout: 1500 });
+      } else {
+        window.setTimeout(persistTask, 250);
+      }
+    }
     if (this.geometryAuditEnabled) {
       const audit = auditLandmarkGeometry(group);
       group.userData.geometryAudit = audit;
@@ -2496,7 +2538,7 @@ export class CitylitEngine {
     const meta = LANDMARKS[targetIndex];
     if (!isLandmarkBuilderLoaded(meta.k)) {
       this.prewarmInFlight.add(targetIndex);
-      void loadLandmarkBuilder(meta.k)
+      void Promise.all([loadLandmarkBuilder(meta.k), preloadGroupGeometries(meta.k)])
         .then(() => {
           this.prewarmInFlight.delete(targetIndex);
           if (
@@ -2870,7 +2912,7 @@ export class CitylitEngine {
     } else if (!isLandmarkBuilderLoaded(LANDMARKS[index].k)) {
       this.currentGroup = new THREE.Group();
       const requestedName = LANDMARKS[index].k;
-      void loadLandmarkBuilder(requestedName)
+      void Promise.all([loadLandmarkBuilder(requestedName), preloadGroupGeometries(requestedName)])
         .then(() => {
           if (this.disposed || this.activeIndex !== index) return;
           this.showLandmarkImmediate(index);
