@@ -383,9 +383,14 @@ test('upgraded props, creatures, vehicles, tunnels, and places architecture buil
       chimney: true,
       stoep: true,
     });
+    const houseDetail = meshCountAndTriangles(house);
     assert.ok(
-      meshCountAndTriangles(house).meshes >= 22,
-      'detailed house should have mullions, quoins, stoep posts'
+      houseDetail.meshes >= 2 && houseDetail.meshes <= 4,
+      `detailed house should batch by material (got ${houseDetail.meshes} meshes)`
+    );
+    assert.ok(
+      houseDetail.triangles >= 600,
+      `detailed house should keep mullions, quoins, stoep posts (got ${houseDetail.triangles} triangles)`
     );
     const manor = placesKit.buildCapeDutchManor(kit, {
       wallMat: matA,
