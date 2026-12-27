@@ -2403,7 +2403,8 @@ function getWindowSpillMat(lit: THREE.ColorRepresentation): THREE.ShaderMaterial
         float night = smoothstep(0.12, 0.8, uLit);
         if (night <= 0.004) discard;
         vec2 c = (vUv - 0.5) * 2.0;
-        float across = pow(max(0.0, 1.0 - abs(c.x)), 2.2);
+        float ax = max(0.0, 1.0 - abs(c.x));
+        float across = ax * ax;
         float away = smoothstep(-0.2, 0.85, c.y) * (1.0 - smoothstep(0.7, 1.0, vUv.y));
         float a = across * away * night * 0.13;
         gl_FragColor = vec4(uCol * a * 1.25, a);

@@ -204,8 +204,10 @@ export const STRATA_COLOR_FRAGMENT = /* glsl */ `
 
     diffuseColor.rgb *= 0.88 + 0.22 * broad + (fine - 0.5) * 0.11 + (micro - 0.5) * 0.06;
     // Sandy pale patches and darker damp soil mottle the ground plane.
-    float sandPatches = smoothstep(0.60, 0.85, clFbm2(vPlacePos.xz * 5.1 + 4.0));
-    diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb * vec3(1.17, 1.11, 0.90), sandPatches * 0.36 * (1.0 - cliffMask));
+    if (cliffMask < 0.99) {
+      float sandPatches = smoothstep(0.60, 0.85, clFbm2(vPlacePos.xz * 5.1 + 4.0));
+      diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb * vec3(1.17, 1.11, 0.90), sandPatches * 0.36 * (1.0 - cliffMask));
+    }
     // Exposed sedimentary rock shelves, bedding ledges & fracture shadow on steep cliff slopes.
     if (cliffMask > 0.01) {
       float rockBand = 0.5 + 0.5 * sin(vPlacePos.y * 26.0 + clNoise2(vPlacePos.xz * 2.4) * 5.2);

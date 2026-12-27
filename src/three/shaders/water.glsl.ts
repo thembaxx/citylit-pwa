@@ -72,7 +72,9 @@ varying vec3 vWorldPos;
 varying vec3 vLocalPos;
 
 float wtHash(vec2 p) {
-  return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453123);
+  vec3 p3 = fract(vec3(p.xyx) * 0.1031);
+  p3 += dot(p3, p3.yzx + 33.33);
+  return fract((p3.x + p3.y) * p3.z);
 }
 float wtNoise(vec2 p) {
   vec2 i = floor(p);
@@ -118,8 +120,11 @@ void main() {
   float confLine = (1.0 - smoothstep(
     0.0, max(uConfWidth, 0.0001), abs(dot(q, uConfSeam.xy) - uConfSeam.z)
   )) * uConfStrength;
-  float confPatch = confLine
-    * (0.55 + 0.45 * wtFbm(q * 9.0 + vec2(uTime * 0.35, -uTime * 0.28)));
+  float confPatch = 0.0;
+  if (confLine > 0.001) {
+    confPatch = confLine
+      * (0.55 + 0.45 * wtFbm(q * 9.0 + vec2(uTime * 0.35, -uTime * 0.28)));
+  }
 
   // Pointer wake: concentric ripples that decay away from the cursor.
   vec2 wakeD = q - uWake.xz;
@@ -172,15 +177,20 @@ void main() {
   body *= mix(0.30, 1.0, uSun);
 
   // Dark reef / weed patches drifting across the deeper turquoise.
-  float reef = smoothstep(0.58, 0.82, wtFbm(q * 3.6 + 13.0));
-  body = mix(body, mix(uDeep * 0.66, uShallow * 0.30, 0.38), reef * deepT * 0.52);
+  if (deepT > 0.01) {
+    float reef = smoothstep(0.58, 0.82, wtFbm(q * 3.6 + 13.0));
+    body = mix(body, mix(uDeep * 0.66, uShallow * 0.30, 0.38), reef * deepT * 0.52);
+  }
 
   // Wave-crest subsurface turquoise transmission when backlit by low/high sun
   float waveCrest = smoothstep(-0.1, 0.55, h);
-  float sssForward = pow(clamp(dot(V, -L + N * 0.45), 0.0, 1.0), 3.0);
+  float sssDot = clamp(dot(V, -L + N * 0.45), 0.0, 1.0);
+  float sssForward = sssDot * sssDot * sssDot;
   body += mix(uShallow, vec3(0.36, 0.94, 0.90), 0.38) * sssForward * (0.28 + 0.72 * waveCrest) * (1.0 - deepT * 0.55) * uSun * 0.42;
 
-  float fresnelSchlick = 0.036 + 0.964 * pow(1.0 - max(dot(N, V), 0.0), 3.7);
+  float fresOneMinus = 1.0 - max(dot(N, V), 0.0);
+  float f2 = fresOneMinus * fresOneMinus;
+  float fresnelSchlick = 0.036 + 0.964 * (f2 * f2);
   float fresnel = fresnelSchlick * uFresnel;
 
   // Physically based reflected sky dome along R = reflect(-V, N)
@@ -188,12 +198,16 @@ void main() {
   float reflUp = clamp(R.y, 0.0, 1.0);
   vec3 zenithCol = mix(vec3(0.05, 0.12, 0.28), vec3(0.24, 0.56, 0.90), uSun);
   vec3 horizonRefl = mix(uSky * 1.14, uSunColor * 0.96 + uSky * 0.38, (1.0 - uSun) * 0.48);
-  vec3 envRefl = mix(horizonRefl, zenithCol, pow(reflUp, 0.52));
+  vec3 envRefl = mix(horizonRefl, zenithCol, sqrt(reflUp));
   // Subtle reflected cloud wisps & solar column across ripple facets
   float reflCloud = smoothstep(0.48, 0.82, wtNoise(R.xz / (reflUp + 0.24) * 1.4 + vec2(uTime * 0.015, 0.0)));
   envRefl = mix(envRefl, mix(horizonRefl, vec3(0.98, 0.99, 1.0), 0.45), reflCloud * smoothstep(0.04, 0.32, reflUp) * 0.24 * uSun);
-  float reflSun = max(dot(normalize(R), L), 0.0);
-  envRefl += uSunColor * (pow(reflSun, 24.0) * 0.72 + pow(reflSun, 140.0) * 1.75) * (0.32 + 0.68 * uSun);
+  float reflSun = max(dot(R, L), 0.0);
+  float rs2 = reflSun * reflSun;
+  float rs4 = rs2 * rs2;
+  float rs8 = rs4 * rs4;
+  float rs24 = rs8 * rs8 * rs8;
+  envRefl += uSunColor * (rs24 * 0.72 + pow(reflSun, 140.0) * 1.75) * (0.32 + 0.68 * uSun);
   envRefl *= smoothstep(-0.14, 0.10, R.y) * 0.76 + 0.24;
 
   float specBroad = pow(max(dot(N, H), 0.0), 100.0);
@@ -218,25 +232,34 @@ void main() {
 
   // --- layered lacy surf breakers, shore lip & whitecaps -------
   float shore = clamp(vShore, 0.0, 1.0);
-  float foamPorosity = 0.68 + 0.44 * wtFbm(q * 18.5 + vec2(uTime * 0.24, -uTime * 0.18));
-  float surfA = smoothstep(0.60, 0.90,
-    fract(shore * 9.0 - uTime * 0.55 + wtNoise(q * 3.4) * 0.30))
-    * (1.0 - smoothstep(0.0, 0.46, shore)) * foamPorosity;
-  float surfB = smoothstep(0.72, 0.95,
-    fract(shore * 14.0 - uTime * 0.82 + 0.5 + wtNoise(q * 5.2 + 9.0) * 0.24))
-    * (1.0 - smoothstep(0.0, 0.28, shore)) * foamPorosity;
-  float shoreLip = (1.0 - smoothstep(0.0, 0.115, shore))
-    * (0.68 + 0.32 * wtNoise(q * 19.0 + uTime * 0.6));
-  float lacyFoam = smoothstep(0.50, 0.72, h)
-    * smoothstep(0.56, 0.85, wtFbm(q * 12.0 - vec2(uTime * 0.35, uTime * 0.28)))
-    * 0.22 * uTurbulence;
+  float surfA = 0.0;
+  float surfB = 0.0;
+  if (shore < 0.47) {
+    float foamPorosity = 0.68 + 0.44 * wtFbm(q * 18.5 + vec2(uTime * 0.24, -uTime * 0.18));
+    surfA = smoothstep(0.60, 0.90,
+      fract(shore * 9.0 - uTime * 0.55 + wtNoise(q * 3.4) * 0.30))
+      * (1.0 - smoothstep(0.0, 0.46, shore)) * foamPorosity;
+    if (shore < 0.29) {
+      surfB = smoothstep(0.72, 0.95,
+        fract(shore * 14.0 - uTime * 0.82 + 0.5 + wtNoise(q * 5.2 + 9.0) * 0.24))
+        * (1.0 - smoothstep(0.0, 0.28, shore)) * foamPorosity;
+    }
+  }
+  float shoreLip = (shore < 0.12)
+    ? (1.0 - smoothstep(0.0, 0.115, shore)) * (0.68 + 0.32 * wtNoise(q * 19.0 + uTime * 0.6))
+    : 0.0;
+  float lacyCrest = smoothstep(0.50, 0.72, h) * uTurbulence;
+  float lacyFoam = (lacyCrest > 0.001)
+    ? lacyCrest * smoothstep(0.56, 0.85, wtFbm(q * 12.0 - vec2(uTime * 0.35, uTime * 0.28))) * 0.22
+    : 0.0;
   float whitecaps = smoothstep(0.93, 1.0, wtRidge(q * 6.8 + vec2(uTime * 0.5, uTime * 0.22)))
     * smoothstep(0.35, 0.85, uWind)
     * (1.0 - smoothstep(0.05, 0.5, shore)) * 0.16;
   float rainRipples = uRain * smoothstep(0.72, 0.95,
     sin(q.x * 34.0 + uTime * 15.0) * cos(q.y * 31.0 - uTime * 13.0)) * 0.18;
-  float confFoam = confLine
-    * smoothstep(0.45, 0.85, wtFbm(q * 14.0 - vec2(uTime * 0.4, uTime * 0.3))) * 0.55;
+  float confFoam = (confLine > 0.001)
+    ? confLine * smoothstep(0.45, 0.85, wtFbm(q * 14.0 - vec2(uTime * 0.4, uTime * 0.3))) * 0.55
+    : 0.0;
   float wakeFoam = max(0.0, wakeWave) * 0.42;
 
   float foam = clamp(
@@ -261,7 +284,8 @@ void main() {
   if (moonVis > 0.01) {
     float mRad = clamp(uMoonRad, 0.12, 1.0);
     float mGlint = pow(wtNoise(q * 22.0 + vec2(-uTime * 1.1, uTime * 0.9)), 10.0) * smoothstep(-0.1, 0.55, h);
-    float mPath = pow(max(0.0, dot(normalize(vLocalPos.xz + vec2(0.0001)), normalize(vec2(-0.52, -0.85)))), 3.0);
+    float mPathDot = max(0.0, dot(normalize(vLocalPos.xz + vec2(0.0001)), vec2(-0.5219, -0.8530)));
+    float mPath = mPathDot * mPathDot * mPathDot;
     col += vec3(0.76, 0.90, 1.0) * (mGlint * (0.24 + 0.92 * mRad) + mPath * 0.28 * mRad) * moonVis;
     col += vec3(0.36, 0.78, 0.90) * foam * moonVis * (0.18 + 0.50 * mRad);
   }
@@ -321,7 +345,9 @@ varying vec3 vWorldNorm;
 ${PLACES_VOLUMETRIC_FOG_GLSL}
 
 float wwHash(vec2 p) {
-  return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453123);
+  vec3 p3 = fract(vec3(p.xyx) * 0.1031);
+  p3 += dot(p3, p3.yzx + 33.33);
+  return fract((p3.x + p3.y) * p3.z);
 }
 float wwNoise(vec2 p) {
   vec2 i = floor(p);
@@ -370,21 +396,31 @@ void main() {
   vec2 riseUv1 = vec2(vUv.x * 26.0, fract(vUv.y * 11.0 - uTime * 0.38));
   vec2 bCell1 = vec2(floor(riseUv1.x), floor(vUv.y * 11.0 - uTime * 0.38));
   float bSeed1 = wwHash(bCell1);
-  vec2 bLocal1 = vec2(fract(riseUv1.x) - 0.5, fract(riseUv1.y) - 0.5);
-  float wobble1 = sin(uTime * 2.4 + bSeed1 * 18.0) * 0.16;
-  float bubble1 = step(0.76, bSeed1) * (1.0 - smoothstep(0.05, 0.15, length(bLocal1 + vec2(wobble1, 0.0))));
+  float bubble1 = 0.0;
+  if (bSeed1 >= 0.76) {
+    vec2 bLocal1 = vec2(fract(riseUv1.x) - 0.5, fract(riseUv1.y) - 0.5);
+    float wobble1 = sin(uTime * 2.4 + bSeed1 * 18.0) * 0.16;
+    vec2 d1 = bLocal1 + vec2(wobble1, 0.0);
+    float d1sq = dot(d1, d1);
+    if (d1sq < 0.0225) bubble1 = 1.0 - smoothstep(0.05, 0.15, sqrt(d1sq));
+  }
 
   vec2 riseUv2 = vec2(vUv.x * 42.0 + 3.1, fract(vUv.y * 18.0 - uTime * 0.56));
   vec2 bCell2 = vec2(floor(riseUv2.x), floor(vUv.y * 18.0 - uTime * 0.56));
   float bSeed2 = wwHash(bCell2 + 17.0);
-  vec2 bLocal2 = vec2(fract(riseUv2.x) - 0.5, fract(riseUv2.y) - 0.5);
-  float bubble2 = step(0.84, bSeed2) * (1.0 - smoothstep(0.04, 0.12, length(bLocal2)));
+  float bubble2 = 0.0;
+  if (bSeed2 >= 0.84) {
+    vec2 bLocal2 = vec2(fract(riseUv2.x) - 0.5, fract(riseUv2.y) - 0.5);
+    float d2sq = dot(bLocal2, bLocal2);
+    if (d2sq < 0.0144) bubble2 = 1.0 - smoothstep(0.04, 0.12, sqrt(d2sq));
+  }
   col += vec3(0.88, 0.99, 1.0) * (bubble1 * 0.28 + bubble2 * 0.22);
 
   // Aquarium glass-block Fresnel + directional specular sheen + beveled corner glint along cut water walls.
   vec3 wallN = normalize(vWorldNorm);
   vec3 wallV = normalize(cameraPosition - vWorldPos);
-  float wallFres = pow(1.0 - clamp(abs(dot(wallN, wallV)), 0.0, 1.0), 3.1);
+  float wf = 1.0 - clamp(abs(dot(wallN, wallV)), 0.0, 1.0);
+  float wallFres = wf * wf * wf;
   vec3 wallH = normalize(normalize(uVolSunDir) + wallV);
   float wallSpec = pow(max(dot(wallN, wallH), 0.0), 96.0);
   float edgeBead = smoothstep(0.04, 0.0, abs(abs(vUv.x - 0.5) - 0.5));

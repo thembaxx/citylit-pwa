@@ -422,7 +422,9 @@ varying vec2 vUv;
 varying vec3 vWorldPos;
 
 float mHash(vec2 p) {
-  return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453123);
+  vec3 p3 = fract(vec3(p.xyx) * 0.1031);
+  p3 += dot(p3, p3.yzx + 33.33);
+  return fract((p3.x + p3.y) * p3.z);
 }
 float mNoise(vec2 p) {
   vec2 i = floor(p);
@@ -449,8 +451,11 @@ ${PLACES_VOLUMETRIC_FOG_GLSL}
 void main() {
   if (uDY < 90.0 && vWorldPos.y > uDY && dot(vWorldPos.xz, vWorldPos.xz) < 110.0 && vWorldPos.y < 14.0) discard;
   vec2 c = vUv - 0.5;
-  float r = length(c) * 2.0;
+  float rSq = dot(c, c) * 4.0;
+  if (rSq >= 1.0) discard;
+  float r = sqrt(rSq);
   float radial = 1.0 - smoothstep(0.16, 1.0, r);
+  if (radial < 0.005 || uOpacity < 0.005) discard;
   float spd = 0.16 + uWind * 0.10;
   vec2 warp = vec2(
     mFbm(vUv * 2.6 + vec2(uTime * 0.06, 0.0)),
@@ -465,7 +470,8 @@ void main() {
 
   vec3 viewDir = normalize(vWorldPos - cameraPosition);
   float sunCos = max(dot(viewDir, normalize(uVolSunDir)), 0.0);
-  float silverScatter = pow(sunCos, 4.0) * (1.0 - radial * 0.45) * uSun;
+  float sc2 = sunCos * sunCos;
+  float silverScatter = (sc2 * sc2) * (1.0 - radial * 0.45) * uSun;
 
   vec3 nightCol = mix(uTint, vec3(0.22, 0.29, 0.44), clamp(uLit, 0.0, 1.0) * 0.72);
   vec3 warmCol = mix(nightCol, vec3(1.0, 0.86, 0.70), (1.0 - uSun) * (1.0 - uLit) * 0.45);
@@ -642,7 +648,9 @@ uniform float uFogDensity;
 varying vec3 vWorldPos;
 
 float vfHash(vec2 p) {
-  return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453123);
+  vec3 p3 = fract(vec3(p.xyx) * 0.1031);
+  p3 += dot(p3, p3.yzx + 33.33);
+  return fract((p3.x + p3.y) * p3.z);
 }
 float vfNoise(vec2 p) {
   vec2 i = floor(p);
@@ -666,9 +674,11 @@ float vfFbm(vec2 p) {
 }
 
 void main() {
-  vec3 rayVec = vWorldPos - cameraPosition;
-  float dist = length(rayVec);
-  vec3 viewDir = rayVec / max(dist, 0.0001);
+  float radial = length(vWorldPos.xz);
+  float innerFade = smoothstep(2.25, 3.8, radial);
+  float outerFade = 1.0 - smoothstep(10.5, 19.2, radial);
+  float fadeMask = innerFade * outerFade;
+  if (fadeMask < 0.005) discard;
 
   float densityNorm = clamp((uFogDensity - 0.005) / 0.026, 0.22, 1.65);
   vec2 driftA = vec2(uTime * (0.12 + 0.07 * uWind), -uTime * 0.05);
@@ -678,16 +688,17 @@ void main() {
   float bankB = smoothstep(0.28, 0.84, vfFbm(vWorldPos.xz * 0.36 + driftB + 4.7));
   float bank = bankA * 0.68 + bankB * 0.32;
 
-  float radial = length(vWorldPos.xz);
-  float innerFade = smoothstep(2.25, 3.8, radial);
-  float outerFade = 1.0 - smoothstep(10.5, 19.2, radial);
   float horizonVeil = smoothstep(4.2, 12.0, radial) * 0.16;
-  float alpha = (bank * 0.16 + horizonVeil) * innerFade * outerFade * densityNorm;
+  float alpha = (bank * 0.16 + horizonVeil) * fadeMask * densityNorm;
   if (alpha < 0.004) discard;
 
+  vec3 viewDir = normalize(vWorldPos - cameraPosition);
   vec3 baseCol = mix(uFogDeepColor, uFogColor, 0.52 + 0.25 * bankA);
   float sunCos = max(dot(viewDir, normalize(uSunDir)), 0.0);
-  float mie = pow(sunCos, 4.5) * 0.42 + pow(sunCos, 16.0) * 0.28;
+  float sc2 = sunCos * sunCos;
+  float sc4 = sc2 * sc2;
+  float sc8 = sc4 * sc4;
+  float mie = sc4 * sqrt(sunCos) * 0.42 + sc8 * sc8 * 0.28;
   vec3 col = baseCol + uSunColor * mie * (0.35 + 0.65 * uSun);
 
   gl_FragColor = vec4(col, clamp(alpha, 0.0, 0.52));

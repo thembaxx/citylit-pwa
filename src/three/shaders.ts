@@ -109,7 +109,7 @@ vWD=(modelMatrix*vec4(transformed,1.)).xyz;
       '#include <common>',
       `#include <common>
 varying vec3 vWD;uniform float uDY,uGouacheHor,uGouacheSun,uFogD,uRainF;uniform vec3 uSkyF,uDissolveCol;
-float dtHash(vec3 p){return fract(sin(dot(p,vec3(12.9898,78.233,37.719)))*43758.5453);}`
+float dtHash(vec3 p){p=fract(p*0.1031);p+=dot(p,p.zyx+31.32);return fract((p.x+p.y)*p.z);}`
     )
     .replace(
       '#include <alphatest_fragment>',
@@ -136,11 +136,14 @@ diffuseColor.rgb+=uDissolveCol*(band*0.58+rim*1.85);
       '#include <opaque_fragment>',
       `{
 // Painterly gouache sunlit bounce + golden-hour impasto rim light on PBR surfaces.
-vec3 gView=normalize(vViewPosition);
-float gRim=pow(1.-max(dot(gView,normal),0.),2.6);
 float gHeight=smoothstep(-0.2,2.4,vWD.y);
 outgoingLight*=1.+.045*smoothstep(.25,.95,uGouacheSun)*gHeight;
+if(uGouacheHor>0.005){
+vec3 gView=normalize(vViewPosition);
+float gRim=1.-max(dot(gView,normal),0.);
+gRim=gRim*gRim*sqrt(gRim);
 outgoingLight+=vec3(1.,.64,.28)*gRim*uGouacheHor*.22*(.35+.65*gHeight);
+}
 // Airborne in-scattering. Ground mist pools low, rain thickens it, and the
 // forward lobe warms toward the sun so lamps and windows gain visible haze.
 float atmoDens=uFogD*0.3+uRainF*0.16;
@@ -150,7 +153,8 @@ float atmoDist=length(toFrag);
 vec3 atmoDir=toFrag/max(atmoDist,0.0001);
 // Mist hugs the ground: it thins quickly with height so rooftops stay crisp.
 float atmoLow=exp(-max(0.,vWD.y)*1.35);
-float fwd=pow(max(0.,dot(atmoDir,normalize(vec3(0.45,0.34,0.62)))),3.0);
+float fwdDot=max(0.,dot(atmoDir,vec3(0.5378,0.4063,0.7409)));
+float fwd=fwdDot*fwdDot*fwdDot;
 vec3 atmoCol=mix(uSkyF,vec3(1.,.72,.42),fwd*uGouacheHor);
 float ext=1.-exp(-atmoDist*0.04);
 outgoingLight+=atmoCol*(atmoDens*atmoLow*ext)*(0.35+fwd*0.8);
@@ -672,7 +676,7 @@ vW=(modelMatrix*vec4(transformed,1.)).xyz;
         '#include <common>',
         `#include <common>
 varying vec3 vW;uniform float uWT,uSI,uHorW,uRN,uWdW,uMoonRad,uTideNorm;uniform vec2 uWdDir;uniform vec3 uSky;
-float wHash(vec2 p){return fract(sin(dot(p,vec2(127.1,311.7)))*43758.5453);}
+float wHash(vec2 p){vec3 p3=fract(vec3(p.xyx)*0.1031);p3+=dot(p3,p3.yzx+33.33);return fract((p3.x+p3.y)*p3.z);}
 float wNoise(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);return mix(mix(wHash(i),wHash(i+vec2(1.,0.)),f.x),mix(wHash(i+vec2(0.,1.)),wHash(i+vec2(1.,1.)),f.x),f.y);}
 float wFbm(vec2 p){float a=.5,s=0.;for(int i=0;i<3;i++){s+=a*wNoise(p);p=p*2.07+vec2(13.,7.);a*=.5;}return s;}
 float wCaustic(vec2 p,float t){
@@ -829,7 +833,8 @@ export function cascadeize(mat: THREE.MeshStandardMaterial): THREE.MeshStandardM
         '#include <common>',
         `#include <common>
 varying vec2 vWU;varying vec3 vWN;uniform float uWT;
-float cNoise(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);float a=fract(sin(dot(i,vec2(127.1,311.7)))*43758.5453),b=fract(sin(dot(i+vec2(1.,0.),vec2(127.1,311.7)))*43758.5453),c=fract(sin(dot(i+vec2(0.,1.),vec2(127.1,311.7)))*43758.5453),d=fract(sin(dot(i+vec2(1.,1.),vec2(127.1,311.7)))*43758.5453);return mix(mix(a,b,f.x),mix(c,d,f.x),f.y);}`
+float cHash(vec2 p){vec3 p3=fract(vec3(p.xyx)*0.1031);p3+=dot(p3,p3.yzx+33.33);return fract((p3.x+p3.y)*p3.z);}
+float cNoise(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);return mix(mix(cHash(i),cHash(i+vec2(1.,0.)),f.x),mix(cHash(i+vec2(0.,1.)),cHash(i+vec2(1.,1.)),f.x),f.y);}`
       )
       .replace(
         '#include <normal_fragment_maps>',
@@ -1090,7 +1095,7 @@ vW=(modelMatrix*vec4(transformed,1.)).xyz;
       .replace(
         '#include <emissivemap_fragment>',
         `#include <emissivemap_fragment>
-{vec3 cc=floor(vW*2.5);float hh=fract(sin(dot(cc,vec3(12.9898,78.233,37.719)))*43758.5453);float on=smoothstep(hh*.8,hh*.8+.2,uLit);totalEmissiveRadiance*=mix(.3,1.,on)*(.88+.12*sin(uWT*(3.+hh*5.)+hh*30.));}`
+{vec3 cc=floor(vW*2.5);vec3 hp=fract(cc*0.1031);hp+=dot(hp,hp.zyx+31.32);float hh=fract((hp.x+hp.y)*hp.z);float on=smoothstep(hh*.8,hh*.8+.2,uLit);totalEmissiveRadiance*=mix(.3,1.,on)*(.88+.12*sin(uWT*(3.+hh*5.)+hh*30.));}`
       );
     applyDissolveToShader(shader);
   };
@@ -1099,7 +1104,7 @@ vW=(modelMatrix*vec4(transformed,1.)).xyz;
 }
 
 export const SKY_NOISE_GLSL = `
-float h(vec2 p){return fract(sin(dot(p,vec2(127.1,311.7)))*43758.5453);}
+float h(vec2 p){vec3 p3=fract(vec3(p.xyx)*0.1031);p3+=dot(p3,p3.yzx+33.33);return fract((p3.x+p3.y)*p3.z);}
 float n(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);return mix(mix(h(i),h(i+vec2(1.,0.)),f.x),mix(h(i+vec2(0.,1.)),h(i+vec2(1.,1.)),f.x),f.y);}
 float fbm(vec2 p){float a=.5,s=0.;for(int i=0;i<4;i++){s+=a*n(p);p=p*2.03+vec2(17.,9.);a*=.5;}return s;}
 `;
@@ -1116,7 +1121,7 @@ export function wetPuddleShader(mat: THREE.MeshPhysicalMaterial): THREE.MeshPhys
         '#include <common>',
         `#include <common>
 uniform float uPuddleRain;
-float wpHash(vec2 p){return fract(sin(dot(p,vec2(127.1,311.7)))*43758.5453);}
+float wpHash(vec2 p){vec3 p3=fract(vec3(p.xyx)*0.1031);p3+=dot(p3,p3.yzx+33.33);return fract((p3.x+p3.y)*p3.z);}
 float wpNoise(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);return mix(mix(wpHash(i),wpHash(i+vec2(1.,0.)),f.x),mix(wpHash(i+vec2(0.,1.)),wpHash(i+vec2(1.,1.)),f.x),f.y);}
 float wpMask(vec2 p,float r){
   if(r<=0.02)return 0.0;
@@ -1257,7 +1262,9 @@ uniform vec3 uWinSky;`
     vec2 roomUv=clamp(cellUv+tv.xy*roomDepth*vec2(-0.55,0.45),0.04,0.96);
     float ceilGlow=smoothstep(0.28,0.94,roomUv.y);
     float wallShade=0.72+0.28*smoothstep(0.05,0.45,abs(roomUv.x-0.5));
-    float blindPhase=fract(sin(dot(cellIdx,vec2(19.7,43.3)))*43758.5453);
+    vec3 bp3=fract(vec3(cellIdx.xyx)*0.1031);
+    bp3+=dot(bp3,bp3.yzx+33.33);
+    float blindPhase=fract((bp3.x+bp3.y)*bp3.z);
     float blind=mix(1.0,smoothstep(0.35,0.65,roomUv.y),step(0.55,blindPhase)*0.45);
     float depthMod=mix(1.0,(0.48+0.78*ceilGlow)*wallShade*blind,paneMask);
     diffuseColor.rgb*=mix(1.0,0.68+0.42*ceilGlow,paneMask*(1.0-uWinLit*0.5));
@@ -1280,7 +1287,9 @@ uniform vec3 uWinSky;`
     vec3 wN=normalize(vWinWorldNorm);
     vec3 wV=normalize(cameraPosition-vWinWorldPos);
     vec3 wR=reflect(-wV,wN);
-    float gFr=0.04+0.96*pow(1.0-max(dot(gView,normal),0.0),4.0);
+    float gOne=1.0-max(dot(gView,normal),0.0);
+    float g2=gOne*gOne;
+    float gFr=0.04+0.96*(g2*g2);
     vec3 skyPaneRefl=mix(mix(uWinSky*1.12,vec3(1.0,0.72,0.38),uWinHor*0.72),vec3(0.22,0.52,0.88),clamp(wR.y,0.0,1.0)*uWinSun);
     float nightDim=1.0-clamp(uWinLit,0.0,1.0)*0.68;
     outgoingLight=mix(outgoingLight,skyPaneRefl,clamp(gFr*0.62*pMask*nightDim,0.0,0.65));

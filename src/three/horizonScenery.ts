@@ -55,7 +55,7 @@ function createHorizonRing(
   seed: number,
   layerAlpha: number
 ): { mesh: THREE.Mesh; mat: THREE.ShaderMaterial } {
-  const radialSegs = 144;
+  const radialSegs = 96;
   const geo = new THREE.CylinderGeometry(radius, radius, height, radialSegs, 3, true);
   geo.translate(0, height * 0.5 - 1.4, 0);
 
@@ -84,6 +84,7 @@ function createHorizonRing(
       uniform float uSeed;
       varying float vElev;
       varying float vAngle;
+      varying float vAngleWave;
       varying float vCrest;
       varying vec3 vWorldPos;
 
@@ -124,6 +125,7 @@ function createHorizonRing(
         vElev = topMask;
         vCrest = clamp(profile, 0.0, 1.0);
         vAngle = ang;
+        vAngleWave = sin(ang * 6.0 + uSeed) * 1.4;
         vec4 wp = modelMatrix * vec4(pos, 1.0);
         vWorldPos = wp.xyz;
         gl_Position = projectionMatrix * viewMatrix * wp;
@@ -146,6 +148,7 @@ function createHorizonRing(
       uniform vec3 uPolCol;
       varying float vElev;
       varying float vAngle;
+      varying float vAngleWave;
       varying float vCrest;
       varying vec3 vWorldPos;
 
@@ -154,7 +157,7 @@ function createHorizonRing(
         vec3 horC = mix(uHorizonCol, uSiteHor, 0.28);
 
         // Stratified valley-to-ridge vertical gradient + subtle horizontal escarpment ribs
-        float ridgeBand = 0.5 + 0.5 * sin(vWorldPos.y * 5.2 + sin(vAngle * 6.0 + uSeed) * 1.4);
+        float ridgeBand = 0.5 + 0.5 * sin(vWorldPos.y * 5.2 + vAngleWave);
         float verticalT = clamp(vElev * 0.65 + vCrest * 0.35, 0.0, 1.0);
         vec3 col = mix(horC * 0.92, base, smoothstep(0.08, 0.72, verticalT));
         col *= mix(0.95, 1.04, ridgeBand * (1.0 - uHaze * 0.65));
@@ -260,16 +263,19 @@ export function createHorizonScenery(scene: THREE.Scene): HorizonSceneryControll
       varying vec2 vUv;
       varying vec3 vWorldPos;
       void main() {
-        float r = length((vUv - 0.5) * 2.0);
-        if (r >= 1.0) discard;
-        float radialFade = pow(1.0 - r, 1.65);
+        vec2 q = (vUv - 0.5) * 2.0;
+        float rSq = dot(q, q);
+        if (rSq >= 1.0) discard;
+        float r = sqrt(rSq);
+        float invR = 1.0 - r;
+        float radialFade = invR * sqrt(invR);
         vec3 col = uGroundCol;
         float alpha = radialFade * uOpacity;
         // Outer stage moonlit / golden-hour ripple sheen on coastal sites and wet nights
         float waterMix = max(uCoastal, uRain * 0.75);
         if (waterMix > 0.05 && r > 0.34) {
           vec2 dir = normalize(vWorldPos.xz + vec2(0.0001));
-          float trackDot = max(0.0, dot(dir, normalize(vec2(-0.52, -0.85))));
+          float trackDot = max(0.0, dot(dir, vec2(-0.5219, -0.8530)));
           float trackAlign = (trackDot * trackDot) * (trackDot * trackDot);
           float ripple = 0.5 + 0.5 * sin(vWorldPos.x * 2.4 + vWorldPos.z * 3.1 - uTime * 1.4);
           float rippleFine = 0.5 + 0.5 * cos(vWorldPos.x * 5.1 - vWorldPos.z * 4.4 + uTime * 1.9);

@@ -56,13 +56,17 @@ vec3 plApplyVolumetricFog(vec3 sceneRgb, vec3 worldPos) {
   float focusLens = mix(1.0, smoothstep(1.35, 4.1, focusDist), clamp(uVolFocusClear, 0.0, 1.0) * 0.88);
 
   float fogAmount = clamp((1.0 - exp(-opticalDepth)) * focusLens, 0.0, 0.88);
+  if (fogAmount < 0.002) return sceneRgb;
 
   // Altitude-stratified haze color + aerial blue-shift + dual-lobe Mie solar glow
   float altMix = smoothstep(-0.35, 2.9, worldPos.y);
   vec3 hazeCol = mix(uVolFogDeepColor, uVolFogColor, altMix);
   float sunCos = max(dot(viewDir, normalize(uVolSunDir)), 0.0);
-  float mie = pow(sunCos, 4.0) * 0.38 + pow(sunCos, 16.0) * 0.30;
-  float fwd = pow(sunCos, 2.8) * 0.26;
+  float sc2 = sunCos * sunCos;
+  float sc4 = sc2 * sc2;
+  float sc8 = sc4 * sc4;
+  float mie = sc4 * 0.38 + sc8 * sc8 * 0.30;
+  float fwd = sc2 * sqrt(sunCos) * 0.26;
   vec3 scattered = hazeCol + uVolSunColor * (mie * (0.30 + 0.70 * uVolSun) + fwd * uVolSun);
 
   return mix(sceneRgb, scattered, fogAmount);

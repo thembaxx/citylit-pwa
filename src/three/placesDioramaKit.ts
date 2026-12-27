@@ -1,6 +1,35 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
+import { mergeByMaterial } from './builders/geometryMerge';
 import { getSoftTexture, WU } from './shaders';
+
+function mergeKitGroup(kit: KitTrackers, g: THREE.Group): THREE.Group {
+  const shadowByMat = new Map<THREE.Material, { cast: boolean; receive: boolean }>();
+  const existingGeos = new Set<THREE.BufferGeometry>();
+  for (const child of g.children) {
+    if (!(child instanceof THREE.Mesh) || child instanceof THREE.InstancedMesh) continue;
+    const mat = child.material as THREE.Material;
+    const prev = shadowByMat.get(mat) ?? { cast: false, receive: false };
+    prev.cast = prev.cast || child.castShadow;
+    prev.receive = prev.receive || child.receiveShadow;
+    shadowByMat.set(mat, prev);
+    existingGeos.add(child.geometry);
+  }
+  mergeByMaterial(g);
+  for (const child of g.children) {
+    if (!(child instanceof THREE.Mesh) || child instanceof THREE.InstancedMesh) continue;
+    const mat = child.material as THREE.Material;
+    const flags = shadowByMat.get(mat);
+    if (flags) {
+      child.castShadow = flags.cast;
+      child.receiveShadow = flags.receive;
+    }
+    if (!existingGeos.has(child.geometry)) {
+      kit.localGeometries.push(child.geometry);
+    }
+  }
+  return g;
+}
 
 export interface KitTrackers {
   boxGeo: THREE.BufferGeometry;
@@ -246,7 +275,7 @@ export function buildDetailedHouse(
     g.add(ch, chCap, pot);
   }
 
-  return g;
+  return mergeKitGroup(kit, g);
 }
 
 /**
@@ -400,7 +429,7 @@ export function buildCapeDutchManor(
     g.add(ch, chCap);
   }
 
-  return g;
+  return mergeKitGroup(kit, g);
 }
 
 /**
@@ -475,7 +504,7 @@ export function buildXhosaRondavel(
   winPane.rotation.y = 0.8;
   g.add(doorFrame, door, threshold, winFrame, winPane);
 
-  return g;
+  return mergeKitGroup(kit, g);
 }
 
 /**
@@ -663,7 +692,7 @@ export function buildBaobabTree(
   crownCap.castShadow = true;
   g.add(crownCap);
 
-  return g;
+  return mergeKitGroup(kit, g);
 }
 
 /**
@@ -782,7 +811,7 @@ export function buildSuspensionBridge(
     }
   }
 
-  return g;
+  return mergeKitGroup(kit, g);
 }
 
 /**

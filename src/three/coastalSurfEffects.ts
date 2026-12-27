@@ -371,7 +371,9 @@ export function createCoastalSurfAndSpray(
       varying float vImpact;
 
       float bHash(vec2 p) {
-        return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453123);
+        vec3 p3 = fract(vec3(p.xyx) * 0.1031);
+        p3 += dot(p3, p3.yzx + 33.33);
+        return fract((p3.x + p3.y) * p3.z);
       }
       float bNoise(vec2 p) {
         vec2 i = floor(p), f = fract(p);
@@ -398,6 +400,8 @@ export function createCoastalSurfAndSpray(
         float edgeU = smoothstep(0.0, 0.24, vUv.x) * (1.0 - smoothstep(0.76, 1.0, vUv.x));
         float edgeV = smoothstep(0.04, 0.38, vUv.y) * (1.0 - smoothstep(0.84, 1.0, vUv.y));
         float lifeEnv = smoothstep(0.04, 0.24, vCycle) * (1.0 - smoothstep(0.68, 1.0, vCycle));
+        float envMask = edgeU * edgeV * lifeEnv;
+        if (envMask * uOpacity < 0.006) discard;
 
         vec2 p = vWorldPos.xz * 4.4;
         float foamLace = bFbm(p + vec2(uTime * 0.42, -uTime * 0.34));
@@ -405,7 +409,7 @@ export function createCoastalSurfAndSpray(
         float wakeLace = smoothstep(0.44, 0.82, foamLace) * (1.0 - vUv.y * 0.55) * 0.55;
         float tideDensity = 0.58 + 0.62 * clamp(uTideNorm, 0.0, 1.0);
 
-        float alpha = clamp((crestBand + wakeLace) * edgeU * edgeV * lifeEnv * tideDensity * uOpacity * 0.82, 0.0, 0.88);
+        float alpha = clamp((crestBand + wakeLace) * envMask * tideDensity * uOpacity * 0.82, 0.0, 0.88);
         if (alpha < 0.008) discard;
 
         vec3 dayFoam = mix(vec3(0.84, 0.96, 1.0), vec3(0.98, 0.99, 1.0), crestBand);
@@ -499,8 +503,9 @@ export function createCoastalSurfAndSpray(
       void main() {
         if (uDY < 90.0 && vWorldPos.y > uDY && dot(vWorldPos.xz, vWorldPos.xz) < 110.0) discard;
         vec2 c = gl_PointCoord - 0.5;
-        float d = length(c);
-        if (d > 0.5) discard;
+        float dSq = dot(c, c);
+        if (dSq > 0.25) discard;
+        float d = sqrt(dSq);
 
         float puff = smoothstep(0.5, 0.06, d);
         float core = smoothstep(0.24, 0.0, d);

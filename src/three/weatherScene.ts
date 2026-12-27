@@ -164,7 +164,9 @@ export function createWeatherScene(scene: THREE.Scene): WeatherSceneController {
         float horMask = smoothstep(-0.34, 0.03, v.y);
 
         // Subtle atmospheric horizon scattering belt so foreground dioramas pop cleanly.
-        float horBand = pow(1.0 - max(y, down * 0.55), 4.6) * horMask;
+        float hInv = 1.0 - max(y, down * 0.55);
+        float hInv2 = hInv * hInv;
+        float horBand = (hInv2 * hInv2 * sqrt(max(hInv, 0.0))) * horMask;
         col += mix(uSiteHor * 0.24, glow * 0.34, hor) * horBand * (1.0 - nt * 0.52) * uSiteWeight;
 
         // Clear-night Milky Way dust diagonal & gentle upper-sky airglow.
@@ -181,17 +183,17 @@ export function createWeatherScene(scene: THREE.Scene): WeatherSceneController {
         // (off on software GL) and by the existing night/cloud/studio fade, and
         // stays far fainter than the sun, moon and landmark hero.
         if (astro > 0.5 && nt > 0.12 && v.y > 0.0) {
-          // Crux: five soft stars around the south celestial pole (+Z).
-          float crux = astroGlow(d, normalize(vec3(0.146, 0.367, 0.923)), 9000.0)
-                     + astroGlow(d, normalize(vec3(0.163, 0.511, 0.850)), 7000.0) * 0.9
-                     + astroGlow(d, normalize(vec3(0.243, 0.439, 0.871)), 8200.0)
-                     + astroGlow(d, normalize(vec3(0.067, 0.421, 0.911)), 7600.0) * 0.85
-                     + astroGlow(d, normalize(vec3(0.201, 0.466, 0.865)), 14000.0) * 0.45;
+          // Crux: five soft stars around the south celestial pole (+Z), pre-normalized.
+          float crux = astroGlow(d, vec3(0.1454, 0.3656, 0.9194), 9000.0)
+                     + astroGlow(d, vec3(0.1622, 0.5084, 0.8457), 7000.0) * 0.9
+                     + astroGlow(d, vec3(0.2417, 0.4367, 0.8665), 8200.0)
+                     + astroGlow(d, vec3(0.0666, 0.4186, 0.9057), 7600.0) * 0.85
+                     + astroGlow(d, vec3(0.2004, 0.4647, 0.8625), 14000.0) * 0.45;
           col += vec3(0.56, 0.66, 0.92) * crux * nt * (1.0 - cv * 0.9) * 0.11;
 
-          // Magellanic Clouds: two muted, mottled patches in the southern sky.
-          float lmc = astroGlow(d, normalize(vec3(0.62, 0.18, 0.76)), 210.0);
-          float smc = astroGlow(d, normalize(vec3(0.34, 0.06, 0.94)), 470.0);
+          // Magellanic Clouds: two muted, mottled patches in the southern sky, pre-normalized.
+          float lmc = astroGlow(d, vec3(0.6217, 0.1805, 0.7621), 210.0);
+          float smc = astroGlow(d, vec3(0.3395, 0.0599, 0.9387), 470.0);
           float mott = fbm(d.xz * 16.0 + vec2(d.y * 5.0, t * 0.0006));
           col += vec3(0.30, 0.36, 0.54) * (lmc * 0.85 + smc * 0.5) * (0.55 + 0.45 * mott)
                * nt * (1.0 - cv * 0.9) * 0.20;
@@ -211,14 +213,23 @@ export function createWeatherScene(scene: THREE.Scene): WeatherSceneController {
         // City light pollution: a warm dome hugging the horizon that grows with
         // the share of lit windows, so a full CBD glows harder than an empty one.
         if (nt > 0.04) {
-          float polBand = pow(1.0 - y, 6.5) * horMask;
+          float py = 1.0 - y;
+          float py2 = py * py;
+          float py4 = py2 * py2;
+          float polBand = (py4 * py2 * sqrt(max(py, 0.0))) * horMask;
           vec3 polCol = mix(vec3(0.30, 0.38, 0.58), vec3(1.0, 0.62, 0.30), uSiteWeight);
           col += polCol * polBand * nt * uPol * 0.6;
         }
 
         // Warm directional horizon & Mie-like solar bloom
-        col += glow * (hor * pow(1.0 - y, 4.0) * (0.45 + 0.55 * sdDot) + pow(sdDot, 18.0) * 0.35) * sunUp * horMask;
-        float sp = pow(sdDot, 420.0) * (1.0 - cv * 0.85) * sunUp;
+        float hy = 1.0 - y;
+        float hy2 = hy * hy;
+        float sd2 = sdDot * sdDot;
+        float sd4 = sd2 * sd2;
+        float sd16 = sd4 * sd4;
+        sd16 = sd16 * sd16;
+        col += glow * (hor * (hy2 * hy2) * (0.45 + 0.55 * sdDot) + sd16 * sd2 * 0.35) * sunUp * horMask;
+        float sp = (sdDot > 0.96 ? exp(-(1.0 - sdDot) * 420.0) : 0.0) * (1.0 - cv * 0.85) * sunUp;
         col += mix(vec3(1.0, 0.96, 0.88), glow, hor) * sp * 1.5;
 
         // Dual skybox cloud layers: high wispy cirrus + lower billowy cumulus/nimbus
@@ -275,9 +286,20 @@ export function createWeatherScene(scene: THREE.Scene): WeatherSceneController {
       varying vec3 vWorldNormal;
       void main() {
         vUv = uv;
-        vec4 wp = modelMatrix * vec4(position, 1.0);
+        vec4 localP = vec4(position, 1.0);
+        vec3 localN = normal;
+        #ifdef USE_INSTANCING
+          localP = instanceMatrix * localP;
+          vec3 c0 = instanceMatrix[0].xyz;
+          vec3 c1 = instanceMatrix[1].xyz;
+          vec3 c2 = instanceMatrix[2].xyz;
+          localN = c0 * (localN.x / max(dot(c0, c0), 1e-4))
+                 + c1 * (localN.y / max(dot(c1, c1), 1e-4))
+                 + c2 * (localN.z / max(dot(c2, c2), 1e-4));
+        #endif
+        vec4 wp = modelMatrix * localP;
         vWorldPos = wp.xyz;
-        vWorldNormal = normalize(mat3(modelMatrix) * normal);
+        vWorldNormal = normalize(mat3(modelMatrix) * localN);
         gl_Position = projectionMatrix * viewMatrix * wp;
       }
     `,
@@ -292,11 +314,14 @@ export function createWeatherScene(scene: THREE.Scene): WeatherSceneController {
       void main() {
         vec3 N = normalize(vWorldNormal);
         vec3 V = normalize(cameraPosition - vWorldPos);
-        float edge = pow(abs(dot(N, V)), 1.55);
-        float vert = sin(vUv.y * 3.14159265);
+        float ndv = abs(dot(N, V));
+        float edge = ndv * sqrt(ndv);
+        float vert = max(0.0, sin(vUv.y * 3.14159265));
+        float baseA = uOpacity * edge * vert * sqrt(vert);
+        if (baseA < 0.002) discard;
         float beamFbm = fbm(vec2(vUv.x * 7.5 + uTime * 0.04, vUv.y * 1.4 - uTime * 0.03));
         float streak = smoothstep(0.28, 0.86, beamFbm);
-        float a = uOpacity * edge * pow(max(0.0, vert), 1.35) * (0.42 + 0.72 * streak);
+        float a = baseA * (0.42 + 0.72 * streak);
         if (a < 0.002) discard;
         gl_FragColor = vec4(uColor, a);
       }
@@ -306,23 +331,28 @@ export function createWeatherScene(scene: THREE.Scene): WeatherSceneController {
   sunShaftMat.userData.citylitCompat = 'sunShafts';
   const sunShaftGroup = new THREE.Group();
   const shaftSpecs = [
-    { x: -1.8, z: -0.6, rTop: 0.45, rBot: 3.1, h: 16, tilt: 0.08 },
-    { x: 0.9, z: 1.2, rTop: 0.55, rBot: 3.6, h: 18, tilt: -0.06 },
-    { x: 2.3, z: -1.4, rTop: 0.38, rBot: 2.6, h: 15, tilt: 0.04 },
+    { x: -1.8, z: -0.6, rBot: 3.1, h: 16, tilt: 0.08 },
+    { x: 0.9, z: 1.2, rBot: 3.6, h: 18, tilt: -0.06 },
+    { x: 2.3, z: -1.4, rBot: 2.6, h: 15, tilt: 0.04 },
   ];
+  // Shared unit tapered cone (rTop/rBot ~ 0.148 matches all three shafts) -> 1 draw call instead of 3.
+  const sunShaftGeo = new THREE.CylinderGeometry(0.148, 1, 1, 14, 1, true);
+  const sunShaftMesh = new THREE.InstancedMesh(sunShaftGeo, sunShaftMat, shaftSpecs.length);
+  const shaftDummy = new THREE.Object3D();
   for (let i = 0; i < shaftSpecs.length; i++) {
     const sp = shaftSpecs[i];
-    const shaft = new THREE.Mesh(
-      new THREE.CylinderGeometry(sp.rTop, sp.rBot, sp.h, 16, 1, true),
-      sunShaftMat
-    );
-    shaft.position.set(sp.x, 4.2, sp.z);
-    shaft.rotation.z = sp.tilt;
-    shaft.renderOrder = 2;
-    shaft.userData.noShadow = true;
-    shaft.userData.cannotReceiveAO = true;
-    sunShaftGroup.add(shaft);
+    shaftDummy.position.set(sp.x, 4.2, sp.z);
+    shaftDummy.rotation.set(0, 0, sp.tilt);
+    shaftDummy.scale.set(sp.rBot, sp.h, sp.rBot);
+    shaftDummy.updateMatrix();
+    sunShaftMesh.setMatrixAt(i, shaftDummy.matrix);
   }
+  sunShaftMesh.instanceMatrix.needsUpdate = true;
+  sunShaftMesh.computeBoundingSphere();
+  sunShaftMesh.renderOrder = 2;
+  sunShaftMesh.userData.noShadow = true;
+  sunShaftMesh.userData.cannotReceiveAO = true;
+  sunShaftGroup.add(sunShaftMesh);
   sunShaftGroup.visible = false;
   root.add(sunShaftGroup);
 
@@ -668,10 +698,12 @@ export function createWeatherScene(scene: THREE.Scene): WeatherSceneController {
     },
     vertexShader: /* glsl */ `
       uniform float uTime;
+      uniform vec3 uSunDir;
       varying vec3 vWorldPos;
       varying vec3 vWorldNormal;
       varying vec3 vLocalPos;
       varying vec3 vViewDir;
+      varying vec3 vSunDir;
       varying float vSeed;
       void main() {
         vec3 instOrigin = vec3(instanceMatrix[3].xyz);
@@ -697,6 +729,7 @@ export function createWeatherScene(scene: THREE.Scene): WeatherSceneController {
         vec3 instNormal = col0 * (normal.x * invS2.x) + col1 * (normal.y * invS2.y) + col2 * (normal.z * invS2.z);
         vWorldNormal = normalize(mat3(modelMatrix) * instNormal);
         vViewDir = normalize(cameraPosition - wp.xyz);
+        vSunDir = normalize(uSunDir);
         gl_Position = projectionMatrix * viewMatrix * wp;
       }
     `,
@@ -706,7 +739,6 @@ export function createWeatherScene(scene: THREE.Scene): WeatherSceneController {
       uniform vec3 uTint;
       uniform vec3 uSky;
       uniform vec3 uFogCol;
-      uniform vec3 uSunDir;
       uniform vec3 uSunColor;
       uniform float uSun;
       uniform float uNight;
@@ -715,12 +747,23 @@ export function createWeatherScene(scene: THREE.Scene): WeatherSceneController {
       varying vec3 vWorldNormal;
       varying vec3 vLocalPos;
       varying vec3 vViewDir;
+      varying vec3 vSunDir;
       varying float vSeed;
       ${SKY_NOISE_GLSL}
       void main() {
         vec3 N = normalize(vWorldNormal);
         vec3 V = normalize(vViewDir);
-        vec3 L = normalize(uSunDir);
+        float facing = max(dot(N, V), 0.0);
+
+        // Compute noise-eroded silhouette FIRST so transparent edge pixels skip 3x lobe fbm calls.
+        float distFade = 1.0 - smoothstep(22.0, 42.0, length(vWorldPos.xz));
+        float softFacing = facing * sqrt(facing);
+        float cauli = fbm(vWorldPos.xz * 0.68 + vec2(vWorldPos.y * 0.55, uTime * 0.018)) - 0.5;
+        float edgeAlpha = smoothstep(0.18, 0.84, softFacing + cauli * 0.52);
+        float alpha = edgeAlpha * uOpacity * (0.38 + 0.62 * distFade);
+        if (alpha < 0.015) discard;
+
+        vec3 L = normalize(vSunDir);
 
         // Cauliflower lobe normal breakup in world space so adjacent puffs knit together.
         float n1 = fbm(vWorldPos.xz * 0.42 + vec2(uTime * 0.02 + vSeed * 5.0, vWorldPos.y * 0.35));
@@ -731,7 +774,6 @@ export function createWeatherScene(scene: THREE.Scene): WeatherSceneController {
 
         float ndl = clamp(dot(Np, L) * 0.5 + 0.5, 0.0, 1.0);
         float topness = clamp(Np.y * 0.5 + 0.5, 0.0, 1.0);
-        float facing = max(dot(N, V), 0.0);
         float powder = 1.0 - exp(-clamp(facing * 0.75 + 0.25, 0.05, 1.0) * 2.6);
 
         vec3 stormShade = mix(vec3(0.54, 0.62, 0.75), vec3(0.26, 0.30, 0.39), uStorm * 0.85);
@@ -741,22 +783,16 @@ export function createWeatherScene(scene: THREE.Scene): WeatherSceneController {
 
         vec3 col = mix(shadeLow, shadeMid, smoothstep(0.10, 0.60, topness * 0.56 + ndl * 0.50));
         col = mix(col, shadeTop * mix(0.96, 1.14, uSun), smoothstep(0.52, 0.96, ndl * 0.62 + topness * 0.44));
-        col *= mix(0.86, 1.12, pow(ndl, 1.15) * (0.55 + 0.45 * powder));
+        col *= mix(0.86, 1.12, ndl * (0.55 + 0.45 * powder));
 
         // Mie forward-scattered silver-lining glow around backlit cloud rims.
-        float forwardScatter = pow(max(dot(-V, L), 0.0), 3.6) * (1.0 - facing * 0.68);
+        float fs = max(dot(-V, L), 0.0);
+        float fs2 = fs * fs;
+        float forwardScatter = (fs2 * fs2) * (1.0 - facing * 0.68);
         col += mix(uSky, uSunColor, 0.78) * forwardScatter * (0.30 + 0.46 * uSun) * (1.0 - uNight * 0.75);
 
         // Night clouds shift luminous cool slate-blue under moonlight so silhouettes stay legible.
         col = mix(col, max(col * vec3(0.56, 0.67, 0.88), vec3(0.09, 0.13, 0.23)), uNight * 0.68);
-
-        // Soft noise-eroded silhouette eliminates translucent overlapping oval rings.
-        float cauli = fbm(vWorldPos.xz * 0.68 + vec2(vWorldPos.y * 0.55, uTime * 0.018)) - 0.5;
-        float distFade = 1.0 - smoothstep(22.0, 42.0, length(vWorldPos.xz));
-        float softFacing = pow(facing, 1.65);
-        float edgeAlpha = smoothstep(0.18, 0.84, softFacing + cauli * 0.52);
-        float alpha = edgeAlpha * uOpacity * (0.38 + 0.62 * distFade);
-        if (alpha < 0.015) discard;
 
         // Subtle atmospheric blend toward horizon fog so distant cloud undersides settle softly.
         col = mix(col, uFogCol, (1.0 - distFade) * 0.48);
