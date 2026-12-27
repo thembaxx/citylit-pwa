@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { mulberry32FillViewFast } from '../lib/rustWasmBridge';
 import { WU } from './shaders';
 import { CLOUD_FRAGMENT, CLOUD_VERTEX } from './shaders/cloud.glsl';
 import {
@@ -749,12 +750,10 @@ export function createPlacesWeatherParticles(
   const typeArr = new Float32Array(totalCount);
   const seedArr = new Float32Array(totalCount);
 
-  // Deterministic pseudo-random generator for clean, reproducible particle layouts
-  let rng = 1337421;
-  const nextRand = () => {
-    rng = (rng * 1664525 + 1013904223) >>> 0;
-    return rng / 4294967296;
-  };
+  // Deterministic batch PRNG fill accelerated by Rust Wasm when loaded.
+  const randPool = mulberry32FillViewFast(1337421, totalCount * 4 + 8);
+  let randCursor = 0;
+  const nextRand = () => randPool[randCursor++ % randPool.length];
 
   let idx = 0;
   const pushParticle = (
@@ -1003,6 +1002,8 @@ void main() {
   #include <colorspace_fragment>
 }`,
   });
+  mat.userData.noDissolve = true;
+  mat.userData.citylitCompat = 'placesWeatherParticles';
 
   const points = new THREE.Points(geo, mat);
   points.frustumCulled = false;

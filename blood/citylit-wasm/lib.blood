@@ -1,0 +1,277 @@
+/// Flat C ABI v1 exports for `citylit-wasm-blood`.
+/// Matches `crates/citylit-wasm/src/lib.rs` and `src/lib/rustWasmBridge.ts`.
+/// Allocation uses Blood's built-in freestanding `blood_alloc(len, align)` /
+/// `blood_free(ptr, len)` runtime exports on `wasm32-unknown-unknown`.
+namespace citylit.wasm
+
+/// ABI version reported to the TypeScript bridge for safe feature detection.
+@export("citylit_wasm_abi_version")
+pub fn citylit_wasm_abi_version() -> u32 {
+    1u32
+}
+
+/// Batched 2D horizontal separation matching `separateCircleAgentsXZ`.
+@export("separate_circle_agents_xz")
+pub fn separate_circle_agents_xz_export(
+    ax_ptr: Option<std.ffi.MutPtr<f32>>,
+    az_ptr: Option<std.ffi.MutPtr<f32>>,
+    scales_ptr: Option<std.ffi.Ptr<f32>>,
+    count: u32,
+    base_radius: f32,
+) {
+    let n: u64 = count.to_u64()
+    if n < 2u64 {
+        return
+    }
+    let ax_p = match ax_ptr { .Some { value } => value, .None => return }
+    let az_p = match az_ptr { .Some { value } => value, .None => return }
+    let sc_p = match scales_ptr { .Some { value } => value, .None => return }
+
+    provide { std.Unsafe } {
+        let i: u64 = 0u64
+        while i < n {
+            let ri: f32 = std.f32.max(base_radius * std.ffi.Ptr.read_at(sc_p, i), 0.08f32)
+            let j: u64 = i + 1u64
+            while j < n {
+                let rj: f32 = std.f32.max(base_radius * std.ffi.Ptr.read_at(sc_p, j), 0.08f32)
+                let min_dist: f32 = ri + rj
+                let axi: f32 = std.ffi.MutPtr.read_at(ax_p, i)
+                let axj: f32 = std.ffi.MutPtr.read_at(ax_p, j)
+                let azi: f32 = std.ffi.MutPtr.read_at(az_p, i)
+                let azj: f32 = std.ffi.MutPtr.read_at(az_p, j)
+                let dx: f32 = axi - axj
+                let dz: f32 = azi - azj
+                let dist_sq: f32 = dx * dx + dz * dz
+                if dist_sq < min_dist * min_dist {
+                    if dist_sq < 1e-8f32 {
+                        std.ffi.MutPtr.write_at(ax_p, i, axi + min_dist * 0.5f32)
+                        std.ffi.MutPtr.write_at(ax_p, j, axj - min_dist * 0.5f32)
+                    } else {
+                        let dist: f32 = std.f32.sqrt(dist_sq)
+                        let push: f32 = (min_dist - dist) * 0.5f32
+                        let nx: f32 = dx / dist
+                        let nz: f32 = dz / dist
+                        std.ffi.MutPtr.write_at(ax_p, i, axi + nx * push)
+                        std.ffi.MutPtr.write_at(az_p, i, azi + nz * push)
+                        std.ffi.MutPtr.write_at(ax_p, j, axj - nx * push)
+                        std.ffi.MutPtr.write_at(az_p, j, azj - nz * push)
+                    }
+                }
+                j += 1u64
+            }
+            i += 1u64
+        }
+    }
+}
+
+/// Batched rigid-body constraint solver matching `stepPhysicsConstraints`.
+@export("step_physics_batch")
+pub fn step_physics_batch_export(
+    in_ptr: Option<std.ffi.Ptr<f64>>,
+    in_len: u32,
+    out_ptr: Option<std.ffi.MutPtr<f64>>,
+    out_cap: u32,
+) -> u32 {
+    let n_in: u64 = in_len.to_u64()
+    let n_out: u64 = out_cap.to_u64()
+    if n_in < HEADER_DOUBLES || n_out == 0u64 {
+        return 0u32
+    }
+    let ip = match in_ptr { .Some { value } => value, .None => return 0u32 }
+    let op = match out_ptr { .Some { value } => value, .None => return 0u32 }
+
+    let input: Vec<f64> = Vec.with_capacity<f64>(n_in)
+    provide { std.Unsafe } {
+        let i: u64 = 0u64
+        while i < n_in {
+            input.push(std.ffi.Ptr.read_at(ip, i))
+            i += 1u64
+        }
+    }
+    let output: Vec<f64> = Vec.with_capacity<f64>(n_out)
+    let j: u64 = 0u64
+    while j < n_out {
+        output.push(0.0)
+        j += 1u64
+    }
+    let written: u64 = step_physics_batch(input, mut output)
+    if written > 0u64 {
+        provide { std.Unsafe } {
+            let k: u64 = 0u64
+            while k < written {
+                std.ffi.MutPtr.write_at(op, k, output[k])
+                k += 1u64
+            }
+        }
+    }
+    written.to_u32()
+}
+
+/// Fill a `width * height` grid of `fbm2` heightfield samples in row-major order.
+@export("fill_fbm2_grid")
+pub fn fill_fbm2_grid_export(
+    out_ptr: Option<std.ffi.MutPtr<f32>>,
+    width: u32,
+    height: u32,
+    origin_x: f64,
+    origin_y: f64,
+    step_x: f64,
+    step_y: f64,
+) -> u32 {
+    let w: u64 = width.to_u64()
+    let h: u64 = height.to_u64()
+    let total: u64 = try { w.checked_mul(h)? } catch {
+        std.Overflow { .. } => return 0u32,
+    }
+    if total == 0u64 {
+        return 0u32
+    }
+    let op = match out_ptr { .Some { value } => value, .None => return 0u32 }
+    provide { std.Unsafe } {
+        let idx: u64 = 0u64
+        let row: u64 = 0u64
+        while row < h {
+            let y: f64 = origin_y + row.to_f64() * step_y
+            let col: u64 = 0u64
+            while col < w {
+                let x: f64 = origin_x + col.to_f64() * step_x
+                std.ffi.MutPtr.write_at(op, idx, fbm2(x, y).to_f32())
+                idx += 1u64
+                col += 1u64
+            }
+            row += 1u64
+        }
+    }
+    total.to_u32()
+}
+
+/// Fill `out_ptr` with `mulberry32` pseudo-random floats in `[0, 1)`.
+@export("mulberry32_fill")
+pub fn mulberry32_fill_export(
+    seed: u32,
+    out_ptr: Option<std.ffi.MutPtr<f32>>,
+    count: u32,
+) -> u32 {
+    let n: u64 = count.to_u64()
+    if n == 0u64 {
+        return 0u32
+    }
+    let op = match out_ptr { .Some { value } => value, .None => return 0u32 }
+    provide { std.Unsafe } {
+        let a: u32 = seed
+        let i: u64 = 0u64
+        while i < n {
+            let (next_a, sample) = mulberry32_next(a)
+            a = next_a
+            std.ffi.MutPtr.write_at(op, i, sample)
+            i += 1u64
+        }
+    }
+    count
+}
+
+/// Rasterize an outer `[lon, lat, ...]` polygon ring (minus optional exclusion
+/// rings) into spherical XYZ triples in `out_xyz_ptr`.
+@export("generate_poly_dots")
+pub fn generate_poly_dots_export(
+    poly_ptr: Option<std.ffi.Ptr<f64>>,
+    poly_len: u32,
+    excl_data_ptr: Option<std.ffi.Ptr<f64>>,
+    excl_data_len: u32,
+    excl_offsets_ptr: Option<std.ffi.Ptr<u32>>,
+    excl_lens_ptr: Option<std.ffi.Ptr<u32>>,
+    excl_count: u32,
+    step: f64,
+    radius: f64,
+    out_xyz_ptr: Option<std.ffi.MutPtr<f32>>,
+    out_cap_floats: u32,
+) -> u32 {
+    let p_len: u64 = poly_len.to_u64()
+    let cap: u64 = out_cap_floats.to_u64()
+    if p_len < 6u64 || cap < 3u64 {
+        return 0u32
+    }
+    let pp = match poly_ptr { .Some { value } => value, .None => return 0u32 }
+    let op = match out_xyz_ptr { .Some { value } => value, .None => return 0u32 }
+
+    let poly: Vec<f64> = Vec.with_capacity<f64>(p_len)
+    provide { std.Unsafe } {
+        let i: u64 = 0u64
+        while i < p_len {
+            poly.push(std.ffi.Ptr.read_at(pp, i))
+            i += 1u64
+        }
+    }
+
+    let ed_len: u64 = excl_data_len.to_u64()
+    let excl_data: Vec<f64> = Vec.with_capacity<f64>(ed_len)
+    match excl_data_ptr {
+        .Some { value } => {
+            if ed_len > 0u64 {
+                provide { std.Unsafe } {
+                    let i: u64 = 0u64
+                    while i < ed_len {
+                        excl_data.push(std.ffi.Ptr.read_at(value, i))
+                        i += 1u64
+                    }
+                }
+            }
+        }
+        .None => (),
+    }
+
+    let ec: u64 = excl_count.to_u64()
+    let excl_offsets: Vec<u32> = Vec.with_capacity<u32>(ec)
+    let excl_lens: Vec<u32> = Vec.with_capacity<u32>(ec)
+    match (excl_offsets_ptr, excl_lens_ptr) {
+        (.Some { value: off_p }, .Some { value: len_p }) => {
+            if ec > 0u64 {
+                provide { std.Unsafe } {
+                    let i: u64 = 0u64
+                    while i < ec {
+                        excl_offsets.push(std.ffi.Ptr.read_at(off_p, i))
+                        excl_lens.push(std.ffi.Ptr.read_at(len_p, i))
+                        i += 1u64
+                    }
+                }
+            }
+        }
+        _ => (),
+    }
+
+    let out_xyz: Vec<f32> = Vec.with_capacity<f32>(cap)
+    let j: u64 = 0u64
+    while j < cap {
+        out_xyz.push(0.0f32)
+        j += 1u64
+    }
+    let written: u64 = generate_poly_dots(poly, excl_data, excl_offsets, excl_lens, step, radius, mut out_xyz)
+    if written > 0u64 {
+        provide { std.Unsafe } {
+            let k: u64 = 0u64
+            while k < written {
+                std.ffi.MutPtr.write_at(op, k, out_xyz[k])
+                k += 1u64
+            }
+        }
+    }
+    written.to_u32()
+}
+
+/// Keep-alive anchor for cdylib builds rooted at `citylit.wasm.root`.
+@export("citylit_wasm_root")
+pub fn root(flag: u32) -> u32 {
+    if flag == 0x424c_4431u32 {
+        let _ = citylit_wasm_abi_version()
+        separate_circle_agents_xz_export(Option.None, Option.None, Option.None, 0u32, 0.0f32)
+        let _ = step_physics_batch_export(Option.None, 0u32, Option.None, 0u32)
+        let _ = fill_fbm2_grid_export(Option.None, 0u32, 0u32, 0.0, 0.0, 0.0, 0.0)
+        let _ = mulberry32_fill_export(0u32, Option.None, 0u32)
+        let _ = generate_poly_dots_export(Option.None, 0u32, Option.None, 0u32, Option.None, Option.None, 0u32, 0.0, 0.0, Option.None, 0u32)
+    }
+    0x424c_4431u32
+}
+
+test "abi version is 1" {
+    assert citylit_wasm_abi_version() == 1u32
+}

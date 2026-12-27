@@ -181,6 +181,7 @@ class WebGLSceneRenderer implements SceneRenderer {
   }
   adaptScene() {}
   syncUniforms() {}
+  setDissolveSource() {}
   setPostFXQuality() {}
   setPostFXGrade(_grade: MiniatureGradeOptions, _vignette?: number) {}
   setPostFXFocus(_distance: number) {}
@@ -393,6 +394,9 @@ class WebGPUSceneRenderer implements SceneRenderer {
   }
   syncUniforms() {
     this.compat.syncUniforms();
+  }
+  setDissolveSource(dy: { value: number }, color: { value: THREE.Color }) {
+    this.compat.setDissolveSource(dy, color);
   }
   setPostFXQuality(index: number) {
     this.postFX?.setQualityIndex(index);

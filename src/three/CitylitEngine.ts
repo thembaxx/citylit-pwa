@@ -226,7 +226,9 @@ import { DioramaPhysicsController, type PhysicsStats } from './dioramaPhysicsSys
 import { CutawayController } from './engine/cutaway';
 import { createDissolveDustRig, type DissolveDustRig } from './engine/dissolveDust';
 import {
+  computeAtmosphereTransitionBlend,
   computeDissolveSweepBounds,
+  computeOverlapHandoffProgress,
   sampleDissolveIn,
   sampleDissolveOut,
 } from './engine/switchTransition';
@@ -420,6 +422,9 @@ export class CitylitEngine {
   private switchYawOffset = 0;
   private switchScale = 1;
   private ringTransitionBoost = 0;
+  private prewarmIdleId: number | null = null;
+  private prewarmIdleQueuedFor = -1;
+  private readonly dissolveFogLiftTmp = new THREE.Color();
   private pendingIndex: number | null = null;
   private lastTick = 0;
   private elapsed = 0;
@@ -675,6 +680,7 @@ export class CitylitEngine {
       selection ?? createWebGLRendererSelection(this.isSoftwareGl, 'default WebGL renderer');
     this.renderer = createSceneRenderer(resolved);
     this.rendererBackend = resolved.backend;
+    this.renderer.setDissolveSource?.(WU.dy, WU.dissolveColor);
     // GLSL material patches only run on the WebGL2 backend; keep WebGPU on the
     // unpatched materials rather than risking a broken program.
     setMicroDetailEnabled(resolved.backend === 'webgl');
@@ -2091,6 +2097,10 @@ export class CitylitEngine {
         moonRadiance: WU.moonRadiance.value,
         isStudio: this.isStudio(),
         pointScale: surfPointScale,
+        storm: this.weather.current.storm,
+        rain: this.weather.current.rain,
+        fog: this.weather.current.fog,
+        night: this.weather.current.night,
       });
     }
   }
@@ -2752,13 +2762,34 @@ export class CitylitEngine {
   private prewarmNextLandmark(): void {
     if (this.getMaxLandmarkCacheSize() === 0) return;
     const next = (this.activeIndex + 1) % LANDMARKS.length;
-    if (!this.landmarkCache.has(next)) {
-      this.prewarmLandmarkIndex(next);
+    const prev = (this.activeIndex - 1 + LANDMARKS.length) % LANDMARKS.length;
+    const candidate = !this.landmarkCache.has(next)
+      ? next
+      : !this.landmarkCache.has(prev)
+        ? prev
+        : -1;
+    if (
+      candidate < 0 ||
+      this.prewarmInFlight.has(candidate) ||
+      this.prewarmIdleQueuedFor === candidate
+    ) {
       return;
     }
-    const prev = (this.activeIndex - 1 + LANDMARKS.length) % LANDMARKS.length;
-    if (!this.landmarkCache.has(prev)) {
-      this.prewarmLandmarkIndex(prev);
+    this.prewarmIdleQueuedFor = candidate;
+    const run = () => {
+      this.prewarmIdleId = null;
+      const target = this.prewarmIdleQueuedFor;
+      this.prewarmIdleQueuedFor = -1;
+      if (this.disposed || this.dissolvePhase > 0 || target < 0) return;
+      this.prewarmLandmarkIndex(target);
+    };
+    const win = window as Window & {
+      requestIdleCallback?: (cb: () => void, opts?: { timeout: number }) => number;
+    };
+    if (typeof win.requestIdleCallback === 'function') {
+      this.prewarmIdleId = win.requestIdleCallback(run, { timeout: 600 });
+    } else {
+      this.prewarmIdleId = window.setTimeout(run, 60);
     }
   }
 
@@ -2853,6 +2884,7 @@ export class CitylitEngine {
     this.ringTransitionBoost = 0;
     WU.dy.value = 100;
     this.dust.hide();
+    this.gpuParticles?.setTransitionState(false, 2, 1, this.dissolveInColor, 0);
     if (this.currentGroup) setContactShadowFade(this.currentGroup, 1);
   }
 
@@ -2882,6 +2914,7 @@ export class CitylitEngine {
       this.switchScale = 1;
       this.ringTransitionBoost = 0;
       this.dust.hide();
+      this.gpuParticles?.setTransitionState(false, 2, 1, this.dissolveInColor, 0);
       if (pending !== null) this.showLandmarkImmediate(pending);
       WU.dy.value = cut;
       if (this.currentGroup) setContactShadowFade(this.currentGroup, 1);
@@ -2893,6 +2926,7 @@ export class CitylitEngine {
     this.dissolveMistCol
       .copy(bg)
       .lerp(this.dissolveWarmGold, this.theme === 'daylight' ? 0.36 : 0.16);
+    const fogObj = this.scene.fog instanceof THREE.FogExp2 ? this.scene.fog : null;
 
     if (this.dissolvePhase === 1) {
       this.dissolveT += dt / Math.max(0.18, this.dissolveOutDuration);
@@ -2902,19 +2936,36 @@ export class CitylitEngine {
         this.dissolveBottomY,
         this.switchDir
       );
+      const atmoBlend = computeAtmosphereTransitionBlend(1, this.dissolveT);
+      const handoff = computeOverlapHandoffProgress(this.dissolveT, 0.76);
       WU.dy.value = sample.cutY;
       WU.dissolveColor.value
         .copy(this.dissolveOutColor)
-        .lerp(this.dissolveInColor, sample.eased * 0.45);
+        .lerp(this.dissolveInColor, Math.max(sample.eased * 0.45, handoff));
+      this.ringMat.color.lerp(this.dissolveInColor, handoff * 0.35);
+      this.ringMat.emissive.lerp(this.dissolveInColor, handoff * 0.35);
+      if (fogObj && atmoBlend.fogLift > 0.01) {
+        this.dissolveFogLiftTmp
+          .copy(fogObj.color)
+          .lerp(this.dissolveMistCol, atmoBlend.fogLift * 0.18);
+        fogObj.color.copy(this.dissolveFogLiftTmp);
+      }
       this.switchYawOffset = sample.yawOffset;
       this.switchScale = sample.scale;
-      this.ringTransitionBoost = sample.ringPulse;
+      this.ringTransitionBoost = Math.max(sample.ringPulse, atmoBlend.ringGlow);
       setContactShadowFade(this.currentGroup, sample.shadowFade);
       this.dust.show(this.dissolveMistCol, sample.dustOpacity, this.elapsed, sample.cutY, {
         accentColor: WU.dissolveColor.value,
         direction: -1,
         spread: 1.0,
       });
+      this.gpuParticles?.setTransitionState(
+        true,
+        sample.cutY,
+        -1,
+        WU.dissolveColor.value,
+        atmoBlend.dustSurge
+      );
       if (this.dissolveT >= 1) {
         if (this.pendingIndex !== null) {
           const nextIdx = this.pendingIndex;
@@ -2952,17 +3003,31 @@ export class CitylitEngine {
         this.dissolveTopY,
         this.switchDir
       );
+      const atmoBlend = computeAtmosphereTransitionBlend(2, this.dissolveT);
       WU.dy.value = sample.cutY;
       WU.dissolveColor.value.copy(this.dissolveInColor);
+      if (fogObj && atmoBlend.fogLift > 0.01) {
+        this.dissolveFogLiftTmp
+          .copy(fogObj.color)
+          .lerp(this.dissolveMistCol, atmoBlend.fogLift * 0.14);
+        fogObj.color.copy(this.dissolveFogLiftTmp);
+      }
       this.switchYawOffset = sample.yawOffset;
       this.switchScale = sample.scale;
-      this.ringTransitionBoost = sample.ringPulse;
+      this.ringTransitionBoost = Math.max(sample.ringPulse, atmoBlend.ringGlow);
       setContactShadowFade(this.currentGroup, sample.shadowFade);
       this.dust.show(this.dissolveMistCol, sample.dustOpacity, this.elapsed, sample.cutY, {
         accentColor: this.dissolveInColor,
         direction: 1,
         spread: 1.04,
       });
+      this.gpuParticles?.setTransitionState(
+        true,
+        sample.cutY,
+        1,
+        this.dissolveInColor,
+        atmoBlend.dustSurge
+      );
       if (this.dissolveT >= 1) {
         this.dissolvePhase = 0;
         this.dissolveT = 0;
@@ -2973,6 +3038,7 @@ export class CitylitEngine {
         WU.dy.value = 100;
         setContactShadowFade(this.currentGroup, 1);
         this.dust.hide();
+        this.gpuParticles?.setTransitionState(false, 2, 1, this.dissolveInColor, 0);
       }
     }
   }
@@ -3300,6 +3366,10 @@ export class CitylitEngine {
     this.lastSwitchAt = this.elapsed;
     const lm = LANDMARKS[index];
     prefetchLandmarkBuilder(lm.k);
+    // Warm & compileAsync the incoming landmark while the outgoing sweep runs.
+    if (!this.isSoftwareGl) {
+      this.prewarmLandmarkIndex(index);
+    }
     ambientAudio.playSfx('whoosh');
     ambientAudio.vibrateForLandmark(lm.biome, lm.c);
   }
@@ -6637,6 +6707,7 @@ export class CitylitEngine {
             wind: this.weather.current.wind,
             fogColor,
             studioWeight: this.studioWeight,
+            transitionPulse: this.ringTransitionBoost,
           });
 
           if (this.gpuParticles) {
@@ -6652,6 +6723,17 @@ export class CitylitEngine {
               windDir: WU.windDir.value,
               studioWeight: this.studioWeight,
             });
+            const snowOp = this.weather.getSnowOpacity();
+            this.gpuParticles.updateSnow(simDt, {
+              motionScale: this.motionScale,
+              opacity: snowOp,
+              wind: this.weather.current.wind,
+              windDir: WU.windDir.value,
+              isStudio: this.isStudio(),
+              pointScale: Math.min(260, Math.max(95, window.innerHeight * 0.22)),
+            });
+            // Hand snowfall rendering off to WebGPU compute on supported adapters.
+            this.weather.snowPoints.visible = false;
           } else {
             this.windParticles.update(simDt, this.elapsed, {
               qualityIndex: this.qualityIndex,
@@ -6736,6 +6818,9 @@ export class CitylitEngine {
             this.autoScaleGpuAcc += gpuMs;
             this.autoScaleGpuSamples++;
           }
+          if (this.gpuParticles?.budget.architecture === 'unknown') {
+            this.gpuParticles.recordFrameTime(rawFrameMs);
+          }
           this.lastRenderAt = now;
           this.updateAutoExposure(simDt);
         }
@@ -6768,6 +6853,15 @@ export class CitylitEngine {
     this.debugBoundsLayer = null;
     cancelAnimationFrame(this.rafId);
     window.clearTimeout(this.afterDrawTimer);
+    if (this.prewarmIdleId !== null) {
+      const win = window as Window & { cancelIdleCallback?: (id: number) => void };
+      if (typeof win.cancelIdleCallback === 'function') {
+        win.cancelIdleCallback(this.prewarmIdleId);
+      } else {
+        window.clearTimeout(this.prewarmIdleId);
+      }
+      this.prewarmIdleId = null;
+    }
     this.unbindListeners();
     this.cutaway.dispose();
     if (this.currentGroup) this.disposeTransientResources(this.currentGroup);

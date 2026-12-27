@@ -124,6 +124,8 @@ export interface SceneRenderer {
   adaptScene(root: THREE.Object3D): void;
   /** Push animated uniform values into WebGPU node replacements. No-op on WebGL. */
   syncUniforms(): void;
+  /** Bind shared live dissolve sweep uniform sources for WebGPU PBR parity. No-op on WebGL. */
+  setDissolveSource?(dy: { value: number }, color: { value: THREE.Color }): void;
   /** Quality tier for the WebGPU TSL post chain. No-op on WebGL. */
   setPostFXQuality(index: number): void;
   /** Grade knobs for the WebGPU TSL post chain. No-op on WebGL. */

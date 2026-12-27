@@ -16,7 +16,13 @@ import {
 } from './placesSliceBuilders';
 import { getBrushedNormalTexture, getBrushedRoughnessTexture, getSoftTexture, WU } from './shaders';
 import { createDissolveDustRig } from './engine/dissolveDust';
-import { sampleDissolveIn, sampleDissolveOut } from './engine/switchTransition';
+import {
+  computeDissolveSweepBounds,
+  sampleDissolveIn,
+  sampleDissolveOut,
+} from './engine/switchTransition';
+import { LANDMARKS } from '../data/landmarks';
+import { getSiteVisualProfile } from './siteVisuals';
 import { getSliceHighlightFocus, HIGHLIGHT_COLORS, HIGHLIGHT_FOCUS } from '../lib/placeEditorial';
 import type { OsmPlaceData } from '../services/osmService';
 import { createOsmSlice } from './osmSlice';
@@ -417,10 +423,15 @@ export function createPlacesScene(
     raycaster.setFromCamera(pointerVec, camera);
   };
 
-  // Place slices are much shorter than the hero diorama, so the cut plane has
-  // to sweep a smaller height band to stay visible for the whole transition.
+  // Place slices are much shorter than the hero diorama; bounds adapt per slice.
   const SWITCH_TOP_Y = 3.1;
   const SWITCH_BOTTOM_Y = -1.9;
+  let switchTopY = SWITCH_TOP_Y;
+  let switchBottomY = SWITCH_BOTTOM_Y;
+  let switchOutDuration = 0.42;
+  let switchInDuration = 0.56;
+  const sliceBoxTmp = new THREE.Box3();
+  const sliceDissolveTintTmp = new THREE.Color('#ffd98a');
 
   let visibleSliceIndex = 0;
   let switchPhase = 0; // 0 idle, 1 wipe out, 2 wipe in
@@ -558,6 +569,28 @@ export function createPlacesScene(
       applyActiveSlice(nextIndex, animateEntrance);
       return;
     }
+    const curSlice = sliceSlots[visibleSliceIndex]?.built;
+    if (curSlice) {
+      sliceBoxTmp.setFromObject(curSlice.root);
+      if (!sliceBoxTmp.isEmpty()) {
+        const bounds = computeDissolveSweepBounds(sliceBoxTmp.min.y, sliceBoxTmp.max.y, 0.2, 0.35);
+        switchBottomY = bounds.bottomY;
+        switchTopY = bounds.topY;
+        switchOutDuration = bounds.outDuration;
+      }
+    } else {
+      switchBottomY = SWITCH_BOTTOM_Y;
+      switchTopY = SWITCH_TOP_Y;
+      switchOutDuration = 0.42;
+    }
+    const targetSpec = sliceSlots[nextIndex].spec;
+    const targetBiome =
+      targetSpec.landmarkIndex >= 0
+        ? (LANDMARKS[targetSpec.landmarkIndex]?.biome ?? 'mountain')
+        : 'urban';
+    const targetVisual = getSiteVisualProfile(targetSpec.landmarkName, targetBiome);
+    sliceDissolveTintTmp.set(targetVisual.plinthRingDay).lerp(new THREE.Color('#ffd98a'), 0.45);
+    WU.dissolveColor.value.copy(sliceDissolveTintTmp);
     pendingSliceIndex = nextIndex;
     pendingSliceAnimate = animateEntrance;
     switchPhase = 1;
@@ -580,19 +613,44 @@ export function createPlacesScene(
       });
     };
     if (switchPhase === 1) {
-      switchT += dt * 2.2;
-      const sample = sampleDissolveOut(switchT, SWITCH_TOP_Y, SWITCH_BOTTOM_Y, 1);
+      // Prewarm the pending slice while the outgoing slice wipes downward.
+      if (
+        pendingSliceIndex !== null &&
+        !sliceSlots[pendingSliceIndex]?.built &&
+        !sliceSlots[pendingSliceIndex]?.isOsm
+      ) {
+        ensureSliceBuilt(pendingSliceIndex);
+      }
+      switchT += dt / Math.max(0.2, switchOutDuration);
+      const sample = sampleDissolveOut(switchT, switchTopY, switchBottomY, 1);
       WU.dy.value = sample.cutY;
       showDust(sample.cutY, sample.dustOpacity, -1);
       if (switchT >= 1) {
-        if (pendingSliceIndex !== null) applyActiveSlice(pendingSliceIndex, pendingSliceAnimate);
+        if (pendingSliceIndex !== null) {
+          applyActiveSlice(pendingSliceIndex, pendingSliceAnimate);
+          const nextSlice = sliceSlots[pendingSliceIndex]?.built;
+          if (nextSlice) {
+            sliceBoxTmp.setFromObject(nextSlice.root);
+            if (!sliceBoxTmp.isEmpty()) {
+              const bounds = computeDissolveSweepBounds(
+                sliceBoxTmp.min.y,
+                sliceBoxTmp.max.y,
+                0.2,
+                0.35
+              );
+              switchBottomY = bounds.bottomY;
+              switchTopY = bounds.topY;
+              switchInDuration = bounds.inDuration;
+            }
+          }
+        }
         pendingSliceIndex = null;
         switchPhase = 2;
         switchT = 0;
       }
     } else {
-      switchT += dt * 1.8;
-      const sample = sampleDissolveIn(switchT, SWITCH_BOTTOM_Y, SWITCH_TOP_Y, 1);
+      switchT += dt / Math.max(0.24, switchInDuration);
+      const sample = sampleDissolveIn(switchT, switchBottomY, switchTopY, 1);
       WU.dy.value = sample.cutY;
       showDust(sample.cutY, sample.dustOpacity, 1);
       if (switchT >= 1) {
@@ -1031,9 +1089,8 @@ export function createPlacesScene(
 
     prewarmNeighborSlice(elapsed);
 
-    // The weather field relies on a per-particle GLSL intensity cull. The WebGPU
-    // backend cannot run that shader, so every droplet would draw as a white dot
-    // in clear skies. Gate the whole layer on the same weather instead.
+    // Both WebGL GLSL and WebGPU TSL now run the exact per-particle slice match
+    // and intensity cull; gating visibility avoids wasted draw work in clear skies.
     const alpineSlice = ALPINE_SNOW_SLICES.has(s.spec.landmarkName);
     weatherParticles.points.visible =
       env.rainIntensity.value > 0.02 ||

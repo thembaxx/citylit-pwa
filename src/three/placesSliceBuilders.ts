@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { fillFbm2GridViewFast } from '../lib/rustWasmBridge';
 import { getSeasonMonth, isSpeciesBlooming, PLANT_SPECIES, type PlantSpecies } from '../lib/season';
 import {
   createTerrainHeightSampler,
@@ -148,6 +149,15 @@ function buildTerrainAndWaterMeshes(
   const cStrataMix = new THREE.Color();
   const cShoreSand = new THREE.Color(cfg.shoreSand ?? '#e6d2a8');
 
+  const microGrid = fillFbm2GridViewFast(
+    N + 1,
+    N + 1,
+    -half * 2.6,
+    -half * 2.6,
+    step * 2.6,
+    step * 2.6
+  );
+
   // Top terrain vertices
   for (let iz = 0; iz <= N; iz++) {
     for (let ix = 0; ix <= N; ix++) {
@@ -168,6 +178,9 @@ function buildTerrainAndWaterMeshes(
       const slope = 1 - ny;
 
       cfg.topColorAt(x, z, y, slope, cTop);
+      // Subtle mineral/soil tonal modulation driven by the batched Rust Wasm fBm2 grid.
+      const micro = microGrid[iz * (N + 1) + ix] ?? 0.5;
+      cTop.multiplyScalar(0.955 + micro * 0.09);
       if (cfg.shoreSand && cfg.waterLevel !== undefined) {
         // Pale wet-sand band hugging the waterline, with a subtle damp edge.
         const band = 1 - clamp01(Math.abs(y - cfg.waterLevel) / 0.16);

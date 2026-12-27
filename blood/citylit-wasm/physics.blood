@@ -1,0 +1,547 @@
+/// Rigid-body constraint solver and 2D circle agent separation matching
+/// `src/lib/dioramaPhysics.ts`, `tools/scriptc/wasm/physics.ts`,
+/// and `crates/citylit-wasm/src/physics.rs`.
+namespace citylit.wasm
+
+pub const HEADER_DOUBLES: u64 = 8u64
+pub const BODY_DOUBLES: u64 = 20u64
+pub const OBSTACLE_DOUBLES: u64 = 6u64
+pub const OUTPUT_BODY_DOUBLES: u64 = 10u64
+pub const GRAVITY: f64 = 22.0
+
+@derive(Copy)
+pub struct Aabb {
+    min_x: f64
+    min_y: f64
+    min_z: f64
+    max_x: f64
+    max_y: f64
+    max_z: f64
+}
+
+@derive(Copy, Eq)
+pub enum Axis {
+    X
+    Y
+    Z
+}
+
+@derive(Copy)
+pub struct Overlap {
+    axis: Axis
+    depth: f64
+    sign: f64
+}
+
+@derive(Copy)
+pub struct Body {
+    x: f64
+    y: f64
+    z: f64
+    prev_x: f64
+    prev_y: f64
+    prev_z: f64
+    vx: f64
+    vy: f64
+    vz: f64
+    half_x: f64
+    half_y: f64
+    half_z: f64
+    foot_offset_y: f64
+    inverse_mass: f64
+    restitution: f64
+    max_hover_gap: f64
+    max_step_up: f64
+    max_snap_down: f64
+    support_y: f64
+    kinematic: bool
+    collide_static: bool
+    clamp_to_plinth: bool
+    grounded: bool
+}
+
+@derive(Copy)
+pub struct PlinthBounds {
+    min_x: f64
+    max_x: f64
+    min_z: f64
+    max_z: f64
+    floor_y: f64
+}
+
+@inline
+fn aabb_from_body(body: Body) -> Aabb {
+    let bottom_y: f64 = body.y + body.foot_offset_y
+    Aabb {
+        min_x: body.x - body.half_x,
+        min_y: bottom_y,
+        min_z: body.z - body.half_z,
+        max_x: body.x + body.half_x,
+        max_y: bottom_y + body.half_y * 2.0,
+        max_z: body.z + body.half_z,
+    }
+}
+
+@inline
+fn compute_aabb_overlap(a: Aabb, b: Aabb, prefer_horizontal: bool) -> Option<Overlap> {
+    let ox: f64 = std.f64.min(a.max_x, b.max_x) - std.f64.max(a.min_x, b.min_x)
+    if ox <= 0.0 {
+        return Option.None
+    }
+    let oy: f64 = std.f64.min(a.max_y, b.max_y) - std.f64.max(a.min_y, b.min_y)
+    if oy <= 0.0 {
+        return Option.None
+    }
+    let oz: f64 = std.f64.min(a.max_z, b.max_z) - std.f64.max(a.min_z, b.min_z)
+    if oz <= 0.0 {
+        return Option.None
+    }
+
+    let center_ax: f64 = (a.min_x + a.max_x) * 0.5
+    let center_bx: f64 = (b.min_x + b.max_x) * 0.5
+    let center_ay: f64 = (a.min_y + a.max_y) * 0.5
+    let center_by: f64 = (b.min_y + b.max_y) * 0.5
+    let center_az: f64 = (a.min_z + a.max_z) * 0.5
+    let center_bz: f64 = (b.min_z + b.max_z) * 0.5
+
+    let y_compare: f64 = if prefer_horizontal { oy * 1.85 } else { oy }
+    if ox <= oz && ox <= y_compare {
+        let sign: f64 = if center_ax >= center_bx { 1.0 } else { -1.0 }
+        return Option.Some { value: Overlap { axis: Axis.X, depth: ox, sign: sign } }
+    }
+    if oz <= ox && oz <= y_compare {
+        let sign: f64 = if center_az >= center_bz { 1.0 } else { -1.0 }
+        return Option.Some { value: Overlap { axis: Axis.Z, depth: oz, sign: sign } }
+    }
+    let sign: f64 = if center_ay >= center_by { 1.0 } else { -1.0 }
+    Option.Some { value: Overlap { axis: Axis.Y, depth: oy, sign: sign } }
+}
+
+fn resolve_dynamic_pair(a: Body, b: Body) -> (bool, Body, Body) {
+    let a_box: Aabb = aabb_from_body(a)
+    let b_box: Aabb = aabb_from_body(b)
+    let overlap = match compute_aabb_overlap(a_box, b_box, true) {
+        .Some { value } => value,
+        .None => return (false, a, b),
+    }
+
+    let total_inv_mass: f64 = a.inverse_mass + b.inverse_mass
+    if total_inv_mass <= 1e-6 {
+        return (false, a, b)
+    }
+
+    let push: f64 = overlap.depth + 0.002
+    let share_a: f64 = a.inverse_mass / total_inv_mass
+    let share_b: f64 = b.inverse_mass / total_inv_mass
+    let e: f64 = std.f64.min(a.restitution, b.restitution)
+
+    let na: Body = a
+    let nb: Body = b
+    match overlap.axis {
+        .X => {
+            na.x += overlap.sign * push * share_a
+            nb.x -= overlap.sign * push * share_b
+            let sep_vel: f64 = (na.vx - nb.vx) * overlap.sign
+            if sep_vel < 0.0 {
+                let j: f64 = (-(1.0 + e) * sep_vel) / total_inv_mass
+                na.vx += overlap.sign * j * na.inverse_mass
+                nb.vx -= overlap.sign * j * nb.inverse_mass
+            }
+        }
+        .Z => {
+            na.z += overlap.sign * push * share_a
+            nb.z -= overlap.sign * push * share_b
+            let sep_vel: f64 = (na.vz - nb.vz) * overlap.sign
+            if sep_vel < 0.0 {
+                let j: f64 = (-(1.0 + e) * sep_vel) / total_inv_mass
+                na.vz += overlap.sign * j * na.inverse_mass
+                nb.vz -= overlap.sign * j * nb.inverse_mass
+            }
+        }
+        .Y => {
+            na.y += overlap.sign * push * share_a
+            nb.y -= overlap.sign * push * share_b
+            let sep_vel: f64 = (na.vy - nb.vy) * overlap.sign
+            if sep_vel < 0.0 {
+                let j: f64 = (-(1.0 + e) * sep_vel) / total_inv_mass
+                na.vy += overlap.sign * j * na.inverse_mass
+                nb.vy -= overlap.sign * j * nb.inverse_mass
+            }
+        }
+    }
+    (true, na, nb)
+}
+
+fn resolve_static_obstacle(body: Body, obstacle: Aabb, body_box: Aabb) -> (bool, Body) {
+    match compute_aabb_overlap(body_box, obstacle, true) {
+        .None => return (false, body),
+        .Some { .. } => (),
+    }
+    if body_box.min_y >= obstacle.max_y - body.max_step_up {
+        return (false, body)
+    }
+
+    let ox: f64 = std.f64.min(body_box.max_x, obstacle.max_x) - std.f64.max(body_box.min_x, obstacle.min_x)
+    let oz: f64 = std.f64.min(body_box.max_z, obstacle.max_z) - std.f64.max(body_box.min_z, obstacle.min_z)
+    let center_bx: f64 = (body_box.min_x + body_box.max_x) * 0.5
+    let center_ox: f64 = (obstacle.min_x + obstacle.max_x) * 0.5
+    let center_bz: f64 = (body_box.min_z + body_box.max_z) * 0.5
+    let center_oz: f64 = (obstacle.min_z + obstacle.max_z) * 0.5
+
+    let nb: Body = body
+    if ox <= oz {
+        let sign: f64 = if center_bx >= center_ox { 1.0 } else { -1.0 }
+        nb.x += sign * (ox + 0.004)
+        if nb.vx * sign < 0.0 {
+            nb.vx = 0.0
+        }
+    } else {
+        let sign: f64 = if center_bz >= center_oz { 1.0 } else { -1.0 }
+        nb.z += sign * (oz + 0.004)
+        if nb.vz * sign < 0.0 {
+            nb.vz = 0.0
+        }
+    }
+    (true, nb)
+}
+
+fn solve_grounding(body: Body, support_y: f64, floor_y: f64, dt: f64) -> (bool, Body) {
+    let nb: Body = body
+    let target_surface: f64 = if std.f64.is_finite(support_y) {
+        std.f64.max(floor_y, support_y)
+    } else {
+        floor_y
+    }
+    let foot_y: f64 = nb.y + nb.foot_offset_y
+    let gap: f64 = foot_y - target_surface
+
+    if gap <= 0.002 {
+        nb.y = target_surface - nb.foot_offset_y
+        if nb.vy < 0.0 {
+            nb.vy = 0.0
+        }
+        nb.grounded = true
+        return (std.f64.abs(gap) > 1e-4, nb)
+    }
+
+    if gap <= nb.max_snap_down {
+        nb.y = target_surface - nb.foot_offset_y
+        nb.vy = 0.0
+        nb.grounded = true
+        return (true, nb)
+    }
+
+    if gap > nb.max_hover_gap {
+        nb.grounded = false
+        let step_dt: f64 = std.f64.clamp(dt, 1.0 / 120.0, 0.05)
+        nb.vy -= GRAVITY * step_dt
+        let next_foot_y: f64 = foot_y + nb.vy * step_dt
+        if next_foot_y <= target_surface {
+            nb.y = target_surface - nb.foot_offset_y
+            nb.vy = 0.0
+            nb.grounded = true
+        } else {
+            nb.y = next_foot_y - nb.foot_offset_y
+        }
+        return (true, nb)
+    }
+
+    nb.grounded = true
+    (false, nb)
+}
+
+fn constrain_to_plinth(body: Body, bounds: PlinthBounds) -> (bool, Body) {
+    let nb: Body = body
+    let clamped: bool = false
+    let margin_x: f64 = std.f64.min(nb.half_x, (bounds.max_x - bounds.min_x) * 0.25)
+    let margin_z: f64 = std.f64.min(nb.half_z, (bounds.max_z - bounds.min_z) * 0.25)
+    let lo_x: f64 = bounds.min_x + margin_x
+    let hi_x: f64 = bounds.max_x - margin_x
+    let lo_z: f64 = bounds.min_z + margin_z
+    let hi_z: f64 = bounds.max_z - margin_z
+
+    if nb.x < lo_x {
+        nb.x = lo_x
+        if nb.vx < 0.0 { nb.vx = 0.0 }
+        clamped = true
+    } else if nb.x > hi_x {
+        nb.x = hi_x
+        if nb.vx > 0.0 { nb.vx = 0.0 }
+        clamped = true
+    }
+
+    if nb.z < lo_z {
+        nb.z = lo_z
+        if nb.vz < 0.0 { nb.vz = 0.0 }
+        clamped = true
+    } else if nb.z > hi_z {
+        nb.z = hi_z
+        if nb.vz > 0.0 { nb.vz = 0.0 }
+        clamped = true
+    }
+
+    let foot_y: f64 = nb.y + nb.foot_offset_y
+    if foot_y < bounds.floor_y {
+        nb.y = bounds.floor_y - nb.foot_offset_y
+        if nb.vy < 0.0 { nb.vy = 0.0 }
+        nb.grounded = true
+        clamped = true
+    }
+
+    (clamped, nb)
+}
+
+pub fn step_physics_batch(input: [f64], mut output: [f64]) -> u64 {
+    if input.len() < HEADER_DOUBLES {
+        return 0u64
+    }
+    let dt: f64 = input[0]
+    let bounds: PlinthBounds = PlinthBounds {
+        min_x: input[1],
+        max_x: input[2],
+        min_z: input[3],
+        max_z: input[4],
+        floor_y: input[5],
+    }
+    let body_count_f: f64 = std.f64.round(input[6])
+    let obstacle_count_f: f64 = std.f64.round(input[7])
+    if !std.f64.is_finite(body_count_f) || !std.f64.is_finite(obstacle_count_f) || body_count_f < 0.0 || obstacle_count_f < 0.0 {
+        return 0u64
+    }
+    let body_count: u64 = body_count_f.to_u64()
+    let obstacle_count: u64 = obstacle_count_f.to_u64()
+
+    let body_doubles: u64 = try { body_count.checked_mul(BODY_DOUBLES)? } catch {
+        std.Overflow { .. } => return 0u64,
+    }
+    let obs_doubles: u64 = try { obstacle_count.checked_mul(OBSTACLE_DOUBLES)? } catch {
+        std.Overflow { .. } => return 0u64,
+    }
+    let body_plus_obs: u64 = try { body_doubles.checked_add(obs_doubles)? } catch {
+        std.Overflow { .. } => return 0u64,
+    }
+    let expected_in: u64 = try { HEADER_DOUBLES.checked_add(body_plus_obs)? } catch {
+        std.Overflow { .. } => return 0u64,
+    }
+    let out_body_doubles: u64 = try { body_count.checked_mul(OUTPUT_BODY_DOUBLES)? } catch {
+        std.Overflow { .. } => return 0u64,
+    }
+    let expected_out: u64 = try { out_body_doubles.checked_add(1u64)? } catch {
+        std.Overflow { .. } => return 0u64,
+    }
+    if input.len() != expected_in || output.len() < expected_out {
+        return 0u64
+    }
+
+    let bodies: Vec<Body> = Vec.with_capacity<Body>(body_count)
+    let bi: u64 = 0u64
+    while bi < body_count {
+        let at: u64 = HEADER_DOUBLES + bi * BODY_DOUBLES
+        let flags: i32 = std.f64.round(input[at + 19u64]).to_i32()
+        bodies.push(Body {
+            x: input[at],
+            y: input[at + 1u64],
+            z: input[at + 2u64],
+            prev_x: input[at + 3u64],
+            prev_y: input[at + 4u64],
+            prev_z: input[at + 5u64],
+            vx: input[at + 6u64],
+            vy: input[at + 7u64],
+            vz: input[at + 8u64],
+            half_x: input[at + 9u64],
+            half_y: input[at + 10u64],
+            half_z: input[at + 11u64],
+            foot_offset_y: input[at + 12u64],
+            inverse_mass: input[at + 13u64],
+            restitution: input[at + 14u64],
+            max_hover_gap: input[at + 15u64],
+            max_step_up: input[at + 16u64],
+            max_snap_down: input[at + 17u64],
+            support_y: input[at + 18u64],
+            kinematic: (flags & 1i32) != 0i32,
+            collide_static: (flags & 2i32) != 0i32,
+            clamp_to_plinth: (flags & 4i32) != 0i32,
+            grounded: (flags & 8i32) != 0i32,
+        })
+        bi += 1u64
+    }
+
+    let obstacle_at: u64 = HEADER_DOUBLES + body_doubles
+    let obstacles: Vec<Aabb> = Vec.with_capacity<Aabb>(obstacle_count)
+    let oi: u64 = 0u64
+    while oi < obstacle_count {
+        let at: u64 = obstacle_at + oi * OBSTACLE_DOUBLES
+        obstacles.push(Aabb {
+            min_x: input[at],
+            min_y: input[at + 1u64],
+            min_z: input[at + 2u64],
+            max_x: input[at + 3u64],
+            max_y: input[at + 4u64],
+            max_z: input[at + 5u64],
+        })
+        oi += 1u64
+    }
+
+    let safe_dt: f64 = std.f64.clamp(dt, 0.0, 0.05)
+    let ground_dt: f64 = if safe_dt == 0.0 { 1.0 / 60.0 } else { safe_dt }
+    let corrections: u64 = 0u64
+
+    let i: u64 = 0u64
+    while i < body_count {
+        let body: Body = bodies[i]
+        if body.kinematic {
+            if safe_dt > 1e-4 {
+                body.vx = (body.x - body.prev_x) / safe_dt
+                body.vz = (body.z - body.prev_z) / safe_dt
+            }
+        } else if safe_dt > 0.0 {
+            body.x += body.vx * safe_dt
+            body.z += body.vz * safe_dt
+        }
+        if body.clamp_to_plinth {
+            let (changed, next_body) = constrain_to_plinth(body, bounds)
+            body = next_body
+            if changed { corrections += 1u64 }
+        }
+        let (g_changed, g_body) = solve_grounding(body, body.support_y, bounds.floor_y, ground_dt)
+        body = g_body
+        if g_changed { corrections += 1u64 }
+        bodies[i] = body
+        i += 1u64
+    }
+
+    let pass: u64 = 0u64
+    while pass < 2u64 {
+        let si: u64 = 0u64
+        while si < body_count {
+            let body: Body = bodies[si]
+            if body.collide_static {
+                let body_box: Aabb = aabb_from_body(body)
+                let ok: u64 = 0u64
+                while ok < obstacle_count {
+                    let (changed, next_body) = resolve_static_obstacle(body, obstacles[ok], body_box)
+                    if changed {
+                        body = next_body
+                        body_box = aabb_from_body(body)
+                        corrections += 1u64
+                    }
+                    ok += 1u64
+                }
+                bodies[si] = body
+            }
+            si += 1u64
+        }
+
+        let ai: u64 = 0u64
+        while ai < body_count {
+            let aj: u64 = ai + 1u64
+            while aj < body_count {
+                let (changed, na, nb) = resolve_dynamic_pair(bodies[ai], bodies[aj])
+                if changed {
+                    bodies[ai] = na
+                    bodies[aj] = nb
+                    corrections += 1u64
+                }
+                aj += 1u64
+            }
+            ai += 1u64
+        }
+        pass += 1u64
+    }
+
+    let fi: u64 = 0u64
+    while fi < body_count {
+        let body: Body = bodies[fi]
+        if body.clamp_to_plinth {
+            let (changed, next_body) = constrain_to_plinth(body, bounds)
+            body = next_body
+            if changed { corrections += 1u64 }
+        }
+        let (g_changed, g_body) = solve_grounding(body, body.support_y, bounds.floor_y, ground_dt)
+        body = g_body
+        if g_changed { corrections += 1u64 }
+        body.prev_x = body.x
+        body.prev_y = body.y
+        body.prev_z = body.z
+        bodies[fi] = body
+
+        let at: u64 = 1u64 + fi * OUTPUT_BODY_DOUBLES
+        output[at] = body.x
+        output[at + 1u64] = body.y
+        output[at + 2u64] = body.z
+        output[at + 3u64] = body.prev_x
+        output[at + 4u64] = body.prev_y
+        output[at + 5u64] = body.prev_z
+        output[at + 6u64] = body.vx
+        output[at + 7u64] = body.vy
+        output[at + 8u64] = body.vz
+        output[at + 9u64] = if body.grounded { 1.0 } else { 0.0 }
+        fi += 1u64
+    }
+
+    output[0] = corrections.to_f64()
+    expected_out
+}
+
+pub fn separate_circle_agents_xz(
+    mut ax: [f32],
+    mut az: [f32],
+    scales: [f32],
+    base_radius: f32,
+) {
+    let count: u64 = std.num.min(std.num.min(ax.len(), az.len()), scales.len())
+    let i: u64 = 0u64
+    while i < count {
+        let ri: f32 = std.f32.max(base_radius * scales[i], 0.08f32)
+        let j: u64 = i + 1u64
+        while j < count {
+            let rj: f32 = std.f32.max(base_radius * scales[j], 0.08f32)
+            let min_dist: f32 = ri + rj
+            let dx: f32 = ax[i] - ax[j]
+            let dz: f32 = az[i] - az[j]
+            let dist_sq: f32 = dx * dx + dz * dz
+            if dist_sq < min_dist * min_dist {
+                if dist_sq < 1e-8f32 {
+                    ax[i] += min_dist * 0.5f32
+                    ax[j] -= min_dist * 0.5f32
+                } else {
+                    let dist: f32 = std.f32.sqrt(dist_sq)
+                    let push: f32 = (min_dist - dist) * 0.5f32
+                    let nx: f32 = dx / dist
+                    let nz: f32 = dz / dist
+                    ax[i] += nx * push
+                    az[i] += nz * push
+                    ax[j] -= nx * push
+                    az[j] -= nz * push
+                }
+            }
+            j += 1u64
+        }
+        i += 1u64
+    }
+}
+
+test "separates overlapping circle agents" {
+    let ax: [f32; 2] = [0.0f32, 0.1f32]
+    let az: [f32; 2] = [0.0f32, 0.0f32]
+    let scales: [f32; 2] = [1.0f32, 1.0f32]
+    separate_circle_agents_xz(mut ax, mut az, scales, 0.24f32)
+    assert std.f32.abs(ax[1] - ax[0]) >= 0.479f32
+}
+
+test "separates two dynamic bodies and grounds them" {
+    let input: [f64; 48] = [
+        1.0 / 60.0, -5.0, 5.0, -5.0, 5.0, 0.0, 2.0, 0.0,
+        0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0,
+        0.5, 0.5, 0.5, 0.0, 1.0, 0.2, 0.1, 0.1, 0.1, 0.0, 6.0,
+        0.4, 0.0, 0.0, 0.4, 0.0, 0.0, 0.0, 0.0, 0.0,
+        0.5, 0.5, 0.5, 0.0, 1.0, 0.2, 0.1, 0.1, 0.1, 0.0, 6.0,
+    ]
+    let output: [f64; 21] = [0.0; 21]
+    let written = step_physics_batch(input, mut output)
+    assert written == 21u64
+    assert output[0] >= 1.0
+    let x0: f64 = output[1]
+    let x1: f64 = output[11]
+    assert std.f64.abs(x1 - x0) >= 1.0
+}

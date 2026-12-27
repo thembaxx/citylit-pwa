@@ -6,6 +6,7 @@ import {
   SOUTHERN_CONSTELLATIONS,
 } from '../lib/constellations';
 import { computeLunarPhase } from '../lib/lunarPhase';
+import { mulberry32FillViewFast } from '../lib/rustWasmBridge';
 import { monthToSeasonWeights, type SeasonWeights } from '../lib/season';
 import { southernSunDirection } from '../lib/solarPosition';
 import { resolveTheme } from '../lib/theme';
@@ -46,6 +47,8 @@ export interface WeatherSceneController {
   sunDisc: THREE.Mesh;
   moonDisc: THREE.Mesh;
   rainLines: THREE.LineSegments;
+  snowPoints: THREE.Points;
+  getSnowOpacity: () => number;
   stormCurtain: THREE.Mesh;
   groundShadow: THREE.InstancedMesh;
   sunGlowColor: THREE.Color;
@@ -362,9 +365,10 @@ export function createWeatherScene(scene: THREE.Scene): WeatherSceneController {
   const stp = new Float32Array(1200);
   const stc = new Float32Array(1200);
   const starPal = [new THREE.Color('#fff'), new THREE.Color('#cfe4ff'), new THREE.Color('#ffe0bd')];
+  const starRand = mulberry32FillViewFast(0x57a2f1, 400 * 2);
   for (let i = 0; i < 400; i++) {
-    const a = Math.random() * 6.28;
-    const z = Math.random() * 0.8 + 0.1;
+    const a = starRand[i * 2] * 6.28;
+    const z = starRand[i * 2 + 1] * 0.8 + 0.1;
     const r = Math.sqrt(1 - z * z);
     stp[i * 3] = r * Math.cos(a) * 65;
     stp[i * 3 + 1] = z * 65;
@@ -597,10 +601,11 @@ export function createWeatherScene(scene: THREE.Scene): WeatherSceneController {
   // so the update loop only writes uniforms and a draw range.
   const SNOW_COUNT = 700;
   const snowSeed = new Float32Array(SNOW_COUNT * 3);
+  const snowRand = mulberry32FillViewFast(0x509fa1, SNOW_COUNT * 3);
   for (let i = 0; i < SNOW_COUNT; i++) {
-    snowSeed[i * 3] = (Math.random() - 0.5) * 32;
-    snowSeed[i * 3 + 1] = Math.random() * 20;
-    snowSeed[i * 3 + 2] = (Math.random() - 0.5) * 32;
+    snowSeed[i * 3] = (snowRand[i * 3] - 0.5) * 32;
+    snowSeed[i * 3 + 1] = snowRand[i * 3 + 1] * 20;
+    snowSeed[i * 3 + 2] = (snowRand[i * 3 + 2] - 0.5) * 32;
   }
   const snowGeo = new THREE.BufferGeometry()
     .setAttribute('position', new THREE.BufferAttribute(snowSeed, 3))
@@ -639,6 +644,8 @@ export function createWeatherScene(scene: THREE.Scene): WeatherSceneController {
       }
     `,
   });
+  snowMat.userData.noDissolve = true;
+  snowMat.userData.citylitCompat = 'weatherSnow';
   const snowPoints = new THREE.Points(snowGeo, snowMat);
   snowPoints.frustumCulled = false;
   snowPoints.visible = false;
@@ -1666,6 +1673,8 @@ export function createWeatherScene(scene: THREE.Scene): WeatherSceneController {
     sunDisc,
     moonDisc,
     rainLines,
+    snowPoints,
+    getSnowOpacity: () => snowMat.uniforms.uOpacity.value,
     stormCurtain,
     groundShadow,
     sunGlowColor: skyMat.uniforms.glow.value,

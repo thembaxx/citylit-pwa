@@ -12,6 +12,8 @@ interface UniformLink {
 export interface WebGPUCompat {
   /** Convert GLSL-only materials on `root` into node materials three's WebGPU renderer can draw. */
   adaptScene(root: THREE.Object3D): void;
+  /** Bind shared live dissolve sweep uniform sources (e.g. WU.dy and WU.dissolveColor). */
+  setDissolveSource(dy: { value: number }, color: { value: THREE.Color }): void;
   /** Push animated uniform values into the node uniforms created by adaptScene. */
   syncUniforms(): void;
   dispose(): void;
@@ -68,6 +70,10 @@ export function createWebGPUCompat(webgpu: WebGPUModule, tsl: TSLModule): WebGPU
   const trackedSources = new WeakSet<THREE.Material>();
   const links: UniformLink[] = [];
   const traverseStack: THREE.Object3D[] = [];
+  const dissolveDY = tsl.uniform(100);
+  const dissolveCol = tsl.uniform(new THREE.Color('#ffd98a'));
+  let dissolveDySource: { value: number } | null = null;
+  let dissolveColSource: { value: THREE.Color } | null = null;
 
   function findUniform(
     src: THREE.ShaderMaterial,
@@ -862,7 +868,236 @@ export function createWebGPUCompat(webgpu: WebGPUModule, tsl: TSLModule): WebGPU
     return material;
   }
 
-  /** Animated rain/snow points: the GLSL vertex fall and drift, in TSL. */
+  /**
+   * TSL parity for `dissolveDust.ts` golden-angle swirling mist curtain & shimmering
+   * motes during landmark and place-slice switches.
+   */
+  function tryDissolveDust(src: THREE.ShaderMaterial, isPoints: boolean): THREE.Material | null {
+    if (!isPoints || src.userData.citylitCompat !== 'dissolveDust') return null;
+    const u = src.uniforms;
+    const color = uniformColor(src, u.uColor, '#e9eef5');
+    const accent = uniformColor(src, u.uAccent, '#ffd98a');
+    const opacity = uniformNumber(src, u.uOpacity, 0);
+    const elapsed = uniformNumber(src, u.uElapsed, 0);
+    const cutY = uniformNumber(src, u.uCutY, 100);
+    const dir = uniformNumber(src, u.uDir, 1);
+    const spread = uniformNumber(src, u.uSpread, 1);
+    const pointScale = uniformNumber(src, u.uPointScale, 180);
+
+    const aDust = tsl.attribute('aDust', 'vec4');
+    const angle0 = aDust.x;
+    const radius = aDust.y.mul(spread);
+    const yOff = aDust.z;
+    const seed = aDust.w;
+    const swirl = angle0.add(elapsed.mul(seed.mul(0.65).add(0.55)).mul(dir));
+    const breathe = tsl
+      .sin(elapsed.mul(2.1).add(seed.mul(6.283185)))
+      .mul(0.1)
+      .add(0.94);
+    const driftPhase = tsl.fract(seed.add(elapsed.mul(0.72)));
+    const trailY = dir.mul(driftPhase.sub(0.35)).mul(seed.mul(0.75).add(0.85));
+    const pos = tsl.vec3(
+      tsl.cos(swirl).mul(radius).mul(breathe),
+      cutY.add(yOff.mul(0.55)).add(trailY),
+      tsl.sin(swirl).mul(radius).mul(breathe)
+    );
+
+    const mixK = tsl.smoothstep(0.18, 0.86, seed);
+    const twinkle = tsl
+      .sin(elapsed.mul(seed.mul(3.1).add(4.2)).add(seed.mul(12.566)))
+      .mul(0.38)
+      .add(0.62);
+    const ptDist = tsl.uv().sub(0.5).length();
+    const softDot = tsl.float(1).sub(tsl.smoothstep(0.08, 0.5, ptDist));
+    const sizeScale = tsl.mix(0.24, 0.44, seed);
+
+    const material = new webgpu.PointsNodeMaterial();
+    material.positionNode = pos;
+    material.colorNode = tsl.mix(color.rgb, accent.rgb, mixK);
+    material.opacityNode = softDot
+      .mul(opacity)
+      .mul(twinkle)
+      .mul(tsl.mix(0.58, 0.98, mixK));
+    material.sizeNode = tsl.clamp(sizeScale.mul(pointScale).mul(0.095), 2.5, 22.0);
+    material.transparent = true;
+    material.depthWrite = false;
+    material.blending = src.blending;
+    material.toneMapped = src.toneMapped;
+    return material;
+  }
+
+  /**
+   * TSL parity for `placesShaders.ts` weather particles including per-particle
+   * active slice matching and intensity culling (fixes white clear-sky dots on WebGPU).
+   */
+  function tryPlacesWeatherParticles(
+    src: THREE.ShaderMaterial,
+    isPoints: boolean
+  ): THREE.Material | null {
+    if (!isPoints || src.userData.citylitCompat !== 'placesWeatherParticles') return null;
+    const u = src.uniforms;
+    const time = uniformNumber(src, u.uTime, 0);
+    const wind = uniformNumber(src, u.uWind, 0);
+    const rainInt = uniformNumber(src, u.uRainIntensity, 0);
+    const snowInt = uniformNumber(src, u.uSnowIntensity, 0);
+    const alpineSnow = uniformNumber(src, u.uAlpineAmbientSnow, 0);
+    const pixelRatio = uniformNumber(src, u.uPixelRatio, 1);
+    const activeSliceIdx = uniformNumber(src, u.uActiveSliceIdx, 0);
+    const sun = uniformNumber(src, u.uSun, 1);
+    const sky = uniformColor(src, u.uSky, '#3b6490');
+
+    const aSliceIdx = tsl.attribute('aSliceIdx', 'float');
+    const aIsGlobal = tsl.attribute('aIsGlobal', 'float');
+    const aType = tsl.attribute('aType', 'float');
+    const aSeed = tsl.attribute('aSeed', 'float');
+    const local = tsl.positionLocal;
+
+    const sliceMatch = aIsGlobal
+      .greaterThan(0.5)
+      .or(tsl.abs(aSliceIdx.sub(activeSliceIdx)).lessThanEqual(0.25));
+    const globalSnowDom = tsl.step(rainInt.add(0.02), snowInt);
+    const isSnow = tsl.select(
+      aIsGlobal.greaterThan(0.5),
+      globalSnowDom,
+      tsl.float(1).sub(tsl.step(0.5, aType))
+    );
+    const isSnowBool = isSnow.greaterThan(0.5);
+
+    const intensity = tsl.select(
+      aIsGlobal.greaterThan(0.5),
+      tsl.max(rainInt, snowInt),
+      tsl.select(
+        isSnowBool,
+        tsl.max(snowInt, alpineSnow),
+        tsl.clamp(rainInt.mul(0.92).add(0.18), 0, 1)
+      )
+    );
+    const activeParticle = sliceMatch
+      .and(intensity.greaterThanEqual(0.02))
+      .and(aSeed.lessThanEqual(intensity.mul(1.15)));
+
+    const boxW = tsl.select(aIsGlobal.greaterThan(0.5), tsl.float(8.6), tsl.float(3.8));
+    const boxH = tsl.select(aIsGlobal.greaterThan(0.5), tsl.float(5.6), tsl.float(3.9));
+    const halfW = boxW.mul(0.5);
+
+    const gustWave = tsl.sin(
+      local.x
+        .mul(0.34)
+        .add(local.z.mul(0.26))
+        .sub(time.mul(wind.mul(0.85).add(1.25)))
+        .add(aSeed.mul(1.6))
+    );
+    const gustWave2 = tsl.cos(local.x.mul(0.22).sub(local.z.mul(0.3)).add(time.mul(0.92)));
+    const gust = gustWave
+      .mul(0.42)
+      .add(0.58)
+      .mul(gustWave2.mul(0.28).add(0.72))
+      .mul(wind.mul(0.92).add(0.38));
+
+    const snowFall = tsl.mod(local.y.sub(time.mul(aSeed.mul(0.44).add(0.48))), boxH);
+    const swirlX = tsl.sin(time.mul(1.45).add(aSeed.mul(21)).add(snowFall.mul(1.55))).mul(0.2);
+    const swirlZ = tsl.cos(time.mul(1.15).add(aSeed.mul(15)).add(snowFall.mul(1.25))).mul(0.18);
+    const snowX = tsl
+      .mod(
+        local.x
+          .add(time.mul(gust.mul(0.58).add(0.28)))
+          .add(swirlX)
+          .add(halfW),
+        boxW
+      )
+      .sub(halfW);
+    const snowZ = tsl
+      .mod(
+        local.z
+          .add(time.mul(gust.mul(0.26).add(0.12)))
+          .add(swirlZ)
+          .add(halfW),
+        boxW
+      )
+      .sub(halfW);
+
+    const rainFall = tsl.mod(local.y.sub(time.mul(aSeed.mul(3.6).add(6.4))), boxH);
+    const rainX = tsl
+      .mod(local.x.add(time.mul(gust.mul(2.15).add(0.85))).add(halfW), boxW)
+      .sub(halfW);
+    const rainZ = tsl
+      .mod(local.z.add(time.mul(gust.mul(0.85).add(0.34))).add(halfW), boxW)
+      .sub(halfW);
+
+    const simY = tsl.select(isSnowBool, snowFall, rainFall);
+    const simPos = tsl.select(
+      isSnowBool,
+      tsl.vec3(snowX, snowFall, snowZ),
+      tsl.vec3(rainX, rainFall, rainZ)
+    );
+    const finalPos = tsl.select(activeParticle, simPos, tsl.vec3(0, -100, 0));
+
+    const fadeBot = tsl.smoothstep(0, 0.42, simY);
+    const fadeTop = tsl.float(1).sub(tsl.smoothstep(boxH.sub(0.65), boxH, simY));
+    const radialFade = tsl.select(
+      aIsGlobal.greaterThan(0.5),
+      tsl.float(1),
+      tsl.float(1).sub(tsl.smoothstep(1.1, halfW.mul(1.02), tsl.vec2(simPos.x, simPos.z).length()))
+    );
+    const densFade = tsl.smoothstep(0.02, 0.28, intensity);
+    const baseOpacity = tsl.select(
+      isSnowBool,
+      tsl.select(aIsGlobal.greaterThan(0.5), tsl.float(0.88), tsl.float(0.68)),
+      tsl.float(0.64)
+    );
+
+    const pUv = tsl.uv().sub(0.5);
+    const r = pUv.length().mul(2);
+    const ang = tsl.atan(pUv.y, pUv.x).add(aSeed.mul(6.28));
+    const crystal = tsl.cos(ang.mul(6)).mul(0.35).add(0.65);
+    const snowMask = tsl.clamp(
+      tsl
+        .float(1)
+        .sub(tsl.smoothstep(0.18, crystal.mul(0.85), r))
+        .add(
+          tsl
+            .float(1)
+            .sub(tsl.smoothstep(0, 1, r))
+            .mul(0.45)
+        ),
+      0,
+      1
+    );
+    const streakWidth = tsl.smoothstep(0.18, 0.03, tsl.abs(pUv.x));
+    const streakLen = tsl.float(1).sub(tsl.smoothstep(0.08, 0.48, tsl.abs(pUv.y)));
+    const rainMask = streakWidth.mul(streakLen);
+    const mask = tsl.select(isSnowBool, snowMask, rainMask);
+
+    const snowCol = tsl.mix(tsl.vec3(0.84, 0.91, 1), tsl.vec3(1, 0.99, 0.97), sun);
+    const rainCol = tsl.mix(
+      tsl.vec3(0.55, 0.72, 0.9),
+      tsl.mix(sky.rgb.mul(1.15), tsl.vec3(0.88, 0.95, 1), 0.55),
+      sun.mul(0.4).add(0.6)
+    );
+    const activeAlpha = tsl.select(activeParticle, tsl.float(1), tsl.float(0));
+
+    const material = new webgpu.PointsNodeMaterial();
+    material.positionNode = finalPos;
+    material.colorNode = tsl.select(isSnowBool, snowCol, rainCol);
+    material.opacityNode = activeAlpha
+      .mul(mask)
+      .mul(fadeBot)
+      .mul(fadeTop)
+      .mul(radialFade)
+      .mul(densFade)
+      .mul(baseOpacity);
+    material.sizeNode = tsl.clamp(
+      tsl.select(isSnowBool, tsl.mix(4.5, 9.5, aSeed), tsl.mix(8.5, 15.0, aSeed)).mul(pixelRatio),
+      2.0,
+      18.0
+    );
+    material.transparent = true;
+    material.depthWrite = false;
+    material.toneMapped = src.toneMapped;
+    return material;
+  }
+
+  /** Animated rain/snow points: the GLSL vertex fall and drift, in TSL with soft radial dots. */
   function tryWeatherParticles(
     src: THREE.ShaderMaterial,
     isPoints: boolean
@@ -897,10 +1132,14 @@ export function createWebGPUCompat(webgpu: WebGPUModule, tsl: TSLModule): WebGPU
       return null;
     }
 
+    const ptDist = tsl.uv().sub(0.5).length();
+    const softDot = tsl.float(1).sub(tsl.smoothstep(0.1, 0.5, ptDist));
+
     const material = new webgpu.PointsNodeMaterial();
     material.positionNode = position;
     material.colorNode = color;
-    material.opacityNode = opacity.mul(fade);
+    material.opacityNode = opacity.mul(fade).mul(softDot);
+    material.sizeNode = isRain ? tsl.float(3.2) : tsl.float(3.0);
     material.transparent = src.transparent;
     material.depthWrite = src.depthWrite;
     material.blending = src.blending;
@@ -1062,15 +1301,27 @@ export function createWebGPUCompat(webgpu: WebGPUModule, tsl: TSLModule): WebGPU
     const radial = tsl.max(tsl.float(1).sub(ptUv.length().mul(2)), 0);
     const glow = tsl.pow(radial, 1.8);
 
-    const birdCol = tsl.vec3(0.9, 0.94, 0.98);
+    // Gull wing V-silhouette parity for soaring coastal/wetland seabirds.
+    const flap = tsl.sin(time.mul(5.8).add(ang.mul(4))).mul(0.14);
+    const archY = tsl.abs(ptUv.x).mul(flap.add(0.42)).sub(0.08);
+    const wingDist = tsl.abs(ptUv.y.sub(archY));
+    const wingSpan = tsl.float(1).sub(tsl.smoothstep(0.12, 0.46, tsl.abs(ptUv.x)));
+    const wingMask = tsl
+      .float(1)
+      .sub(tsl.smoothstep(0.025, 0.095, wingDist))
+      .mul(wingSpan);
+
+    const birdCol = tsl.mix(tsl.vec3(0.92, 0.95, 0.98), tsl.vec3(0.76, 0.8, 0.86), tsl.abs(ptUv.x));
     const moteCol = tsl.vec3(1, 0.86, 0.56);
     const flyCol = tsl.mix(tsl.vec3(0.76, 1, 0.42), tsl.vec3(1, 0.85, 0.35), radK);
     const color = tsl.select(isBird, birdCol, tsl.select(isMote, moteCol, flyCol));
+    const alphaShape = tsl.select(isBird, wingMask.mul(0.88), glow.mul(pulse));
 
     const material = new webgpu.PointsNodeMaterial();
     material.positionNode = pos;
     material.colorNode = color;
-    material.opacityNode = glow.mul(pulse).mul(opacity);
+    material.opacityNode = alphaShape.mul(opacity);
+    material.sizeNode = tsl.select(isBird, tsl.float(10.5), tsl.float(5.5));
     material.transparent = true;
     material.depthWrite = false;
     material.blending = src.blending;
@@ -1194,7 +1445,41 @@ export function createWebGPUCompat(webgpu: WebGPUModule, tsl: TSLModule): WebGPU
         tsl.materialNormal.sub(r1.mul(dhx).add(r2.mul(dhy)).mul(gradScale))
       );
     }
+    attachDissolveNodes(standard, nodeMat);
     return nodeMat;
+  }
+
+  /**
+   * Attach organic undulating noise dissolve + dual-layer site-tinted rim glow
+   * to opaque PBR WebGPU node materials, matching `applyDissolveToShader` in GLSL.
+   */
+  function attachDissolveNodes(
+    src: THREE.MeshStandardMaterial,
+    nodeMat: InstanceType<WebGPUModule['MeshStandardNodeMaterial']>
+  ): void {
+    if (src.userData?.noDissolve || src.transparent || src.opacity < 1) return;
+    const wp = tsl.positionWorld;
+    const grainCell = tsl.floor(wp.mul(26));
+    const grain = tsl.fract(
+      tsl.sin(tsl.dot(grainCell, tsl.vec3(12.9898, 78.233, 37.719))).mul(43758.5453)
+    );
+    const dn = tsl
+      .sin(wp.x.mul(1.85).add(wp.z.mul(1.45)))
+      .mul(0.11)
+      .add(tsl.cos(wp.z.mul(2.3).sub(wp.x.mul(1.1))).mul(0.07))
+      .add(grain.sub(0.5).mul(0.16));
+    const edgeY = dissolveDY.add(dn);
+    const active = dissolveDY
+      .lessThan(90)
+      .and(tsl.dot(wp.xz, wp.xz).lessThan(110))
+      .and(wp.y.lessThan(14));
+    const visibleMask = active.not().or(wp.y.lessThanEqual(edgeY));
+    nodeMat.maskNode = visibleMask;
+
+    const band = tsl.smoothstep(edgeY.sub(0.56), edgeY, wp.y);
+    const rim = tsl.smoothstep(edgeY.sub(0.14), edgeY, wp.y);
+    const glowAmt = tsl.select(active, band.mul(0.58).add(rim.mul(1.85)), tsl.float(0));
+    nodeMat.emissiveNode = tsl.materialEmissive.add(dissolveCol.rgb.mul(glowAmt));
   }
 
   /**
@@ -1321,6 +1606,21 @@ export function createWebGPUCompat(webgpu: WebGPUModule, tsl: TSLModule): WebGPU
     if (!(material instanceof THREE.ShaderMaterial)) {
       const micro = tryMicroDetailStandard(material);
       if (micro) return registerReplacement(material, micro);
+      const standard = material as THREE.MeshStandardMaterial;
+      if (
+        dissolveDySource &&
+        standard.isMeshStandardMaterial &&
+        !standard.transparent &&
+        standard.opacity >= 1 &&
+        !standard.userData?.noDissolve
+      ) {
+        const nodeMat = (standard as THREE.MeshPhysicalMaterial).isMeshPhysicalMaterial
+          ? new webgpu.MeshPhysicalNodeMaterial()
+          : new webgpu.MeshStandardNodeMaterial();
+        nodeMat.copy(standard as THREE.MeshPhysicalMaterial);
+        attachDissolveNodes(standard, nodeMat);
+        return registerReplacement(material, nodeMat);
+      }
       converted.set(material, material);
       return material;
     }
@@ -1340,6 +1640,8 @@ export function createWebGPUCompat(webgpu: WebGPUModule, tsl: TSLModule): WebGPU
       tryPlacesMist(src) ??
       tryHorizonRing(src) ??
       tryGroundSheen(src) ??
+      tryDissolveDust(src, isPoints) ??
+      tryPlacesWeatherParticles(src, isPoints) ??
       tryWeatherParticles(src, isPoints) ??
       tryCoastalBreaker(src) ??
       tryCoastalSpray(src, isPoints) ??
@@ -1443,7 +1745,15 @@ export function createWebGPUCompat(webgpu: WebGPUModule, tsl: TSLModule): WebGPU
         }
       }
     },
+    setDissolveSource(dy, color) {
+      dissolveDySource = dy;
+      dissolveColSource = color;
+    },
     syncUniforms() {
+      if (dissolveDySource) dissolveDY.value = dissolveDySource.value;
+      if (dissolveColSource && dissolveCol.value instanceof THREE.Color) {
+        dissolveCol.value.copy(dissolveColSource.value);
+      }
       for (let i = 0; i < links.length; i++) {
         const link = links[i];
         const sourceValue = link.source.value;
@@ -1465,6 +1775,8 @@ export function createWebGPUCompat(webgpu: WebGPUModule, tsl: TSLModule): WebGPU
       }
     },
     dispose() {
+      dissolveDySource = null;
+      dissolveColSource = null;
       for (const material of replacements) material.dispose();
       replacements.clear();
       links.length = 0;

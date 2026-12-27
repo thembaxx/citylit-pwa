@@ -170,3 +170,64 @@ test('packCoastalSiteBuffers packs shoreline records into vec4 storage slabs and
   assert.ok(Math.abs(packed.originImpact[6] - 4.0) < 1e-6);
   assert.ok(Math.abs(packed.originImpact[7] - 1.0) < 1e-6);
 });
+
+test('AdaptiveWorkgroupTuner benchmarks unknown adapters and caches winning hint', async () => {
+  const {
+    AdaptiveWorkgroupTuner,
+    readWorkgroupHint,
+    writeWorkgroupHint,
+    WORKGROUP_HINT_STORAGE_KEY,
+  } = await import('./gpuComputeParticles.ts');
+
+  const tuner = new AdaptiveWorkgroupTuner([32, 64, 128], 2, 3);
+  assert.equal(tuner.currentCandidate, 32);
+  assert.equal(tuner.isLocked, false);
+
+  // Candidate 32: 2 warmup + 3 samples (~16ms)
+  for (let i = 0; i < 2; i++) assert.equal(tuner.record(99), null);
+  for (let i = 0; i < 3; i++) assert.equal(tuner.record(16), null);
+  assert.equal(tuner.currentCandidate, 64);
+
+  // Candidate 64: fastest (~9ms)
+  for (let i = 0; i < 2; i++) assert.equal(tuner.record(50), null);
+  for (let i = 0; i < 3; i++) assert.equal(tuner.record(9), null);
+  assert.equal(tuner.currentCandidate, 128);
+
+  // Candidate 128: slower (~14ms) -> locks on 64
+  for (let i = 0; i < 2; i++) assert.equal(tuner.record(40), null);
+  assert.equal(tuner.record(14), null);
+  assert.equal(tuner.record(14), null);
+  assert.equal(tuner.record(14), 64);
+  assert.equal(tuner.isLocked, true);
+  assert.equal(tuner.resolvedHint, 64);
+
+  // Storage round-trip with an in-memory shim
+  const map = new Map<string, string>();
+  const store = {
+    getItem: (k: string) => map.get(k) ?? null,
+    setItem: (k: string, v: string) => {
+      map.set(k, v);
+    },
+  };
+  writeWorkgroupHint(128, store);
+  assert.equal(map.get(WORKGROUP_HINT_STORAGE_KEY), '128');
+  assert.equal(readWorkgroupHint(store), 128);
+  writeWorkgroupHint(999, store);
+  assert.equal(readWorkgroupHint(store), 128);
+
+  // Unknown adapter respects valid hint; known adapter ignores hint
+  const unknownHinted = planComputeParticleBudget(0, false, 8, {}, 128);
+  assert.equal(unknownHinted.ambientWorkgroupSize, 128);
+  assert.equal(unknownHinted.coastalWorkgroupSize, 128);
+  assert.equal(unknownHinted.snowWorkgroupSize, 128);
+
+  const adrenoHintIgnored = planComputeParticleBudget(
+    0,
+    true,
+    4,
+    { vendor: 'qualcomm', architecture: 'adreno-7xx' },
+    32
+  );
+  assert.equal(adrenoHintIgnored.ambientWorkgroupSize, 64);
+  assert.equal(adrenoHintIgnored.coastalWorkgroupSize, 64);
+});

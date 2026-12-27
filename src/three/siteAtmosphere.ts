@@ -32,6 +32,8 @@ export interface AtmosphereUpdateOptions {
   fogColor: THREE.Color;
   /** 1 = Studio mode (hides atmospheric mist & particles). */
   studioWeight?: number;
+  /** Transient landmark-switch pulse (0..1) that gently startles birds and lifts ambient glow. */
+  transitionPulse?: number;
 }
 
 export interface AtmosphereSceneController {
@@ -644,41 +646,69 @@ export function createAtmosphereScene(scene: THREE.Scene): AtmosphereSceneContro
       layer.mesh.rotation.y = animTime * layer.spec.spin;
     }
 
-    // Update GPU micro-wildlife layer (coastal seabirds by day, biome fireflies at night, arid motes)
-    const dryClear = Math.max(0, 1 - options.rain * 1.4) * (1 - options.fog * 0.6);
+    // Update GPU micro-wildlife layer with smooth twilight overlap, weather shelter,
+    // and subtle landmark-switch startle impulse (works identically on WebGL and WebGPU).
+    const pulse = Math.max(0, Math.min(1, options.transitionPulse ?? 0));
+    const weatherShelter =
+      Math.max(0, 1 - options.rain * 1.35) *
+      (1 - options.fog * 0.55) *
+      (1 - Math.min(0.6, Math.max(0, options.wind - 1.4) * 0.35));
+    const smoothstep01 = (e0: number, e1: number, x: number) => {
+      const t = Math.max(0, Math.min(1, (x - e0) / (e1 - e0)));
+      return t * t * (3 - 2 * t);
+    };
+    const dayWeight = 1 - smoothstep01(0.24, 0.58, options.night);
+    const duskNightWeight = smoothstep01(0.18, 0.68, options.night);
+
     let targetWMode = 0;
     let targetWOpacity = 0;
     if (!lowQuality) {
-      if ((currentBiome === 'coastal' || currentBiome === 'wetland') && options.night < 0.45) {
-        targetWMode = 1;
-        targetWOpacity = (1 - options.night * 1.8) * dryClear * 0.72;
+      if (currentBiome === 'coastal' || currentBiome === 'wetland') {
+        const birdWeight = dayWeight * 0.78;
+        const fireflyWeight = currentBiome === 'wetland' ? duskNightWeight * 0.85 : 0;
+        if (fireflyWeight > birdWeight) {
+          targetWMode = 0;
+          targetWOpacity = fireflyWeight * weatherShelter;
+        } else {
+          targetWMode = 1;
+          targetWOpacity = birdWeight * weatherShelter;
+        }
       } else if (
-        options.night > 0.25 &&
-        (currentBiome === 'savannah' ||
-          currentBiome === 'wetland' ||
-          currentBiome === 'mountain' ||
-          currentBiome === 'waterfall')
+        currentBiome === 'savannah' ||
+        currentBiome === 'mountain' ||
+        currentBiome === 'waterfall'
       ) {
-        targetWMode = 0;
-        targetWOpacity = Math.min(1, (options.night - 0.25) / 0.55) * dryClear * 0.85;
-      } else if (
-        (currentBiome === 'desert' || currentBiome === 'savannah') &&
-        options.night < 0.4
-      ) {
+        const moteWeight = currentBiome === 'savannah' ? dayWeight * 0.44 : 0;
+        const fireflyWeight = duskNightWeight * 0.85;
+        if (moteWeight > fireflyWeight) {
+          targetWMode = 2;
+          targetWOpacity = moteWeight * weatherShelter;
+        } else {
+          targetWMode = 0;
+          targetWOpacity = fireflyWeight * weatherShelter;
+        }
+      } else if (currentBiome === 'desert') {
         targetWMode = 2;
-        targetWOpacity = (1 - options.night * 2.0) * dryClear * 0.42;
+        targetWOpacity = dayWeight * weatherShelter * 0.46;
+      }
+      // Subtle luminous lift when a new landmark materializes
+      if (targetWOpacity > 0.01) {
+        targetWOpacity = Math.min(0.96, targetWOpacity * (1 + pulse * 0.28));
       }
     }
     wildlifeMat.uniforms.uMode.value = targetWMode;
-    wildlifeMat.uniforms.uTime.value = animTime;
+    wildlifeMat.uniforms.uTime.value = animTime + pulse * 0.18;
     wildlifeMat.uniforms.uNight.value = options.night;
-    wildlifeMat.uniforms.uWind.value = options.wind;
+    wildlifeMat.uniforms.uWind.value = options.wind + pulse * 0.85;
     wildlifeMat.uniforms.uPointScale.value = Math.min(
       260,
       Math.max(100, window.innerHeight * 0.22)
     );
     wildlifeMat.uniforms.uOpacity.value +=
       (Math.max(0, targetWOpacity) - wildlifeMat.uniforms.uOpacity.value) * atmoLerp;
+    // Startle lift & wider arc during landmark handoff without altering shader layout
+    wildlifePoints.scale.setScalar(1 + pulse * 0.14);
+    wildlifePoints.position.y = pulse * (targetWMode === 1 ? 0.55 : 0.25);
     wildlifePoints.visible = wildlifeMat.uniforms.uOpacity.value > 0.015;
   };
 

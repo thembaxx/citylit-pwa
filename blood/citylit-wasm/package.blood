@@ -1,0 +1,21 @@
+/// Zero-dependency Blood WebAssembly compute kernels for `citylit-pwa`.
+/// Mirrors the flat C ABI v1 exposed by `crates/citylit-wasm` and consumed by
+/// `src/lib/rustWasmBridge.ts`. Freestanding: zero host imports, zero capabilities.
+Package {
+    name: "citylit-wasm-blood"
+    src: "."
+    entry: "citylit.wasm.root"
+    caps: []
+    test_caps: []
+    ffi: Ffi {
+        symbols: [
+            "citylit_wasm_abi_version",
+            "separate_circle_agents_xz",
+            "step_physics_batch",
+            "fill_fbm2_grid",
+            "mulberry32_fill",
+            "generate_poly_dots",
+            "citylit_wasm_root",
+        ]
+    }
+}

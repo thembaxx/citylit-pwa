@@ -310,6 +310,19 @@ export const AGENT_TEXT_SURFACE: readonly AgentTextFile[] = [
     ],
   },
   {
+    path: 'docs/adr/0004-blood-wasm-kernels.md',
+    kind: 'adr',
+    budgetBytes: 2400,
+    claimUnit: 'section',
+    claims: [
+      {
+        section: '## Decision',
+        classification: 'judgment',
+        note: 'Blood v0.0.25 wasm compute kernel port alongside existing TS/Three.js PWA and Rust default',
+      },
+    ],
+  },
+  {
     path: 'scripts/README.md',
     kind: 'tooling-doc',
     budgetBytes: 900,

@@ -14,18 +14,21 @@ export type GpuArchitectureFamily =
   | 'nvidia'
   | 'unknown';
 
-export type ComputeParticleWorkload = 'ambient' | 'coastal';
+export type ComputeParticleWorkload = 'ambient' | 'coastal' | 'snow';
 
 export interface ComputeParticleBudget {
   readonly ambientCapacity: number;
   readonly coastalCapacity: number;
+  readonly snowCapacity: number;
   readonly maxCoastalSites: number;
   /** Ambient dust/pollen workgroup size (kept as `workgroupSize` for callers). */
   readonly workgroupSize: number;
   readonly ambientWorkgroupSize: number;
   readonly coastalWorkgroupSize: number;
+  readonly snowWorkgroupSize: number;
   readonly ambientDispatchGroups: number;
   readonly coastalDispatchGroups: number;
+  readonly snowDispatchGroups: number;
   readonly architecture: GpuArchitectureFamily;
 }
 
@@ -53,21 +56,47 @@ export interface ComputeCoastalOptions {
   readonly moonRadiance: number;
   readonly isStudio: boolean;
   readonly pointScale: number;
+  readonly storm?: number;
+  readonly rain?: number;
+  readonly fog?: number;
+  readonly night?: number;
+}
+
+export interface ComputeSnowOptions {
+  readonly motionScale: number;
+  readonly opacity: number;
+  readonly wind: number;
+  readonly windDir: THREE.Vector2;
+  readonly isStudio: boolean;
+  readonly pointScale: number;
 }
 
 export interface WebGPUParticleComputeController {
   readonly budget: ComputeParticleBudget;
   readonly ambientPoints: THREE.Points;
   readonly coastalPoints: THREE.Points;
+  readonly snowPoints: THREE.Points;
   readonly hasCoastalSites: boolean;
   setBiome: (biome: LandmarkBiome, key?: string) => void;
   setHidden: (hidden: boolean) => void;
   setCoastalSites: (sites: readonly CoastalShorelineSite[]) => void;
+  setTransitionState: (
+    active: boolean,
+    cutY: number,
+    direction: -1 | 1,
+    accentColor: THREE.Color,
+    intensity: number
+  ) => void;
+  recordFrameTime: (frameMs: number) => number | null;
   updateAmbient: (dt: number, elapsed: number, opts: ComputeAmbientOptions) => void;
   updateCoastal: (dt: number, opts: ComputeCoastalOptions) => void;
+  updateSnow: (dt: number, opts: ComputeSnowOptions) => void;
   dispatch: () => void;
   dispose: () => void;
 }
+
+export const WORKGROUP_HINT_STORAGE_KEY = 'cl-webgpu-wg-hint';
+export const ADAPTIVE_WORKGROUP_CANDIDATES = [32, 64, 128] as const;
 
 const DEFAULT_MAX_WORKGROUP_X = 256;
 const MAX_COASTAL_SITES = 16;
@@ -246,6 +275,103 @@ export function selectOptimalWorkgroupSize(
   return floorPowerOfTwo(Math.min(target, hardCap));
 }
 
+export function readWorkgroupHint(storage?: Pick<Storage, 'getItem'> | null): number | null {
+  try {
+    const store = storage ?? (typeof localStorage !== 'undefined' ? localStorage : null);
+    if (!store) return null;
+    const raw = store.getItem(WORKGROUP_HINT_STORAGE_KEY);
+    if (!raw) return null;
+    const parsed = Number.parseInt(raw, 10);
+    return (ADAPTIVE_WORKGROUP_CANDIDATES as readonly number[]).includes(parsed) ? parsed : null;
+  } catch {
+    return null;
+  }
+}
+
+export function writeWorkgroupHint(hint: number, storage?: Pick<Storage, 'setItem'> | null): void {
+  if (!(ADAPTIVE_WORKGROUP_CANDIDATES as readonly number[]).includes(hint)) return;
+  try {
+    const store = storage ?? (typeof localStorage !== 'undefined' ? localStorage : null);
+    store?.setItem(WORKGROUP_HINT_STORAGE_KEY, String(hint));
+  } catch {
+    // Ignore storage quota/privacy rejections.
+  }
+}
+
+/**
+ * Lightweight frame-time probe for anonymized WebGPU adapters (`'unknown'`) where
+ * browser privacy redacts GPU vendor strings. Measures rolling frame cost across
+ * `[32, 64, 128]` candidates and locks the fastest hint into localStorage for
+ * subsequent sessions.
+ */
+export class AdaptiveWorkgroupTuner {
+  private readonly candidates: readonly number[];
+  private readonly warmupFrames: number;
+  private readonly samplesPerCandidate: number;
+  private candidateIdx = 0;
+  private warmupRemaining: number;
+  private sampleCount = 0;
+  private sampleSum = 0;
+  private readonly averages: number[] = [];
+  private lockedHint: number | null = null;
+
+  constructor(
+    candidates: readonly number[] = ADAPTIVE_WORKGROUP_CANDIDATES,
+    warmupFrames = 4,
+    samplesPerCandidate = 12,
+    cachedHint: number | null = null
+  ) {
+    this.candidates = candidates;
+    this.warmupFrames = Math.max(0, warmupFrames);
+    this.samplesPerCandidate = Math.max(1, samplesPerCandidate);
+    this.warmupRemaining = this.warmupFrames;
+    this.lockedHint = cachedHint !== null && candidates.includes(cachedHint) ? cachedHint : null;
+  }
+
+  get currentCandidate(): number {
+    return (
+      this.lockedHint ?? this.candidates[Math.min(this.candidateIdx, this.candidates.length - 1)]
+    );
+  }
+
+  get resolvedHint(): number | null {
+    return this.lockedHint;
+  }
+
+  get isLocked(): boolean {
+    return this.lockedHint !== null;
+  }
+
+  /** Record one frame duration (ms). Returns the winning workgroup hint when locked. */
+  record(frameMs: number): number | null {
+    if (this.lockedHint !== null) return this.lockedHint;
+    if (!Number.isFinite(frameMs) || frameMs <= 0 || frameMs > 250) return null;
+    if (this.warmupRemaining > 0) {
+      this.warmupRemaining--;
+      return null;
+    }
+    this.sampleSum += frameMs;
+    this.sampleCount++;
+    if (this.sampleCount < this.samplesPerCandidate) return null;
+
+    this.averages.push(this.sampleSum / this.sampleCount);
+    this.sampleSum = 0;
+    this.sampleCount = 0;
+    this.warmupRemaining = this.warmupFrames;
+    this.candidateIdx++;
+
+    if (this.candidateIdx >= this.candidates.length) {
+      let bestIdx = 0;
+      for (let i = 1; i < this.averages.length; i++) {
+        if (this.averages[i] < this.averages[bestIdx]) bestIdx = i;
+      }
+      this.lockedHint = this.candidates[bestIdx];
+      return this.lockedHint;
+    }
+    return null;
+  }
+}
+
 /**
  * Compute adaptive particle capacities and GPU-architecture-tuned workgroup sizes.
  * Pure helper kept free of WebGPU imports so unit tests run directly in Node.
@@ -254,44 +380,88 @@ export function planComputeParticleBudget(
   qualityIndex: QualityIndex,
   isCompact: boolean,
   deviceMemoryGb?: number,
-  adapterProfile?: WebGPUAdapterProfile
+  adapterProfile?: WebGPUAdapterProfile,
+  workgroupHint?: number | null
 ): ComputeParticleBudget {
   const lowMem = deviceMemoryGb !== undefined && deviceMemoryGb > 0 && deviceMemoryGb <= 4;
   let ambientCapacity = 1024;
   let coastalCapacity = 512;
+  let snowCapacity = 768;
   if (qualityIndex >= 2 || (isCompact && lowMem)) {
     ambientCapacity = 256;
     coastalCapacity = 128;
+    snowCapacity = 256;
   } else if (qualityIndex === 1 || isCompact || lowMem) {
     ambientCapacity = 512;
     coastalCapacity = 256;
+    snowCapacity = 512;
   }
 
   const architecture = classifyGpuArchitecture(adapterProfile);
-  const ambientWorkgroupSize = selectOptimalWorkgroupSize(
-    architecture,
-    'ambient',
-    ambientCapacity,
-    isCompact,
-    adapterProfile
-  );
-  const coastalWorkgroupSize = selectOptimalWorkgroupSize(
-    architecture,
-    'coastal',
-    coastalCapacity,
-    isCompact,
-    adapterProfile
-  );
+  const validHint =
+    architecture === 'unknown' &&
+    typeof workgroupHint === 'number' &&
+    (ADAPTIVE_WORKGROUP_CANDIDATES as readonly number[]).includes(workgroupHint)
+      ? workgroupHint
+      : null;
+
+  const clampWithLimits = (target: number, capacity: number) => {
+    const limitX =
+      typeof adapterProfile?.maxComputeWorkgroupSizeX === 'number' &&
+      Number.isFinite(adapterProfile.maxComputeWorkgroupSizeX) &&
+      adapterProfile.maxComputeWorkgroupSizeX > 0
+        ? adapterProfile.maxComputeWorkgroupSizeX
+        : DEFAULT_MAX_WORKGROUP_X;
+    const limitInv =
+      typeof adapterProfile?.maxComputeInvocationsPerWorkgroup === 'number' &&
+      Number.isFinite(adapterProfile.maxComputeInvocationsPerWorkgroup) &&
+      adapterProfile.maxComputeInvocationsPerWorkgroup > 0
+        ? adapterProfile.maxComputeInvocationsPerWorkgroup
+        : DEFAULT_MAX_WORKGROUP_X;
+    const minSub =
+      typeof adapterProfile?.subgroupMinSize === 'number' &&
+      Number.isFinite(adapterProfile.subgroupMinSize) &&
+      adapterProfile.subgroupMinSize >= 4
+        ? ceilPowerOfTwo(Math.min(128, adapterProfile.subgroupMinSize))
+        : 1;
+    const hardCap = Math.max(1, Math.min(capacity, limitX, limitInv));
+    return floorPowerOfTwo(Math.min(Math.max(target, minSub), hardCap));
+  };
+
+  const ambientWorkgroupSize = validHint
+    ? clampWithLimits(validHint, ambientCapacity)
+    : selectOptimalWorkgroupSize(
+        architecture,
+        'ambient',
+        ambientCapacity,
+        isCompact,
+        adapterProfile
+      );
+  const coastalWorkgroupSize = validHint
+    ? clampWithLimits(validHint, coastalCapacity)
+    : selectOptimalWorkgroupSize(
+        architecture,
+        'coastal',
+        coastalCapacity,
+        isCompact,
+        adapterProfile
+      );
+  const snowWorkgroupSize = validHint
+    ? clampWithLimits(validHint, snowCapacity)
+    : selectOptimalWorkgroupSize(architecture, 'ambient', snowCapacity, isCompact, adapterProfile);
 
   return {
     ambientCapacity,
     coastalCapacity,
+    snowCapacity,
     maxCoastalSites: MAX_COASTAL_SITES,
     workgroupSize: ambientWorkgroupSize,
     ambientWorkgroupSize,
     coastalWorkgroupSize,
+    snowWorkgroupSize,
     ambientDispatchGroups: Math.ceil(ambientCapacity / ambientWorkgroupSize),
     coastalDispatchGroups: Math.ceil(coastalCapacity / coastalWorkgroupSize),
+    snowDispatchGroups: Math.ceil(snowCapacity / snowWorkgroupSize),
     architecture,
   };
 }
@@ -339,18 +509,26 @@ export function createWebGPUParticleCompute(
   deviceMemoryGb?: number
 ): WebGPUParticleComputeController {
   const { raw, webgpuModule, tslModule: tsl, adapterProfile } = resources;
+  const cachedHint = readWorkgroupHint();
   const budget = planComputeParticleBudget(
     initialQuality,
     isCompact,
     deviceMemoryGb,
-    adapterProfile
+    adapterProfile,
+    cachedHint
   );
+  const workgroupTuner =
+    budget.architecture === 'unknown'
+      ? new AdaptiveWorkgroupTuner(ADAPTIVE_WORKGROUP_CANDIDATES, 4, 12, cachedHint)
+      : null;
   const {
     ambientCapacity,
     coastalCapacity,
+    snowCapacity,
     maxCoastalSites,
     ambientWorkgroupSize,
     coastalWorkgroupSize,
+    snowWorkgroupSize,
   } = budget;
 
   // --- Shared Ambient Dust / Mist / Pollen Compute State ---
@@ -370,6 +548,10 @@ export function createWebGPUParticleCompute(
   const uAmbBiomeMode = tsl.uniform(0);
   const uAmbActiveCount = tsl.uniform(ambientCapacity);
   const uAmbPointScale = tsl.uniform(180);
+  const uTransIntensity = tsl.uniform(0);
+  const uTransCutY = tsl.uniform(2.0);
+  const uTransDir = tsl.uniform(1);
+  const uTransAccent = tsl.uniform(new THREE.Color('#ffd98a'));
   const targetColA = new THREE.Color(BIOME_PALETTES.mountain[0]);
   const targetColB = new THREE.Color(BIOME_PALETTES.mountain[1]);
   const uAmbColA = tsl.uniform(targetColA.clone());
@@ -470,6 +652,18 @@ export function createWebGPUParticleCompute(
       pos.z.addAssign(horizStep.y);
       pos.y.addAssign(fallRate.negate().mul(uAmbDt).add(flutterY.mul(uAmbDt)));
 
+      // Transition burst swirl: particles near the active dissolve cut plane spiral outward
+      // and catch the incoming landmark's accent tint during seamless switches.
+      const cutBand = tsl.exp(tsl.pow(pos.y.sub(uTransCutY), tsl.float(2)).negate().mul(0.85));
+      const transBurst = uTransIntensity.mul(cutBand);
+      const radialLen = tsl.max(tsl.length(tsl.vec2(pos.x, pos.z)), tsl.float(0.05));
+      const outDirX = pos.x.div(radialLen);
+      const outDirZ = pos.z.div(radialLen);
+      const swirlVel = transBurst.mul(uAmbDt).mul(2.15);
+      pos.x.addAssign(outDirX.mul(swirlVel.mul(0.55)).sub(outDirZ.mul(swirlVel.mul(uTransDir))));
+      pos.z.addAssign(outDirZ.mul(swirlVel.mul(0.55)).add(outDirX.mul(swirlVel.mul(uTransDir))));
+      pos.y.addAssign(transBurst.mul(uAmbDt).mul(uTransDir.mul(0.85)));
+
       // Smooth torus wrap over the 16.8m diorama volume without JS reassignment.
       const wrappedX = tsl.select(
         pos.x.greaterThan(8.4),
@@ -507,7 +701,11 @@ export function createWebGPUParticleCompute(
         tsl.float(1),
         tsl.float(0)
       );
-      const alpha = edgeFade.mul(heightFade).mul(shimmer).mul(uAmbOpacity).mul(activeMask);
+      const alpha = edgeFade
+        .mul(heightFade)
+        .mul(shimmer)
+        .mul(tsl.min(tsl.float(0.95), uAmbOpacity.add(transBurst.mul(0.55))))
+        .mul(activeMask);
 
       const baseCol = tsl.mix(
         tsl.vec3(uAmbColA.r, uAmbColA.g, uAmbColA.b),
@@ -523,7 +721,12 @@ export function createWebGPUParticleCompute(
       const litCol = baseCol
         .add(tsl.vec3(0.95, 0.85, 0.52).mul(pollenBoost))
         .mul(tsl.mix(tsl.float(1), tsl.float(0.72), uAmbRain.mul(0.85)));
-      const finalCol = tsl.mix(litCol, litCol.mul(tsl.vec3(0.52, 0.62, 0.82)), uAmbNight.mul(0.7));
+      const nightCol = tsl.mix(litCol, litCol.mul(tsl.vec3(0.52, 0.62, 0.82)), uAmbNight.mul(0.7));
+      const finalCol = tsl.mix(
+        nightCol,
+        tsl.vec3(uTransAccent.r, uTransAccent.g, uTransAccent.b),
+        tsl.clamp(transBurst.mul(0.78), 0, 0.85)
+      );
       colA.assign(tsl.vec4(finalCol, alpha));
     })()
     .compute(ambientCapacity, [ambientWorkgroupSize]);
@@ -584,6 +787,10 @@ export function createWebGPUParticleCompute(
   const uCoastMoonRad = tsl.uniform(0.75);
   const uCoastSiteCount = tsl.uniform(0);
   const uCoastPointScale = tsl.uniform(190);
+  const uCoastStorm = tsl.uniform(0);
+  const uCoastRain = tsl.uniform(0);
+  const uCoastFog = tsl.uniform(0);
+  const uCoastNight = tsl.uniform(0);
 
   const coastalInit = tsl
     .Fn(() => {
@@ -621,17 +828,25 @@ export function createWebGPUParticleCompute(
         .clamp(uCoastTideNorm, 0, 1)
         .mul(0.22)
         .add(0.44)
-        .add(tsl.min(uCoastWind, 1.8).mul(0.14));
+        .add(tsl.min(uCoastWind, 1.8).mul(0.14))
+        .add(uCoastStorm.mul(0.32));
       const nextLife = tsl.fract(posL.w.add(uCoastDt.mul(speed)));
 
       const tangentX = dirInfo.y.negate();
       const tangentZ = dirInfo.x;
+      const calmNightHush = tsl.mix(
+        tsl.float(1),
+        tsl.float(0.68),
+        uCoastNight.mul(tsl.float(1).sub(uCoastStorm))
+      );
       const tideEnergy = tsl
         .clamp(uCoastTideNorm, 0, 1)
         .mul(0.86)
         .add(0.42)
-        .mul(tsl.clamp(uCoastTidalRange, 0.75, 1.25));
-      const windEnergy = tsl.min(uCoastWind, 1.8).mul(0.28).add(0.82);
+        .mul(tsl.clamp(uCoastTidalRange, 0.75, 1.25))
+        .mul(tsl.float(1).add(uCoastStorm.mul(0.42)))
+        .mul(calmNightHush);
+      const windEnergy = tsl.min(uCoastWind, 1.8).mul(0.28).add(0.82).add(uCoastRain.mul(0.18));
       const arc = nextLife.mul(tsl.float(1).sub(nextLife)).mul(4);
       const burst = nextLife.mul(0.26).add(0.06).mul(hDrift);
       const windPush = tsl.min(uCoastWind, 2).mul(nextLife).mul(hDrift).mul(0.38);
@@ -655,7 +870,10 @@ export function createWebGPUParticleCompute(
         .mul(tsl.float(1).sub(tsl.smoothstep(0.58, 1, nextLife)));
       const hasSites = tsl.select(uCoastSiteCount.greaterThan(0.5), tsl.float(1), tsl.float(0));
       const tideAlpha = tsl.clamp(uCoastTideNorm, 0, 1).mul(0.48).add(0.52);
-      const alpha = lifeFade.mul(tideAlpha).mul(0.76).mul(hasSites);
+      const weatherLift = tsl.float(1).add(uCoastFog.mul(0.22)).add(uCoastStorm.mul(0.25));
+      const alpha = tsl
+        .min(tsl.float(0.92), lifeFade.mul(tideAlpha).mul(0.76).mul(weatherLift).mul(calmNightHush))
+        .mul(hasSites);
 
       const daySpray = tsl.vec3(0.92, 0.98, 1.0);
       const duskSpray = tsl.vec3(1.0, 0.84, 0.68);
@@ -664,10 +882,15 @@ export function createWebGPUParticleCompute(
         tsl.vec3(0.76, 0.92, 1.0),
         tsl.clamp(uCoastMoonRad, 0.14, 1)
       );
-      const col = tsl.mix(
+      const baseCol = tsl.mix(
         tsl.mix(nightSpray, daySpray, tsl.clamp(uCoastSun.mul(1.15), 0, 1)),
         duskSpray,
         tsl.clamp(uCoastHor, 0, 1).mul(hWarm.mul(0.18).add(0.35))
+      );
+      const col = tsl.mix(
+        baseCol,
+        tsl.vec3(uTransAccent.r, uTransAccent.g, uTransAccent.b),
+        tsl.clamp(uTransIntensity.mul(0.42), 0, 0.5)
       );
       colA.assign(tsl.vec4(col, alpha));
     })()
@@ -711,9 +934,99 @@ export function createWebGPUParticleCompute(
   coastalPoints.userData.cannotReceiveAO = true;
   scene.add(coastalPoints);
 
+  // --- Compute-driven Snowfall Channel (Drakensberg snow moments on WebGPU) ---
+  const snowPosSeed = tsl.instancedArray(snowCapacity, 'vec4');
+  const snowColAlpha = tsl.instancedArray(snowCapacity, 'vec4');
+  const uSnowDt = tsl.uniform(0.016);
+  const uSnowTime = tsl.uniform(0);
+  const uSnowOpacity = tsl.uniform(0);
+  const uSnowWind = tsl.uniform(0.6);
+  const uSnowWindDir = tsl.uniform(new THREE.Vector2(1, 0));
+  const uSnowPointScale = tsl.uniform(180);
+
+  const snowInit = tsl
+    .Fn(() => {
+      const idx = tsl.instanceIndex;
+      const hx = tsl.hash(idx.add(23)).sub(0.5).mul(26);
+      const hy = tsl.hash(idx.add(67)).mul(16);
+      const hz = tsl.hash(idx.add(113)).sub(0.5).mul(26);
+      const seed = tsl.hash(idx.add(251));
+      snowPosSeed.element(idx).assign(tsl.vec4(hx, hy, hz, seed));
+      snowColAlpha.element(idx).assign(tsl.vec4(0.95, 0.97, 1.0, 0));
+    })()
+    .compute(snowCapacity, [snowWorkgroupSize]);
+
+  const snowUpdate = tsl
+    .Fn(() => {
+      const idx = tsl.instanceIndex;
+      const p = snowPosSeed.element(idx);
+      const seed = p.w;
+      const fall = seed.mul(0.85).add(0.85);
+      const swayX = tsl.sin(uSnowTime.mul(1.15).add(seed.mul(22.0))).mul(0.32);
+      const swayZ = tsl.cos(uSnowTime.mul(0.92).add(seed.mul(17.0))).mul(0.28);
+      const wx = p.x.add(uSnowWindDir.x.mul(uSnowWind.mul(0.55)).add(swayX).mul(uSnowDt));
+      const wz = p.z.add(uSnowWindDir.y.mul(uSnowWind.mul(0.55)).add(swayZ).mul(uSnowDt));
+      const wy = p.y.sub(fall.mul(uSnowDt));
+      const wrapX = tsl.select(
+        wx.greaterThan(13),
+        wx.sub(26),
+        tsl.select(wx.lessThan(-13), wx.add(26), wx)
+      );
+      const wrapZ = tsl.select(
+        wz.greaterThan(13),
+        wz.sub(26),
+        tsl.select(wz.lessThan(-13), wz.add(26), wz)
+      );
+      const wrapY = tsl.select(wy.lessThan(-0.2), tsl.float(15.6), wy);
+      p.assign(tsl.vec4(wrapX, wrapY, wrapZ, seed));
+
+      const edge = tsl
+        .float(1)
+        .sub(tsl.smoothstep(9.5, 13.0, tsl.max(tsl.abs(wrapX), tsl.abs(wrapZ))));
+      const vert = tsl
+        .smoothstep(-0.2, 0.8, wrapY)
+        .mul(tsl.float(1).sub(tsl.smoothstep(13.5, 15.8, wrapY)));
+      snowColAlpha.element(idx).assign(tsl.vec4(0.94, 0.97, 1.0, uSnowOpacity.mul(edge).mul(vert)));
+    })()
+    .compute(snowCapacity, [snowWorkgroupSize]);
+
+  const snowGeo = new THREE.BufferGeometry();
+  snowGeo.setAttribute(
+    'position',
+    new THREE.BufferAttribute(new Float32Array(snowCapacity * 3), 3)
+  );
+  const snowMat = new webgpuModule.PointsNodeMaterial();
+  const snowNode = snowPosSeed.element(tsl.instanceIndex);
+  const snowColNode = snowColAlpha.element(tsl.instanceIndex);
+  const snowD = tsl.uv().sub(0.5).length();
+  const snowSoft = tsl.smoothstep(0.5, 0.08, snowD);
+  snowMat.positionNode = snowNode.xyz;
+  snowMat.colorNode = snowColNode.rgb;
+  snowMat.opacityNode = snowColNode.a.mul(snowSoft);
+  snowMat.sizeNode = tsl.clamp(
+    snowNode.w.mul(0.55).add(0.45).mul(uSnowPointScale).mul(0.032),
+    2.0,
+    9.0
+  );
+  snowMat.transparent = true;
+  snowMat.depthWrite = false;
+  snowMat.toneMapped = false;
+  snowMat.userData.noDissolve = true;
+  snowMat.userData.citylitComputeManaged = true;
+
+  const snowPoints = new THREE.Points(snowGeo, snowMat);
+  snowPoints.name = 'webgpu-compute-snow';
+  snowPoints.frustumCulled = false;
+  snowPoints.visible = false;
+  snowPoints.renderOrder = 3;
+  snowPoints.userData.noShadow = true;
+  snowPoints.userData.cannotReceiveAO = true;
+  scene.add(snowPoints);
+
   // Initialize storage buffers once on GPU.
   raw.compute(ambientInit);
   raw.compute(coastalInit);
+  raw.compute(snowInit);
 
   let hidden = false;
   let activeBiome: LandmarkBiome = 'mountain';
@@ -721,7 +1034,9 @@ export function createWebGPUParticleCompute(
   let coastalSiteCount = 0;
   let ambientDirty = false;
   let coastalDirty = false;
+  let snowDirty = false;
   let simTime = 0;
+  let snowTime = 0;
   const colATmp = new THREE.Color();
   const colBTmp = new THREE.Color();
   const jacarandaCol = new THREE.Color('#c394ec');
@@ -731,6 +1046,7 @@ export function createWebGPUParticleCompute(
     budget,
     ambientPoints,
     coastalPoints,
+    snowPoints,
     get hasCoastalSites() {
       return coastalSiteCount > 0;
     },
@@ -755,6 +1071,7 @@ export function createWebGPUParticleCompute(
       if (hidden) {
         ambientPoints.visible = false;
         coastalPoints.visible = false;
+        snowPoints.visible = false;
       }
     },
     setCoastalSites(sites) {
@@ -773,6 +1090,24 @@ export function createWebGPUParticleCompute(
       }
       coastalPoints.visible = !hidden && coastalSiteCount > 0;
     },
+    setTransitionState(active, cutY, direction, accentColor, intensity) {
+      if (!active) {
+        uTransIntensity.value = 0;
+        return;
+      }
+      uTransCutY.value = cutY;
+      uTransDir.value = direction;
+      uTransAccent.value.copy(accentColor);
+      uTransIntensity.value = Math.max(0, Math.min(1, intensity));
+    },
+    recordFrameTime(frameMs) {
+      if (!workgroupTuner || workgroupTuner.isLocked) return workgroupTuner?.resolvedHint ?? null;
+      const chosen = workgroupTuner.record(frameMs);
+      if (chosen !== null) {
+        writeWorkgroupHint(chosen);
+      }
+      return chosen;
+    },
     updateAmbient(dt, _elapsed, opts) {
       if (hidden || opts.studioWeight >= 0.96) {
         ambientPoints.visible = false;
@@ -790,7 +1125,8 @@ export function createWebGPUParticleCompute(
         THREE.MathUtils.clamp(0.2 + effectiveWind * 0.28 + opts.fog * 0.1, 0, 0.72) *
         (1 - opts.night * 0.24);
 
-      ambientPoints.visible = activeCount > 0 && weatherVisibility > 0.02;
+      ambientPoints.visible =
+        activeCount > 0 && (weatherVisibility > 0.02 || uTransIntensity.value > 0.02);
       if (!ambientPoints.visible) {
         ambientDirty = false;
         return;
@@ -834,7 +1170,28 @@ export function createWebGPUParticleCompute(
       uCoastHor.value = opts.hor;
       uCoastMoonRad.value = opts.moonRadiance;
       uCoastPointScale.value = opts.pointScale;
+      uCoastStorm.value = opts.storm ?? 0;
+      uCoastRain.value = opts.rain ?? 0;
+      uCoastFog.value = opts.fog ?? 0;
+      uCoastNight.value = opts.night ?? 0;
       coastalDirty = true;
+    },
+    updateSnow(dt, opts) {
+      if (hidden || opts.isStudio || opts.opacity <= 0.008) {
+        snowPoints.visible = false;
+        snowDirty = false;
+        return;
+      }
+      const safeDt = Math.max(0, Math.min(0.05, dt)) * opts.motionScale;
+      snowTime += safeDt;
+      snowPoints.visible = true;
+      uSnowDt.value = safeDt;
+      uSnowTime.value = snowTime;
+      uSnowOpacity.value = Math.min(1, opts.opacity);
+      uSnowWind.value = opts.wind;
+      uSnowWindDir.value.copy(opts.windDir);
+      uSnowPointScale.value = opts.pointScale;
+      snowDirty = true;
     },
     dispatch() {
       if (ambientDirty) {
@@ -845,14 +1202,21 @@ export function createWebGPUParticleCompute(
         raw.compute(coastalUpdate);
         coastalDirty = false;
       }
+      if (snowDirty) {
+        raw.compute(snowUpdate);
+        snowDirty = false;
+      }
     },
     dispose() {
       scene.remove(ambientPoints);
       scene.remove(coastalPoints);
+      scene.remove(snowPoints);
       ambientGeo.dispose();
       ambientMat.dispose();
       coastalGeo.dispose();
       coastalMat.dispose();
+      snowGeo.dispose();
+      snowMat.dispose();
     },
   };
 }

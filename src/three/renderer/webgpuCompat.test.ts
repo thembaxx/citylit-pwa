@@ -369,3 +369,104 @@ test('createWebGPUCompat converts volumetricBeam, vesselWake, seabedCaustics, gl
   compat.syncUniforms();
   compat.dispose();
 });
+
+test('createWebGPUCompat converts dissolveDust, placesWeatherParticles, weatherSnow, and attaches organic dissolve nodes', async () => {
+  const [webgpu, tsl] = await Promise.all([import('three/webgpu'), import('three/tsl')]);
+  const compat = createWebGPUCompat(webgpu, tsl);
+
+  const dy = { value: 2.5 };
+  const dissolveCol = { value: new THREE.Color('#ffd98a') };
+  compat.setDissolveSource(dy, dissolveCol);
+
+  const pbrMat = new THREE.MeshStandardMaterial({
+    color: '#8899aa',
+    roughness: 0.72,
+    metalness: 0.1,
+  });
+  const pbrMesh = new THREE.Mesh(new THREE.BoxGeometry(1, 1, 1), pbrMat);
+
+  const dustMat = new THREE.ShaderMaterial({
+    transparent: true,
+    depthWrite: false,
+    uniforms: {
+      uTime: { value: 0 },
+      uOpacity: { value: 0.8 },
+      uCutY: { value: 2.5 },
+      uDir: { value: -1 },
+      uSpread: { value: 1 },
+      uColor: { value: new THREE.Color('#e9eef5') },
+      uAccent: { value: new THREE.Color('#ffd98a') },
+      uPointScale: { value: 180 },
+    },
+  });
+  dustMat.userData.citylitCompat = 'dissolveDust';
+  const dustGeo = new THREE.BufferGeometry()
+    .setAttribute('position', new THREE.BufferAttribute(new Float32Array(6), 3))
+    .setAttribute(
+      'aSeed',
+      new THREE.BufferAttribute(new Float32Array([0.1, 0.2, 0.3, 0.4, 0.5, 0.6]), 3)
+    );
+  const dustPoints = new THREE.Points(dustGeo, dustMat);
+
+  const placesWeatherMat = new THREE.ShaderMaterial({
+    transparent: true,
+    depthWrite: false,
+    uniforms: {
+      uTime: { value: 0 },
+      uRainIntensity: { value: 0.6 },
+      uSnowIntensity: { value: 0.4 },
+      uAlpineAmbientSnow: { value: 0.2 },
+      uActiveSliceIndex: { value: 0 },
+      uWindDir: { value: new THREE.Vector2(1, 0) },
+      uWindStrength: { value: 0.8 },
+      uPointScale: { value: 180 },
+    },
+  });
+  placesWeatherMat.userData.citylitCompat = 'placesWeatherParticles';
+  const placesWeatherGeo = new THREE.BufferGeometry()
+    .setAttribute('position', new THREE.BufferAttribute(new Float32Array(6), 3))
+    .setAttribute('aType', new THREE.BufferAttribute(new Float32Array([0, 1]), 1))
+    .setAttribute('aSeed', new THREE.BufferAttribute(new Float32Array([0.2, 0.7]), 1))
+    .setAttribute('aSliceIdx', new THREE.BufferAttribute(new Float32Array([0, 1]), 1));
+  const placesWeatherPoints = new THREE.Points(placesWeatherGeo, placesWeatherMat);
+
+  const snowMat = new THREE.ShaderMaterial({
+    transparent: true,
+    depthWrite: false,
+    uniforms: {
+      uTime: { value: 0 },
+      uOpacity: { value: 0.75 },
+      uWind: { value: 0.6 },
+      uColor: { value: new THREE.Color('#f2f6ff') },
+    },
+  });
+  snowMat.userData.citylitCompat = 'weatherSnow';
+  const snowGeo = new THREE.BufferGeometry()
+    .setAttribute('position', new THREE.BufferAttribute(new Float32Array(6), 3))
+    .setAttribute('aSeed', new THREE.BufferAttribute(new Float32Array([0, 5, 0, 1, 10, 1]), 3));
+  const snowPoints = new THREE.Points(snowGeo, snowMat);
+
+  const root = new THREE.Group();
+  root.add(pbrMesh, dustPoints, placesWeatherPoints, snowPoints);
+  compat.adaptScene(root);
+
+  assert.equal(pbrMesh.material instanceof webgpu.MeshStandardNodeMaterial, true);
+  const pbrNode = pbrMesh.material as unknown as InstanceType<
+    typeof webgpu.MeshStandardNodeMaterial
+  >;
+  assert.ok(pbrNode.maskNode);
+  assert.ok(pbrNode.emissiveNode);
+
+  for (const pts of [dustPoints, placesWeatherPoints, snowPoints]) {
+    assert.equal(pts.material instanceof webgpu.PointsNodeMaterial, true);
+    const node = pts.material as unknown as InstanceType<typeof webgpu.PointsNodeMaterial>;
+    assert.ok(node.positionNode);
+    assert.ok(node.colorNode);
+    assert.ok(node.opacityNode);
+  }
+
+  dy.value = 1.25;
+  dissolveCol.value.set('#58c4dd');
+  compat.syncUniforms();
+  compat.dispose();
+});

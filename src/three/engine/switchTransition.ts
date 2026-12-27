@@ -109,6 +109,64 @@ export function sampleDissolveIn(
   const yawOffset = switchDir * (1 - eased) * 0.095;
   const scale = 0.964 + 0.036 * easeOutCubic(progress);
   const shadowFade = easeOutCubic(progress);
-  const ringPulse = Math.sin(progress * Math.PI) * 0.85;
-  return { progress, eased, cutY, dustOpacity, yawOffset, scale, shadowFade, ringPulse };
+  const inEndRing = Math.sin(progress * Math.PI) * 0.85;
+  return { progress, eased, cutY, dustOpacity, yawOffset, scale, shadowFade, ringPulse: inEndRing };
+}
+
+export interface AtmosphereTransitionBlend {
+  /** 0 = outgoing biome/atmosphere, 1 = incoming biome/atmosphere. */
+  readonly atmosphereMix: number;
+  /** Extra luminous energy on the plinth ring and dissolve rim (0..1). */
+  readonly ringGlow: number;
+  /** Gentle fog lift during peak seam crossfade to mask geometry swap (0..1). */
+  readonly fogLift: number;
+  /** Dust vortex / compute particle burst surge multiplier (0..1). */
+  readonly dustSurge: number;
+}
+
+/**
+ * Compute normalized incoming overlap progress [0..1] once the outgoing dissolve
+ * passes `handoffThreshold` (default 0.76), so the next landmark begins warming
+ * and revealing smoothly before the outgoing sweep finishes.
+ */
+export function computeOverlapHandoffProgress(
+  outProgress: number,
+  handoffThreshold = 0.76
+): number {
+  const safeThreshold = Math.min(0.95, Math.max(0.25, handoffThreshold));
+  const p = clamp01(outProgress);
+  if (p <= safeThreshold) return 0;
+  return easeOutCubic((p - safeThreshold) / (1 - safeThreshold));
+}
+
+/**
+ * Sample lockstep sky/fog/ring/particle blend values across Phase 1 (out) and Phase 2 (in)
+ * so environmental mood shifts organically across the model handoff.
+ */
+export function computeAtmosphereTransitionBlend(
+  phase: 0 | 1 | 2,
+  rawProgress: number
+): AtmosphereTransitionBlend {
+  const p = clamp01(rawProgress);
+  if (phase === 0) {
+    return { atmosphereMix: 0, ringGlow: 0, fogLift: 0, dustSurge: 0 };
+  }
+  if (phase === 1) {
+    const e = easeInOutCubic(p);
+    const bell = Math.sin(p * Math.PI);
+    return {
+      atmosphereMix: e * 0.48,
+      ringGlow: bell * 0.72,
+      fogLift: Math.pow(p, 1.45) * 0.85,
+      dustSurge: bell * 0.85,
+    };
+  }
+  const e = easeOutCubic(p);
+  const bell = Math.sin(p * Math.PI);
+  return {
+    atmosphereMix: 0.48 + e * 0.52,
+    ringGlow: bell * 0.92,
+    fogLift: (1 - e) * 0.85,
+    dustSurge: Math.sin(Math.pow(p, 0.72) * Math.PI),
+  };
 }

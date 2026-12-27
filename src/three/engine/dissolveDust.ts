@@ -115,6 +115,7 @@ export function createDissolveDustRig(
     `,
   });
   material.userData.noDissolve = true;
+  material.userData.citylitCompat = 'dissolveDust';
 
   const points = new THREE.Points(geometry, material);
   points.frustumCulled = false;

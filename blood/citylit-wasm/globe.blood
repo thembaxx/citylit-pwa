@@ -1,0 +1,145 @@
+/// Globe geometry and deterministic PRNG kernels matching
+/// `src/lib/globeMath.ts`, `buildDotPositions` in `src/three/globeScene.ts`,
+/// and `crates/citylit-wasm/src/globe.rs`.
+namespace citylit.wasm
+
+@inline
+pub fn lat_lon_to_vec3(lat: f64, lon: f64, radius: f64) -> (f64, f64, f64) {
+    let phi: f64 = ((90.0 - lat) * std.f64.PI) / 180.0
+    let theta: f64 = ((lon + 180.0) * std.f64.PI) / 180.0
+    let sin_phi: f64 = std.f64.sin(phi)
+    (
+        -radius * sin_phi * std.f64.cos(theta),
+        radius * std.f64.cos(phi),
+        radius * sin_phi * std.f64.sin(theta),
+    )
+}
+
+@inline
+pub fn point_in_poly(x: f64, y: f64, poly: [f64]) -> bool {
+    if poly.len() < 6u64 {
+        return false
+    }
+    let inside: bool = false
+    let j: u64 = poly.len() - 2u64
+    let i: u64 = 0u64
+    while i < poly.len() {
+        let xi: f64 = poly[i]
+        let yi: f64 = poly[i + 1u64]
+        let xj: f64 = poly[j]
+        let yj: f64 = poly[j + 1u64]
+        if (yi > y) != (yj > y) && x < ((xj - xi) * (y - yi)) / (yj - yi) + xi {
+            inside = !inside
+        }
+        j = i
+        i += 2u64
+    }
+    inside
+}
+
+@overflow(wrap)
+pub fn mulberry32_next(seed: u32) -> (u32, f32) {
+    let a: u32 = seed + 0x6d2b_79f5u32
+    let t: u32 = (a ^ (a >> 15u32)) * (1u32 | a)
+    t = (t + ((t ^ (t >> 7u32)) * (61u32 | t))) ^ t
+    let v: f64 = (t ^ (t >> 14u32)).to_f64() / 4294967296.0
+    (a, v.to_f32())
+}
+
+pub fn mulberry32_fill(seed: u32, mut out: [f32]) -> u64 {
+    let a: u32 = seed
+    let i: u64 = 0u64
+    while i < out.len() {
+        let (next_a, sample) = mulberry32_next(a)
+        a = next_a
+        out[i] = sample
+        i += 1u64
+    }
+    out.len()
+}
+
+pub fn generate_poly_dots(
+    poly: [f64],
+    excl_data: [f64],
+    excl_offsets: [u32],
+    excl_lens: [u32],
+    step: f64,
+    radius: f64,
+    mut out_xyz: [f32],
+) -> u64 {
+    if poly.len() < 6u64 || !std.f64.is_finite(step) || step <= 0.0 {
+        return 0u64
+    }
+    let x0: f64 = 999.0
+    let x1: f64 = -999.0
+    let y0: f64 = 999.0
+    let y1: f64 = -999.0
+    let i: u64 = 0u64
+    while i + 1u64 < poly.len() {
+        x0 = std.f64.min(x0, poly[i])
+        x1 = std.f64.max(x1, poly[i])
+        y0 = std.f64.min(y0, poly[i + 1u64])
+        y1 = std.f64.max(y1, poly[i + 1u64])
+        i += 2u64
+    }
+    let excl_count: u64 = std.num.min(excl_offsets.len(), excl_lens.len())
+    let written: u64 = 0u64
+    let y: f64 = y0
+    while y <= y1 {
+        let x: f64 = x0
+        while x <= x1 {
+            if written + 3u64 > out_xyz.len() {
+                return written
+            }
+            if point_in_poly(x, y, poly) {
+                let excluded: bool = false
+                let k: u64 = 0u64
+                while k < excl_count {
+                    let start: u64 = excl_offsets[k].to_u64()
+                    let len: u64 = excl_lens[k].to_u64()
+                    if start <= excl_data.len() && len <= excl_data.len() - start {
+                        if point_in_poly(x, y, excl_data[start..(start + len)]) {
+                            excluded = true
+                            break
+                        }
+                    }
+                    k += 1u64
+                }
+                if !excluded {
+                    let (px, py, pz) = lat_lon_to_vec3(y, x, radius)
+                    out_xyz[written] = px.to_f32()
+                    out_xyz[written + 1u64] = py.to_f32()
+                    out_xyz[written + 2u64] = pz.to_f32()
+                    written += 3u64
+                }
+            }
+            x += step
+        }
+        y += step
+    }
+    written
+}
+
+test "generates dots inside square and respects hole" {
+    let outer: [f64; 8] = [0.0, 0.0, 10.0, 0.0, 10.0, 10.0, 0.0, 10.0]
+    let hole: [f64; 8] = [4.0, 4.0, 6.0, 4.0, 6.0, 6.0, 4.0, 6.0]
+    let empty_f64: [f64; 0] = []
+    let empty_u32: [u32; 0] = []
+    let offsets: [u32; 1] = [0u32]
+    let lens: [u32; 1] = [8u32]
+    let out_full: [f32; 300] = [0.0f32; 300]
+    let out_holed: [f32; 300] = [0.0f32; 300]
+    let n_full = generate_poly_dots(outer, empty_f64, empty_u32, empty_u32, 1.0, 5.0, mut out_full)
+    let n_holed = generate_poly_dots(outer, hole, offsets, lens, 1.0, 5.0, mut out_holed)
+    assert n_full > 0u64 && n_full % 3u64 == 0u64
+    assert n_holed < n_full
+}
+
+test "mulberry32 matches known range" {
+    let out: [f32; 8] = [0.0f32; 8]
+    let n = mulberry32_fill(42u32, mut out)
+    assert n == 8u64
+    for v in out {
+        assert v >= 0.0f32 && v < 1.0f32
+    }
+}

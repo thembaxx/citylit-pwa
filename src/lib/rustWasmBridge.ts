@@ -859,9 +859,38 @@ export function fillFbm2GridFast(
   return fillFbm2GridJs(width, height, originX, originY, stepX, stepY);
 }
 
+/**
+ * Zero-copy view into the Wasm fBm2 output slab (valid until the next
+ * `fillFbm2Grid*` call). Falls back to a freshly allocated JS array.
+ */
+export function fillFbm2GridViewFast(
+  width: number,
+  height: number,
+  originX: number,
+  originY: number,
+  stepX: number,
+  stepY: number
+): Float32Array {
+  if (activeAdapter) {
+    return activeAdapter.fillFbm2GridView(width, height, originX, originY, stepX, stepY);
+  }
+  return fillFbm2GridJs(width, height, originX, originY, stepX, stepY);
+}
+
 export function mulberry32FillFast(seed: number, count: number): Float32Array {
   if (activeAdapter) {
     return activeAdapter.mulberry32Fill(seed, count);
+  }
+  return mulberry32FillJs(seed, count);
+}
+
+/**
+ * Zero-copy view into the Wasm mulberry32 output slab (valid until the next
+ * `mulberry32Fill*` call). Falls back to a freshly allocated JS array.
+ */
+export function mulberry32FillViewFast(seed: number, count: number): Float32Array {
+  if (activeAdapter) {
+    return activeAdapter.mulberry32FillView(seed, count);
   }
   return mulberry32FillJs(seed, count);
 }

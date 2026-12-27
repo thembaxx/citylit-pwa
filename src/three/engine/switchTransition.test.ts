@@ -82,3 +82,32 @@ test('sampleDissolveOut and sampleDissolveIn choreograph continuous sweep, yaw, 
   const outRev = sampleDissolveOut(1, 6, -0.4, -1);
   assert.ok(outRev.yawOffset > 0);
 });
+
+test('computeOverlapHandoffProgress and computeAtmosphereTransitionBlend stay bounded and smooth', async () => {
+  const { computeOverlapHandoffProgress, computeAtmosphereTransitionBlend } =
+    await import('./switchTransition.ts');
+
+  assert.equal(computeOverlapHandoffProgress(0), 0);
+  assert.equal(computeOverlapHandoffProgress(0.5), 0);
+  assert.equal(computeOverlapHandoffProgress(0.76), 0);
+  assert.ok(computeOverlapHandoffProgress(0.88) > 0.5);
+  assert.equal(computeOverlapHandoffProgress(1), 1);
+
+  const idle = computeAtmosphereTransitionBlend(0, 0.5);
+  assert.equal(idle.atmosphereMix, 0);
+  assert.equal(idle.ringGlow, 0);
+  assert.equal(idle.fogLift, 0);
+  assert.equal(idle.dustSurge, 0);
+
+  const outMid = computeAtmosphereTransitionBlend(1, 0.5);
+  const outEnd = computeAtmosphereTransitionBlend(1, 1);
+  const inStart = computeAtmosphereTransitionBlend(2, 0);
+  const inEnd = computeAtmosphereTransitionBlend(2, 1);
+
+  assert.ok(outMid.ringGlow > 0.5 && outMid.dustSurge > 0.5);
+  assert.ok(Math.abs(outEnd.atmosphereMix - inStart.atmosphereMix) < 1e-6);
+  assert.ok(Math.abs(outEnd.fogLift - inStart.fogLift) < 1e-6);
+  assert.equal(inEnd.atmosphereMix, 1);
+  assert.equal(inEnd.fogLift, 0);
+  assert.ok(Math.abs(inEnd.ringGlow) < 1e-12);
+});
