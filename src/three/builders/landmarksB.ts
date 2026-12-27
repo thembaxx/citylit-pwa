@@ -1424,8 +1424,7 @@ export function gariep(): THREE.Group {
   add(g, CB(3.4, 0.06, 5.2, 0.02), MWater('#547e8c', 0.09, 0.24), 0, 0.24, 3.4);
 
   // Central double-curvature concrete arch + flanking straight concrete gravity wing walls
-  const wallMat = MStone('#8c8d83', 0.82);
-  wallMat.side = THREE.DoubleSide;
+  const wallMat = MStone('#8c8d83', 0.82, 0.045, 0.02, THREE.DoubleSide);
   add(g, C(4.2, 4.4, 1.68, 48, 1, true, Math.PI * 0.72, Math.PI * 0.56), wallMat, 0, 1.0, 3.9);
   add(g, C(4.32, 4.32, 0.14, 48, 1, false, Math.PI * 0.72, Math.PI * 0.56), cn, 0, 1.88, 3.9);
   for (const s of [-1, 1]) {
@@ -2998,8 +2997,7 @@ export function harties(): THREE.Group {
   add(g, B(10.6, 1.29, 5.6), MStone('#686a48', 0.95), 0, 0.845, -3.3);
   add(g, CB(10, 0.1, 5.4, 0.02), MWater('#5a7c66', 0.09, 0.24), 0, 1.55, -3.3);
   add(g, CB(4, 0.06, 5, 0.02), MWater('#567369', 0.09, 0.24), 0, 0.24, 3.6);
-  const wallMat = MStone('#8c8d83', 0.82);
-  wallMat.side = THREE.DoubleSide;
+  const wallMat = MStone('#8c8d83', 0.82, 0.045, 0.02, THREE.DoubleSide);
   add(g, C(4.2, 4.2, 1.6, 64, 1, true, Math.PI * 0.6, Math.PI * 0.8), wallMat, 0, 0.95, 4.1);
   add(g, C(4.3, 4.3, 0.12, 64, 1, false, Math.PI * 0.6, Math.PI * 0.8), cn, 0, 1.8, 4.1);
 

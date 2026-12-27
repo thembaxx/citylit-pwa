@@ -539,9 +539,14 @@ export function MPatina(c: THREE.ColorRepresentation): THREE.MeshStandardMateria
   return cacheMat(key, mat);
 }
 
-export function M(c: THREE.ColorRepresentation, r = 0.7, m = 0): THREE.MeshStandardMaterial {
+export function M(
+  c: THREE.ColorRepresentation,
+  r = 0.7,
+  m = 0,
+  side: THREE.Side = THREE.FrontSide
+): THREE.MeshStandardMaterial {
   const colHex = tmpColor.set(c).getHexString();
-  const key = `m_${colHex}_${r.toFixed(2)}_${m.toFixed(2)}`;
+  const key = `m_${colHex}_${r.toFixed(2)}_${m.toFixed(2)}_${side}`;
   if (matCache[key]) return matCache[key];
   const envMapIntensity = m > 0.4 ? 1.55 : r < 0.35 ? 1.15 : 0.45;
   const mat = new THREE.MeshStandardMaterial({
@@ -549,6 +554,7 @@ export function M(c: THREE.ColorRepresentation, r = 0.7, m = 0): THREE.MeshStand
     roughness: r,
     metalness: m,
     envMapIntensity,
+    side,
   });
   const finalMat = r <= 0.16 && m >= 0.1 ? waterize(mat) : mat;
   return cacheMat(key, finalMat);
@@ -558,17 +564,19 @@ export function MStone(
   c: THREE.ColorRepresentation,
   r = 0.9,
   bumpScale = 0.045,
-  m = 0.02
+  m = 0.02,
+  side: THREE.Side = THREE.FrontSide
 ): THREE.MeshStandardMaterial {
   const surface = conditionSurfaceColour(c);
   const colHex = tmpColor.set(surface).getHexString();
-  const key = `stone_${colHex}_${r.toFixed(2)}_${bumpScale.toFixed(3)}_${m.toFixed(2)}`;
+  const key = `stone_${colHex}_${r.toFixed(2)}_${bumpScale.toFixed(3)}_${m.toFixed(2)}_${side}`;
   if (matCache[key]) return matCache[key];
   const mat = new THREE.MeshStandardMaterial({
     color: surface,
     roughness: r,
     metalness: m,
     envMapIntensity: ROUGH_SURFACE_ENV_INTENSITY,
+    side,
     ...surfaceDetail('stone', bumpScale),
   });
   mat.userData.naturalSurface = true;
@@ -579,17 +587,19 @@ export function MPlaster(
   c: THREE.ColorRepresentation,
   r = 0.75,
   bumpScale = 0.02,
-  m = 0.02
+  m = 0.02,
+  side: THREE.Side = THREE.FrontSide
 ): THREE.MeshStandardMaterial {
   const surface = conditionSurfaceColour(c);
   const colHex = tmpColor.set(surface).getHexString();
-  const key = `plaster_${colHex}_${r.toFixed(2)}_${bumpScale.toFixed(3)}_${m.toFixed(2)}`;
+  const key = `plaster_${colHex}_${r.toFixed(2)}_${bumpScale.toFixed(3)}_${m.toFixed(2)}_${side}`;
   if (matCache[key]) return matCache[key];
   const mat = new THREE.MeshStandardMaterial({
     color: surface,
     roughness: r,
     metalness: m,
     envMapIntensity: ROUGH_SURFACE_ENV_INTENSITY,
+    side,
     ...surfaceDetail('plaster', bumpScale),
   });
   return cacheMat(key, mat);

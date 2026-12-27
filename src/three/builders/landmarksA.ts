@@ -490,14 +490,13 @@ export function table(): THREE.Group {
 export function union(): THREE.Group {
   const g = new THREE.Group();
   const st = MStone('#b9a484', 0.85, 0.022);
-  const dk = MStone('#6a635b', 0.88, 0.025);
+  const dk = MStone('#6a635b', 0.88, 0.025, 0.02, THREE.DoubleSide);
   const rf = MPlaster('#8f513c', 0.78);
   const cu = M('#556b60', 0.48, 0.42); // weathered copper patina globe
   const domeStone = MStone('#b9a888', 0.85, 0.022);
   const gr = M('#66704a', 0.94);
   const plaza = MWet('#b9a484', 0.84, 0.16, 0.04, 'stone');
   const wn = G('#ffd58e', 1.1);
-  dk.side = THREE.DoubleSide;
 
   // Meintjieskop hillside & stepped dark-granite terraced lawns
   add(g, CB(12.6, 0.8, 5.4, 0.06), dk, 0, 0.4, -2.5);
@@ -912,11 +911,10 @@ export function union(): THREE.Group {
 
 export function stadium(): THREE.Group {
   const g = new THREE.Group();
-  const sh = MPlaster('#dbd6cd', 0.56, 0.012, 0.08);
+  const sh = MPlaster('#dbd6cd', 0.56, 0.012, 0.08, THREE.DoubleSide);
   const st = M('#e6eaef', 0.28, 0.72);
   const cableMat = M('#bfc7d0', 0.35, 0.75);
   const gl = G('#8fd4ff', 1.25);
-  sh.side = THREE.DoubleSide;
   const BOWL_SCALE = 0.82;
   const rimY = 2.4 * BOWL_SCALE;
   const bowl = new THREE.Group();
@@ -4020,15 +4018,14 @@ export function ponte(): THREE.Group {
   const crownLift = new THREE.Group();
   crownLift.userData.explodePart = { dy: 1.7 };
   g.add(crownLift);
-  const roofRing = add(
+  add(
     crownLift,
     new THREE.RingGeometry(0.84, 1.64, 64).rotateX(-Math.PI / 2),
-    M('#9c9281', 0.8),
+    M('#9c9281', 0.8, 0, THREE.DoubleSide),
     0,
     baseY + towerH,
     0
   );
-  roofRing.material.side = THREE.DoubleSide;
 
   // Crisp red-and-white typographic cellular billboard crown ring + open lattice steel frame
   const signCanvas = document.createElement('canvas');
