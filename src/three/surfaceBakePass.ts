@@ -755,20 +755,25 @@ export function createSurfaceBakeJob(
 ): SurfaceBakeJob {
   const steps = bakeGroupSurfacesSteps(root, options);
   let report: SurfaceBakeReport | null = null;
-  const advance = () => {
+  /** Advance one generator step; returns true when the bake has finished. */
+  const advance = (): boolean => {
     const step = steps.next();
     if (step.done) report = step.value;
+    return report !== null;
   };
   return {
     step(budgetMs: number): boolean {
       if (report) return true;
       const t0 = performance.now();
-      advance();
-      while (!report && performance.now() - t0 < budgetMs) advance();
-      return report !== null;
+      do {
+        if (advance()) return true;
+      } while (performance.now() - t0 < budgetMs);
+      return false;
     },
     finish(): SurfaceBakeReport {
-      while (!report) advance();
+      while (!advance()) {
+        // Drain the remaining steps to completion.
+      }
       return report as SurfaceBakeReport;
     },
   };

@@ -128,6 +128,16 @@ function restoreSceneVisibility(
   WU.dy.value = saved.dy;
 }
 
+/**
+ * Wall-clock budget for draining a thumbnail's deferred surface bake in one step.
+ *
+ * This runs in the offline QA capture, not the live frame loop, so there is no
+ * frame to protect: the bake is drained as fast as it will go. A slice-sized
+ * budget here throttles the capture to one bake advance per 24 ms timer tick
+ * (measured ~9 s per landmark, ~8 min for the 55-landmark contact sheet).
+ */
+const THUMBNAIL_BAKE_DRAIN_BUDGET_MS = 60_000;
+
 export function generateThumbnailsAsync(
   host: CaptureHost,
   onBatch: (batch: Record<number, string>) => void,
@@ -240,10 +250,15 @@ export function generateThumbnailsAsync(
       theme === 'studio' ? '#f7f7f4' : theme === 'daylight' ? '#a8d8ec' : '#141721'
     );
 
-    // Drain a deferred bake in small slices before rendering the thumbnail, so
-    // no single tick carries the whole bake for a landmark.
+    // Drain the deferred bake for this thumbnail in one go: this is the offline
+    // QA capture, not the live frame loop, so there is no frame to protect. A
+    // small per-tick budget (4 ms) behind this loop's 24 ms timer drains a bake
+    // at ~17% duty cycle, which measured ~9 s per landmark and stalled the
+    // 55-landmark contact sheet past its 180 s status timeout.
     if (pendingThumb) {
-      const done = host.stepDeferredBake ? host.stepDeferredBake(pendingThumb.group, 4) : true;
+      const done = host.stepDeferredBake
+        ? host.stepDeferredBake(pendingThumb.group, THUMBNAIL_BAKE_DRAIN_BUDGET_MS)
+        : true;
       if (!done) {
         restoreSceneVisibility(host, savedVis);
         if (savedGroup) host.heroRoot.add(savedGroup);
