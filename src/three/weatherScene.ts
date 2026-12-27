@@ -650,17 +650,21 @@ export function createWeatherScene(scene: THREE.Scene): WeatherSceneController {
       uTime: { value: 0 },
       uOpacity: { value: 0 },
       uWind: { value: 0 },
+      uWindDir: { value: WU.windDir },
       uColor: { value: new THREE.Color('#f2f6ff') },
     },
     vertexShader: /* glsl */ `
       attribute vec3 aSeed;
       uniform float uTime;
       uniform float uWind;
+      uniform vec2 uWindDir;
       varying float vFade;
       void main() {
         float fall = mod(aSeed.y - uTime * 2.2, 20.0);
-        float drift = sin(uTime * 0.45 + aSeed.z * 0.7) * 0.8 + uWind * 0.14;
-        vec3 p = vec3(aSeed.x + drift, fall, aSeed.z);
+        float drift = sin(uTime * 0.45 + aSeed.z * 0.7) * 0.8;
+        float driftZ = sin(uTime * 0.37 + aSeed.x * 0.6) * 0.5;
+        vec2 push = uWindDir * uWind * 0.14;
+        vec3 p = vec3(aSeed.x + drift + push.x, fall, aSeed.z + driftZ + push.y);
         vFade = smoothstep(0.0, 1.0, fall) * (1.0 - smoothstep(17.0, 20.0, fall));
         gl_PointSize = 2.4;
         gl_Position = projectionMatrix * modelViewMatrix * vec4(p, 1.0);
@@ -879,6 +883,7 @@ export function createWeatherScene(scene: THREE.Scene): WeatherSceneController {
     uniforms: {
       uTime: { value: 0 },
       uWind: { value: 1 },
+      uWindDir: { value: WU.windDir },
       uOpacity: { value: 0 },
       uColor: { value: new THREE.Color('#bcd4ff') },
     },
@@ -886,13 +891,17 @@ export function createWeatherScene(scene: THREE.Scene): WeatherSceneController {
       attribute vec4 aSeed;
       uniform float uTime;
       uniform float uWind;
+      uniform vec2 uWindDir;
       varying float vFade;
       void main() {
         float fall = mod(aSeed.y - uTime * 19.0, 18.0);
-        float driftX = mod(aSeed.x + uTime * uWind * 1.4 + 14.0, 28.0) - 14.0;
-        vec3 p = vec3(driftX, fall, aSeed.z);
+        // Drift along the eased live wind bearing so rain slants with the visible wind.
+        vec2 drift = uWindDir * (uTime * uWind * 1.4);
+        float driftX = mod(aSeed.x + drift.x + 14.0, 28.0) - 14.0;
+        float driftZ = mod(aSeed.z + drift.y + 14.0, 28.0) - 14.0;
+        vec3 p = vec3(driftX, fall, driftZ);
         if (aSeed.w > 0.5) {
-          p.x += uWind * 0.08;
+          p.xz += uWindDir * uWind * 0.08;
           p.y -= 0.65;
         }
         vFade = smoothstep(0.0, 1.5, fall) * (1.0 - smoothstep(15.5, 18.0, fall));

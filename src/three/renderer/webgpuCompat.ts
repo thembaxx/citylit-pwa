@@ -1113,20 +1113,34 @@ export function createWebGPUCompat(webgpu: WebGPUModule, tsl: TSLModule): WebGPU
 
     const seed4 = isRain ? tsl.attribute('aSeed', 'vec4') : null;
     const seed3 = isRain ? null : tsl.attribute('aSeed', 'vec3');
+    // Eased live wind bearing, shared with the foliage and coastal spray. Present
+    // on the snow material only after this build, so default to the old +x drift.
+    const windDirVal =
+      u.uWindDir?.value instanceof THREE.Vector2
+        ? u.uWindDir.value.clone()
+        : new THREE.Vector2(1, 0);
+    const windDir = tsl.uniform(windDirVal);
+    if (u.uWindDir) addLink(src, u.uWindDir, windDir);
     let position;
     let fade;
     if (seed4) {
       const fall = tsl.mod(seed4.y.sub(time.mul(19)), 18);
-      const driftX = tsl.mod(seed4.x.add(time.mul(wind).mul(1.4)).add(14), 28).sub(14);
-      position = tsl.vec3(driftX, fall.sub(seed4.w.mul(0.65)), seed4.z);
+      const drift = windDir.mul(time.mul(wind).mul(1.4));
+      const driftX = tsl.mod(seed4.x.add(drift.x).add(14), 28).sub(14);
+      const driftZ = tsl.mod(seed4.z.add(drift.y).add(14), 28).sub(14);
+      const push = seed4.w.mul(0.08);
+      position = tsl.vec3(
+        driftX.add(windDir.x.mul(push)),
+        fall.sub(seed4.w.mul(0.65)),
+        driftZ.add(windDir.y.mul(push))
+      );
       fade = tsl.smoothstep(0, 1.5, fall).mul(tsl.float(1).sub(tsl.smoothstep(15.5, 18, fall)));
     } else if (seed3) {
       const fall = tsl.mod(seed3.y.sub(time.mul(2.2)), 20);
-      const drift = tsl
-        .sin(time.mul(0.45).add(seed3.z.mul(0.7)))
-        .mul(0.8)
-        .add(wind.mul(0.14));
-      position = tsl.vec3(seed3.x.add(drift), fall, seed3.z);
+      const drift = tsl.sin(time.mul(0.45).add(seed3.z.mul(0.7))).mul(0.8);
+      const driftZ = tsl.sin(time.mul(0.37).add(seed3.x.mul(0.6))).mul(0.5);
+      const push = windDir.mul(wind.mul(0.14));
+      position = tsl.vec3(seed3.x.add(drift).add(push.x), fall, seed3.z.add(driftZ).add(push.y));
       fade = tsl.smoothstep(0, 1, fall).mul(tsl.float(1).sub(tsl.smoothstep(17, 20, fall)));
     } else {
       return null;
