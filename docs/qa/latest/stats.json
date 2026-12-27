@@ -18,315 +18,315 @@
       "name": "1. Table Mountain Cape Town",
       "calls": 192,
       "tris": 337856,
-      "fps": 62.3
+      "fps": 62.1
     },
     {
       "i": 1,
       "name": "2. Union Buildings Pretoria",
-      "calls": 4755,
-      "tris": 2581748,
-      "fps": 47.5
+      "calls": 4739,
+      "tris": 2581428,
+      "fps": 45.7
     },
     {
       "i": 2,
       "name": "3. Moses Mabhida Stadium Durban",
-      "calls": 933,
-      "tris": 1148616,
-      "fps": 60.8
+      "calls": 917,
+      "tris": 1146952,
+      "fps": 68.1
     },
     {
       "i": 3,
       "name": "4. Nelson Mandela Bridge Johannesburg",
       "calls": 3792,
       "tris": 1614440,
-      "fps": 63.8
+      "fps": 62.6
     },
     {
       "i": 4,
       "name": "5. The Big Hole Kimberley",
-      "calls": 851,
-      "tris": 668824,
-      "fps": 67.6
+      "calls": 819,
+      "tris": 661816,
+      "fps": 62.8
     },
     {
       "i": 5,
       "name": "6. Voortrekker Monument Pretoria",
       "calls": 1618,
       "tris": 1828100,
-      "fps": 66.4
+      "fps": 65.6
     },
     {
       "i": 6,
       "name": "7. Cape Point Lighthouse Cape Peninsula",
-      "calls": 2537,
-      "tris": 954674,
-      "fps": 15.5
+      "calls": 2433,
+      "tris": 946834,
+      "fps": 61.3
     },
     {
       "i": 7,
       "name": "8. Bo-Kaap Cape Town",
-      "calls": 1924,
-      "tris": 1843708,
-      "fps": 70
+      "calls": 1828,
+      "tris": 1839484,
+      "fps": 60.2
     },
     {
       "i": 8,
       "name": "9. FNB Stadium (Soccer City) Johannesburg",
-      "calls": 870,
-      "tris": 924824,
-      "fps": 61.1
+      "calls": 862,
+      "tris": 923800,
+      "fps": 67.3
     },
     {
       "i": 9,
       "name": "10. Three Rondavels Blyde River Canyon",
-      "calls": 811,
-      "tris": 562552,
-      "fps": 67.3
+      "calls": 763,
+      "tris": 560440,
+      "fps": 62
     },
     {
       "i": 10,
       "name": "11. Baobab Lowveld",
-      "calls": 782,
-      "tris": 509032,
-      "fps": 61.1
+      "calls": 829,
+      "tris": 522900,
+      "fps": 46.6
     },
     {
       "i": 11,
       "name": "12. Hole in the Wall Coffee Bay",
-      "calls": 1119,
-      "tris": 520642,
-      "fps": 66.3
+      "calls": 1110,
+      "tris": 529540,
+      "fps": 62.7
     },
     {
       "i": 12,
       "name": "13. Castle of Good Hope Cape Town",
-      "calls": 2153,
-      "tris": 723354,
-      "fps": 64.1
+      "calls": 2089,
+      "tris": 720538,
+      "fps": 72.9
     },
     {
       "i": 13,
       "name": "14. Drakensberg Amphitheatre Royal Natal National Park",
-      "calls": 1191,
-      "tris": 636004,
-      "fps": 60.4
+      "calls": 1079,
+      "tris": 611652,
+      "fps": 61
     },
     {
       "i": 14,
       "name": "15. Palace of the Lost City Sun City",
-      "calls": 896,
-      "tris": 527860,
-      "fps": 60.5
+      "calls": 864,
+      "tris": 518260,
+      "fps": 66.2
     },
     {
       "i": 15,
       "name": "16. Golden Gate Highlands Golden Gate",
-      "calls": 1292,
-      "tris": 578846,
-      "fps": 64.3
+      "calls": 1312,
+      "tris": 597340,
+      "fps": 63.2
     },
     {
       "i": 16,
       "name": "17. Kruger National Park Kruger National Park",
-      "calls": 1697,
-      "tris": 1192842,
-      "fps": 26.9
+      "calls": 1622,
+      "tris": 1159660,
+      "fps": 37.2
     },
     {
       "i": 17,
       "name": "18. Ponte City Johannesburg",
-      "calls": 2400,
-      "tris": 1230872,
-      "fps": 48.7
+      "calls": 2600,
+      "tris": 1313972,
+      "fps": 22.6
     },
     {
       "i": 18,
       "name": "19. Boulders Beach Simon’s Town",
-      "calls": 2088,
-      "tris": 2001760,
-      "fps": 18.5
+      "calls": 2114,
+      "tris": 2075328,
+      "fps": 19.5
     },
     {
       "i": 19,
       "name": "20. Cape Agulhas Lighthouse Cape Agulhas",
-      "calls": 1378,
-      "tris": 628560,
-      "fps": 62.8
+      "calls": 1372,
+      "tris": 645288,
+      "fps": 64.3
     },
     {
       "i": 20,
       "name": "21. Orlando Towers Soweto",
-      "calls": 3087,
-      "tris": 1307470,
-      "fps": 21.1
+      "calls": 3011,
+      "tris": 1300046,
+      "fps": 12.7
     },
     {
       "i": 21,
       "name": "22. Bourke’s Luck Potholes Blyde River Canyon",
-      "calls": 779,
-      "tris": 621576,
-      "fps": 62.9
+      "calls": 715,
+      "tris": 618568,
+      "fps": 63.7
     },
     {
       "i": 22,
       "name": "23. Augrabies Falls Augrabies Falls National Park",
-      "calls": 1315,
-      "tris": 663710,
-      "fps": 69.6
+      "calls": 1219,
+      "tris": 641022,
+      "fps": 63
     },
     {
       "i": 23,
       "name": "24. SALT Telescope Sutherland",
       "calls": 791,
       "tris": 608432,
-      "fps": 67.4
+      "fps": 65.6
     },
     {
       "i": 24,
       "name": "25. Bloukrans Bridge Tsitsikamma",
-      "calls": 1811,
-      "tris": 658394,
-      "fps": 61.3
+      "calls": 1894,
+      "tris": 682804,
+      "fps": 67.5
     },
     {
       "i": 25,
       "name": "26. Pilanesberg Crater Pilanesberg",
       "calls": 2971,
       "tris": 791880,
-      "fps": 27.9
+      "fps": 33.7
     },
     {
       "i": 26,
       "name": "27. Robben Island Robben Island",
-      "calls": 3391,
-      "tris": 1277906,
-      "fps": 64.4
+      "calls": 3303,
+      "tris": 1269970,
+      "fps": 67.3
     },
     {
       "i": 27,
       "name": "28. Chapman’s Peak Drive Hout Bay",
-      "calls": 2452,
-      "tris": 803580,
-      "fps": 66
+      "calls": 2380,
+      "tris": 800444,
+      "fps": 67.3
     },
     {
       "i": 28,
       "name": "29. Isandlwana Isandlwana",
-      "calls": 417,
-      "tris": 472930,
-      "fps": 63.3
+      "calls": 429,
+      "tris": 477538,
+      "fps": 64.1
     },
     {
       "i": 29,
       "name": "30. Gariep Dam Gariep Dam",
-      "calls": 1140,
-      "tris": 572742,
-      "fps": 66.6
+      "calls": 1004,
+      "tris": 546310,
+      "fps": 68.1
     },
     {
       "i": 30,
       "name": "31. Cradle of Humankind Maropeng",
       "calls": 873,
       "tris": 584912,
-      "fps": 62.7
+      "fps": 67.6
     },
     {
       "i": 31,
       "name": "32. Mapungubwe Hill Mapungubwe",
       "calls": 666,
       "tris": 461952,
-      "fps": 68.3
+      "fps": 61.3
     },
     {
       "i": 32,
       "name": "33. Kgalagadi Red Dunes Kgalagadi",
       "calls": 1464,
       "tris": 684992,
-      "fps": 26.5
+      "fps": 28.8
     },
     {
       "i": 33,
       "name": "34. Storms River Mouth Tsitsikamma",
-      "calls": 1264,
-      "tris": 643852,
-      "fps": 61.3
+      "calls": 1192,
+      "tris": 640716,
+      "fps": 63.5
     },
     {
       "i": 34,
       "name": "35. Groot Constantia Constantia",
-      "calls": 4320,
-      "tris": 3137152,
-      "fps": 51.4
+      "calls": 4240,
+      "tris": 3133632,
+      "fps": 57.3
     },
     {
       "i": 35,
       "name": "36. Hermanus Whale Watching Hermanus",
-      "calls": 1612,
-      "tris": 650224,
-      "fps": 32.1
+      "calls": 1532,
+      "tris": 646448,
+      "fps": 29
     },
     {
       "i": 36,
       "name": "37. iSimangaliso Wetland Park St Lucia",
-      "calls": 1938,
-      "tris": 586848,
-      "fps": 30.3
+      "calls": 1868,
+      "tris": 584480,
+      "fps": 30.1
     },
     {
       "i": 37,
       "name": "38. Sani Pass Drakensberg",
-      "calls": 1294,
-      "tris": 615522,
-      "fps": 31.1
+      "calls": 1286,
+      "tris": 610818,
+      "fps": 30.9
     },
     {
       "i": 38,
       "name": "39. Richtersveld Richtersveld",
       "calls": 705,
       "tris": 482744,
-      "fps": 30.6
+      "fps": 30.5
     },
     {
       "i": 39,
       "name": "40. Vredefort Dome Vredefort",
-      "calls": 410,
-      "tris": 458548,
-      "fps": 31.9
+      "calls": 412,
+      "tris": 467832,
+      "fps": 30.6
     },
     {
       "i": 40,
       "name": "41. Hartbeespoort Dam Hartbeespoort",
-      "calls": 1510,
-      "tris": 597067,
-      "fps": 27.1
+      "calls": 1406,
+      "tris": 591571,
+      "fps": 28
     },
     {
       "i": 41,
       "name": "42. Knysna Heads Knysna",
-      "calls": 2780,
-      "tris": 1041772,
-      "fps": 15.4
+      "calls": 2636,
+      "tris": 1017036,
+      "fps": 15
     },
     {
       "i": 42,
       "name": "43. Donkin Reserve Gqeberha",
-      "calls": 1825,
-      "tris": 811272,
-      "fps": 15.2
+      "calls": 1727,
+      "tris": 804712,
+      "fps": 15.1
     },
     {
       "i": 43,
       "name": "44. Constitution Hill Johannesburg",
       "calls": 1338,
       "tris": 970424,
-      "fps": 15.5
+      "fps": 15.4
     },
     {
       "i": 44,
       "name": "45. Nelson Mandela Capture Site Howick",
       "calls": 454,
       "tris": 538208,
-      "fps": 15.1
+      "fps": 14.7
     },
     {
       "i": 45,
@@ -359,8 +359,8 @@
     {
       "i": 49,
       "name": "50. Durban Botanic Gardens Durban",
-      "calls": 817,
-      "tris": 567508,
+      "calls": 809,
+      "tris": 567188,
       "fps": 15
     },
     {
@@ -368,7 +368,7 @@
       "name": "51. Hector Pieterson Memorial Soweto",
       "calls": 895,
       "tris": 585192,
-      "fps": 15
+      "fps": 15.3
     },
     {
       "i": 51,
@@ -380,15 +380,15 @@
     {
       "i": 52,
       "name": "53. Map of Africa Viewpoint Wilderness",
-      "calls": 712,
-      "tris": 539392,
-      "fps": 15.2
+      "calls": 704,
+      "tris": 539072,
+      "fps": 14.7
     },
     {
       "i": 53,
       "name": "54. Hogsback Hogsback",
-      "calls": 696,
-      "tris": 512648,
+      "calls": 672,
+      "tris": 507528,
       "fps": 15
     },
     {
