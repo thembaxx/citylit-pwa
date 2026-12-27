@@ -134,12 +134,22 @@ test('compiled citylit_wasm_blood.wasm has zero imports and matches JS outputs a
   try {
     assert.equal(adapter.abiVersion, RUST_WASM_ABI_VERSION);
 
-    // 1. fbm2 grid parity
-    const fbmJs = fillFbm2GridJs(32, 32, -3, -3, 0.25, 0.25);
-    const fbmBlood = adapter.fillFbm2Grid(32, 32, -3, -3, 0.25, 0.25);
-    assert.equal(fbmBlood.length, fbmJs.length);
-    for (let i = 0; i < fbmJs.length; i++) {
-      assert.ok(Math.abs(fbmJs[i] - fbmBlood[i]) < 1e-6, `fbm2 mismatch at ${i}`);
+    // 1. fbm2 grid parity (small, multi-tile wide > 128, and negative step directions)
+    const fbmCases: readonly [number, number, number, number, number, number][] = [
+      [32, 32, -3, -3, 0.25, 0.25],
+      [256, 17, -4, -4, 8 / 256, 8 / 256],
+      [137, 19, 5.25, 3.75, -0.17, -0.23],
+    ];
+    for (const [w, h, ox, oy, sx, sy] of fbmCases) {
+      const fbmJs = fillFbm2GridJs(w, h, ox, oy, sx, sy);
+      const fbmBlood = adapter.fillFbm2Grid(w, h, ox, oy, sx, sy);
+      assert.equal(fbmBlood.length, fbmJs.length);
+      for (let i = 0; i < fbmJs.length; i++) {
+        assert.ok(
+          Math.abs(fbmJs[i] - fbmBlood[i]) < 1e-6,
+          `fbm2 mismatch (${w}x${h}) at ${i}: js=${fbmJs[i]} blood=${fbmBlood[i]}`
+        );
+      }
     }
 
     // 2. mulberry32 exact parity
@@ -150,7 +160,7 @@ test('compiled citylit_wasm_blood.wasm has zero imports and matches JS outputs a
       assert.equal(rngBlood[i], rngJs[i], `mulberry32 mismatch at ${i}`);
     }
 
-    // 3. globe dot-cloud parity (with exclusion hole)
+    // 3. globe dot-cloud parity (exclusion hole + concave U-shape + multiple holes)
     const saPoly = [
       16.45, -28.6, 20, -24.8, 22.8, -25.4, 25.4, -25.7, 29.5, -22.1, 31.8, -24, 32.9, -26.8, 31.2,
       -29.8, 27.9, -33, 23, -34.2, 18.4, -34.3, 17.8, -32,
@@ -163,15 +173,25 @@ test('compiled citylit_wasm_blood.wasm has zero imports and matches JS outputs a
       assert.ok(Math.abs(dotsJs[i] - dotsBlood[i]) < 1e-5, `globeDots mismatch at ${i}`);
     }
 
-    // 4. separateCircleAgentsXZ parity
-    const axJs = new Float32Array([0, 0.1, 0.25, 0.26, -0.1]);
-    const azJs = new Float32Array([0, 0.05, 0.1, 0.12, -0.05]);
+    const uShape = [0, 0, 10, 0, 10, 10, 7, 10, 7, 3, 3, 3, 3, 10, 0, 10];
+    const holeA = [0.5, 0.5, 2.5, 0.5, 2.5, 2.5, 0.5, 2.5];
+    const holeB = [7.5, 0.5, 9.5, 0.5, 9.5, 2.5, 7.5, 2.5];
+    const uDotsJs = generatePolyDotsJs(uShape, 0.4, 5.015, [holeA, holeB]);
+    const uDotsBlood = adapter.generatePolyDots(uShape, 0.4, 5.015, [holeA, holeB]);
+    assert.equal(uDotsBlood.length, uDotsJs.length);
+    for (let i = 0; i < uDotsJs.length; i++) {
+      assert.ok(Math.abs(uDotsJs[i] - uDotsBlood[i]) < 1e-5, `uShape dots mismatch at ${i}`);
+    }
+
+    // 4. separateCircleAgentsXZ parity (includes coincident pair & min-radius clamp)
+    const axJs = new Float32Array([0, 0, 0.1, 0.25, 0.26, -0.1, 5.0, 5.1]);
+    const azJs = new Float32Array([0, 0, 0.05, 0.1, 0.12, -0.05, 5.0, 5.0]);
     const axBlood = axJs.slice();
     const azBlood = azJs.slice();
-    const scales = new Float32Array([1, 1.2, 0.9, 1.1, 1]);
-    separateCircleAgentsXZ(axJs, azJs, scales, 5, 0.24);
-    adapter.separateCircleAgentsXZ(axBlood, azBlood, scales, 5, 0.24);
-    for (let i = 0; i < 5; i++) {
+    const scales = new Float32Array([1, 1.2, 0.9, 1.1, 0.1, 1.5, 1.0, 0.2]);
+    separateCircleAgentsXZ(axJs, azJs, scales, axJs.length, 0.24);
+    adapter.separateCircleAgentsXZ(axBlood, azBlood, scales, axBlood.length, 0.24);
+    for (let i = 0; i < axJs.length; i++) {
       assert.ok(Math.abs(axJs[i] - axBlood[i]) < 1e-5, `ax mismatch at ${i}`);
       assert.ok(Math.abs(azJs[i] - azBlood[i]) < 1e-5, `az mismatch at ${i}`);
     }

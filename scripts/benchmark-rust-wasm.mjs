@@ -43,8 +43,8 @@ for (let i = 0; i < agentCount; i++) {
 }
 
 const saPoly = [
-  16.45, -28.6, 20.0, -24.8, 22.8, -25.4, 25.4, -25.7, 29.5, -22.1, 31.8, -24.0, 32.9, -26.8,
-  31.2, -29.8, 27.9, -33.0, 23.0, -34.2, 18.4, -34.3, 17.8, -32.0,
+  16.45, -28.6, 20.0, -24.8, 22.8, -25.4, 25.4, -25.7, 29.5, -22.1, 31.8, -24.0, 32.9, -26.8, 31.2,
+  -29.8, 27.9, -33.0, 23.0, -34.2, 18.4, -34.3, 17.8, -32.0,
 ];
 const lesothoHole = [27.0, -30.6, 29.4, -30.6, 29.4, -28.6, 27.0, -28.6];
 
@@ -86,6 +86,26 @@ async function benchWasm(label, wasmPath) {
     mulberry32_65536: medianMs(() => adapter.mulberry32Fill(0x5a17c1, 65536), 25),
     globeDots: medianMs(() => adapter.generatePolyDots(saPoly, 0.15, 5.015, [lesothoHole]), 15),
   };
+  const arena = adapter.createAgentArena(agentCount);
+  arena.scales.set(scales);
+  const zeroCopy = {
+    separateAgentsArena: medianMs(() => {
+      arena.sync();
+      arena.ax.set(baseAx);
+      arena.az.set(baseAz);
+      arena.separate(agentCount, 0.24);
+    }, 30),
+    fbm2Grid256View: medianMs(
+      () => adapter.fillFbm2GridView(256, 256, -4, -4, 8 / 256, 8 / 256),
+      25
+    ),
+    mulberry32_65536View: medianMs(() => adapter.mulberry32FillView(0x5a17c1, 65536), 40),
+    globeDotsView: medianMs(
+      () => adapter.generatePolyDotsView(saPoly, 0.15, 5.015, [lesothoHole]),
+      25
+    ),
+  };
+  arena.dispose();
   adapter.dispose();
   resetRustWasmForTests();
 
@@ -94,7 +114,23 @@ async function benchWasm(label, wasmPath) {
     const js = jsResults[name];
     const wasm = results[name];
     const speedup = wasm > 0 ? (js / wasm).toFixed(2) : 'n/a';
-    console.log(`${name.padEnd(20)} js=${js.toFixed(3)}ms  wasm=${wasm.toFixed(3)}ms  (${speedup}x)`);
+    console.log(
+      `${name.padEnd(22)} js=${js.toFixed(3)}ms  copy=${wasm.toFixed(3)}ms  (${speedup}x)`
+    );
+  }
+  const viewMap = [
+    ['separateAgentsArena', 'separateAgents'],
+    ['fbm2Grid256View', 'fbm2Grid256'],
+    ['mulberry32_65536View', 'mulberry32_65536'],
+    ['globeDotsView', 'globeDots'],
+  ];
+  for (const [viewKey, jsKey] of viewMap) {
+    const js = jsResults[jsKey];
+    const wasm = zeroCopy[viewKey];
+    const speedup = wasm > 0 ? (js / wasm).toFixed(2) : 'n/a';
+    console.log(
+      `${viewKey.padEnd(22)} js=${js.toFixed(3)}ms  view=${wasm.toFixed(3)}ms  (${speedup}x)`
+    );
   }
 }
 

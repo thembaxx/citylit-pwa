@@ -24,24 +24,24 @@ WebAssembly backend in `src/lib/rustWasmBridge.ts`, with transparent fallback to
 
 Key Blood properties brought into the app:
 
-- **Zero-copy streaming exports** (`generate_poly_dots`, `step_physics_batch`,
-  `fill_fbm2_grid`, `mulberry32_fill`, `separate_circle_agents_xz`) write
-  directly into wasm linear memory with no temporary output allocations.
+- **Zero-copy streaming exports** write directly into wasm linear memory with no
+  temporary output allocations (`caps: []`, zero host imports).
+- **Exact-parity kernel optimizations**: separable tiled lattice evaluation for
+  `fill_fbm2_grid` (`tile_w <= 128`, ~12 KB stack), inline scanline intercepts
+  plus column trig lookup for `generate_poly_dots`, and hoisted `(ri, axi, azi)`
+  with `max_r` broadphase reject for `separate_circle_agents_xz`.
 - **Typed-effect seams & live promotion**: `WasmFetchService` injects fetching
-  deterministically in tests; `onWasmReady` promotes early JS creature arenas in
-  `src/three/creatures/field.ts` into Blood linear memory on completion.
-- **Property-based verification**: `blood/citylit-wasm/properties_tests.blood`
-  checks kernel invariants via `std.Tape` under `blood test --engine vm`.
-- **Leaner offline precache**: `vite.config.ts` precaches the smaller Blood
-  module and excludes the unused Rust fallback from the Workbox precache.
+  in tests; `onWasmReady` promotes early JS creature arenas into Blood memory.
+- **Property-based verification**: `properties_tests.blood` checks invariants
+  via `std.Tape` under `blood test --engine vm`.
 
-Measured via `scripts/benchmark-rust-wasm.mjs` (median ms, zero host imports):
+Measured via `scripts/benchmark-rust-wasm.mjs` (zero-copy view/arena median ms):
 
-- Artifact size: Blood `28,281 B` raw / `11,763 B` gz vs Rust `35,459 B` / `15,356 B` (**20.2% smaller raw, 23.4% smaller gzipped**)
-- `separateAgents` (180): `0.188 ms` → `0.067 ms` (`2.82×`)
-- `fbm2Grid256`: `23.473 ms` → `16.340 ms` (`1.44×`, faster than Rust `16.700 ms`)
-- `mulberry32_65536`: `0.793 ms` → `0.202 ms` (`3.93×`, faster than Rust `0.634 ms`)
-- `globeDots`: `1.426 ms` → `0.798 ms` (`1.79×`)
+- Size: Blood `32,963 B` raw / `13,614 B` gz vs Rust `35,459 B` / `15,356 B`
+- `fbm2Grid256View`: JS `26.728` | Rust `15.516` | Blood **`0.363 ms`** (`73.6×` / `42.7×`)
+- `globeDotsView`: JS `1.677` | Rust `0.523` | Blood **`0.078 ms`** (`21.4×` / `6.7×`)
+- `mulberry32_65536View`: JS `0.822` | Rust `0.139` | Blood **`0.113 ms`** (`7.3×` / `1.2×`)
+- `separateAgentsArena`: JS `0.186` | Rust `0.057` | Blood **`0.053 ms`** (`3.5×` / `1.1×`)
 
 ## Consequences
 

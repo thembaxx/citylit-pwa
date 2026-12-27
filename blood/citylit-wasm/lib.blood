@@ -12,8 +12,10 @@ pub fn citylit_wasm_abi_version() -> u32 {
 }
 
 /// Batched 2D horizontal separation matching `separateCircleAgentsXZ`.
-/// Operates completely in-place on linear memory with zero heap allocations.
+/// Operates completely in-place on linear memory with zero heap or stack-array
+/// allocations, hoisting `(ri, axi, azi)` into registers across the inner loop.
 @export("separate_circle_agents_xz")
+@overflow(wrap)
 pub fn separate_circle_agents_xz_export(
     ax_ptr: Option<std.ffi.MutPtr<f32>>,
     az_ptr: Option<std.ffi.MutPtr<f32>>,
@@ -30,36 +32,61 @@ pub fn separate_circle_agents_xz_export(
     let sc_p = match scales_ptr { .Some { value } => value, .None => return }
 
     provide { std.Unsafe } {
+        let max_r: f32 = 0.08f32
+        let m: u64 = 0u64
+        while m < n {
+            let rm: f32 = std.f32.max(base_radius * std.ffi.Ptr.read_at(sc_p, m), 0.08f32)
+            if rm > max_r {
+                max_r = rm
+            }
+            m += 1u64
+        }
+
         let i: u64 = 0u64
         while i < n {
             let ri: f32 = std.f32.max(base_radius * std.ffi.Ptr.read_at(sc_p, i), 0.08f32)
+            let max_d: f32 = ri + max_r
+            let max_d_sq: f32 = max_d * max_d
+            let axi: f32 = std.ffi.MutPtr.read_at(ax_p, i)
+            let azi: f32 = std.ffi.MutPtr.read_at(az_p, i)
+            let dirty: bool = false
             let j: u64 = i + 1u64
             while j < n {
-                let rj: f32 = std.f32.max(base_radius * std.ffi.Ptr.read_at(sc_p, j), 0.08f32)
-                let min_dist: f32 = ri + rj
-                let axi: f32 = std.ffi.MutPtr.read_at(ax_p, i)
                 let axj: f32 = std.ffi.MutPtr.read_at(ax_p, j)
-                let azi: f32 = std.ffi.MutPtr.read_at(az_p, i)
-                let azj: f32 = std.ffi.MutPtr.read_at(az_p, j)
                 let dx: f32 = axi - axj
-                let dz: f32 = azi - azj
-                let dist_sq: f32 = dx * dx + dz * dz
-                if dist_sq < min_dist * min_dist {
-                    if dist_sq < 1e-8f32 {
-                        std.ffi.MutPtr.write_at(ax_p, i, axi + min_dist * 0.5f32)
-                        std.ffi.MutPtr.write_at(ax_p, j, axj - min_dist * 0.5f32)
-                    } else {
-                        let dist: f32 = std.f32.sqrt(dist_sq)
-                        let push: f32 = (min_dist - dist) * 0.5f32
-                        let nx: f32 = dx / dist
-                        let nz: f32 = dz / dist
-                        std.ffi.MutPtr.write_at(ax_p, i, axi + nx * push)
-                        std.ffi.MutPtr.write_at(az_p, i, azi + nz * push)
-                        std.ffi.MutPtr.write_at(ax_p, j, axj - nx * push)
-                        std.ffi.MutPtr.write_at(az_p, j, azj - nz * push)
+                let dx_sq: f32 = dx * dx
+                if dx_sq < max_d_sq {
+                    let azj: f32 = std.ffi.MutPtr.read_at(az_p, j)
+                    let dz: f32 = azi - azj
+                    let dist_sq: f32 = dx_sq + dz * dz
+                    if dist_sq < max_d_sq {
+                        let rj: f32 = std.f32.max(base_radius * std.ffi.Ptr.read_at(sc_p, j), 0.08f32)
+                        let min_dist: f32 = ri + rj
+                        if dist_sq < min_dist * min_dist {
+                            if dist_sq < 1e-8f32 {
+                                let half: f32 = min_dist * 0.5f32
+                                axi += half
+                                std.ffi.MutPtr.write_at(ax_p, j, axj - half)
+                            } else {
+                                let dist: f32 = std.f32.sqrt(dist_sq)
+                                let push: f32 = (min_dist - dist) * 0.5f32
+                                let inv_d: f32 = push / dist
+                                let px: f32 = dx * inv_d
+                                let pz: f32 = dz * inv_d
+                                axi += px
+                                azi += pz
+                                std.ffi.MutPtr.write_at(ax_p, j, axj - px)
+                                std.ffi.MutPtr.write_at(az_p, j, azj - pz)
+                            }
+                            dirty = true
+                        }
                     }
                 }
                 j += 1u64
+            }
+            if dirty {
+                std.ffi.MutPtr.write_at(ax_p, i, axi)
+                std.ffi.MutPtr.write_at(az_p, i, azi)
             }
             i += 1u64
         }
@@ -230,8 +257,13 @@ pub fn step_physics_batch_export(
 }
 
 /// Fill a `width * height` grid of `fbm2` heightfield samples in row-major order.
-/// Writes directly to linear memory with zero heap allocations.
+/// Uses separable tiled lattice evaluation (`tile_w <= 128`, ~12 KB fixed stack,
+/// zero heap allocation). For each octave, horizontal smoothstep `ux` and lattice
+/// row lerps `(top, diff = bot - top)` are precomputed once per integer lattice
+/// transition and pre-scaled by octave weight, reducing the inner pixel loop to
+/// three multiply-adds with zero `sin()`, `floor()`, hash, or branch instructions.
 @export("fill_fbm2_grid")
+@overflow(wrap)
 pub fn fill_fbm2_grid_export(
     out_ptr: Option<std.ffi.MutPtr<f32>>,
     width: u32,
@@ -250,19 +282,224 @@ pub fn fill_fbm2_grid_export(
         return 0u32
     }
     let op = match out_ptr { .Some { value } => value, .None => return 0u32 }
+
+    let ix0: [f64; 128] = [0.0; 128]
+    let ux0: [f64; 128] = [0.0; 128]
+    let top0: [f64; 128] = [0.0; 128]
+    let diff0: [f64; 128] = [0.0; 128]
+
+    let ix1: [f64; 128] = [0.0; 128]
+    let ux1: [f64; 128] = [0.0; 128]
+    let top1: [f64; 128] = [0.0; 128]
+    let diff1: [f64; 128] = [0.0; 128]
+
+    let ix2: [f64; 128] = [0.0; 128]
+    let ux2: [f64; 128] = [0.0; 128]
+    let top2: [f64; 128] = [0.0; 128]
+    let diff2: [f64; 128] = [0.0; 128]
+
     provide { std.Unsafe } {
-        let idx: u64 = 0u64
-        let row: u64 = 0u64
-        while row < h {
-            let y: f64 = origin_y + row.to_f64() * step_y
-            let col: u64 = 0u64
-            while col < w {
-                let x: f64 = origin_x + col.to_f64() * step_x
-                std.ffi.MutPtr.write_at(op, idx, fbm2(x, y).to_f32())
-                idx += 1u64
-                col += 1u64
+        let col0: u64 = 0u64
+        while col0 < w {
+            let tw: u64 = w - col0
+            if tw > 128u64 {
+                tw = 128u64
             }
-            row += 1u64
+
+            // Precompute column lattice coordinates and smoothstep weights once for all rows.
+            let c: u64 = 0u64
+            while c < tw {
+                let x: f64 = origin_x + (col0 + c).to_f64() * step_x
+                let i0: f64 = std.f64.floor(x)
+                let f0: f64 = x - i0
+                ix0[c] = i0
+                ux0[c] = f0 * f0 * (3.0 - 2.0 * f0)
+
+                let x1: f64 = x * 2.1 + 7.3
+                let i1: f64 = std.f64.floor(x1)
+                let f1: f64 = x1 - i1
+                ix1[c] = i1
+                ux1[c] = f1 * f1 * (3.0 - 2.0 * f1)
+
+                let x2: f64 = x * 4.3 + 19.1
+                let i2: f64 = std.f64.floor(x2)
+                let f2: f64 = x2 - i2
+                ix2[c] = i2
+                ux2[c] = f2 * f2 * (3.0 - 2.0 * f2)
+                c += 1u64
+            }
+
+            let cur_iy0: f64 = 0.0
+            let cur_iy1: f64 = 0.0
+            let cur_iy2: f64 = 0.0
+            let has0: bool = false
+            let has1: bool = false
+            let has2: bool = false
+
+            let row: u64 = 0u64
+            while row < h {
+                let y: f64 = origin_y + row.to_f64() * step_y
+
+                // Octave 0 (weight 0.55)
+                let iy0: f64 = std.f64.floor(y)
+                let fy0: f64 = y - iy0
+                let uy0: f64 = fy0 * fy0 * (3.0 - 2.0 * fy0)
+                if !has0 || iy0 != cur_iy0 {
+                    let shift: bool = has0 && iy0 == cur_iy0 + 1.0
+                    let iy_bot: f64 = iy0 + 1.0
+                    let prev_ix: f64 = 0.0
+                    let have_prev: bool = false
+                    let ta: f64 = 0.0
+                    let tb: f64 = 0.0
+                    let ba: f64 = 0.0
+                    let bb: f64 = 0.0
+                    let k: u64 = 0u64
+                    while k < tw {
+                        let ix: f64 = ix0[k]
+                        if !have_prev || ix != prev_ix {
+                            if have_prev && ix == prev_ix + 1.0 {
+                                ta = tb
+                                ba = bb
+                            } else {
+                                if !shift {
+                                    ta = hash_seed(ix, iy0)
+                                }
+                                ba = hash_seed(ix, iy_bot)
+                            }
+                            if !shift {
+                                tb = hash_seed(ix + 1.0, iy0)
+                            }
+                            bb = hash_seed(ix + 1.0, iy_bot)
+                            prev_ix = ix
+                            have_prev = true
+                        }
+                        let ux: f64 = ux0[k]
+                        let t_val: f64 = if shift {
+                            top0[k] + diff0[k]
+                        } else {
+                            (ta + (tb - ta) * ux) * 0.55
+                        }
+                        let b_val: f64 = (ba + (bb - ba) * ux) * 0.55
+                        top0[k] = t_val
+                        diff0[k] = b_val - t_val
+                        k += 1u64
+                    }
+                    cur_iy0 = iy0
+                    has0 = true
+                }
+
+                // Octave 1 (weight 0.3)
+                let y1: f64 = y * 2.1 + 3.7
+                let iy1: f64 = std.f64.floor(y1)
+                let fy1: f64 = y1 - iy1
+                let uy1: f64 = fy1 * fy1 * (3.0 - 2.0 * fy1)
+                if !has1 || iy1 != cur_iy1 {
+                    let shift: bool = has1 && iy1 == cur_iy1 + 1.0
+                    let iy_bot: f64 = iy1 + 1.0
+                    let prev_ix: f64 = 0.0
+                    let have_prev: bool = false
+                    let ta: f64 = 0.0
+                    let tb: f64 = 0.0
+                    let ba: f64 = 0.0
+                    let bb: f64 = 0.0
+                    let k: u64 = 0u64
+                    while k < tw {
+                        let ix: f64 = ix1[k]
+                        if !have_prev || ix != prev_ix {
+                            if have_prev && ix == prev_ix + 1.0 {
+                                ta = tb
+                                ba = bb
+                            } else {
+                                if !shift {
+                                    ta = hash_seed(ix, iy1)
+                                }
+                                ba = hash_seed(ix, iy_bot)
+                            }
+                            if !shift {
+                                tb = hash_seed(ix + 1.0, iy1)
+                            }
+                            bb = hash_seed(ix + 1.0, iy_bot)
+                            prev_ix = ix
+                            have_prev = true
+                        }
+                        let ux: f64 = ux1[k]
+                        let t_val: f64 = if shift {
+                            top1[k] + diff1[k]
+                        } else {
+                            (ta + (tb - ta) * ux) * 0.3
+                        }
+                        let b_val: f64 = (ba + (bb - ba) * ux) * 0.3
+                        top1[k] = t_val
+                        diff1[k] = b_val - t_val
+                        k += 1u64
+                    }
+                    cur_iy1 = iy1
+                    has1 = true
+                }
+
+                // Octave 2 (weight 0.15)
+                let y2: f64 = y * 4.3 + 11.9
+                let iy2: f64 = std.f64.floor(y2)
+                let fy2: f64 = y2 - iy2
+                let uy2: f64 = fy2 * fy2 * (3.0 - 2.0 * fy2)
+                if !has2 || iy2 != cur_iy2 {
+                    let shift: bool = has2 && iy2 == cur_iy2 + 1.0
+                    let iy_bot: f64 = iy2 + 1.0
+                    let prev_ix: f64 = 0.0
+                    let have_prev: bool = false
+                    let ta: f64 = 0.0
+                    let tb: f64 = 0.0
+                    let ba: f64 = 0.0
+                    let bb: f64 = 0.0
+                    let k: u64 = 0u64
+                    while k < tw {
+                        let ix: f64 = ix2[k]
+                        if !have_prev || ix != prev_ix {
+                            if have_prev && ix == prev_ix + 1.0 {
+                                ta = tb
+                                ba = bb
+                            } else {
+                                if !shift {
+                                    ta = hash_seed(ix, iy2)
+                                }
+                                ba = hash_seed(ix, iy_bot)
+                            }
+                            if !shift {
+                                tb = hash_seed(ix + 1.0, iy2)
+                            }
+                            bb = hash_seed(ix + 1.0, iy_bot)
+                            prev_ix = ix
+                            have_prev = true
+                        }
+                        let ux: f64 = ux2[k]
+                        let t_val: f64 = if shift {
+                            top2[k] + diff2[k]
+                        } else {
+                            (ta + (tb - ta) * ux) * 0.15
+                        }
+                        let b_val: f64 = (ba + (bb - ba) * ux) * 0.15
+                        top2[k] = t_val
+                        diff2[k] = b_val - t_val
+                        k += 1u64
+                    }
+                    cur_iy2 = iy2
+                    has2 = true
+                }
+
+                // Hot inner pixel loop: 0 sin(), 0 floor(), 0 hash, 0 branches.
+                let row_base: u64 = row * w + col0
+                let k: u64 = 0u64
+                while k < tw {
+                    let v: f64 = (top0[k] + diff0[k] * uy0) +
+                        (top1[k] + diff1[k] * uy1) +
+                        (top2[k] + diff2[k] * uy2)
+                    std.ffi.MutPtr.write_at(op, row_base + k, v.to_f32())
+                    k += 1u64
+                }
+                row += 1u64
+            }
+
+            col0 += tw
         }
     }
     total.to_u32()
@@ -326,7 +563,10 @@ fn point_in_poly_raw(
 
 /// Rasterize an outer `[lon, lat, ...]` polygon ring (minus optional exclusion
 /// rings) directly into `out_xyz_ptr` with ZERO heap allocations and ZERO copies.
+/// Uses inline per-row scanline edge-intercept rasterization plus a reusable
+/// column `cos/sin` lookup table (up to 256 columns).
 @export("generate_poly_dots")
+@overflow(wrap)
 pub fn generate_poly_dots_export(
     poly_ptr: Option<std.ffi.Ptr<f64>>,
     poly_len: u32,
@@ -366,42 +606,182 @@ pub fn generate_poly_dots_export(
             i += 2u64
         }
 
-        let out_count: u64 = 0u64
         let deg_to_rad: f64 = std.f64.PI / 180.0
+
+        // Precompute exact longitude trig values once across all rows (same `x += step` sequence).
+        let cos_tab: [f64; 256] = [0.0; 256]
+        let sin_tab: [f64; 256] = [0.0; 256]
+        let col_count: u64 = 0u64
+        let use_trig_tab: bool = true
+        let tx: f64 = x0
+        while tx <= x1 {
+            if col_count >= 256u64 {
+                use_trig_tab = false
+                break
+            }
+            let theta: f64 = (tx + 180.0) * deg_to_rad
+            cos_tab[col_count] = -std.f64.cos(theta)
+            sin_tab[col_count] = std.f64.sin(theta)
+            col_count += 1u64
+            tx += step
+        }
+
+        let outer_xs: [f64; 64] = [0.0; 64]
+        let excl0_xs: [f64; 64] = [0.0; 64]
+
+        let out_count: u64 = 0u64
         let y: f64 = y0
         while y <= y1 {
+            // Collect and sort outer polygon X edge intercepts for this scanline.
+            let outer_n: u64 = 0u64
+            let outer_fallback: bool = false
+            let ej: u64 = p_len - 2u64
+            let ei: u64 = 0u64
+            while ei < p_len {
+                let yi: f64 = std.ffi.Ptr.read_at(pp, ei + 1u64)
+                let yj: f64 = std.ffi.Ptr.read_at(pp, ej + 1u64)
+                if (yi > y) != (yj > y) {
+                    if outer_n >= 64u64 {
+                        outer_fallback = true
+                        break
+                    }
+                    let xi: f64 = std.ffi.Ptr.read_at(pp, ei)
+                    let xj: f64 = std.ffi.Ptr.read_at(pp, ej)
+                    outer_xs[outer_n] = ((xj - xi) * (y - yi)) / (yj - yi) + xi
+                    outer_n += 1u64
+                }
+                ej = ei
+                ei += 2u64
+            }
+            if !outer_fallback {
+                if outer_n == 0u64 {
+                    y += step
+                    continue
+                }
+                let sa: u64 = 1u64
+                while sa < outer_n {
+                    let key: f64 = outer_xs[sa]
+                    let sb: u64 = sa
+                    while sb > 0u64 && outer_xs[sb - 1u64] > key {
+                        outer_xs[sb] = outer_xs[sb - 1u64]
+                        sb -= 1u64
+                    }
+                    outer_xs[sb] = key
+                    sa += 1u64
+                }
+            }
+
+            // Collect and sort single exclusion ring X intercepts once per row.
+            let excl_mode: u32 = 0u32
+            let excl0_n: u64 = 0u64
+            if ec == 1u64 {
+                match (excl_data_ptr, excl_offsets_ptr, excl_lens_ptr) {
+                    (.Some { value: edp }, .Some { value: off_p }, .Some { value: len_p }) => {
+                        let start: u64 = std.ffi.Ptr.read_at(off_p, 0u64).to_u64()
+                        let rlen: u64 = std.ffi.Ptr.read_at(len_p, 0u64).to_u64()
+                        if start <= ed_len && rlen <= ed_len - start && rlen >= 6u64 {
+                            let overflow: bool = false
+                            let xj_i: u64 = rlen - 2u64
+                            let xi_i: u64 = 0u64
+                            while xi_i < rlen {
+                                let yi: f64 = std.ffi.Ptr.read_at(edp, start + xi_i + 1u64)
+                                let yj: f64 = std.ffi.Ptr.read_at(edp, start + xj_i + 1u64)
+                                if (yi > y) != (yj > y) {
+                                    if excl0_n >= 64u64 {
+                                        overflow = true
+                                        break
+                                    }
+                                    let xi: f64 = std.ffi.Ptr.read_at(edp, start + xi_i)
+                                    let xj: f64 = std.ffi.Ptr.read_at(edp, start + xj_i)
+                                    excl0_xs[excl0_n] = ((xj - xi) * (y - yi)) / (yj - yi) + xi
+                                    excl0_n += 1u64
+                                }
+                                xj_i = xi_i
+                                xi_i += 2u64
+                            }
+                            if overflow {
+                                excl_mode = 2u32
+                            } else if excl0_n > 0u64 {
+                                let ea: u64 = 1u64
+                                while ea < excl0_n {
+                                    let key: f64 = excl0_xs[ea]
+                                    let eb: u64 = ea
+                                    while eb > 0u64 && excl0_xs[eb - 1u64] > key {
+                                        excl0_xs[eb] = excl0_xs[eb - 1u64]
+                                        eb -= 1u64
+                                    }
+                                    excl0_xs[eb] = key
+                                    ea += 1u64
+                                }
+                                excl_mode = 1u32
+                            }
+                        }
+                    }
+                    _ => (),
+                }
+            } else if ec > 1u64 {
+                excl_mode = 2u32
+            }
+
             let phi: f64 = (90.0 - y) * deg_to_rad
             let sin_phi: f64 = std.f64.sin(phi)
             let row_y: f32 = (radius * std.f64.cos(phi)).to_f32()
             let r_sin_phi: f64 = radius * sin_phi
+
             let x: f64 = x0
+            let col_idx: u64 = 0u64
+            let scan_k: u64 = 0u64
+            let excl_k: u64 = 0u64
             while x <= x1 {
                 if out_count + 3u64 > cap {
                     return out_count.to_u32()
                 }
-                if point_in_poly_raw(x, y, pp, 0u64, p_len) {
+                let inside: bool = false
+                if outer_fallback {
+                    inside = point_in_poly_raw(x, y, pp, 0u64, p_len)
+                } else {
+                    while scan_k < outer_n && x >= outer_xs[scan_k] {
+                        scan_k += 1u64
+                    }
+                    inside = ((outer_n - scan_k) & 1u64) == 1u64
+                }
+                if inside {
                     let excluded: bool = false
-                    match (excl_data_ptr, excl_offsets_ptr, excl_lens_ptr) {
-                        (.Some { value: edp }, .Some { value: off_p }, .Some { value: len_p }) => {
-                            let k: u64 = 0u64
-                            while k < ec {
-                                let start: u64 = std.ffi.Ptr.read_at(off_p, k).to_u64()
-                                let rlen: u64 = std.ffi.Ptr.read_at(len_p, k).to_u64()
-                                if start <= ed_len && rlen <= ed_len - start {
-                                    if point_in_poly_raw(x, y, edp, start, rlen) {
-                                        excluded = true
-                                        break
-                                    }
-                                }
-                                k += 1u64
-                            }
+                    if excl_mode == 1u32 {
+                        while excl_k < excl0_n && x >= excl0_xs[excl_k] {
+                            excl_k += 1u64
                         }
-                        _ => (),
+                        excluded = ((excl0_n - excl_k) & 1u64) == 1u64
+                    } else if excl_mode == 2u32 {
+                        match (excl_data_ptr, excl_offsets_ptr, excl_lens_ptr) {
+                            (.Some { value: edp }, .Some { value: off_p }, .Some { value: len_p }) => {
+                                let k: u64 = 0u64
+                                while k < ec {
+                                    let start: u64 = std.ffi.Ptr.read_at(off_p, k).to_u64()
+                                    let rlen: u64 = std.ffi.Ptr.read_at(len_p, k).to_u64()
+                                    if start <= ed_len && rlen <= ed_len - start {
+                                        if point_in_poly_raw(x, y, edp, start, rlen) {
+                                            excluded = true
+                                            break
+                                        }
+                                    }
+                                    k += 1u64
+                                }
+                            }
+                            _ => (),
+                        }
                     }
                     if !excluded {
-                        let theta: f64 = (x + 180.0) * deg_to_rad
-                        let vx: f32 = (-r_sin_phi * std.f64.cos(theta)).to_f32()
-                        let vz: f32 = (r_sin_phi * std.f64.sin(theta)).to_f32()
+                        let vx: f32 = 0.0f32
+                        let vz: f32 = 0.0f32
+                        if use_trig_tab {
+                            vx = (r_sin_phi * cos_tab[col_idx]).to_f32()
+                            vz = (r_sin_phi * sin_tab[col_idx]).to_f32()
+                        } else {
+                            let theta: f64 = (x + 180.0) * deg_to_rad
+                            vx = (-r_sin_phi * std.f64.cos(theta)).to_f32()
+                            vz = (r_sin_phi * std.f64.sin(theta)).to_f32()
+                        }
                         std.ffi.MutPtr.write_at(op, out_count, vx)
                         std.ffi.MutPtr.write_at(op, out_count + 1u64, row_y)
                         std.ffi.MutPtr.write_at(op, out_count + 2u64, vz)
@@ -409,6 +789,7 @@ pub fn generate_poly_dots_export(
                     }
                 }
                 x += step
+                col_idx += 1u64
             }
             y += step
         }
