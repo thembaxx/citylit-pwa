@@ -10,6 +10,9 @@ import type {
   WebGPUResources,
 } from './types';
 
+/** Cap on in-flight GPU timer queries; extra frames drop the oldest instead of queuing. */
+const MAX_PENDING_GPU_QUERIES = 4;
+
 class WebGLSceneRenderer implements SceneRenderer {
   readonly backend = 'webgl' as const;
   readonly raw: THREE.WebGLRenderer;
@@ -188,6 +191,10 @@ class WebGLSceneRenderer implements SceneRenderer {
   setPostFXAperture(_aperture: number) {}
   startGpuTiming() {
     if (!this.timerExt || this.activeQuery) return;
+    // Never let queries pile up: an unbounded queue keeps the driver synchronising.
+    if (this.pendingQueries.length >= MAX_PENDING_GPU_QUERIES) {
+      this.dropOldestQuery();
+    }
     const gl = this.gl2;
     const query = gl.createQuery();
     if (!query) return;
@@ -200,33 +207,42 @@ class WebGLSceneRenderer implements SceneRenderer {
     gl.endQuery(this.timerExt.TIME_ELAPSED_EXT);
     this.pendingQueries.push(this.activeQuery);
     this.activeQuery = null;
-    this.pollTimers();
+    // Poll on a timer, never inline: called from inside requestAnimationFrame
+    // the poll used to call gl.getParameter(GPU_DISJOINT_EXT) synchronously and
+    // stall the pipeline for every frame (measured: 19 fps vs 60 fps).
+    this.schedulePoll();
   }
   takeGpuMs() {
     const value = this.lastGpuMs;
     this.lastGpuMs = null;
     return value;
   }
+  private dropOldestQuery(): void {
+    const stale = this.pendingQueries.shift();
+    if (stale) this.gl2.deleteQuery(stale);
+  }
+  private schedulePoll(): void {
+    if (this.pollTimerId !== null || this.pendingQueries.length === 0) return;
+    this.pollTimerId = window.setTimeout(() => {
+      this.pollTimerId = null;
+      this.pollTimers();
+    }, 8);
+  }
   private pollTimers() {
     if (this.pendingQueries.length === 0) return;
     const gl = this.gl2;
     const ext = this.timerExt!;
     const query = this.pendingQueries[0];
-    if (gl.getParameter(ext.GPU_DISJOINT_EXT)) {
-      gl.deleteQuery(query);
-      this.pendingQueries.shift();
-    } else if (gl.getQueryParameter(query, gl.QUERY_RESULT_AVAILABLE)) {
-      const ns = gl.getQueryParameter(query, gl.QUERY_RESULT) as number;
-      this.lastGpuMs = ns / 1e6;
+    if (gl.getQueryParameter(query, gl.QUERY_RESULT_AVAILABLE)) {
+      // Read the disjoint flag once per finished query, outside the frame.
+      if (!gl.getParameter(ext.GPU_DISJOINT_EXT)) {
+        const ns = gl.getQueryParameter(query, gl.QUERY_RESULT) as number;
+        this.lastGpuMs = ns / 1e6;
+      }
       gl.deleteQuery(query);
       this.pendingQueries.shift();
     }
-    if (this.pendingQueries.length > 0 && this.pollTimerId === null) {
-      this.pollTimerId = window.setTimeout(() => {
-        this.pollTimerId = null;
-        this.pollTimers();
-      }, 8);
-    }
+    this.schedulePoll();
   }
 }
 

@@ -206,7 +206,14 @@ import { detectSoftwareGl as detectSoftwareGlBackend } from './renderer/detectSo
 import { createWebGLRendererSelection, selectRenderer } from './renderer/createRenderer';
 import { createSceneRenderer } from './renderer/SceneRenderer';
 import { setMicroDetailEnabled, setMicroDetailQuality } from './detailPass';
-import { applyOccludedMaterial, bakeGroupSurfaces } from './surfaceBakePass';
+import {
+  applyOccludedMaterial,
+  bakeGroupSurfaces,
+  BUILD_BAKE_SLICE_MS,
+  createSurfaceBakeJob,
+  setSurfaceBakeQuality,
+  type SurfaceBakeJob,
+} from './surfaceBakePass';
 import { auditOpenShells } from '../lib/openShellAudit';
 import {
   applyPropScaleFactors,
@@ -434,6 +441,8 @@ export class CitylitEngine {
   private disposed = false;
   private paused = false;
   private warmupDone = false;
+  /** Pending timer for the sliced shader warmup (see prewarmShaders). */
+  private warmupSliceId: number | null = null;
   private afterDrawTimer = 0;
 
   private qualitySetting: QualitySetting = 'auto';
@@ -499,7 +508,22 @@ export class CitylitEngine {
     }
   >();
   private readonly prewarmInFlight = new Set<number>();
-  private lastSwitchAt = -10;
+  /**
+   * Surface bakes that the idle prewarm deferred instead of blocking the build.
+   * The group still renders (un-baked) while the job drains in idle slices; see
+   * `scheduleBakeSlice`. Any landmark shown before it finishes has the job
+   * drained synchronously at that moment, so its colours are always correct.
+   */
+  private readonly deferredBakeJobs = new Map<THREE.Group, SurfaceBakeJob>();
+  private bakeSliceIdleId: number | null = null;
+  /**
+   * Wall-clock stamp of the last landmark switch. The idle prewarm gate below
+   * must not use `elapsed`: that clock advances by a capped 0.05s per frame, so
+   * on a slow frame loop it takes ~50 frames to pass the 2.5s threshold and the
+   * prewarm never runs — leaving the next switch to pay ~19 synchronous shader
+   * links (measured as multi-second stalls).
+   */
+  private lastSwitchWallAt = -1e9;
   private isUserOrbiting = false;
   private timeLapsePlaying = false;
   private baseAperture = 0.78;
@@ -2459,7 +2483,7 @@ export class CitylitEngine {
     if (pending.length) group.updateMatrixWorld(true);
     return pending.length;
   }
-  private buildLandmarkGroup(index: number): THREE.Group {
+  private buildLandmarkGroup(index: number, deferBake = false): THREE.Group {
     const meta = LANDMARKS[index];
     const builder = getLoadedLandmarkBuilder(meta.k);
     const group = builder ? builder() : new THREE.Group();
@@ -2479,7 +2503,15 @@ export class CitylitEngine {
       }
     }
     // Depth cue: bake pocket occlusion + sky exposure into the vertex colours.
-    group.userData.surfaceBake = bakeGroupSurfaces(group);
+    // The idle prewarm defers this: the bake is the single most expensive part
+    // of a build, and a deferred group renders un-baked for a moment while the
+    // job drains in idle slices (drained early if the landmark is shown first).
+    if (deferBake) {
+      this.deferredBakeJobs.set(group, createSurfaceBakeJob(group));
+      this.scheduleBakeSlice();
+    } else {
+      group.userData.surfaceBake = bakeGroupSurfaces(group);
+    }
     // Contact pooling: every prop that has just been placed drops a soft dark
     // patch at its footprint. At diorama scale this is the cheap trick that
     // glues a hundred small things to the ground; without it every figure
@@ -2643,7 +2675,7 @@ export class CitylitEngine {
       hoverSphere: THREE.Sphere;
     };
     try {
-      group = this.buildLandmarkGroup(targetIndex);
+      group = this.buildLandmarkGroup(targetIndex, true);
       const hoverData = this.collectHoverTargetData(group);
       entry = {
         group,
@@ -2676,26 +2708,24 @@ export class CitylitEngine {
 
     if (!this.bootPrewarmDone) {
       this.bootPrewarmDone = true;
-      try {
-        this.renderer.compile(group, this.camera, this.scene);
-        if (this.rendererBackend === 'webgl') {
-          const rt = new THREE.WebGLRenderTarget(1, 1);
-          const prevTarget = this.renderer.getRenderTarget();
-          const prevHero = this.heroRoot.visible;
-          this.heroRoot.visible = false;
-          this.scene.add(group);
-          try {
-            this.renderer.setRenderTarget(rt);
-            this.renderer.render(this.scene, this.camera);
-          } finally {
-            this.renderer.setRenderTarget(prevTarget);
-            this.scene.remove(group);
-            this.heroRoot.visible = prevHero;
-            rt.dispose();
-          }
+      // compileAsync only helps on drivers whose COMPLETION_STATUS_KHR query is
+      // non-blocking. On ANGLE/D3D11 the poll itself blocks until the driver
+      // finishes linking, so this is still a one-time main-thread cost; it is not
+      // made worse by a warm-up render, which measured another ~10 s.
+      if (typeof this.renderer.compileAsync === 'function') {
+        this.prewarmInFlight.add(targetIndex);
+        void this.renderer
+          .compileAsync(group, this.camera, this.scene)
+          .catch(() => {})
+          .finally(() => {
+            this.prewarmInFlight.delete(targetIndex);
+          });
+      } else {
+        try {
+          this.renderer.compile(group, this.camera, this.scene);
+        } catch {
+          // Fall back to first-use compilation if the driver rejects the warm-up.
         }
-      } catch {
-        // Fall back to first-use compilation if the driver rejects the warm-up.
       }
       return;
     }
@@ -2733,6 +2763,7 @@ export class CitylitEngine {
       const evicted = this.landmarkCache.get(oldestKey);
       this.landmarkCache.delete(oldestKey);
       if (evicted) {
+        this.deferredBakeJobs.delete(evicted.group);
         this.disposeTransientResources(evicted.group);
         evictedAny = true;
       }
@@ -2740,6 +2771,30 @@ export class CitylitEngine {
     if (evictedAny) {
       this.renderer.releaseRenderLists?.();
     }
+  }
+
+  /**
+   * Drive deferred prewarm bakes in small slices. Each slice drains one job for a
+   * few milliseconds of wall time then yields to the event loop, so the bake
+   * never becomes a long task. Timer-scheduled (not requestIdleCallback): idle
+   * callbacks starve while the render loop keeps the thread busy, which stalled
+   * the job to a few dozen milliseconds of progress per 25 s.
+   */
+  private scheduleBakeSlice(): void {
+    if (this.bakeSliceIdleId !== null || this.disposed || this.deferredBakeJobs.size === 0) {
+      return;
+    }
+    this.bakeSliceIdleId = window.setTimeout(() => {
+      this.bakeSliceIdleId = null;
+      if (this.disposed) return;
+      const [group, job] = this.deferredBakeJobs.entries().next().value ?? [];
+      if (!group || !job) return;
+      if (job.step(BUILD_BAKE_SLICE_MS)) {
+        this.deferredBakeJobs.delete(group);
+        group.userData.surfaceBake = job.finish();
+      }
+      this.scheduleBakeSlice();
+    }, 1);
   }
 
   private disposeBeaconMesh(): void {
@@ -2828,6 +2883,7 @@ export class CitylitEngine {
   }
 
   private disposeTransientResources(root: THREE.Object3D): void {
+    this.deferredBakeJobs.delete(root as THREE.Group);
     const trimGeo = root.userData.plinthTrimGeo as THREE.BufferGeometry | undefined;
     if (trimGeo && this.plinthRing.geometry === trimGeo) {
       this.plinthRing.geometry = this.defaultPlinthRingGeo;
@@ -3079,7 +3135,7 @@ export class CitylitEngine {
     const wasEmpty = !prevGroup;
     this.activeIndex = index;
     this.currentGroupIndex = index;
-    this.lastSwitchAt = this.elapsed;
+    this.lastSwitchWallAt = performance.now();
     this.resetCutawayOffsets();
     ambientAudio.setSpatialFocusBoost(0);
     if (prevGroup) {
@@ -3098,6 +3154,13 @@ export class CitylitEngine {
     if (cached) {
       this.landmarkCache.delete(index);
       this.currentGroup = cached.group;
+      // A landmark swapped in before its deferred bake finished pays it now, so
+      // the shown colours are never the un-baked ones.
+      const pendingBake = this.deferredBakeJobs.get(cached.group);
+      if (pendingBake) {
+        this.deferredBakeJobs.delete(cached.group);
+        cached.group.userData.surfaceBake = pendingBake.finish();
+      }
       for (const m of cached.glow) glowMaterials.push(m);
       for (const s of cached.sway) swayItems.push(s);
       for (const w of cached.wet) wetMaterials.push(w);
@@ -3363,7 +3426,7 @@ export class CitylitEngine {
     this.dissolvePhase = 1;
     this.dissolveT = 0;
     WU.dissolveColor.value.copy(this.dissolveOutColor);
-    this.lastSwitchAt = this.elapsed;
+    this.lastSwitchWallAt = performance.now();
     const lm = LANDMARKS[index];
     prefetchLandmarkBuilder(lm.k);
     // Warm & compileAsync the incoming landmark while the outgoing sweep runs.
@@ -3810,6 +3873,7 @@ export class CitylitEngine {
     this.renderer.setPostFXQuality(idx);
     this.globe.setQuality(idx);
     setMicroDetailQuality(idx);
+    setSurfaceBakeQuality(idx);
     this.appliedRenderScale = -1;
     this.applyRenderScale();
     const policy = this.currentQualityPolicy(idx);
@@ -5219,6 +5283,17 @@ export class CitylitEngine {
         this.atmosphere.setHidden(flags.atmosphere);
       },
       buildLandmarkGroup: (idx) => this.buildLandmarkGroup(idx),
+      buildLandmarkGroupDeferred: (idx) => this.buildLandmarkGroup(idx, true),
+      stepDeferredBake: (group, budgetMs) => {
+        const job = this.deferredBakeJobs.get(group);
+        if (!job) return true;
+        if (job.step(budgetMs)) {
+          this.deferredBakeJobs.delete(group);
+          group.userData.surfaceBake = job.finish();
+          return true;
+        }
+        return false;
+      },
       isLandmarkBuilderReady: (idx) => isLandmarkBuilderLoaded(LANDMARKS[idx].k),
       ensureLandmarkBuilder: async (idx) => {
         await loadLandmarkBuilder(LANDMARKS[idx].k);
@@ -5797,10 +5872,6 @@ export class CitylitEngine {
       treeWarmMat,
       grassWarmMat,
     ];
-    for (let i = 0; i < mats.length; i++) {
-      warmupGroup.add(new THREE.Mesh(geo, mats[i]));
-    }
-    this.scene.add(warmupGroup);
 
     const scheduleStagePrewarm = () => {
       if (this.secondaryStagesPrewarmed || this.disposed || this.isSoftwareGl) return;
@@ -5824,28 +5895,56 @@ export class CitylitEngine {
       grassWarmMat.dispose();
       scheduleStagePrewarm();
     };
-    // The materials from builders/primitives are cached and shared, so they are
-    // deliberately not disposed here. compileAsync uses
-    // KHR_parallel_shader_compile where available, keeping shader compilation
-    // off the boot's critical path; fall back to the synchronous path on
-    // drivers that don't expose it.
-    if (typeof this.renderer.compileAsync === 'function') {
-      void this.renderer.compileAsync(warmupGroup, this.camera, this.scene).then(finish, () => {
+    // Compile one warmup material per idle slice. On ANGLE/D3D11 the
+    // COMPLETION_STATUS_KHR poll blocks the main thread until a program links,
+    // so compiling all six variants in one call was measured as ~2.3 s + 4.4 s
+    // long tasks at boot. One material per slice keeps each task short.
+    let index = 0;
+    const compileNext = () => {
+      if (this.disposed) return;
+      if (index >= mats.length) {
+        finish();
+        return;
+      }
+      const mat = mats[index++];
+      const one = new THREE.Mesh(geo, mat);
+      warmupGroup.add(one);
+      const done = () => {
+        warmupGroup.remove(one);
+        this.scheduleWarmupSlice(compileNext);
+      };
+      if (typeof this.renderer.compileAsync === 'function') {
+        void this.renderer.compileAsync(one, this.camera, this.scene).then(done, () => {
+          try {
+            this.renderer.compile(one, this.camera, this.scene);
+          } catch {
+            // Ignore warmup failures on constrained drivers
+          }
+          done();
+        });
+      } else {
         try {
-          this.renderer.compile(warmupGroup, this.camera, this.scene);
+          this.renderer.compile(one, this.camera, this.scene);
         } catch {
           // Ignore warmup failures on constrained drivers
         }
-        finish();
-      });
-    } else {
-      try {
-        this.renderer.compile(warmupGroup, this.camera, this.scene);
-      } catch {
-        // Ignore warmup failures on constrained drivers
+        done();
       }
-      finish();
-    }
+    };
+    this.scene.add(warmupGroup);
+    this.scheduleWarmupSlice(compileNext);
+  }
+
+  /**
+   * Drive the shader warmup (and any other prewarm compile) from idle/timer
+   * slices so boot never blocks the frame loop for seconds at a time.
+   */
+  private scheduleWarmupSlice(run: () => void): void {
+    if (this.disposed) return;
+    this.warmupSliceId = window.setTimeout(() => {
+      this.warmupSliceId = null;
+      run();
+    }, 1);
   }
 
   private scheduleNextFrame(): void {
@@ -6248,11 +6347,12 @@ export class CitylitEngine {
           this.heroRoot.scale.setScalar(1 - 0.025 * settleEase);
         }
 
-        // Warm upcoming & previous landmarks in the LRU pool between transitions
+        // Warm upcoming & previous landmarks in the LRU pool between transitions.
+        // Gated on wall time, not `elapsed`: see lastSwitchWallAt.
         if (
           !this.isSoftwareGl &&
           this.dissolvePhase === 0 &&
-          this.elapsed - this.lastSwitchAt > 2.5
+          performance.now() - this.lastSwitchWallAt > 2500
         ) {
           this.prewarmNextLandmark();
         }
@@ -6862,6 +6962,15 @@ export class CitylitEngine {
       }
       this.prewarmIdleId = null;
     }
+    if (this.bakeSliceIdleId !== null) {
+      window.clearTimeout(this.bakeSliceIdleId);
+      this.bakeSliceIdleId = null;
+    }
+    if (this.warmupSliceId !== null) {
+      window.clearTimeout(this.warmupSliceId);
+      this.warmupSliceId = null;
+    }
+    this.deferredBakeJobs.clear();
     this.unbindListeners();
     this.cutaway.dispose();
     if (this.currentGroup) this.disposeTransientResources(this.currentGroup);

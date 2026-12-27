@@ -95,7 +95,14 @@ export function patchPlacesVolumetricFog<T extends THREE.Material>(
     matWithFog.fog = false;
   }
   const prevCompile = Object.hasOwn(mat, 'onBeforeCompile') ? mat.onBeforeCompile : undefined;
-  const prevKey = mat.customProgramCacheKey?.() ?? 'std';
+  // Only chain an explicit key: calling the default three key here would call
+  // `onBeforeCompile.toString()` and bake a function's source into the program
+  // cache key, splitting programs per material.
+  const prevKey =
+    mat.customProgramCacheKey &&
+    mat.customProgramCacheKey !== THREE.Material.prototype.customProgramCacheKey
+      ? mat.customProgramCacheKey()
+      : 'std';
   mat.customProgramCacheKey = () => `${prevKey}_places_vfog_v3_chain`;
   mat.onBeforeCompile = function (shader, renderer) {
     if (prevCompile) {

@@ -646,9 +646,7 @@ export function waterize(
   const flowX = flowLen > 1e-5 ? rawX / flowLen : 0;
   const flowZ = flowLen > 1e-5 ? rawZ / flowLen : 1;
   const flowSpeed = Math.max(0, flow?.speed ?? 1);
-  const flowXG = flowX.toFixed(3);
-  const flowZG = flowZ.toFixed(3);
-  const flowSpeedG = flowSpeed.toFixed(3);
+  const riverActive = flowLen > 1e-5 ? 1 : 0;
 
   mat.onBeforeCompile = (shader) => {
     shader.uniforms.uWT = WU.t;
@@ -660,6 +658,9 @@ export function waterize(
     shader.uniforms.uWdDir = WU.windDir;
     shader.uniforms.uMoonRad = WU.moonRadiance;
     shader.uniforms.uTideNorm = WU.coastalTideNorm;
+    shader.uniforms.uRiverDir = { value: new THREE.Vector2(flowX, flowZ) };
+    shader.uniforms.uRiverSpeed = { value: flowSpeed };
+    shader.uniforms.uRiverActive = { value: riverActive };
     shader.vertexShader = shader.vertexShader
       .replace('#include <common>', '#include <common>\nvarying vec3 vW;')
       .replace(
@@ -695,9 +696,9 @@ float wRainRing(vec2 q,float t){
   float ring2=smoothstep(0.035,0.0,abs(d-phase*0.14))*(1.0-phase)*0.55;
   return (ring+ring2)*step(0.28,h);
 }
-const vec2 RIVER_DIR=vec2(${flowXG},${flowZG});
-const float RIVER_SPEED=${flowSpeedG};
-const float RIVER_ACTIVE=${flowLen > 1e-5 ? '1.0' : '0.0'};
+const vec2 RIVER_DIR=uRiverDir;
+const float RIVER_SPEED=uRiverSpeed;
+const float RIVER_ACTIVE=uRiverActive;
 float wHeight(vec2 p,float t){
 float windN=min(2.5,max(0.0,uWdW));
 float chop=1.0+windN*0.28;
@@ -791,7 +792,7 @@ if(moonVis>0.01){
       );
     applyDissolveToShader(shader);
   };
-  mat.customProgramCacheKey = () => `water_v13_${flowXG}_${flowZG}_${flowSpeedG}`;
+  mat.customProgramCacheKey = () => 'water_v14';
   return mat;
 }
 
@@ -898,14 +899,20 @@ export function windy(
   opts: WindyShaderOptions = {}
 ): THREE.MeshStandardMaterial {
   mat.userData.windy = true;
-  const heightScale = (opts.heightScale ?? 1.5).toFixed(3);
-  const swayScale = (opts.swayScale ?? 1.0).toFixed(3);
-  const flutterScale = (opts.flutterScale ?? 1.0).toFixed(3);
-  const rainDroop = (opts.rainDroop ?? 1.0).toFixed(3);
-  const trunkBase = (opts.trunkBase ?? 0.14).toFixed(3);
-  const wakeScale = (opts.wakeScale ?? 0.16).toFixed(3);
+  // The six flex parameters used to be baked into the GLSL source, so every
+  // distinct parameter set compiled its own shader program (a second landmark
+  // added ~41 new programs, each a synchronous driver link). They are uniforms
+  // now: one shared program, per-material values.
+  const heightScale = opts.heightScale ?? 1.5;
+  const swayScale = opts.swayScale ?? 1.0;
+  const flutterScale = opts.flutterScale ?? 1.0;
+  const rainDroop = opts.rainDroop ?? 1.0;
+  const trunkBase = opts.trunkBase ?? 0.14;
+  const wakeScale = opts.wakeScale ?? 0.16;
   const foliageSss = opts.foliageSss ? 1 : 0;
-  const fullKey = `${cacheKey}_v6_${heightScale}_${swayScale}_${flutterScale}_${rainDroop}_${trunkBase}_${wakeScale}_${foliageSss}`;
+  // Only the feature-defining flags key the program; the numeric flex params
+  // are uniforms, so materials that differ only in those share one program.
+  const fullKey = `${cacheKey}_v7_sss${foliageSss}`;
 
   mat.onBeforeCompile = (shader) => {
     shader.uniforms.uWT = WU.t;
@@ -918,6 +925,10 @@ export function windy(
     shader.uniforms.uSeasonF = WU.season;
     shader.uniforms.uSeasonAutumn = WU.seasonAutumn;
     shader.uniforms.uSeasonSpring = WU.seasonSpring;
+    shader.uniforms.uWindFlex = { value: new THREE.Vector2(heightScale, trunkBase) };
+    shader.uniforms.uWindParams = {
+      value: new THREE.Vector4(swayScale, flutterScale, wakeScale, rainDroop),
+    };
     if (foliageSss) {
       shader.uniforms.uSunF = WU.sun;
       shader.uniforms.uHorF = WU.sunHor;
@@ -925,7 +936,7 @@ export function windy(
     shader.vertexShader = shader.vertexShader
       .replace(
         '#include <common>',
-        '#include <common>\nuniform float uWT,uWd,uRain,uCursorStr;uniform vec2 uWindDir;uniform vec3 uCursor;\nvarying vec3 vFolPos;'
+        '#include <common>\nuniform float uWT,uWd,uRain,uCursorStr;uniform vec2 uWindDir,uWindFlex;uniform vec4 uWindParams;uniform vec3 uCursor;\nvarying vec3 vFolPos;'
       )
       .replace(
         '#include <begin_vertex>',
@@ -939,8 +950,8 @@ vec3 wp=(modelMatrix*vec4(transformed,1.)).xyz;
 float seed=wp.x*.73+wp.z*1.17;
 #endif
 // Hierarchical root-anchored flex curve: solid root flare below trunkBase, fluid sway above.
-float h=clamp(position.y/${heightScale},0.,1.);
-float hb=smoothstep(${trunkBase},1.,h);
+float h=clamp(position.y/uWindFlex.x,0.,1.);
+float hb=smoothstep(uWindFlex.y,1.,h);
 float k=hb*hb*(2.2-1.2*hb);
 float radial=clamp(length(position.xz)*1.45,0.,1.);
 float t=uWT;
@@ -953,24 +964,24 @@ float leafRipple=sin(t*4.1+wp.x*4.9+wp.z*5.4+wp.y*3.1);
 // Secondary jitter at a different frequency and spatial phase breaks the
 // uniform pulsing so trees in a grove sway independently rather than in unison.
 float leafRipple2=sin(t*2.73+wp.x*7.1-wp.z*3.8+seed*1.4)*0.42;
-float amp=.094*windStrength*k*gustWave*${swayScale};
+float amp=.094*windStrength*k*gustWave*uWindParams.x;
 float sway=(slow*.62+mid*.28)*amp;
-float leewardLean=.042*windStrength*k*(.62+.38*gustWave)*${swayScale};
-float flutter=(leafRipple+leafRipple2)*.026*windStrength*k*(.35+.65*radial)*mix(1.,.65,rainFac)*${flutterScale};
+float leewardLean=.042*windStrength*k*(.62+.38*gustWave)*uWindParams.x;
+float flutter=(leafRipple+leafRipple2)*.026*windStrength*k*(.35+.65*radial)*mix(1.,.65,rainFac)*uWindParams.y;
 // Subtle rotational crown twist weighted by radial branch distance.
-float twist=sin(t*1.25+seed*2.1)*.032*windStrength*radial*hb*${swayScale};
+float twist=sin(t*1.25+seed*2.1)*.032*windStrength*radial*hb*uWindParams.x;
 vec2 dir=uWindDir;
 transformed.x+=dir.x*(sway+leewardLean+flutter)-dir.y*flutter*.65-position.z*twist;
 transformed.z+=dir.y*(sway+leewardLean+flutter)+dir.x*flutter*.65+position.x*twist;
 // Interactive pointer breeze wake parts nearby grass & canopies smoothly.
 vec2 dCur=wp.xz-uCursor.xz;
 float cDistSq=dot(dCur,dCur);
-float cWake=exp(-cDistSq*1.35)*uCursorStr*${wakeScale}*h;
+float cWake=exp(-cDistSq*1.35)*uCursorStr*uWindParams.z*h;
 vec2 wakeDir=cDistSq>0.0001?normalize(dCur):dir;
 transformed.x+=wakeDir.x*cWake;
 transformed.z+=wakeDir.y*cWake;
 // Canopy & grass blade droop under rain weight.
-transformed.y-=rainFac*.042*k*${rainDroop};
+transformed.y-=rainFac*.042*k*uWindParams.w;
 vFolPos=wp;
 }`
       );
@@ -1300,6 +1311,9 @@ uniform vec3 uWinSky;`
     }
     applyDissolveToShader(shader, mat);
   };
-  mat.customProgramCacheKey = () => `win_parallax_v2_${cVal}x${rVal}`;
+  // The grid size is the uWinGrid uniform, not shader source, so every window
+  // material shares one program (the per-grid key forced a new link for each
+  // distinct cols x rows).
+  mat.customProgramCacheKey = () => 'win_parallax_v3';
   return mat;
 }

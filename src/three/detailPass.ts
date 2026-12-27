@@ -260,7 +260,14 @@ export function applyMicroDetail(
       .replace('#include <normal_fragment_maps>', FRAGMENT_BODY);
   };
   standard.customProgramCacheKey = function () {
-    const base = prevCacheKey ? prevCacheKey.call(this) : '';
+    // Chain only an explicit key: the default three key is
+    // `onBeforeCompile.toString()`, which would put this patched (and minified)
+    // function source into the program key, so every material that shares this
+    // patch would still compile its own program. Fall back to a stable literal.
+    const base =
+      prevCacheKey && prevCacheKey !== THREE.Material.prototype.customProgramCacheKey
+        ? prevCacheKey.call(this)
+        : '';
     return base ? `${base}|microDetailTex` : 'microDetailTex';
   };
   standard.needsUpdate = true;

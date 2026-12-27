@@ -3,6 +3,12 @@ import * as THREE from 'three';
 import { bakeSurface, type SurfaceBakeOptions } from '../lib/surfaceBake.ts';
 import { applyMicroDetail } from './detailPass.ts';
 
+/**
+ * Wall-clock budget for one idle bake slice driven by the engine prewarm. Kept
+ * well under a frame so a sliced bake never shows up as a long task.
+ */
+export const BUILD_BAKE_SLICE_MS = 4;
+
 /** Debug switch: `?bake=0` keeps the un-baked materials for A/B screenshots. */
 function readFlag(name: string): boolean {
   try {
@@ -115,23 +121,56 @@ function canBakeInstanced(mesh: THREE.InstancedMesh): boolean {
 
 /* Cosine-weighted hemisphere directions packed into flat Float32Arrays for inner loops. */
 const RAY_COUNT = 10;
-const HEMI_X = new Float32Array(RAY_COUNT);
-const HEMI_Y = new Float32Array(RAY_COUNT);
-const HEMI_Z = new Float32Array(RAY_COUNT);
 const TRIG_LUT_SIZE = 256;
 const TRIG_LUT_MASK = TRIG_LUT_SIZE - 1;
 const COS_LUT = new Float32Array(TRIG_LUT_SIZE);
 const SIN_LUT = new Float32Array(TRIG_LUT_SIZE);
-(() => {
+
+/**
+ * Hemisphere direction tables per ray count. The proximity bake is the single
+ * most expensive part of a landmark build (258k vertices x rays on the High
+ * tier), so lower tiers sample fewer directions instead of paying full cost on
+ * phones and integrated GPUs. Fewer rays = slightly softer occlusion, same look.
+ */
+const HEMI_TABLES = new Map<number, { x: Float32Array; y: Float32Array; z: Float32Array }>();
+
+function hemiTable(count: number): { x: Float32Array; y: Float32Array; z: Float32Array } {
+  const cached = HEMI_TABLES.get(count);
+  if (cached) return cached;
+  const x = new Float32Array(count);
+  const y = new Float32Array(count);
+  const zArr = new Float32Array(count);
   const golden = Math.PI * (3 - Math.sqrt(5));
-  for (let i = 0; i < RAY_COUNT; i++) {
-    const z = (i + 0.5) / RAY_COUNT;
+  for (let i = 0; i < count; i++) {
+    const z = (i + 0.5) / count;
     const radius = Math.sqrt(1 - z * z);
     const angle = golden * i;
-    HEMI_X[i] = Math.cos(angle) * radius;
-    HEMI_Y[i] = Math.sin(angle) * radius;
-    HEMI_Z[i] = z;
+    x[i] = Math.cos(angle) * radius;
+    y[i] = Math.sin(angle) * radius;
+    zArr[i] = z;
   }
+  const table = { x, y, z: zArr };
+  HEMI_TABLES.set(count, table);
+  return table;
+}
+
+/** Ray count per quality tier: High 10, Balanced 8, Low 6. */
+const RAY_COUNT_BY_TIER: readonly number[] = [RAY_COUNT, 8, 6];
+let bakeRayCount = RAY_COUNT;
+
+/** Set the proximity-occlusion ray budget for the active quality tier. */
+export function setSurfaceBakeQuality(qualityIndex: number): void {
+  const next = RAY_COUNT_BY_TIER[Math.max(0, Math.min(2, qualityIndex | 0))] ?? RAY_COUNT;
+  if (next !== bakeRayCount) bakeRayCount = next;
+}
+
+/** Current ray count (test seam). */
+export function surfaceBakeRayCount(): number {
+  return bakeRayCount;
+}
+
+(() => {
+  hemiTable(RAY_COUNT);
   const twoPi = Math.PI * 2;
   for (let i = 0; i < TRIG_LUT_SIZE; i++) {
     const angle = (i / TRIG_LUT_SIZE) * twoPi;
@@ -223,29 +262,37 @@ function rasterize(meshes: THREE.Mesh[]): OcclusionGrid | null {
       m12 = e[12],
       m13 = e[13],
       m14 = e[14];
+    // Direct typed-array reads per triangle instead of BufferAttribute accessors.
+    const posArr = position.array as Float32Array;
+    const indexArr = positionIndex ? (positionIndex.array as ArrayLike<number>) : null;
+    const fastPos = !(position as { isInterleavedBufferAttribute?: boolean })
+      .isInterleavedBufferAttribute;
 
     for (let t = 0; t + 2 < count; t += 3) {
-      const ia = positionIndex ? positionIndex.getX(t) : t;
-      const ib = positionIndex ? positionIndex.getX(t + 1) : t + 1;
-      const ic = positionIndex ? positionIndex.getX(t + 2) : t + 2;
+      const ia = indexArr ? indexArr[t] : t;
+      const ib = indexArr ? indexArr[t + 1] : t + 1;
+      const ic = indexArr ? indexArr[t + 2] : t + 2;
 
-      const axl = position.getX(ia),
-        ayl = position.getY(ia),
-        azl = position.getZ(ia);
+      const a3 = ia * 3;
+      const axl = fastPos ? posArr[a3] : position.getX(ia);
+      const ayl = fastPos ? posArr[a3 + 1] : position.getY(ia);
+      const azl = fastPos ? posArr[a3 + 2] : position.getZ(ia);
       const ax = m0 * axl + m4 * ayl + m8 * azl + m12;
       const ay = m1 * axl + m5 * ayl + m9 * azl + m13;
       const az = m2 * axl + m6 * ayl + m10 * azl + m14;
 
-      const bxl = position.getX(ib),
-        byl = position.getY(ib),
-        bzl = position.getZ(ib);
+      const b3 = ib * 3;
+      const bxl = fastPos ? posArr[b3] : position.getX(ib);
+      const byl = fastPos ? posArr[b3 + 1] : position.getY(ib);
+      const bzl = fastPos ? posArr[b3 + 2] : position.getZ(ib);
       const bx = m0 * bxl + m4 * byl + m8 * bzl + m12;
       const by = m1 * bxl + m5 * byl + m9 * bzl + m13;
       const bz = m2 * bxl + m6 * byl + m10 * bzl + m14;
 
-      const cxl = position.getX(ic),
-        cyl = position.getY(ic),
-        czl = position.getZ(ic);
+      const c3 = ic * 3;
+      const cxl = fastPos ? posArr[c3] : position.getX(ic);
+      const cyl = fastPos ? posArr[c3 + 1] : position.getY(ic);
+      const czl = fastPos ? posArr[c3 + 2] : position.getZ(ic);
       const cx = m0 * cxl + m4 * cyl + m8 * czl + m12;
       const cy = m1 * cxl + m5 * cyl + m9 * czl + m13;
       const cz = m2 * cxl + m6 * cyl + m10 * czl + m14;
@@ -323,7 +370,7 @@ function occlusionAtScalar(
     uy = 0;
     uz = -nx;
   }
-  const uLen = Math.hypot(ux, uy, uz) || 1;
+  const uLen = Math.sqrt(ux * ux + uy * uy + uz * uz) || 1;
   ux /= uLen;
   uy /= uLen;
   uz /= uLen;
@@ -331,7 +378,7 @@ function occlusionAtScalar(
   let wx = ny * uz - nz * uy;
   let wy = nz * ux - nx * uz;
   let wz = nx * uy - ny * ux;
-  const wLen = Math.hypot(wx, wy, wz) || 1;
+  const wLen = Math.sqrt(wx * wx + wy * wy + wz * wz) || 1;
   wx /= wLen;
   wy /= wLen;
   wz /= wLen;
@@ -339,14 +386,26 @@ function occlusionAtScalar(
   const step = cell * 0.62;
   const tStart = cell * 1.6;
   let blocked = 0;
+  const rays = bakeRayCount;
+  const hemi = hemiTable(rays);
 
-  for (let r = 0; r < RAY_COUNT; r++) {
-    const rx = HEMI_X[r];
-    const ry = HEMI_Y[r];
-    const rz = HEMI_Z[r];
+  // Cell-space march: convert the origin once and advance by a per-ray deltas
+  // instead of re-deriving (p + d*t - min) * invCell for every step. The inner
+  // loop runs ~30M times per landmark, so the saved multiplies and the
+  // hypot->sqrt swap are the bulk of the bake win.
+  const stepX = step * invCell;
+  const originX = (px - minX) * invCell + 0.5;
+  const originY = (py - minY) * invCell + 0.5;
+  const originZ = (pz - minZ) * invCell + 0.5;
+  const startT = tStart * invCell;
+  const seedBase = Math.imul(seed, 2654435761);
+
+  for (let r = 0; r < rays; r++) {
+    const rx = hemi.x[r];
+    const ry = hemi.y[r];
+    const rz = hemi.z[r];
     const lutIdx =
-      ((hash01Int(Math.imul(seed, 2654435761) + Math.imul(r, 2246822519)) * TRIG_LUT_SIZE) | 0) &
-      TRIG_LUT_MASK;
+      ((hash01Int(seedBase + Math.imul(r, 2246822519)) * TRIG_LUT_SIZE) | 0) & TRIG_LUT_MASK;
     const cs = COS_LUT[lutIdx];
     const sn = SIN_LUT[lutIdx];
     const a = rx * cs - ry * sn;
@@ -354,15 +413,21 @@ function occlusionAtScalar(
     let dx = ux * a + wx * b + nx * rz;
     let dy = uy * a + wy * b + ny * rz;
     let dz = uz * a + wz * b + nz * rz;
-    const dLen = Math.hypot(dx, dy, dz) || 1;
+    const dLen = Math.sqrt(dx * dx + dy * dy + dz * dz) || 1;
     dx /= dLen;
     dy /= dLen;
     dz /= dLen;
 
-    for (let t = tStart; t <= reach; t += step) {
-      const fx = (px + dx * t - minX) * invCell + 0.5;
-      const fy = (py + dy * t - minY) * invCell + 0.5;
-      const fz = (pz + dz * t - minZ) * invCell + 0.5;
+    // Cell-space start and stride for this ray. World t is tracked alongside so the
+    // contact weight keeps its original world-unit expression.
+    let fx = originX + dx * startT;
+    let fy = originY + dy * startT;
+    let fz = originZ + dz * startT;
+    const mx = dx * stepX;
+    const my = dy * stepX;
+    const mz = dz * stepX;
+    let t = tStart;
+    for (; t <= reach; t += step) {
       if (fx < 0 || fy < 0 || fz < 0) break;
       const gx = fx | 0;
       const gy = fy | 0;
@@ -374,10 +439,13 @@ function occlusionAtScalar(
         blocked += 1 - 0.45 * (t / reach);
         break;
       }
+      fx += mx;
+      fy += my;
+      fz += mz;
     }
   }
 
-  return 1 - 0.72 * (blocked / RAY_COUNT);
+  return 1 - 0.72 * (blocked / rays);
 }
 
 const INSTANCED_PROBE_DIRS: ReadonlyArray<readonly [number, number, number]> = [
@@ -453,10 +521,10 @@ function bakeInstancedAO(instancedTargets: THREE.InstancedMesh[], grid: Occlusio
   return bakedCount;
 }
 
-export function bakeGroupSurfaces(
+function* bakeGroupSurfacesSteps(
   root: THREE.Object3D,
   options: SurfaceBakeOptions = {}
-): SurfaceBakeReport {
+): Generator<void, SurfaceBakeReport, void> {
   if (!readFlag('bake')) return { meshes: 0, vertices: 0, ms: 0, cavityMs: 0, occlusionMs: 0 };
   const nowFn = typeof performance !== 'undefined' ? () => performance.now() : () => 0;
   const started = nowFn();
@@ -549,6 +617,7 @@ export function bakeGroupSurfaces(
 
     mesh.material = occludedMaterial(mesh.material as THREE.Material);
     report.meshes++;
+    yield;
   }
 
   report.cavityMs = nowFn() - cavityStart;
@@ -594,21 +663,36 @@ export function bakeGroupSurfaces(
         n8 = ne[8];
       const data = colour.array as Float32Array;
       const vCount = position.count;
+      // Direct typed-array reads instead of BufferAttribute.getX/getY/getZ per
+      // vertex: this loop runs once per vertex across ~258k vertices per landmark.
+      // The fast path needs plain, non-interleaved, 3-component float attributes;
+      // interleaved or exotic attributes keep the accessor path.
+      const posArr = position.array as Float32Array;
+      const nrmArr = normalAttribute.array as Float32Array;
+      const fastPos =
+        !(position as { isInterleavedBufferAttribute?: boolean }).isInterleavedBufferAttribute &&
+        position.itemSize === 3 &&
+        !(normalAttribute as { isInterleavedBufferAttribute?: boolean })
+          .isInterleavedBufferAttribute &&
+        normalAttribute.itemSize === 3;
       for (let i = 0; i < vCount; i++) {
-        const px = position.getX(i),
-          py = position.getY(i),
-          pz = position.getZ(i);
+        // Yield mid-mesh on big geometries so a sliced bake never blocks a frame.
+        if ((i & 4095) === 4095) yield;
+        const pi = i * 3;
+        const px = fastPos ? posArr[pi] : position.getX(i);
+        const py = fastPos ? posArr[pi + 1] : position.getY(i);
+        const pz = fastPos ? posArr[pi + 2] : position.getZ(i);
         const wx = m0 * px + m4 * py + m8 * pz + m12;
         const wy = m1 * px + m5 * py + m9 * pz + m13;
         const wz = m2 * px + m6 * py + m10 * pz + m14;
 
-        const lnx = normalAttribute.getX(i),
-          lny = normalAttribute.getY(i),
-          lnz = normalAttribute.getZ(i);
+        const lnx = fastPos ? nrmArr[pi] : normalAttribute.getX(i);
+        const lny = fastPos ? nrmArr[pi + 1] : normalAttribute.getY(i);
+        const lnz = fastPos ? nrmArr[pi + 2] : normalAttribute.getZ(i);
         let wnx = n0 * lnx + n3 * lny + n6 * lnz;
         let wny = n1 * lnx + n4 * lny + n7 * lnz;
         let wnz = n2 * lnx + n5 * lny + n8 * lnz;
-        const nLen = Math.hypot(wnx, wny, wnz) || 1;
+        const nLen = Math.sqrt(wnx * wnx + wny * wny + wnz * wnz) || 1;
         wnx /= nLen;
         wny /= nLen;
         wnz /= nLen;
@@ -624,6 +708,7 @@ export function bakeGroupSurfaces(
         data[i3 + 2] = bounded(data[i3 + 2] * shade * skyLift * (1 + cool * 0.55));
       }
       colour.needsUpdate = true;
+      yield;
     }
 
     if (instancedTargets.length > 0) {
@@ -635,4 +720,56 @@ export function bakeGroupSurfaces(
   for (let m = 0; m < targets.length; m++) targets[m].geometry.userData.surfaceBaked = true;
   report.ms = nowFn() - started;
   return report;
+}
+
+/**
+ * Full synchronous bake. Drains the resumable steps in one go so the sync path
+ * and the chunked idle path share exactly the same code.
+ */
+export function bakeGroupSurfaces(
+  root: THREE.Object3D,
+  options: SurfaceBakeOptions = {}
+): SurfaceBakeReport {
+  const steps = bakeGroupSurfacesSteps(root, options);
+  for (;;) {
+    const step = steps.next();
+    if (step.done) return step.value;
+  }
+}
+
+export interface SurfaceBakeJob {
+  /** Run steps until the time budget is spent. Returns true when finished. */
+  step(budgetMs: number): boolean;
+  /** Drain to completion and return the report. */
+  finish(): SurfaceBakeReport;
+}
+
+/**
+ * Resumable surface bake for the idle prewarm: the same per-mesh pass as
+ * `bakeGroupSurfaces`, but it yields between meshes so a caller can spread the
+ * work across idle callbacks instead of blocking one frame for ~700 ms.
+ */
+export function createSurfaceBakeJob(
+  root: THREE.Object3D,
+  options: SurfaceBakeOptions = {}
+): SurfaceBakeJob {
+  const steps = bakeGroupSurfacesSteps(root, options);
+  let report: SurfaceBakeReport | null = null;
+  const advance = () => {
+    const step = steps.next();
+    if (step.done) report = step.value;
+  };
+  return {
+    step(budgetMs: number): boolean {
+      if (report) return true;
+      const t0 = performance.now();
+      advance();
+      while (!report && performance.now() - t0 < budgetMs) advance();
+      return report !== null;
+    },
+    finish(): SurfaceBakeReport {
+      while (!report) advance();
+      return report as SurfaceBakeReport;
+    },
+  };
 }

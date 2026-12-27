@@ -74,6 +74,10 @@ const MiniatureShader = {
     uniform sampler2D tDepth;
     uniform vec2 uResolution;
     uniform float uFocusY;
+    // This pass tone-maps itself (ACES + linearToSrgbFast) and sets toneMapped=false
+    // on its material, so three never injects tonemapping_pars_fragment. Declaring
+    // the uniform here is then the only definition, and it resolves in both program
+    // variants (rendered to screen and rendered into a target).
     uniform float toneMappingExposure;
     uniform float uFocusRange;
     uniform float uMaxBlur;
@@ -469,7 +473,11 @@ export function injectDitherIntoSmaaPass(smaaPass: object): boolean {
 
 export function createMiniaturePass(initialTuning: Partial<MiniatureTuning> = {}): MiniaturePass {
   const pass = new ShaderPass(MiniatureShader) as MiniaturePass;
-  pass.material.toneMapped = true;
+  // toneMapped must stay false: with it true, three injects tonemapping_pars_fragment
+  // (which re-declares toneMappingExposure, a compile error) for the screen variant,
+  // while the render-target variant gets no injection at all (undeclared identifier).
+  // The shader applies its own exposure-driven ACES curve either way.
+  pass.material.toneMapped = false;
   // Stable program cache key for the guardrail-augmented grade. Isolated to this
   // ShaderPass material — WU and all shared/shader materials are untouched.
   pass.material.customProgramCacheKey = () => GRADE_GUARDRAILS.cacheKey;

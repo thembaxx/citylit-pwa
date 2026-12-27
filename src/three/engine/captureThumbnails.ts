@@ -50,6 +50,10 @@ export interface CaptureHost {
     atmosphere: boolean;
   };
   buildLandmarkGroup: (index: number) => THREE.Group;
+  /** Build without running the surface bake; drain it with stepDeferredBake. */
+  buildLandmarkGroupDeferred?: (index: number) => THREE.Group;
+  /** Drain a deferred bake for up to budgetMs; true when finished. */
+  stepDeferredBake?: (group: THREE.Group, budgetMs: number) => boolean;
   isLandmarkBuilderReady?: (index: number) => boolean;
   ensureLandmarkBuilder?: (index: number) => Promise<void>;
   disposeTransientResources: (root: THREE.Object3D) => void;
@@ -160,6 +164,9 @@ export function generateThumbnailsAsync(
   let usingIdle = false;
   let readbackPending = false;
   let targetDisposed = false;
+  // A landmark being built with a deferred bake: the bake drains in small
+  // slices across ticks, then the thumbnail renders from the finished group.
+  let pendingThumb: { index: number; group: THREE.Group } | null = null;
 
   const disposeTarget = () => {
     if (targetDisposed || readbackPending) return;
@@ -177,18 +184,21 @@ export function generateThumbnailsAsync(
         window.clearTimeout(handle);
       }
     }
+    if (pendingThumb) {
+      host.heroRoot.remove(pendingThumb.group);
+      host.disposeTransientResources(pendingThumb.group);
+      pendingThumb = null;
+    }
     disposeTarget();
   };
 
   const schedule = (fn: () => void) => {
     if (cancelled || host.getDisposed()) return;
-    if (typeof window.requestIdleCallback === 'function') {
-      usingIdle = true;
-      handle = window.requestIdleCallback(fn, { timeout: 120 });
-    } else {
-      usingIdle = false;
-      handle = window.setTimeout(fn, 24);
-    }
+    // Timer-scheduled, not requestIdleCallback: idle callbacks starve while the
+    // render loop keeps the thread busy (measured), which stalled thumbnail
+    // generation to a handful of steps per minute.
+    usingIdle = false;
+    handle = window.setTimeout(fn, 24);
   };
 
   const step = async () => {
@@ -230,8 +240,38 @@ export function generateThumbnailsAsync(
       theme === 'studio' ? '#f7f7f4' : theme === 'daylight' ? '#a8d8ec' : '#141721'
     );
 
+    // Drain a deferred bake in small slices before rendering the thumbnail, so
+    // no single tick carries the whole bake for a landmark.
+    if (pendingThumb) {
+      const done = host.stepDeferredBake ? host.stepDeferredBake(pendingThumb.group, 4) : true;
+      if (!done) {
+        restoreSceneVisibility(host, savedVis);
+        if (savedGroup) host.heroRoot.add(savedGroup);
+        schedule(step);
+        return;
+      }
+    } else if (host.buildLandmarkGroupDeferred) {
+      // Start the deferred bake for this landmark, then drain it next ticks.
+      if (host.isLandmarkBuilderReady && !host.isLandmarkBuilderReady(cursor)) {
+        restoreSceneVisibility(host, savedVis);
+        if (savedGroup) host.heroRoot.add(savedGroup);
+        schedule(step);
+        return;
+      }
+      const group = host.buildLandmarkGroupDeferred(cursor);
+      pendingThumb = { index: cursor, group };
+      restoreSceneVisibility(host, savedVis);
+      if (savedGroup) host.heroRoot.add(savedGroup);
+      schedule(step);
+      return;
+    }
+
     const batch: Record<number, string> = {};
-    const batchEnd = Math.min(LANDMARKS.length, cursor + (useAsync ? 1 : 2));
+    // One landmark per step (it used to do two, and each build includes the
+    // synchronous surface bake). With the bake deferred, the step returns fast
+    // and the bake drains in timer slices so no single thumbnail task is
+    // multi-second.
+    const batchEnd = Math.min(LANDMARKS.length, cursor + 1);
     const prevTarget = host.renderer.getRenderTarget();
     let captureGroup: THREE.Group | null = null;
     let readback: Promise<ArrayBufferView> | null = null;
@@ -243,7 +283,11 @@ export function generateThumbnailsAsync(
         if (host.isLandmarkBuilderReady && !host.isLandmarkBuilderReady(cursor)) {
           break;
         }
-        const grp = host.buildLandmarkGroup(cursor);
+        const grp =
+          pendingThumb && pendingThumb.index === cursor
+            ? pendingThumb.group
+            : host.buildLandmarkGroup(cursor);
+        pendingThumb = null;
         captureGroup = grp;
         host.forceLodLevel0(grp);
         host.heroRoot.add(grp);

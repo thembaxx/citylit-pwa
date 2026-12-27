@@ -11,7 +11,11 @@ import {
 } from './detailPass.ts';
 import { createLazyPlacesController } from './lazyControllers.ts';
 import { createMiniaturePass, injectDitherIntoSmaaPass, MiniatureBlurShader } from './postfx.ts';
-import { bakeGroupSurfaces } from './surfaceBakePass.ts';
+import {
+  bakeGroupSurfaces,
+  setSurfaceBakeQuality,
+  surfaceBakeRayCount,
+} from './surfaceBakePass.ts';
 
 test('detailPass uses tileable DataTexture LUT and switches quality uniform', () => {
   const prevEnabled = microDetailEnabled();
@@ -71,6 +75,37 @@ test('injectDitherIntoSmaaPass fuses ordered dither idempotently and MiniaturePa
   miniature.setInlineDither(false);
   assert.equal(miniature.uniforms.uDither.value, 0);
   miniature.dispose();
+});
+
+test('setSurfaceBakeQuality lowers the proximity ray budget on lower tiers', () => {
+  const before = surfaceBakeRayCount();
+  try {
+    setSurfaceBakeQuality(0);
+    assert.equal(surfaceBakeRayCount(), 10);
+    setSurfaceBakeQuality(1);
+    assert.equal(surfaceBakeRayCount(), 8);
+    setSurfaceBakeQuality(2);
+    assert.equal(surfaceBakeRayCount(), 6);
+    // Out-of-range tiers clamp instead of throwing or falling to zero rays.
+    setSurfaceBakeQuality(9);
+    assert.equal(surfaceBakeRayCount(), 6);
+    setSurfaceBakeQuality(-4);
+    assert.equal(surfaceBakeRayCount(), 10);
+  } finally {
+    setSurfaceBakeQuality(before === 10 ? 0 : before === 8 ? 1 : 2);
+  }
+});
+
+test('createMiniaturePass keeps three from injecting a duplicate toneMappingExposure uniform', () => {
+  const pass = createMiniaturePass();
+  // toneMapped=true makes three inject tonemapping_pars_fragment (which declares
+  // toneMappingExposure) into the screen variant only, so the pass either failed
+  // with 'redefinition' or 'undeclared identifier'. The shader declares it itself.
+  assert.equal(pass.material.toneMapped, false);
+  const declarations =
+    pass.material.fragmentShader.match(/uniform\s+float\s+toneMappingExposure\s*;/g) ?? [];
+  assert.equal(declarations.length, 1, 'expected exactly one toneMappingExposure declaration');
+  pass.dispose();
 });
 
 test('MiniatureBlurShader skips bokeh taps in sharp focal plane and uses precomputed offsets', () => {
