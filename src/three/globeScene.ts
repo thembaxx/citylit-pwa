@@ -573,6 +573,7 @@ export function createGlobeScene(
         transparent: true,
         opacity: 0.42,
         side: THREE.DoubleSide,
+        forceSinglePass: true,
         depthWrite: false,
       })
     );
@@ -666,6 +667,7 @@ export function createGlobeScene(
         transparent: true,
         opacity: 0.88,
         side: THREE.DoubleSide,
+        forceSinglePass: true,
         depthWrite: false,
       });
       const ring = new THREE.Mesh(ringGeo, ringMat);
@@ -682,6 +684,7 @@ export function createGlobeScene(
         transparent: true,
         opacity: 0.48,
         side: THREE.DoubleSide,
+        forceSinglePass: true,
         depthWrite: false,
       });
       const haloRing = new THREE.Mesh(haloGeo, haloMat);
@@ -794,6 +797,7 @@ export function createGlobeScene(
         transparent: true,
         opacity: c.mmPerHour >= 0.2 ? 0.46 : 0.14,
         side: THREE.DoubleSide,
+        forceSinglePass: true,
         depthWrite: false,
       });
       const plume = new THREE.Mesh(stormPlumeGeo, plumeMat);
@@ -806,6 +810,7 @@ export function createGlobeScene(
         transparent: true,
         opacity: 0,
         side: THREE.DoubleSide,
+        forceSinglePass: true,
         depthWrite: false,
         blending: THREE.AdditiveBlending,
       });
@@ -839,6 +844,7 @@ export function createGlobeScene(
     transparent: true,
     opacity: 0.75,
     side: THREE.DoubleSide,
+    forceSinglePass: true,
     depthWrite: false,
   });
   const flyBeaconGroup = new THREE.Group();

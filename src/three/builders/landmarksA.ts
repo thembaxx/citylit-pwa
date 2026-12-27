@@ -1660,6 +1660,7 @@ export function hole(): THREE.Group {
         transparent: true,
         opacity: 0,
         side: THREE.DoubleSide,
+        forceSinglePass: true,
       }),
       0,
       -3.22,
@@ -2175,6 +2176,7 @@ export function capePoint(): THREE.Group {
         transparent: true,
         opacity: 0,
         side: THREE.DoubleSide,
+        forceSinglePass: true,
         depthWrite: false,
       }),
       beachX,
@@ -3449,6 +3451,7 @@ export function amphi(): THREE.Group {
       opacity: 0.42,
       depthWrite: false,
       side: THREE.DoubleSide,
+      forceSinglePass: true,
     }),
     foamT
   );
@@ -4905,6 +4908,7 @@ export function bourke(): THREE.Group {
           transparent: true,
           opacity: 0.46,
           side: THREE.DoubleSide,
+          forceSinglePass: true,
           depthWrite: false,
         }),
         x,

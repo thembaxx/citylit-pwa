@@ -1282,6 +1282,7 @@ function addEdgeWaterfall(g: THREE.Group, angle: number, profile: SiteProfile): 
       roughness: 0.18,
       metalness: 0.1,
       side: THREE.DoubleSide,
+      forceSinglePass: true,
       depthWrite: false,
     });
     edgeWaterfallMatShared.userData.sharedResource = true;
@@ -1853,6 +1854,7 @@ function addReedbed(g: THREE.Group, angle: number): Update[] {
     opacity: 0.28,
     depthWrite: false,
     side: THREE.DoubleSide,
+    forceSinglePass: true,
   });
   rippleMat.userData.noDissolve = true;
   reedRippleGeoShared ??= markSharedGeo(
@@ -2414,6 +2416,7 @@ function getWindowSpillMat(lit: THREE.ColorRepresentation): THREE.ShaderMaterial
     blending: THREE.AdditiveBlending,
     depthWrite: false,
     side: THREE.DoubleSide,
+    forceSinglePass: true,
     toneMapped: false,
   });
   mat.userData.sharedResource = true;
@@ -2932,6 +2935,7 @@ function getLampConeMat(upward: boolean): THREE.ShaderMaterial {
     blending: THREE.AdditiveBlending,
     depthWrite: false,
     side: THREE.DoubleSide,
+    forceSinglePass: true,
     toneMapped: false,
   });
   mat.userData.sharedResource = true;
@@ -3079,6 +3083,7 @@ function getLampReflectionMat(): THREE.ShaderMaterial {
     blending: THREE.AdditiveBlending,
     depthWrite: false,
     side: THREE.DoubleSide,
+    forceSinglePass: true,
     toneMapped: false,
   });
   lampReflectionMatShared.userData.sharedResource = true;
@@ -3178,6 +3183,7 @@ function getWetRoadMat(): THREE.ShaderMaterial {
     blending: THREE.AdditiveBlending,
     depthWrite: false,
     side: THREE.DoubleSide,
+    forceSinglePass: true,
     toneMapped: false,
   });
   wetRoadMatShared.userData.sharedResource = true;

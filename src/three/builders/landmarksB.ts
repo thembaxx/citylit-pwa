@@ -2387,6 +2387,7 @@ export function hermanus(): THREE.Group {
       transparent: true,
       opacity: 0,
       side: THREE.DoubleSide,
+      forceSinglePass: true,
       depthWrite: false,
     }),
     2.9,
@@ -2968,6 +2969,7 @@ export function vredefort(): THREE.Group {
       transparent: true,
       opacity: 0,
       side: THREE.DoubleSide,
+      forceSinglePass: true,
       depthWrite: false,
     }),
     0,
@@ -3491,6 +3493,7 @@ export function donkin(): THREE.Group {
     blending: THREE.AdditiveBlending,
     depthWrite: false,
     side: THREE.DoubleSide,
+    forceSinglePass: true,
   });
   [0, Math.PI].forEach((a) => {
     const c = new THREE.Mesh(

@@ -275,6 +275,7 @@ export function createWeatherScene(scene: THREE.Scene): WeatherSceneController {
     depthWrite: false,
     blending: THREE.AdditiveBlending,
     side: THREE.DoubleSide,
+    forceSinglePass: true,
     uniforms: {
       uColor: { value: new THREE.Color('#ffd49c') },
       uOpacity: { value: 0 },
@@ -383,6 +384,7 @@ export function createWeatherScene(scene: THREE.Scene): WeatherSceneController {
     transparent: true,
     depthWrite: false,
     side: THREE.DoubleSide,
+    forceSinglePass: true,
     uniforms: { t: { value: 0 }, st: { value: 0 }, fl: { value: 0 } },
     vertexShader:
       'varying vec2 u;void main(){u=uv;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}',
@@ -619,6 +621,7 @@ export function createWeatherScene(scene: THREE.Scene): WeatherSceneController {
     depthWrite: false,
     blending: THREE.AdditiveBlending,
     side: THREE.DoubleSide,
+    forceSinglePass: true,
     fog: false,
   });
   const cometTail = new THREE.Mesh(new THREE.ConeGeometry(1.15, 9, 12, 1, true), tailMat);

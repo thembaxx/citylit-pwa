@@ -492,7 +492,6 @@ export class CitylitEngine {
   /** Dynamic resolution scale used in auto mode to hold the 60fps target. */
   private renderScale = 1;
   private appliedRenderScale = -1;
-  private bootPrewarmDone = false;
   private secondaryStagesPrewarmed = false;
   private idleSimDtAccum = 0;
   private readonly landmarkCache = new Map<
@@ -2706,39 +2705,56 @@ export class CitylitEngine {
     this.landmarkCache.set(targetIndex, entry);
     this.lastGlowLit = -1;
 
-    if (!this.bootPrewarmDone) {
-      this.bootPrewarmDone = true;
-      // compileAsync only helps on drivers whose COMPLETION_STATUS_KHR query is
-      // non-blocking. On ANGLE/D3D11 the poll itself blocks until the driver
-      // finishes linking, so this is still a one-time main-thread cost; it is not
-      // made worse by a warm-up render, which measured another ~10 s.
-      if (typeof this.renderer.compileAsync === 'function') {
-        this.prewarmInFlight.add(targetIndex);
-        void this.renderer
-          .compileAsync(group, this.camera, this.scene)
-          .catch(() => {})
-          .finally(() => {
-            this.prewarmInFlight.delete(targetIndex);
-          });
-      } else {
-        try {
-          this.renderer.compile(group, this.camera, this.scene);
-        } catch {
-          // Fall back to first-use compilation if the driver rejects the warm-up.
-        }
-      }
-      return;
-    }
+    this.prewarmInFlight.add(targetIndex);
+    this.compileLandmarkSliced(targetIndex, group);
+  }
 
-    if (typeof this.renderer.compileAsync === 'function') {
-      this.prewarmInFlight.add(targetIndex);
-      void this.renderer
-        .compileAsync(group, this.camera, this.scene)
-        .catch(() => {})
-        .finally(() => {
-          this.prewarmInFlight.delete(targetIndex);
-        });
-    }
+  /**
+   * Compile a prewarmed landmark's programs one material per timer slice.
+   *
+   * `compileAsync` polls COMPLETION_STATUS_KHR, and on ANGLE/D3D11 that poll
+   * blocks the main thread until the driver finishes linking. Handing it a whole
+   * landmark linked every program in one task: measured 13 s / 6.8 s / 5.8 s single
+   * frames in the QA capture. Slicing one material per slice is the same shape the
+   * boot warmup uses and keeps each task to one link.
+   */
+  private compileLandmarkSliced(targetIndex: number, group: THREE.Group): void {
+    // One representative object per (material, instancing) pair: three's compile
+    // reads the object itself for the geometry/instancing defines.
+    const seen = new Set<string>();
+    const reps: THREE.Object3D[] = [];
+    group.traverse((obj) => {
+      if (!(obj instanceof THREE.Mesh)) return;
+      const materials = Array.isArray(obj.material) ? obj.material : [obj.material];
+      const instanced = obj instanceof THREE.InstancedMesh ? 1 : 0;
+      for (const material of materials) {
+        if (!material) continue;
+        const key = `${material.uuid}_${instanced}`;
+        if (seen.has(key)) continue;
+        seen.add(key);
+        reps.push(obj);
+        break;
+      }
+    });
+
+    let cursor = 0;
+    const compileNext = (): void => {
+      if (this.disposed) {
+        this.prewarmInFlight.delete(targetIndex);
+        return;
+      }
+      if (cursor >= reps.length) {
+        this.prewarmInFlight.delete(targetIndex);
+        return;
+      }
+      try {
+        this.renderer.compile(reps[cursor++], this.camera, this.scene);
+      } catch {
+        // Ignore warm-up failures on constrained drivers.
+      }
+      this.scheduleWarmupSlice(compileNext);
+    };
+    this.scheduleWarmupSlice(compileNext);
   }
 
   private getMaxLandmarkCacheSize(): number {

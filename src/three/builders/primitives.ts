@@ -661,6 +661,9 @@ export function MT(
     metalness: m,
     side: doubleSide ? THREE.DoubleSide : THREE.FrontSide,
     depthWrite: opacity >= 0.85,
+    // A transparent DoubleSide material is otherwise compiled twice (BackSide and
+    // FrontSide programs) by three's compile(); thin panels only need one pass.
+    forceSinglePass: true,
   });
   return cacheMat(key, mat);
 }
@@ -708,6 +711,9 @@ export function MCascade(
     transparent: true,
     opacity,
     side: THREE.DoubleSide,
+    // Avoid the second (BackSide) program three compiles for transparent
+    // DoubleSide materials: a falling veil needs one pass.
+    forceSinglePass: true,
   });
   mat.userData.naturalSurface = true;
   cascadeize(mat);
@@ -2626,6 +2632,9 @@ export function getCarPoolMat(): THREE.ShaderMaterial {
     blending: THREE.AdditiveBlending,
     depthWrite: false,
     side: THREE.DoubleSide,
+    // One additive pass: three compiles a separate BackSide program for a
+    // transparent DoubleSide material unless single-pass is forced.
+    forceSinglePass: true,
     toneMapped: false,
   });
   carPoolMat.userData.sharedResource = true;
@@ -2673,6 +2682,7 @@ export function getCarHeadlightMat(): THREE.ShaderMaterial {
     blending: THREE.AdditiveBlending,
     depthWrite: false,
     side: THREE.DoubleSide,
+    forceSinglePass: true,
     toneMapped: false,
   });
   carHeadlightMat.userData.sharedResource = true;
@@ -2713,6 +2723,7 @@ export function getCarTaillightMat(): THREE.ShaderMaterial {
     blending: THREE.AdditiveBlending,
     depthWrite: false,
     side: THREE.DoubleSide,
+    forceSinglePass: true,
     toneMapped: false,
   });
   carTaillightMat.userData.sharedResource = true;
