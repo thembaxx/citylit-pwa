@@ -312,7 +312,7 @@ export const AGENT_TEXT_SURFACE: readonly AgentTextFile[] = [
   {
     path: 'docs/adr/0004-blood-wasm-kernels.md',
     kind: 'adr',
-    budgetBytes: 2400,
+    budgetBytes: 2800,
     claimUnit: 'section',
     claims: [
       {

@@ -7,7 +7,7 @@
  * and rewrites the instance matrices for that tick.
  */
 import * as THREE from 'three';
-import { createAgentArena, type WasmAgentArena } from '../../lib/rustWasmBridge';
+import { createAgentArena, onWasmReady, type WasmAgentArena } from '../../lib/rustWasmBridge';
 import { createRng, easeOutBack, scatterRing, type SeededRng } from './seeded';
 import { getSpeciesBuild, type SpeciesBuild, type SpeciesLod } from './species';
 import {
@@ -86,7 +86,7 @@ export class CreatureField {
   private readonly eyeMaterial: THREE.MeshStandardMaterial | null;
   private readonly effects?: CreatureEffectsPool;
 
-  private readonly agentArena: WasmAgentArena;
+  private agentArena: WasmAgentArena;
   private ax: Float32Array;
   private az: Float32Array;
   private readonly ay: Float32Array;
@@ -128,6 +128,7 @@ export class CreatureField {
   private acc = 0;
   private needsWrite = true;
   private visible = true;
+  private unsubWasmReady: (() => void) | null = null;
 
   constructor(options: CreatureFieldOptions) {
     this.species = options.species;
@@ -155,6 +156,11 @@ export class CreatureField {
     this.targetSpeed = new Float32Array(count);
     this.targetY = new Float32Array(count);
     this.scale = this.agentArena.scales;
+    if (!this.agentArena.isWasmBacked) {
+      this.unsubWasmReady = onWasmReady(() => {
+        this.promoteArenaToWasm();
+      });
+    }
     this.timer = new Float32Array(count);
     this.reactTimer = new Float32Array(count);
     this.effectTimer = new Float32Array(count);
@@ -453,6 +459,26 @@ export class CreatureField {
     this.scale = this.agentArena.scales;
   }
 
+  private promoteArenaToWasm(): void {
+    if (this.agentArena.isWasmBacked) return;
+    const next = createAgentArena(this.count);
+    if (!next.isWasmBacked) {
+      next.dispose();
+      return;
+    }
+    next.ax.set(this.ax);
+    next.az.set(this.az);
+    next.scales.set(this.scale);
+    const old = this.agentArena;
+    this.agentArena = next;
+    this.ax = next.ax;
+    this.az = next.az;
+    this.scale = next.scales;
+    old.dispose();
+    this.unsubWasmReady?.();
+    this.unsubWasmReady = null;
+  }
+
   private tick(dt: number): void {
     this.syncAgentViews();
     const steer = 1.8;
@@ -636,6 +662,8 @@ export class CreatureField {
     if (!this.shadow.geometry.userData?.sharedResource) {
       this.shadow.geometry.dispose();
     }
+    this.unsubWasmReady?.();
+    this.unsubWasmReady = null;
     this.group.clear();
     this.shadow.dispose();
     this.agentArena.dispose();

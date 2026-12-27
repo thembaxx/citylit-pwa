@@ -382,6 +382,37 @@ pub fn step_physics_batch(input: [f64], mut output: [f64]) -> u64 {
         oi += 1u64
     }
 
+    let corrections: u64 = solve_bodies_in_place(mut bodies, obstacles, bounds, dt)
+
+    output[0] = corrections.to_f64()
+    let fi: u64 = 0u64
+    while fi < body_count {
+        let body: Body = bodies[fi]
+        let at: u64 = 1u64 + fi * OUTPUT_BODY_DOUBLES
+        output[at] = body.x
+        output[at + 1u64] = body.y
+        output[at + 2u64] = body.z
+        output[at + 3u64] = body.prev_x
+        output[at + 4u64] = body.prev_y
+        output[at + 5u64] = body.prev_z
+        output[at + 6u64] = body.vx
+        output[at + 7u64] = body.vy
+        output[at + 8u64] = body.vz
+        output[at + 9u64] = if body.grounded { 1.0 } else { 0.0 }
+        fi += 1u64
+    }
+
+    expected_out
+}
+
+pub fn solve_bodies_in_place(
+    mut bodies: Vec<Body>,
+    obstacles: [Aabb],
+    bounds: PlinthBounds,
+    dt: f64,
+) -> u64 {
+    let body_count: u64 = bodies.len()
+    let obstacle_count: u64 = obstacles.len()
     let safe_dt: f64 = std.f64.clamp(dt, 0.0, 0.05)
     let ground_dt: f64 = if safe_dt == 0.0 { 1.0 / 60.0 } else { safe_dt }
     let corrections: u64 = 0u64
@@ -464,23 +495,10 @@ pub fn step_physics_batch(input: [f64], mut output: [f64]) -> u64 {
         body.prev_y = body.y
         body.prev_z = body.z
         bodies[fi] = body
-
-        let at: u64 = 1u64 + fi * OUTPUT_BODY_DOUBLES
-        output[at] = body.x
-        output[at + 1u64] = body.y
-        output[at + 2u64] = body.z
-        output[at + 3u64] = body.prev_x
-        output[at + 4u64] = body.prev_y
-        output[at + 5u64] = body.prev_z
-        output[at + 6u64] = body.vx
-        output[at + 7u64] = body.vy
-        output[at + 8u64] = body.vz
-        output[at + 9u64] = if body.grounded { 1.0 } else { 0.0 }
         fi += 1u64
     }
 
-    output[0] = corrections.to_f64()
-    expected_out
+    corrections
 }
 
 pub fn separate_circle_agents_xz(

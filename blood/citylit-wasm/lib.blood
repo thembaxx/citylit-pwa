@@ -1,7 +1,8 @@
 /// Flat C ABI v1 exports for `citylit-wasm-blood`.
 /// Matches `crates/citylit-wasm/src/lib.rs` and `src/lib/rustWasmBridge.ts`.
-/// Allocation uses Blood's built-in freestanding `blood_alloc(len, align)` /
-/// `blood_free(ptr, len)` runtime exports on `wasm32-unknown-unknown`.
+/// Hot-path exports stream directly into caller-owned wasm linear memory with
+/// zero temporary output allocations. Allocation uses Blood's built-in
+/// freestanding `blood_alloc(len, align)` / `blood_free(ptr, len)` exports.
 namespace citylit.wasm
 
 /// ABI version reported to the TypeScript bridge for safe feature detection.
@@ -11,6 +12,7 @@ pub fn citylit_wasm_abi_version() -> u32 {
 }
 
 /// Batched 2D horizontal separation matching `separateCircleAgentsXZ`.
+/// Operates completely in-place on linear memory with zero heap allocations.
 @export("separate_circle_agents_xz")
 pub fn separate_circle_agents_xz_export(
     ax_ptr: Option<std.ffi.MutPtr<f32>>,
@@ -65,6 +67,8 @@ pub fn separate_circle_agents_xz_export(
 }
 
 /// Batched rigid-body constraint solver matching `stepPhysicsConstraints`.
+/// Reads directly from `in_ptr` and streams solved state directly to `out_ptr`
+/// without allocating a temporary output buffer.
 @export("step_physics_batch")
 pub fn step_physics_batch_export(
     in_ptr: Option<std.ffi.Ptr<f64>>,
@@ -80,34 +84,153 @@ pub fn step_physics_batch_export(
     let ip = match in_ptr { .Some { value } => value, .None => return 0u32 }
     let op = match out_ptr { .Some { value } => value, .None => return 0u32 }
 
-    let input: Vec<f64> = Vec.with_capacity<f64>(n_in)
-    provide { std.Unsafe } {
-        let i: u64 = 0u64
-        while i < n_in {
-            input.push(std.ffi.Ptr.read_at(ip, i))
-            i += 1u64
+    let (valid, dt, bounds, body_count, obstacle_count, body_doubles, expected_in, expected_out) = provide { std.Unsafe } {
+        let dt_v: f64 = std.ffi.Ptr.read_at(ip, 0u64)
+        let b_v: PlinthBounds = PlinthBounds {
+            min_x: std.ffi.Ptr.read_at(ip, 1u64),
+            max_x: std.ffi.Ptr.read_at(ip, 2u64),
+            min_z: std.ffi.Ptr.read_at(ip, 3u64),
+            max_z: std.ffi.Ptr.read_at(ip, 4u64),
+            floor_y: std.ffi.Ptr.read_at(ip, 5u64),
         }
-    }
-    let output: Vec<f64> = Vec.with_capacity<f64>(n_out)
-    let j: u64 = 0u64
-    while j < n_out {
-        output.push(0.0)
-        j += 1u64
-    }
-    let written: u64 = step_physics_batch(input, mut output)
-    if written > 0u64 {
-        provide { std.Unsafe } {
-            let k: u64 = 0u64
-            while k < written {
-                std.ffi.MutPtr.write_at(op, k, output[k])
-                k += 1u64
+        let bc_f: f64 = std.f64.round(std.ffi.Ptr.read_at(ip, 6u64))
+        let oc_f: f64 = std.f64.round(std.ffi.Ptr.read_at(ip, 7u64))
+        let ok: bool = std.f64.is_finite(bc_f) && std.f64.is_finite(oc_f) && bc_f >= 0.0 && oc_f >= 0.0
+        let bc: u64 = if ok { bc_f.to_u64() } else { 0u64 }
+        let oc: u64 = if ok { oc_f.to_u64() } else { 0u64 }
+        let bd: u64 = if ok {
+            try { bc.checked_mul(BODY_DOUBLES)? } catch {
+                std.Overflow { .. } => {
+                    ok = false
+                    0u64
+                }
             }
+        } else { 0u64 }
+        let od: u64 = if ok {
+            try { oc.checked_mul(OBSTACLE_DOUBLES)? } catch {
+                std.Overflow { .. } => {
+                    ok = false
+                    0u64
+                }
+            }
+        } else { 0u64 }
+        let sum: u64 = if ok {
+            try { bd.checked_add(od)? } catch {
+                std.Overflow { .. } => {
+                    ok = false
+                    0u64
+                }
+            }
+        } else { 0u64 }
+        let ei: u64 = if ok {
+            try { HEADER_DOUBLES.checked_add(sum)? } catch {
+                std.Overflow { .. } => {
+                    ok = false
+                    0u64
+                }
+            }
+        } else { 0u64 }
+        let obd: u64 = if ok {
+            try { bc.checked_mul(OUTPUT_BODY_DOUBLES)? } catch {
+                std.Overflow { .. } => {
+                    ok = false
+                    0u64
+                }
+            }
+        } else { 0u64 }
+        let eo: u64 = if ok {
+            try { obd.checked_add(1u64)? } catch {
+                std.Overflow { .. } => {
+                    ok = false
+                    0u64
+                }
+            }
+        } else { 0u64 }
+        (ok, dt_v, b_v, bc, oc, bd, ei, eo)
+    }
+
+    if !valid || expected_out == 0u64 || n_in != expected_in || n_out < expected_out {
+        return 0u32
+    }
+
+    let bodies: Vec<Body> = Vec.with_capacity<Body>(body_count)
+    let obstacles: Vec<Aabb> = Vec.with_capacity<Aabb>(obstacle_count)
+    provide { std.Unsafe } {
+        let bi: u64 = 0u64
+        while bi < body_count {
+            let at: u64 = HEADER_DOUBLES + bi * BODY_DOUBLES
+            let flags: i32 = std.f64.round(std.ffi.Ptr.read_at(ip, at + 19u64)).to_i32()
+            bodies.push(Body {
+                x: std.ffi.Ptr.read_at(ip, at),
+                y: std.ffi.Ptr.read_at(ip, at + 1u64),
+                z: std.ffi.Ptr.read_at(ip, at + 2u64),
+                prev_x: std.ffi.Ptr.read_at(ip, at + 3u64),
+                prev_y: std.ffi.Ptr.read_at(ip, at + 4u64),
+                prev_z: std.ffi.Ptr.read_at(ip, at + 5u64),
+                vx: std.ffi.Ptr.read_at(ip, at + 6u64),
+                vy: std.ffi.Ptr.read_at(ip, at + 7u64),
+                vz: std.ffi.Ptr.read_at(ip, at + 8u64),
+                half_x: std.ffi.Ptr.read_at(ip, at + 9u64),
+                half_y: std.ffi.Ptr.read_at(ip, at + 10u64),
+                half_z: std.ffi.Ptr.read_at(ip, at + 11u64),
+                foot_offset_y: std.ffi.Ptr.read_at(ip, at + 12u64),
+                inverse_mass: std.ffi.Ptr.read_at(ip, at + 13u64),
+                restitution: std.ffi.Ptr.read_at(ip, at + 14u64),
+                max_hover_gap: std.ffi.Ptr.read_at(ip, at + 15u64),
+                max_step_up: std.ffi.Ptr.read_at(ip, at + 16u64),
+                max_snap_down: std.ffi.Ptr.read_at(ip, at + 17u64),
+                support_y: std.ffi.Ptr.read_at(ip, at + 18u64),
+                kinematic: (flags & 1i32) != 0i32,
+                collide_static: (flags & 2i32) != 0i32,
+                clamp_to_plinth: (flags & 4i32) != 0i32,
+                grounded: (flags & 8i32) != 0i32,
+            })
+            bi += 1u64
+        }
+
+        let obs_base: u64 = HEADER_DOUBLES + body_doubles
+        let oi: u64 = 0u64
+        while oi < obstacle_count {
+            let at: u64 = obs_base + oi * OBSTACLE_DOUBLES
+            obstacles.push(Aabb {
+                min_x: std.ffi.Ptr.read_at(ip, at),
+                min_y: std.ffi.Ptr.read_at(ip, at + 1u64),
+                min_z: std.ffi.Ptr.read_at(ip, at + 2u64),
+                max_x: std.ffi.Ptr.read_at(ip, at + 3u64),
+                max_y: std.ffi.Ptr.read_at(ip, at + 4u64),
+                max_z: std.ffi.Ptr.read_at(ip, at + 5u64),
+            })
+            oi += 1u64
         }
     }
-    written.to_u32()
+
+    let corrections: u64 = solve_bodies_in_place(mut bodies, obstacles, bounds, dt)
+
+    provide { std.Unsafe } {
+        std.ffi.MutPtr.write_at(op, 0u64, corrections.to_f64())
+        let fi: u64 = 0u64
+        while fi < body_count {
+            let body: Body = bodies[fi]
+            let at: u64 = 1u64 + fi * OUTPUT_BODY_DOUBLES
+            std.ffi.MutPtr.write_at(op, at, body.x)
+            std.ffi.MutPtr.write_at(op, at + 1u64, body.y)
+            std.ffi.MutPtr.write_at(op, at + 2u64, body.z)
+            std.ffi.MutPtr.write_at(op, at + 3u64, body.prev_x)
+            std.ffi.MutPtr.write_at(op, at + 4u64, body.prev_y)
+            std.ffi.MutPtr.write_at(op, at + 5u64, body.prev_z)
+            std.ffi.MutPtr.write_at(op, at + 6u64, body.vx)
+            std.ffi.MutPtr.write_at(op, at + 7u64, body.vy)
+            std.ffi.MutPtr.write_at(op, at + 8u64, body.vz)
+            std.ffi.MutPtr.write_at(op, at + 9u64, if body.grounded { 1.0 } else { 0.0 })
+            fi += 1u64
+        }
+    }
+
+    expected_out.to_u32()
 }
 
 /// Fill a `width * height` grid of `fbm2` heightfield samples in row-major order.
+/// Writes directly to linear memory with zero heap allocations.
 @export("fill_fbm2_grid")
 pub fn fill_fbm2_grid_export(
     out_ptr: Option<std.ffi.MutPtr<f32>>,
@@ -146,6 +269,7 @@ pub fn fill_fbm2_grid_export(
 }
 
 /// Fill `out_ptr` with `mulberry32` pseudo-random floats in `[0, 1)`.
+/// Writes directly to linear memory with zero heap allocations.
 @export("mulberry32_fill")
 pub fn mulberry32_fill_export(
     seed: u32,
@@ -170,8 +294,38 @@ pub fn mulberry32_fill_export(
     count
 }
 
+/// Helper: ray-cast point-in-polygon directly over linear memory with zero copy.
+@inline
+@overflow(wrap)
+fn point_in_poly_raw(
+    x: f64,
+    y: f64,
+    poly: std.ffi.Ptr<f64>,
+    offset: u64,
+    len: u64,
+) -> bool needs { std.Unsafe } {
+    if len < 6u64 {
+        return false
+    }
+    let inside: bool = false
+    let j: u64 = len - 2u64
+    let i: u64 = 0u64
+    while i < len {
+        let xi: f64 = std.ffi.Ptr.read_at(poly, offset + i)
+        let yi: f64 = std.ffi.Ptr.read_at(poly, offset + i + 1u64)
+        let xj: f64 = std.ffi.Ptr.read_at(poly, offset + j)
+        let yj: f64 = std.ffi.Ptr.read_at(poly, offset + j + 1u64)
+        if (yi > y) != (yj > y) && x < ((xj - xi) * (y - yi)) / (yj - yi) + xi {
+            inside = !inside
+        }
+        j = i
+        i += 2u64
+    }
+    inside
+}
+
 /// Rasterize an outer `[lon, lat, ...]` polygon ring (minus optional exclusion
-/// rings) into spherical XYZ triples in `out_xyz_ptr`.
+/// rings) directly into `out_xyz_ptr` with ZERO heap allocations and ZERO copies.
 @export("generate_poly_dots")
 pub fn generate_poly_dots_export(
     poly_ptr: Option<std.ffi.Ptr<f64>>,
@@ -188,72 +342,77 @@ pub fn generate_poly_dots_export(
 ) -> u32 {
     let p_len: u64 = poly_len.to_u64()
     let cap: u64 = out_cap_floats.to_u64()
-    if p_len < 6u64 || cap < 3u64 {
+    if p_len < 6u64 || cap < 3u64 || !std.f64.is_finite(step) || step <= 0.0 {
         return 0u32
     }
     let pp = match poly_ptr { .Some { value } => value, .None => return 0u32 }
     let op = match out_xyz_ptr { .Some { value } => value, .None => return 0u32 }
-
-    let poly: Vec<f64> = Vec.with_capacity<f64>(p_len)
-    provide { std.Unsafe } {
-        let i: u64 = 0u64
-        while i < p_len {
-            poly.push(std.ffi.Ptr.read_at(pp, i))
-            i += 1u64
-        }
-    }
-
     let ed_len: u64 = excl_data_len.to_u64()
-    let excl_data: Vec<f64> = Vec.with_capacity<f64>(ed_len)
-    match excl_data_ptr {
-        .Some { value } => {
-            if ed_len > 0u64 {
-                provide { std.Unsafe } {
-                    let i: u64 = 0u64
-                    while i < ed_len {
-                        excl_data.push(std.ffi.Ptr.read_at(value, i))
-                        i += 1u64
-                    }
-                }
-            }
-        }
-        .None => (),
-    }
-
     let ec: u64 = excl_count.to_u64()
-    let excl_offsets: Vec<u32> = Vec.with_capacity<u32>(ec)
-    let excl_lens: Vec<u32> = Vec.with_capacity<u32>(ec)
-    match (excl_offsets_ptr, excl_lens_ptr) {
-        (.Some { value: off_p }, .Some { value: len_p }) => {
-            if ec > 0u64 {
-                provide { std.Unsafe } {
-                    let i: u64 = 0u64
-                    while i < ec {
-                        excl_offsets.push(std.ffi.Ptr.read_at(off_p, i))
-                        excl_lens.push(std.ffi.Ptr.read_at(len_p, i))
-                        i += 1u64
+
+    let written: u64 = provide { std.Unsafe } {
+        let x0: f64 = 999.0
+        let x1: f64 = -999.0
+        let y0: f64 = 999.0
+        let y1: f64 = -999.0
+        let i: u64 = 0u64
+        while i + 1u64 < p_len {
+            let px: f64 = std.ffi.Ptr.read_at(pp, i)
+            let py: f64 = std.ffi.Ptr.read_at(pp, i + 1u64)
+            x0 = std.f64.min(x0, px)
+            x1 = std.f64.max(x1, px)
+            y0 = std.f64.min(y0, py)
+            y1 = std.f64.max(y1, py)
+            i += 2u64
+        }
+
+        let out_count: u64 = 0u64
+        let deg_to_rad: f64 = std.f64.PI / 180.0
+        let y: f64 = y0
+        while y <= y1 {
+            let phi: f64 = (90.0 - y) * deg_to_rad
+            let sin_phi: f64 = std.f64.sin(phi)
+            let row_y: f32 = (radius * std.f64.cos(phi)).to_f32()
+            let r_sin_phi: f64 = radius * sin_phi
+            let x: f64 = x0
+            while x <= x1 {
+                if out_count + 3u64 > cap {
+                    return out_count.to_u32()
+                }
+                if point_in_poly_raw(x, y, pp, 0u64, p_len) {
+                    let excluded: bool = false
+                    match (excl_data_ptr, excl_offsets_ptr, excl_lens_ptr) {
+                        (.Some { value: edp }, .Some { value: off_p }, .Some { value: len_p }) => {
+                            let k: u64 = 0u64
+                            while k < ec {
+                                let start: u64 = std.ffi.Ptr.read_at(off_p, k).to_u64()
+                                let rlen: u64 = std.ffi.Ptr.read_at(len_p, k).to_u64()
+                                if start <= ed_len && rlen <= ed_len - start {
+                                    if point_in_poly_raw(x, y, edp, start, rlen) {
+                                        excluded = true
+                                        break
+                                    }
+                                }
+                                k += 1u64
+                            }
+                        }
+                        _ => (),
+                    }
+                    if !excluded {
+                        let theta: f64 = (x + 180.0) * deg_to_rad
+                        let vx: f32 = (-r_sin_phi * std.f64.cos(theta)).to_f32()
+                        let vz: f32 = (r_sin_phi * std.f64.sin(theta)).to_f32()
+                        std.ffi.MutPtr.write_at(op, out_count, vx)
+                        std.ffi.MutPtr.write_at(op, out_count + 1u64, row_y)
+                        std.ffi.MutPtr.write_at(op, out_count + 2u64, vz)
+                        out_count += 3u64
                     }
                 }
+                x += step
             }
+            y += step
         }
-        _ => (),
-    }
-
-    let out_xyz: Vec<f32> = Vec.with_capacity<f32>(cap)
-    let j: u64 = 0u64
-    while j < cap {
-        out_xyz.push(0.0f32)
-        j += 1u64
-    }
-    let written: u64 = generate_poly_dots(poly, excl_data, excl_offsets, excl_lens, step, radius, mut out_xyz)
-    if written > 0u64 {
-        provide { std.Unsafe } {
-            let k: u64 = 0u64
-            while k < written {
-                std.ffi.MutPtr.write_at(op, k, out_xyz[k])
-                k += 1u64
-            }
-        }
+        out_count
     }
     written.to_u32()
 }

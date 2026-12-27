@@ -1,24 +1,26 @@
 #!/usr/bin/env node
 /**
- * Benchmark JS implementations against `public/wasm/citylit_wasm.wasm`
- * using the same batched typed-array inputs the browser bridge sends.
+ * Benchmark JS implementations against both `public/wasm/citylit_wasm_blood.wasm`
+ * and `public/wasm/citylit_wasm.wasm` using identical batched typed-array inputs.
  */
 import { existsSync, readFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { performance } from 'node:perf_hooks';
+import { gzipSync } from 'node:zlib';
 import {
   fillFbm2GridJs,
   generatePolyDotsJs,
   instantiateRustWasmBytes,
   mulberry32FillJs,
+  resetRustWasmForTests,
 } from '../src/lib/rustWasmBridge.ts';
 import { separateCircleAgentsXZ } from '../src/lib/dioramaPhysics.ts';
 
 const ROOT = resolve(import.meta.dirname, '..');
-const WASM_PATH = join(ROOT, 'public', 'wasm', 'citylit_wasm.wasm');
+const BLOOD_WASM_PATH = join(ROOT, 'public', 'wasm', 'citylit_wasm_blood.wasm');
+const RUST_WASM_PATH = join(ROOT, 'public', 'wasm', 'citylit_wasm.wasm');
 
 function medianMs(fn, iterations = 25) {
-  // Warm up JIT / Wasm tiers.
   for (let i = 0; i < 5; i++) fn();
   const times = [];
   for (let i = 0; i < iterations; i++) {
@@ -65,29 +67,36 @@ for (const [name, ms] of Object.entries(jsResults)) {
   console.log(`${name.padEnd(20)} ${ms.toFixed(3)} ms`);
 }
 
-if (!existsSync(WASM_PATH)) {
-  console.log(
-    '\n[citylit-wasm] No public/wasm/citylit_wasm.wasm found. Run `npm run wasm:build` on a machine with Rust + wasm32-unknown-unknown to compare.'
-  );
-  process.exit(0);
+async function benchWasm(label, wasmPath) {
+  if (!existsSync(wasmPath)) {
+    console.log(`\n[${label}] ${wasmPath} not found — skipping.`);
+    return;
+  }
+  const rawBytes = readFileSync(wasmPath);
+  const gzBytes = gzipSync(rawBytes).length;
+  resetRustWasmForTests();
+  const adapter = await instantiateRustWasmBytes(rawBytes);
+  const results = {
+    separateAgents: medianMs(() => {
+      workAx.set(baseAx);
+      workAz.set(baseAz);
+      adapter.separateCircleAgentsXZ(workAx, workAz, scales, agentCount, 0.24);
+    }),
+    fbm2Grid256: medianMs(() => adapter.fillFbm2Grid(256, 256, -4, -4, 8 / 256, 8 / 256), 15),
+    mulberry32_65536: medianMs(() => adapter.mulberry32Fill(0x5a17c1, 65536), 25),
+    globeDots: medianMs(() => adapter.generatePolyDots(saPoly, 0.15, 5.015, [lesothoHole]), 15),
+  };
+  adapter.dispose();
+  resetRustWasmForTests();
+
+  console.log(`\n--- ${label} (${rawBytes.length} B raw / ${gzBytes} B gz) ---`);
+  for (const name of Object.keys(jsResults)) {
+    const js = jsResults[name];
+    const wasm = results[name];
+    const speedup = wasm > 0 ? (js / wasm).toFixed(2) : 'n/a';
+    console.log(`${name.padEnd(20)} js=${js.toFixed(3)}ms  wasm=${wasm.toFixed(3)}ms  (${speedup}x)`);
+  }
 }
 
-const adapter = await instantiateRustWasmBytes(readFileSync(WASM_PATH));
-const wasmResults = {
-  separateAgents: medianMs(() => {
-    workAx.set(baseAx);
-    workAz.set(baseAz);
-    adapter.separateCircleAgentsXZ(workAx, workAz, scales, agentCount, 0.24);
-  }),
-  fbm2Grid256: medianMs(() => adapter.fillFbm2Grid(256, 256, -4, -4, 8 / 256, 8 / 256), 15),
-  mulberry32_65536: medianMs(() => adapter.mulberry32Fill(0x5a17c1, 65536), 25),
-  globeDots: medianMs(() => adapter.generatePolyDots(saPoly, 0.15, 5.015, [lesothoHole]), 15),
-};
-
-console.log('\n--- Rust/Wasm vs JS (median ms) ---');
-for (const name of Object.keys(jsResults)) {
-  const js = jsResults[name];
-  const wasm = wasmResults[name];
-  const speedup = wasm > 0 ? (js / wasm).toFixed(2) : 'n/a';
-  console.log(`${name.padEnd(20)} js=${js.toFixed(3)}ms  wasm=${wasm.toFixed(3)}ms  (${speedup}x)`);
-}
+await benchWasm('Blood/Wasm', BLOOD_WASM_PATH);
+await benchWasm('Rust/Wasm', RUST_WASM_PATH);

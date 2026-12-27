@@ -1,6 +1,7 @@
 import { separateCircleAgentsXZ } from './dioramaPhysics.ts';
 
 export const RUST_WASM_ABI_VERSION = 1;
+export const DEFAULT_BLOOD_WASM_URL = '/wasm/citylit_wasm_blood.wasm';
 export const DEFAULT_RUST_WASM_URL = '/wasm/citylit_wasm.wasm';
 
 export interface RustWasmExports {
@@ -46,7 +47,12 @@ export interface RustWasmExports {
   ) => number;
 }
 
-export type RustWasmBackend = 'rust-wasm' | 'js-fallback';
+export type RustWasmBackend = 'blood-wasm' | 'rust-wasm' | 'js-fallback';
+
+/** Explicit capability seam (inspired by Blood typed effects) for deterministic tests. */
+export interface WasmFetchService {
+  readonly fetchBytes: (url: string) => Promise<Response>;
+}
 
 export const PHYSICS_HEADER_DOUBLES = 8;
 export const PHYSICS_BODY_DOUBLES = 20;
@@ -727,15 +733,35 @@ export function createRustWasmAdapter(exports: RustWasmExports): RustWasmAdapter
 }
 
 let activeAdapter: RustWasmAdapter | null = null;
+let activeBackend: RustWasmBackend = 'js-fallback';
 let loadPromise: Promise<RustWasmBackend> | null = null;
+const readyListeners = new Set<(backend: RustWasmBackend) => void>();
 
-function isRustWasmExports(
-  value: WebAssembly.Exports
-): value is RustWasmExports & WebAssembly.Exports {
+function notifyReady(backend: RustWasmBackend): void {
+  if (backend === 'js-fallback') return;
+  for (const listener of Array.from(readyListeners)) {
+    listener(backend);
+  }
+}
+
+/**
+ * Subscribe to Wasm backend activation. Fires synchronously if a Wasm module is
+ * already loaded; returns an unsubscribe callback for clean disposal.
+ */
+export function onWasmReady(listener: (backend: RustWasmBackend) => void): () => void {
+  if (activeAdapter && activeBackend !== 'js-fallback') {
+    listener(activeBackend);
+    return () => {};
+  }
+  readyListeners.add(listener);
+  return () => {
+    readyListeners.delete(listener);
+  };
+}
+
+function isKernelExportsPresent(value: WebAssembly.Exports): boolean {
   return (
     value.memory instanceof WebAssembly.Memory &&
-    typeof value.alloc === 'function' &&
-    typeof value.dealloc === 'function' &&
     typeof value.citylit_wasm_abi_version === 'function' &&
     typeof value.separate_circle_agents_xz === 'function' &&
     typeof value.step_physics_batch === 'function' &&
@@ -745,50 +771,142 @@ function isRustWasmExports(
   );
 }
 
-/** Instantiate raw `.wasm` bytes into the active adapter (used by tests and Node scripts). */
+function normalizeWasmInstance(
+  instance: WebAssembly.Instance
+): { exports: RustWasmExports; kind: 'blood-wasm' | 'rust-wasm' } | null {
+  const raw = instance.exports;
+  if (!isKernelExportsPresent(raw)) return null;
+
+  if (typeof raw.blood_alloc === 'function' && typeof raw.blood_free === 'function') {
+    const initCtors = raw['__wasm_call_ctors'];
+    if (typeof initCtors === 'function') {
+      (initCtors as () => void)();
+    }
+    const bloodAlloc = raw.blood_alloc as (byteLen: number, align: number) => number;
+    const bloodFree = raw.blood_free as (ptr: number, byteLen: number) => void;
+    const abiFn = raw.citylit_wasm_abi_version as () => number;
+    const sepFn = raw.separate_circle_agents_xz as RustWasmExports['separate_circle_agents_xz'];
+    const physFn = raw.step_physics_batch as RustWasmExports['step_physics_batch'];
+    const fbmFn = raw.fill_fbm2_grid as RustWasmExports['fill_fbm2_grid'];
+    const rngFn = raw.mulberry32_fill as RustWasmExports['mulberry32_fill'];
+    const dotsFn = raw.generate_poly_dots as RustWasmExports['generate_poly_dots'];
+    return {
+      kind: 'blood-wasm',
+      exports: {
+        memory: raw.memory as WebAssembly.Memory,
+        alloc: (byteLen: number) => bloodAlloc(byteLen, 8) >>> 0,
+        dealloc: (ptr: number, byteLen: number) => bloodFree(ptr, byteLen),
+        citylit_wasm_abi_version: () => abiFn() >>> 0,
+        separate_circle_agents_xz: sepFn,
+        step_physics_batch: (inPtr, inLen, outPtr, outCap) =>
+          physFn(inPtr, inLen, outPtr, outCap) >>> 0,
+        fill_fbm2_grid: (outPtr, w, h, ox, oy, sx, sy) => fbmFn(outPtr, w, h, ox, oy, sx, sy) >>> 0,
+        mulberry32_fill: (seed, outPtr, count) => rngFn(seed, outPtr, count) >>> 0,
+        generate_poly_dots: (p, pl, ed, edl, eo, el, ec, st, r, out, cap) =>
+          dotsFn(p, pl, ed, edl, eo, el, ec, st, r, out, cap) >>> 0,
+      },
+    };
+  }
+
+  if (typeof raw.alloc === 'function' && typeof raw.dealloc === 'function') {
+    return {
+      kind: 'rust-wasm',
+      exports: raw as RustWasmExports & WebAssembly.Exports,
+    };
+  }
+
+  return null;
+}
+
+/** Instantiate raw `.wasm` bytes (Blood or Rust ABI v1) into the active adapter. */
 export async function instantiateRustWasmBytes(bytes: BufferSource): Promise<RustWasmAdapter> {
   const { instance } = await WebAssembly.instantiate(bytes, {});
-  if (!isRustWasmExports(instance.exports)) {
+  const normalized = normalizeWasmInstance(instance);
+  if (!normalized) {
     throw new Error('citylit-wasm binary is missing required ABI exports');
   }
   activeAdapter?.dispose();
-  const adapter = createRustWasmAdapter(instance.exports);
+  const adapter = createRustWasmAdapter(normalized.exports);
   activeAdapter = adapter;
+  activeBackend = normalized.kind;
+  notifyReady(normalized.kind);
   return adapter;
 }
 
+async function fetchAndInstantiate(
+  url: string,
+  fetchService?: WasmFetchService
+): Promise<{ adapter: RustWasmAdapter; kind: 'blood-wasm' | 'rust-wasm' } | null> {
+  try {
+    const response = fetchService ? await fetchService.fetchBytes(url) : await fetch(url);
+    if (!response.ok) return null;
+    const contentType = response.headers.get('content-type') ?? '';
+    if (contentType.includes('text/html')) {
+      return null;
+    }
+    let instance: WebAssembly.Instance;
+    if (
+      !fetchService &&
+      typeof WebAssembly.instantiateStreaming === 'function' &&
+      contentType.includes('wasm')
+    ) {
+      ({ instance } = await WebAssembly.instantiateStreaming(response, {}));
+    } else {
+      const buffer = await response.arrayBuffer();
+      ({ instance } = await WebAssembly.instantiate(buffer, {}));
+    }
+    const normalized = normalizeWasmInstance(instance);
+    if (!normalized) return null;
+    return { adapter: createRustWasmAdapter(normalized.exports), kind: normalized.kind };
+  } catch {
+    return null;
+  }
+}
+
+function setActiveAdapter(adapter: RustWasmAdapter, kind: 'blood-wasm' | 'rust-wasm'): void {
+  activeAdapter?.dispose();
+  activeAdapter = adapter;
+  activeBackend = kind;
+  notifyReady(kind);
+}
+
 /**
- * Attempt to load and cache the optional compiled Rust WebAssembly module.
- * Falls back silently to JS when the `.wasm` artifact is absent or unsupported.
+ * Load the compiled Blood WebAssembly module directly.
  */
-export async function loadRustWasm(url = DEFAULT_RUST_WASM_URL): Promise<RustWasmBackend> {
-  if (activeAdapter) return 'rust-wasm';
+export async function loadBloodWasm(
+  url = DEFAULT_BLOOD_WASM_URL,
+  fetchService?: WasmFetchService
+): Promise<RustWasmBackend> {
+  if (activeAdapter) return activeBackend;
+  const result = await fetchAndInstantiate(url, fetchService);
+  if (!result) return 'js-fallback';
+  setActiveAdapter(result.adapter, result.kind);
+  return result.kind;
+}
+
+/**
+ * Attempt to load and cache the compact Blood WebAssembly module first,
+ * falling back to the Rust WebAssembly module and then pure JS.
+ */
+export async function loadRustWasm(
+  url?: string,
+  fetchService?: WasmFetchService
+): Promise<RustWasmBackend> {
+  if (activeAdapter) return activeBackend;
   if (loadPromise) return loadPromise;
   loadPromise = (async () => {
-    try {
-      if (typeof WebAssembly === 'undefined' || typeof fetch === 'undefined') {
-        return 'js-fallback';
-      }
-      const response = await fetch(url);
-      if (!response.ok) return 'js-fallback';
-      const contentType = response.headers.get('content-type') ?? '';
-      if (contentType.includes('text/html')) {
-        // SPA fallback returned index.html because the optional .wasm isn't deployed.
-        return 'js-fallback';
-      }
-      let instance: WebAssembly.Instance;
-      if (typeof WebAssembly.instantiateStreaming === 'function' && contentType.includes('wasm')) {
-        ({ instance } = await WebAssembly.instantiateStreaming(response, {}));
-      } else {
-        const buffer = await response.arrayBuffer();
-        ({ instance } = await WebAssembly.instantiate(buffer, {}));
-      }
-      if (!isRustWasmExports(instance.exports)) return 'js-fallback';
-      activeAdapter = createRustWasmAdapter(instance.exports);
-      return 'rust-wasm';
-    } catch {
+    if (typeof WebAssembly === 'undefined' || (!fetchService && typeof fetch === 'undefined')) {
       return 'js-fallback';
     }
+    const candidates = url ? [url] : [DEFAULT_BLOOD_WASM_URL, DEFAULT_RUST_WASM_URL];
+    for (const candidate of candidates) {
+      const result = await fetchAndInstantiate(candidate, fetchService);
+      if (result) {
+        setActiveAdapter(result.adapter, result.kind);
+        return result.kind;
+      }
+    }
+    return 'js-fallback';
   })();
   return loadPromise;
 }
@@ -798,13 +916,15 @@ export function isRustWasmReady(): boolean {
 }
 
 export function getRustWasmBackend(): RustWasmBackend {
-  return activeAdapter ? 'rust-wasm' : 'js-fallback';
+  return activeBackend;
 }
 
 export function resetRustWasmForTests(): void {
   activeAdapter?.dispose();
   activeAdapter = null;
+  activeBackend = 'js-fallback';
   loadPromise = null;
+  readyListeners.clear();
 }
 
 export function createAgentArena(capacity: number): WasmAgentArena {

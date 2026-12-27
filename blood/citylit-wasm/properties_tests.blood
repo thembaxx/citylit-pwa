@@ -1,0 +1,58 @@
+/// Property-based tests using Blood's built-in `std.Tape` generator and
+/// deterministic shrinker (`blood test --engine vm`).
+namespace citylit.wasm
+
+test "property: fbm2 stays finite and in [0, 1]" (seed: u64, mut random: std.Tape) {
+    let ix: i64 = random.pick(2000u64).to_i64() - 1000i64
+    let iy: i64 = random.pick(2000u64).to_i64() - 1000i64
+    let v: f64 = fbm2(ix.to_f64() * 0.137, iy.to_f64() * 0.193)
+    assert std.f64.is_finite(v)
+    assert v >= 0.0 && v <= 1.0
+}
+
+test "property: mulberry32 outputs stay in [0, 1)" (seed: u64, mut random: std.Tape) {
+    let s: u32 = random.pick(u32.MAX.to_u64()).to_u32()
+    let (_next, sample) = mulberry32_next(s)
+    assert std.f32.is_finite(sample)
+    assert sample >= 0.0f32 && sample < 1.0f32
+}
+
+test "property: lat_lon_to_vec3 preserves sphere radius" (seed: u64, mut random: std.Tape) {
+    let lat: f64 = random.pick(180u64).to_f64() - 90.0
+    let lon: f64 = random.pick(360u64).to_f64() - 180.0
+    let r: f64 = 1.0 + random.pick(100u64).to_f64() * 0.1
+    let (x, y, z) = lat_lon_to_vec3(lat, lon, r)
+    let len: f64 = std.f64.sqrt(x * x + y * y + z * z)
+    assert std.f64.abs(len - r) < 1e-9
+}
+
+test "property: circle separation keeps coordinates finite and separates pair" (seed: u64, mut random: std.Tape) {
+    let dx: f32 = (random.pick(80u64).to_f64() * 0.01 - 0.4).to_f32()
+    let dz: f32 = (random.pick(80u64).to_f64() * 0.01 - 0.4).to_f32()
+    let ax: [f32; 2] = [0.0f32, dx]
+    let az: [f32; 2] = [0.0f32, dz]
+    let scales: [f32; 2] = [1.0f32, 1.0f32]
+    separate_circle_agents_xz(mut ax, mut az, scales, 0.25f32)
+    assert std.f32.is_finite(ax[0]) && std.f32.is_finite(ax[1])
+    assert std.f32.is_finite(az[0]) && std.f32.is_finite(az[1])
+    let rx: f32 = ax[1] - ax[0]
+    let rz: f32 = az[1] - az[0]
+    assert std.f32.sqrt(rx * rx + rz * rz) >= 0.499f32
+}
+
+test "property: physics solver keeps dynamic body inside plinth bounds" (seed: u64, mut random: std.Tape) {
+    let start_x: f64 = random.pick(2000u64).to_f64() * 0.01 - 10.0
+    let start_z: f64 = random.pick(2000u64).to_f64() * 0.01 - 10.0
+    let start_y: f64 = random.pick(200u64).to_f64() * 0.01 - 1.0
+    let input: [f64; 28] = [
+        1.0 / 60.0, -5.0, 5.0, -5.0, 5.0, 0.0, 1.0, 0.0,
+        start_x, start_y, start_z, start_x, start_y, start_z, 0.0, 0.0, 0.0,
+        0.5, 0.5, 0.5, 0.0, 1.0, 0.2, 0.1, 0.1, 0.1, 0.0, 6.0,
+    ]
+    let output: [f64; 11] = [0.0; 11]
+    let written = step_physics_batch(input, mut output)
+    assert written == 11u64
+    assert output[1] >= -4.5 && output[1] <= 4.5
+    assert output[3] >= -4.5 && output[3] <= 4.5
+    assert output[2] >= 0.0
+}

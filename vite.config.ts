@@ -75,6 +75,7 @@ export default defineConfig({
         // them out of the precache if they are ever restored under public/.
         globIgnores: [
           '**/aistudio/**',
+          '**/wasm/citylit_wasm.wasm',
           '**/assets/three-webgpu-*.js',
           '**/assets/three.webgpu-*.js',
           '**/assets/three.tsl-*.js',

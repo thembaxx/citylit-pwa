@@ -3,12 +3,19 @@ import fs from 'node:fs';
 import path from 'node:path';
 import test from 'node:test';
 import {
+  DEFAULT_BLOOD_WASM_URL,
+  DEFAULT_RUST_WASM_URL,
   RUST_WASM_ABI_VERSION,
   createRustWasmAdapter,
   fillFbm2GridJs,
   generatePolyDotsJs,
+  getRustWasmBackend,
+  loadRustWasm,
   mulberry32FillJs,
+  onWasmReady,
+  resetRustWasmForTests,
   type RustWasmExports,
+  type WasmFetchService,
 } from './rustWasmBridge.ts';
 import {
   createPhysicsScratch,
@@ -314,5 +321,64 @@ test('compiled citylit_wasm_blood.wasm has zero imports and matches JS outputs a
     session.dispose();
   } finally {
     adapter.dispose();
+  }
+});
+
+test('loadRustWasm prefers Blood Wasm, falls back to Rust Wasm, and notifies subscribers', async (t) => {
+  const bloodPath = path.resolve(import.meta.dirname, '../../public/wasm/citylit_wasm_blood.wasm');
+  const rustPath = path.resolve(import.meta.dirname, '../../public/wasm/citylit_wasm.wasm');
+  if (!fs.existsSync(bloodPath) || !fs.existsSync(rustPath)) {
+    t.skip('wasm artifacts not present');
+    return;
+  }
+
+  const bloodBytes = fs.readFileSync(bloodPath);
+  const rustBytes = fs.readFileSync(rustPath);
+
+  const makeResponse = (bytes: Buffer) =>
+    new Response(new Uint8Array(bytes), {
+      status: 200,
+      headers: { 'content-type': 'application/wasm' },
+    });
+
+  // 1. Primary path picks blood-wasm and fires onWasmReady.
+  resetRustWasmForTests();
+  try {
+    const seen: string[] = [];
+    const unsub = onWasmReady((backend) => seen.push(backend));
+    const service: WasmFetchService = {
+      async fetchBytes(url) {
+        if (url === DEFAULT_BLOOD_WASM_URL) return makeResponse(bloodBytes);
+        return makeResponse(rustBytes);
+      },
+    };
+    const backend = await loadRustWasm(undefined, service);
+    unsub();
+    assert.equal(backend, 'blood-wasm');
+    assert.equal(getRustWasmBackend(), 'blood-wasm');
+    assert.deepEqual(seen, ['blood-wasm']);
+  } finally {
+    resetRustWasmForTests();
+  }
+
+  // 2. When Blood artifact is unavailable, transparently falls back to rust-wasm.
+  try {
+    const seen: string[] = [];
+    onWasmReady((backend) => seen.push(backend));
+    const service: WasmFetchService = {
+      async fetchBytes(url) {
+        if (url === DEFAULT_BLOOD_WASM_URL) {
+          return new Response('', { status: 404 });
+        }
+        assert.equal(url, DEFAULT_RUST_WASM_URL);
+        return makeResponse(rustBytes);
+      },
+    };
+    const backend = await loadRustWasm(undefined, service);
+    assert.equal(backend, 'rust-wasm');
+    assert.equal(getRustWasmBackend(), 'rust-wasm');
+    assert.deepEqual(seen, ['rust-wasm']);
+  } finally {
+    resetRustWasmForTests();
   }
 });
