@@ -57,7 +57,15 @@ const server = await startQaServer({ mode: 'dev', port: Number(process.env.QA_PE
 let browser;
 
 try {
-  browser = await puppeteer.launch({ headless: true, args: ['--no-sandbox'] });
+  // Old headless ('shell') rather than new headless: new headless throttles
+  // requestAnimationFrame on an idle-looking page after ~6 s (measured on a blank
+  // page), which corrupts frame-time and switch-latency numbers. Shell headless
+  // also defaults to software GL (Basic Render Driver); --use-angle=d3d11 puts it
+  // on the real GPU so the numbers match the app's renderer.
+  browser = await puppeteer.launch({
+    headless: 'shell',
+    args: ['--no-sandbox', '--use-gl=angle', '--use-angle=d3d11', '--enable-gpu'],
+  });
   const page = await browser.newPage();
   await page.setViewport(viewport);
   const errors = [];

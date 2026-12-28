@@ -26,7 +26,16 @@ try {
     server = await startQaServer({ mode: 'dev', port, path: '/contact-sheet.html' });
   }
   if (!explicitCdp && !process.env.QA_CAPTURE_CDP) {
-    browser = await puppeteer.launch({ headless: true, args: ['--no-sandbox'] });
+    // Old headless (the 'shell' binary), not the new headless mode: new headless
+    // throttles requestAnimationFrame on an idle-looking page after ~6 s, dropping
+    // 60 fps to 30 and then 15.0. Measured on about:blank with no app code running,
+    // so it is the browser's frame scheduling, not the scene. Shell headless also
+    // defaults to Microsoft Basic Render Driver (software GL, thumbnails are skipped);
+    // --use-angle=d3d11 puts it on the real GPU.
+    browser = await puppeteer.launch({
+      headless: 'shell',
+      args: ['--no-sandbox', '--use-gl=angle', '--use-angle=d3d11', '--enable-gpu'],
+    });
   }
   const endpoint = browser ? new URL(browser.wsEndpoint()) : null;
   const cdpUrl =
