@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { detectMobileProfile } from '../../lib/mobileProfile.ts';
 import type {
   RendererBackend,
   RendererPreference,
@@ -73,6 +74,19 @@ function readAdapterProfile(rawAdapter: unknown): WebGPUAdapterProfile | undefin
   };
 }
 
+/**
+ * Phones/tablets use TBDR GPUs where the WebGL2 mobile profile already targets
+ * 60fps. Auto mode stays on WebGL2 there so start-up never downloads the large
+ * three-webgpu/tsl chunks or stalls on a WebGPU probe. An explicit
+ * `?renderer=webgpu` choice still attempts WebGPU.
+ */
+export function shouldSkipWebGpuProbe(
+  preference: RendererPreference,
+  isMobileGpu: boolean
+): boolean {
+  return preference === 'auto' && isMobileGpu;
+}
+
 /** `?renderer=webgl|webgpu` wins; otherwise use the persisted choice, else auto. */
 export function readRendererPreference(): RendererPreference {
   try {
@@ -142,6 +156,9 @@ export function createWebGLRendererSelection(
  */
 export async function selectRenderer(softwareGl: boolean): Promise<RendererSelection> {
   const preference = readRendererPreference();
+  if (shouldSkipWebGpuProbe(preference, detectMobileProfile().isMobileGpu)) {
+    return createWebGLRendererSelection(softwareGl, 'mobile profile prefers WebGL2');
+  }
   const gpu = (navigator as GPUCapableNavigator).gpu;
 
   if (preference === 'webgl' || !gpu) {

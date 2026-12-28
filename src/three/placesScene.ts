@@ -114,7 +114,8 @@ const ALPINE_SNOW_SLICES = new Set([
 export function createPlacesScene(
   rendererDom: HTMLElement,
   initialAspect: number,
-  isSoftwareGl: boolean
+  isSoftwareGl: boolean,
+  maxCachedSlices = 4
 ): PlacesController {
   const camera = new THREE.PerspectiveCamera(38, initialAspect, 0.25, 95);
   camera.position.copy(HERO_CAM);
@@ -316,9 +317,11 @@ export function createPlacesScene(
   // The slice's own geological block is the base: no separate plinth, so the
   // layered cutaway walls run to the bottom exactly like the reference blocks.
 
-  // Build geological slices lazily on demand and retain a 4-slice LRU pool
+  // Build geological slices lazily on demand and retain a bounded LRU pool
   // so initial boot avoids constructing 24 heavy isometric stages up front.
-  const MAX_CACHED_SLICES = 4;
+  // Mobile TBDR GPUs keep fewer built slices resident (2) while still covering
+  // the selected, visible and in-flight transition slots.
+  const MAX_CACHED_SLICES = Math.max(2, Math.min(4, Math.floor(maxCachedSlices)));
   interface SliceSlot {
     spec: PlaceSliceSpec;
     built: BuiltPlaceSlice | null;

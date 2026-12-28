@@ -153,7 +153,12 @@ export default defineConfig({
           ) {
             return 'three-webgpu';
           }
-          if (path.includes('/three/') || path.includes('/postprocessing/')) {
+          // Keep post-processing passes in their own chunk so they do not
+          // bloat the core three chunk and cache independently.
+          if (path.includes('/postprocessing/')) {
+            return 'three-postfx';
+          }
+          if (path.includes('/three/')) {
             return 'three';
           }
           if (

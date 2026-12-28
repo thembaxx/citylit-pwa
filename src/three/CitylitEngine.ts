@@ -673,8 +673,11 @@ export class CitylitEngine {
       typeof navigator !== 'undefined'
         ? (navigator as Navigator & { deviceMemory?: number })
         : null;
+    const mobileGpu = detectMobileProfile().isMobileGpu;
     const isLowMemory = softwareGl || (nav?.deviceMemory !== undefined && nav.deviceMemory <= 4);
-    if (isLowMemory) {
+    // Mobile TBDR GPUs share system RAM with the browser, so keep the in-memory
+    // geometry cache small there even when the device reports plenty of RAM.
+    if (isLowMemory || mobileGpu) {
       setGeometryMemoryBudgetBytes(4 * 1024 * 1024);
     } else {
       setGeometryMemoryBudgetBytes(DEFAULT_MEMORY_CACHE_MAX_BYTES);

@@ -8,7 +8,7 @@
 /** Milliseconds between redraws for each idle class (15 / 20 / 30 fps). */
 export const IDLE_REDUCED_MS = 66;
 export const IDLE_SOFTWARE_MS = 50;
-export const IDLE_QUIET_MS = 33;
+export const IDLE_QUIET_MS = 20;
 
 /** Default settle time before a static stage is allowed to drop to 30 fps. */
 export const DEFAULT_QUIET_SECONDS = 2;

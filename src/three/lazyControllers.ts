@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import type { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
 import { PLACE_SLICE_SPECS, type PlaceSliceSpec } from '../data/placeSliceSpecs.ts';
+import { detectMobileProfile } from '../lib/mobileProfile.ts';
 import { retryImport } from '../lib/retryImport.ts';
 import type { RadarEchoCell } from '../lib/precipitationRadar';
 import type { OsmPlaceData } from '../services/osmService';
@@ -351,7 +352,12 @@ export function createLazyPlacesController(
       loadPromise = retryImport(() => import('./placesScene'))
         .then(({ createPlacesScene }) => {
           if (disposed) return null;
-          const ctrl = createPlacesScene(rendererDom, aspect, isSoftwareGl);
+          const ctrl = createPlacesScene(
+            rendererDom,
+            aspect,
+            isSoftwareGl,
+            detectMobileProfile().isMobileGpu ? 2 : 4
+          );
           ctrl.setAspect(aspect);
           rootGroup.add(ctrl.group);
           real = ctrl;

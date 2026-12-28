@@ -1,6 +1,10 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { decideRendererBackend, readRendererPreference } from './createRenderer.ts';
+import {
+  decideRendererBackend,
+  readRendererPreference,
+  shouldSkipWebGpuProbe,
+} from './createRenderer.ts';
 
 /** Minimal `window` stand-in for the DOM bits read by readRendererPreference. */
 interface StubWindow {
@@ -103,6 +107,13 @@ test('renderer selection satisfies the backend contract for every probe combinat
       }
     }
   }
+});
+
+test('auto mode skips the WebGPU probe on mobile, but an explicit webgpu request still probes', () => {
+  assert.equal(shouldSkipWebGpuProbe('auto', true), true);
+  assert.equal(shouldSkipWebGpuProbe('webgpu', true), false);
+  assert.equal(shouldSkipWebGpuProbe('webgl', true), false);
+  assert.equal(shouldSkipWebGpuProbe('auto', false), false);
 });
 
 test('decideRendererBackend falls back to WebGL when the user asks for it', () => {
