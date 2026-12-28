@@ -912,18 +912,9 @@ export function union(): THREE.Group {
   return g;
 }
 
-export function stadium(): THREE.Group {
-  const g = new THREE.Group();
-  const sh = MPlaster('#dbd6cd', 0.56, 0.012, 0.08, THREE.DoubleSide);
-  const st = M('#e6eaef', 0.28, 0.72);
-  const cableMat = M('#bfc7d0', 0.35, 0.75);
-  const gl = G('#8fd4ff', 1.25);
-  const BOWL_SCALE = 0.82;
-  const rimY = 2.4 * BOWL_SCALE;
-  const bowl = new THREE.Group();
-  bowl.scale.y = BOWL_SCALE;
-  g.add(bowl);
-
+let stadiumSeatTexCache: THREE.CanvasTexture | null = null;
+function getStadiumSeatTexture(): THREE.CanvasTexture {
+  if (stadiumSeatTexCache) return stadiumSeatTexCache;
   // Feathered blue-teal-to-ivory Durban seating bowl gradient (replaces flat bands)
   const seatCv = document.createElement('canvas');
   seatCv.width = 512;
@@ -944,8 +935,25 @@ export function stadium(): THREE.Group {
   for (let r = 0; r < 16; r++) sx.fillRect(0, r * 8, 512, 1);
   const seatTex = prepareCanvasTexture(new THREE.CanvasTexture(seatCv));
   seatTex.colorSpace = THREE.SRGBColorSpace;
+  seatTex.userData.sharedResource = true;
+  stadiumSeatTexCache = seatTex;
+  return seatTex;
+}
+
+export function stadium(): THREE.Group {
+  const g = new THREE.Group();
+  const sh = MPlaster('#dbd6cd', 0.56, 0.012, 0.08, THREE.DoubleSide);
+  const st = M('#e6eaef', 0.28, 0.72);
+  const cableMat = M('#bfc7d0', 0.35, 0.75);
+  const gl = G('#8fd4ff', 1.25);
+  const BOWL_SCALE = 0.82;
+  const rimY = 2.4 * BOWL_SCALE;
+  const bowl = new THREE.Group();
+  bowl.scale.y = BOWL_SCALE;
+  g.add(bowl);
+
   const seatMat = new THREE.MeshStandardMaterial({
-    map: seatTex,
+    map: getStadiumSeatTexture(),
     roughness: 0.78,
     metalness: 0.04,
     side: THREE.DoubleSide,
@@ -1022,22 +1030,41 @@ export function stadium(): THREE.Group {
   }
   instancedMeshes(bowl, CB(0.055, 2.35, 0.14, 0.015), M('#c9cfd6', 0.38, 0.65), finTransforms);
 
+  const stadiumArch = new THREE.Group();
+  const bowlDetails = new THREE.Group();
   const fm = M('#c9cfd6', 0.38, 0.65);
   for (let i = 0; i < 4; i++) {
     const a = i * 1.5708 + 0.785;
     const x = 4.6 * Math.cos(a);
     const z = 4.6 * Math.sin(a);
-    add(g, C(0.03, 0.05, 3.2, 8), fm, x, 3.2, z);
-    add(g, CB(0.5, 0.3, 0.1, 0.02), gl, x, 4.9, z).lookAt(0, 2, 0);
+    add(stadiumArch, C(0.03, 0.05, 3.2, 8), fm, x, 3.2, z);
+    add(stadiumArch, CB(0.5, 0.3, 0.1, 0.02), gl, x, 4.9, z).lookAt(0, 2, 0);
   }
-  // Crisp volumetric pitch touchlines + halfway circle
+  // Crisp volumetric pitch touchlines, penalty boxes, halfway circle & goal frames
   const pitchLineMat = M('#e3e6e1', 0.85);
-  add(bowl, CB(3.0, 0.018, 0.04, 0.005), pitchLineMat, 0, 0.175, -1.0);
-  add(bowl, CB(3.0, 0.018, 0.04, 0.005), pitchLineMat, 0, 0.175, 1.0);
-  add(bowl, CB(0.04, 0.018, 2.04, 0.005), pitchLineMat, -1.5, 0.175, 0);
-  add(bowl, CB(0.04, 0.018, 2.04, 0.005), pitchLineMat, 1.5, 0.175, 0);
-  add(bowl, CB(0.04, 0.018, 2.0, 0.005), pitchLineMat, 0, 0.175, 0);
-  add(bowl, new THREE.RingGeometry(0.3, 0.335, 48).rotateX(-Math.PI / 2), pitchLineMat, 0, 0.18, 0);
+  add(bowlDetails, CB(3.0, 0.018, 0.04, 0.005), pitchLineMat, 0, 0.175, -1.0);
+  add(bowlDetails, CB(3.0, 0.018, 0.04, 0.005), pitchLineMat, 0, 0.175, 1.0);
+  add(bowlDetails, CB(0.04, 0.018, 2.04, 0.005), pitchLineMat, -1.5, 0.175, 0);
+  add(bowlDetails, CB(0.04, 0.018, 2.04, 0.005), pitchLineMat, 1.5, 0.175, 0);
+  add(bowlDetails, CB(0.04, 0.018, 2.0, 0.005), pitchLineMat, 0, 0.175, 0);
+  add(
+    bowlDetails,
+    new THREE.RingGeometry(0.3, 0.335, 48).rotateX(-Math.PI / 2),
+    pitchLineMat,
+    0,
+    0.18,
+    0
+  );
+  [-1, 1].forEach((side) => {
+    const gx = side * 1.49;
+    add(bowlDetails, CB(0.42, 0.016, 0.03, 0.004), pitchLineMat, side * 1.29, 0.176, -0.45);
+    add(bowlDetails, CB(0.42, 0.016, 0.03, 0.004), pitchLineMat, side * 1.29, 0.176, 0.45);
+    add(bowlDetails, CB(0.03, 0.016, 0.9, 0.004), pitchLineMat, side * 1.08, 0.176, 0);
+    add(bowlDetails, C(0.012, 0.012, 0.14, 6), pitchLineMat, gx, 0.24, -0.18);
+    add(bowlDetails, C(0.012, 0.012, 0.14, 6), pitchLineMat, gx, 0.24, 0.18);
+    add(bowlDetails, CB(0.024, 0.02, 0.38, 0.004), pitchLineMat, gx, 0.31, 0);
+  });
+  bowl.add(mergeByMaterial(bowlDetails));
 
   // Split-Y concrete & pin-joint steel arch thrust abutments anchoring the catenary spine
   const abutmentMat = MStone('#7f7c73', 0.88);
@@ -1048,13 +1075,16 @@ export function stadium(): THREE.Group {
     [5.6, -0.08, -0.36],
   ];
   abutmentSpecs.forEach(([ax, az, tiltZ]) => {
-    const shoe = add(g, CB(0.52, 0.42, 0.34, 0.03), abutmentMat, ax, 0.25, az);
+    const shoe = add(stadiumArch, CB(0.52, 0.42, 0.34, 0.03), abutmentMat, ax, 0.25, az);
     shoe.rotation.z = tiltZ;
   });
 
-  // Apex SkyCar viewing platform collar where the funicular tops out
-  add(g, CB(0.72, 0.14, 0.46, 0.02), st, 0, yFn(0) + 0.08, 0);
-  add(g, CB(0.62, 0.08, 0.38, 0.015), gl, 0, yFn(0) + 0.16, 0);
+  // Apex SkyCar viewing platform collar + safety side rails
+  add(stadiumArch, CB(0.76, 0.14, 0.5, 0.02), st, 0, yFn(0) + 0.08, 0);
+  add(stadiumArch, CB(0.64, 0.08, 0.4, 0.015), gl, 0, yFn(0) + 0.16, 0);
+  [-0.22, 0.22].forEach((rz) =>
+    add(stadiumArch, CB(0.74, 0.035, 0.025, 0.006), fm, 0, yFn(0) + 0.24, rz)
+  );
 
   // Translucent PTFE hung roof canopy, inner steel compression ring, & volumetric radial trusses
   const rm = MT('#eceae4', 0.62, 0.44, 0.05, true);
@@ -1083,8 +1113,18 @@ export function stadium(): THREE.Group {
   }
   cableBatch(bowl, roofTrussSegs, 0.018, M('#9ea8b4', 0.4, 0.65));
 
-  // Wettable Durban coastal concourse apron + radial promenade bollards
+  // Wettable Durban coastal concourse apron + stepped circular entry plinth ring
   add(g, B(11.4, 0.12, 11.4), MWet('#beb8ac', 0.84, 0.18, 0.05, 'stone'), 0, 0.06, 0);
+  add(stadiumArch, C(4.56, 4.72, 0.1, 64), MStone('#cfc9be', 0.84), 0, 0.14, 0);
+
+  // Instanced radial entrance concourse portals around the outer bowl base
+  const portalT: InstanceTransform[] = [];
+  for (let i = 0; i < 16; i++) {
+    const a = (i / 16) * Math.PI * 2;
+    portalT.push({ x: Math.cos(a) * 4.26, y: 0.34, z: Math.sin(a) * 4.26, ry: -a });
+  }
+  instancedMeshes(g, CB(0.26, 0.44, 0.62, 0.02), MStone('#8e8b82', 0.86), portalT);
+
   const stadiumLamps: StreetLampSpec[] = [];
   for (let i = 0; i < 10; i++) {
     const a = (i / 10) * Math.PI * 2 + 0.16;
@@ -1114,11 +1154,19 @@ export function stadium(): THREE.Group {
   }
   addStreetLampSet(g, stadiumLamps);
   [-1, 1].forEach((s) =>
-    add(g, CB(0.65, 0.5, 0.65, 0.04), MStone('#9e9d98', 0.88), -5.6, 0.25, s * 1.7)
+    add(stadiumArch, CB(0.65, 0.5, 0.65, 0.04), MStone('#9e9d98', 0.88), -5.6, 0.25, s * 1.7)
   );
-  add(g, CB(0.75, 0.5, 0.95, 0.04), MStone('#9e9d98', 0.88), 5.6, 0.25, 0);
+  add(stadiumArch, CB(0.75, 0.5, 0.95, 0.04), MStone('#9e9d98', 0.88), 5.6, 0.25, 0);
   for (let i = 0; i < 5; i++)
-    add(g, B(0.3, 0.01, 2.0), M(i % 2 ? '#4d9d58' : '#3a8446', 0.95), -1.2 + i * 0.6, 0.17, 0);
+    add(
+      stadiumArch,
+      B(0.3, 0.01, 2.0),
+      M(i % 2 ? '#4d9d58' : '#3a8446', 0.95),
+      -1.2 + i * 0.6,
+      0.17,
+      0
+    );
+  g.add(mergeByMaterial(stadiumArch));
   const sk = gondola('#b94838');
   g.add(sk);
   for (let i = 0; i < 12; i++) {
@@ -3531,48 +3579,97 @@ export function amphi(): THREE.Group {
 
 export function palace(): THREE.Group {
   const g = new THREE.Group();
+  const palaceArch = new THREE.Group();
   const st = MStone('#b8a581', 0.72, 0.02);
-  const bronze = M('#8d6e49', 0.36, 0.78);
+  const darkSt = MStone('#8b7a5e', 0.84, 0.025);
+  const bronze = M('#8d6e49', 0.34, 0.82);
   const verdigris = M('#586e67', 0.48, 0.36); // Weathered copper-verdigris, NOT electric teal
   const ivory = M('#e3dccb', 0.44);
   const wn = G('#f6cf84', 1.05);
   add(g, B(15.2, 0.2, 15.2), MStone('#628445', 0.95), 0, 0.1, 0);
 
-  // Palatial travertine plinth & central hall
-  add(g, CB(8.6, 0.34, 4.6, 0.05), st, 0, 0.37, -0.4);
-  add(g, CB(3.4, 2.65, 2.4, 0.06), st, 0, 1.85, -0.65);
-  add(g, CB(3.6, 0.16, 2.6, 0.03), bronze, 0, 3.22, -0.65);
+  // Palatial stepped travertine plinth, cornice moldings & central hall
+  add(palaceArch, CB(8.9, 0.18, 4.9, 0.04), darkSt, 0, 0.29, -0.4);
+  add(palaceArch, CB(8.6, 0.34, 4.6, 0.05), st, 0, 0.37, -0.4);
+  add(palaceArch, CB(3.4, 2.65, 2.4, 0.06), st, 0, 1.85, -0.65);
+  add(palaceArch, CB(3.72, 0.16, 2.72, 0.03), bronze, 0, 3.22, -0.65);
+  add(palaceArch, CB(3.54, 0.1, 2.54, 0.02), ivory, 0, 3.08, -0.65);
+  // Central arched entrance portico & sculpted pediment frieze
+  add(palaceArch, CB(2.15, 0.16, 0.7, 0.03), bronze, 0, 1.78, 0.62);
+  add(palaceArch, CB(1.9, 1.24, 0.16, 0.03), darkSt, 0, 1.12, 0.56);
+  [-0.86, 0.86].forEach((px) => add(palaceArch, C(0.11, 0.13, 1.24, 10), ivory, px, 1.14, 0.82));
+
   [-1, 1].forEach((s) => {
-    add(g, CB(2.4, 1.85, 2, 0.05), st, s * 3.25, 1.44, -0.4);
-    add(g, C(0.55, 0.65, 3.2, 16), st, s * 4.85, 2.02, -1.35);
-    add(g, new THREE.ConeGeometry(0.78, 1.5, 16), verdigris, s * 4.85, 4.35, -1.35);
-    add(g, new THREE.SphereGeometry(0.12, 8, 8), bronze, s * 4.85, 5.2, -1.35);
-    add(g, C(0.35, 0.4, 2.6, 12), st, s * 1.75, 2.62, 0.45);
-    add(g, new THREE.ConeGeometry(0.5, 0.9, 12), bronze, s * 1.75, 4.35, 0.45);
-    for (let j = 0; j < 3; j++)
-      add(g, CB(0.3, 0.6, 0.05, 0.015), wn, s * 3.25 + (j - 1) * 0.65, 1.5, 0.62);
+    add(palaceArch, CB(2.4, 1.85, 2, 0.05), st, s * 3.25, 1.44, -0.4);
+    add(palaceArch, CB(2.58, 0.12, 2.18, 0.025), bronze, s * 3.25, 2.4, -0.4);
+    add(palaceArch, C(0.55, 0.65, 3.2, 16), st, s * 4.85, 2.02, -1.35);
+    add(palaceArch, C(0.68, 0.68, 0.14, 16), bronze, s * 4.85, 3.64, -1.35);
+    add(palaceArch, new THREE.ConeGeometry(0.78, 1.5, 16), verdigris, s * 4.85, 4.35, -1.35);
+    add(palaceArch, new THREE.SphereGeometry(0.12, 8, 8), bronze, s * 4.85, 5.2, -1.35);
+    add(palaceArch, C(0.35, 0.4, 2.6, 12), st, s * 1.75, 2.62, 0.45);
+    add(palaceArch, C(0.45, 0.45, 0.1, 12), bronze, s * 1.75, 3.92, 0.45);
+    add(palaceArch, new THREE.ConeGeometry(0.5, 0.9, 12), bronze, s * 1.75, 4.35, 0.45);
+    // Flanking garden colonnade pavilions
+    add(palaceArch, C(0.58, 0.64, 0.16, 12), darkSt, s * 3.65, 0.28, 3.05);
+    add(palaceArch, new THREE.ConeGeometry(0.64, 0.52, 12), verdigris, s * 3.65, 1.38, 3.05);
+    add(palaceArch, new THREE.SphereGeometry(0.075, 8, 6), bronze, s * 3.65, 1.66, 3.05);
+    for (let k = 0; k < 4; k++) {
+      const a = (k / 4) * Math.PI * 2 + Math.PI / 4;
+      add(
+        palaceArch,
+        C(0.05, 0.055, 0.8, 8),
+        ivory,
+        s * 3.65 + Math.cos(a) * 0.44,
+        0.74,
+        3.05 + Math.sin(a) * 0.44
+      );
+    }
+    for (let j = 0; j < 3; j++) {
+      const wx = s * 3.25 + (j - 1) * 0.65;
+      add(palaceArch, CB(0.3, 0.6, 0.05, 0.015), wn, wx, 1.5, 0.62);
+      add(palaceArch, CB(0.4, 0.07, 0.12, 0.012), darkSt, wx, 1.18, 0.63);
+    }
   });
 
-  // King's Tower dome crowned with curved ivory elephant-tusk spires
-  add(g, C(0.92, 1.12, 2.05, 24), st, 0, 4.15, -0.75);
-  add(g, new THREE.ConeGeometry(1.16, 2.15, 24), verdigris, 0, 6.2, -0.75);
-  add(g, C(0.04, 0.04, 0.95, 6), bronze, 0, 7.6, -0.75);
+  // King's Tower octagonal lantern, ribbed drum & instanced curved ivory elephant-tusk spires
+  add(palaceArch, C(0.92, 1.12, 2.05, 24), st, 0, 4.15, -0.75);
+  add(palaceArch, C(1.06, 1.06, 0.14, 12), bronze, 0, 5.18, -0.75);
+  add(palaceArch, new THREE.ConeGeometry(1.16, 2.15, 24), verdigris, 0, 6.2, -0.75);
+  add(palaceArch, C(0.24, 0.28, 0.36, 8), ivory, 0, 7.22, -0.75);
+  add(palaceArch, C(0.04, 0.04, 0.95, 6), bronze, 0, 7.6, -0.75);
+  add(palaceArch, new THREE.SphereGeometry(0.11, 10, 8), bronze, 0, 7.45, -0.75);
+  const tuskCurve = new THREE.CatmullRomCurve3([
+    new THREE.Vector3(0.85, 5.25, 0),
+    new THREE.Vector3(1.12, 6.0, 0),
+    new THREE.Vector3(0.45, 6.78, 0),
+  ]);
+  const tuskGeo = new THREE.TubeGeometry(tuskCurve, 12, 0.056, 6, false);
+  const tuskT: InstanceTransform[] = [];
   for (let i = 0; i < 6; i++) {
-    const a = (i / 6) * Math.PI * 2;
-    const tuskCurve = new THREE.CatmullRomCurve3([
-      new THREE.Vector3(Math.cos(a) * 0.85, 5.25, -0.75 + Math.sin(a) * 0.85),
-      new THREE.Vector3(Math.cos(a) * 1.1, 6.0, -0.75 + Math.sin(a) * 1.1),
-      new THREE.Vector3(Math.cos(a) * 0.45, 6.75, -0.75 + Math.sin(a) * 0.45),
-    ]);
-    add(g, new THREE.TubeGeometry(tuskCurve, 10, 0.055, 6, false), ivory);
+    tuskT.push({ x: 0, y: 0, z: -0.75, ry: (i / 6) * Math.PI * 2 });
   }
-  for (let j = 0; j < 4; j++) add(g, CB(0.3, 0.9, 0.05, 0.015), wn, -0.9 + j * 0.6, 2, 0.56);
+  instancedMeshes(g, tuskGeo, ivory, tuskT);
+
+  for (let j = 0; j < 4; j++) {
+    const wx = -0.9 + j * 0.6;
+    add(palaceArch, CB(0.3, 0.9, 0.05, 0.015), wn, wx, 2, 0.56);
+    add(palaceArch, CB(0.38, 0.06, 0.1, 0.01), darkSt, wx, 1.54, 0.58);
+  }
+
+  // Instanced terrace balustrade balusters & wing facade pilasters
+  const balusterT: InstanceTransform[] = [];
+  for (let i = -9; i <= 9; i++) {
+    if (Math.abs(i * 0.42) < 1.1) continue;
+    balusterT.push({ x: i * 0.42, y: 0.64, z: 1.78 });
+  }
+  instancedMeshes(g, C(0.036, 0.045, 0.24, 6), ivory, balusterT);
+  add(palaceArch, CB(8.6, 0.05, 0.1, 0.01), darkSt, 0, 0.77, 1.78);
 
   // Grand Staircase stepped water cascade + sandy crescent Valley of Waves lagoon
   for (let i = 0; i < 4; i++) {
-    add(g, CB(1.5 + i * 0.25, 0.14, 0.55, 0.02), st, 0, 0.72 - i * 0.14, 1.45 + i * 0.52);
+    add(palaceArch, CB(1.5 + i * 0.25, 0.14, 0.55, 0.02), st, 0, 0.72 - i * 0.14, 1.45 + i * 0.52);
     add(
-      g,
+      palaceArch,
       CB(0.75, 0.05, 0.55, 0.01),
       MCascade('#dfeef2', 0.82),
       0,
@@ -3581,7 +3678,7 @@ export function palace(): THREE.Group {
     );
   }
   add(
-    g,
+    palaceArch,
     C(2.9, 3.05, 0.09, 36, 1, false, -Math.PI / 2, Math.PI),
     MStone('#dbcaa0', 0.92),
     0,
@@ -3589,13 +3686,19 @@ export function palace(): THREE.Group {
     3.5
   );
   add(
-    g,
+    palaceArch,
     C(2.45, 2.45, 0.07, 36, 1, false, -Math.PI / 2, Math.PI),
     MWater('#4e989c', 0.08, 0.22),
     0,
     0.23,
     3.5
   );
+  // Stepping-stone causeway across the lagoon edge
+  for (let i = -3; i <= 3; i++) {
+    add(palaceArch, C(0.18, 0.2, 0.06, 8), darkSt, i * 0.52, 0.27, 4.18 - Math.abs(i) * 0.08);
+  }
+  g.add(mergeByMaterial(palaceArch));
+
   addStreetLampSet(g, [
     { x: -3.6, y: 0.2, z: 4.45, kind: 'lantern', scale: 1.0, color: '#ffd278' },
     { x: -1.65, y: 0.2, z: 4.55, kind: 'lantern', scale: 1.0, color: '#ffd278' },
@@ -4660,7 +4763,14 @@ export function agulhas(): THREE.Group {
   scatterRocks(g, reefT, '#4e4945', '#6c635a');
 
   // Red Pharos tower with monotonic flush taper, single broad white band, mullioned lantern & Keeper's wing
-  add(g, CB(1.5, 0.42, 1.5, 0.04), wh, -0.4, 0.62, 0);
+  const agulhasArch = new THREE.Group();
+  const brass = M('#c9a24b', 0.32, 0.84);
+  const stoneTrim = MStone('#686058', 0.92);
+  add(agulhasArch, CB(1.5, 0.42, 1.5, 0.04), wh, -0.4, 0.62, 0);
+  // Recessed arched tower doorway + stone lintel + brass handle
+  add(agulhasArch, CB(0.36, 0.52, 0.08, 0.015), dk, -0.4, 0.68, 0.75);
+  add(agulhasArch, CB(0.46, 0.08, 0.14, 0.012), stoneTrim, -0.4, 0.96, 0.76);
+  add(agulhasArch, new THREE.SphereGeometry(0.025, 6, 6), brass, -0.28, 0.66, 0.8);
   colonialHouse(g, {
     x: -1.45,
     y: 0.42,
@@ -4671,13 +4781,25 @@ export function agulhas(): THREE.Group {
     wall: '#e6e1d3',
     roof: '#9c3a2c',
   });
-  add(g, CB(0.56, 0.08, 0.24, 0.015), MStone('#686058', 0.92), -1.45, 0.46, 1.06);
+  add(agulhasArch, CB(0.56, 0.08, 0.24, 0.015), stoneTrim, -1.45, 0.46, 1.06);
   for (let i = 0; i < 6; i++) {
     const rBot = 0.68 - i * 0.038;
     const rTop = 0.68 - (i + 1) * 0.038;
-    add(g, C(rTop, rBot, 0.62, 32), i === 4 ? wh : rd, -0.4, 0.83 + i * 0.62, 0);
+    add(agulhasArch, C(rTop, rBot, 0.62, 32), i === 4 ? wh : rd, -0.4, 0.83 + i * 0.62, 0);
   }
-  add(g, C(0.5, 0.46, 0.12, 32), dk, -0.4, 4.32, 0);
+  add(agulhasArch, C(0.52, 0.42, 0.14, 32), dk, -0.4, 4.31, 0);
+  // Instanced cast-iron corbel brackets supporting the lantern gallery deck
+  const corbelT: InstanceTransform[] = [];
+  for (let i = 0; i < 12; i++) {
+    const a = (i / 12) * Math.PI * 2;
+    corbelT.push({
+      x: -0.4 + Math.cos(a) * 0.44,
+      y: 4.19,
+      z: Math.sin(a) * 0.44,
+      ry: -a,
+    });
+  }
+  instancedMeshes(g, CB(0.14, 0.16, 0.055, 0.008), dk, corbelT);
   railing(g, 0.5, -0.4, 4.38, 0, dk, 10, 0.14, 0.012);
   add(g, C(0.3, 0.3, 0.4, 24), lt, -0.4, 4.57, 0);
   const lanternMullions: Array<readonly [[number, number, number], [number, number, number]]> = [];
@@ -4691,14 +4813,38 @@ export function agulhas(): THREE.Group {
     ]);
   }
   cableBatch(g, lanternMullions, 0.012, dk);
-  add(g, new THREE.ConeGeometry(0.38, 0.4, 24), rd, -0.4, 4.97, 0);
-  add(g, C(0.014, 0.018, 0.24, 6), dk, -0.4, 5.26, 0);
+  add(agulhasArch, new THREE.ConeGeometry(0.38, 0.4, 24), rd, -0.4, 4.97, 0);
+  add(agulhasArch, new THREE.SphereGeometry(0.065, 8, 6), brass, -0.4, 5.18, 0);
+  add(agulhasArch, C(0.014, 0.018, 0.28, 6), dk, -0.4, 5.31, 0);
 
-  // Authentic Cape Agulhas Southernmost Tip cairn + brass plaque + coastal boardwalk
-  add(g, CB(0.52, 0.14, 0.52, 0.02), MStone('#686058', 0.94), 2.35, 0.54, 2.25);
-  add(g, C(0.18, 0.26, 0.38, 8), MStone('#686058', 0.94), 2.35, 0.78, 2.25);
-  add(g, CB(0.24, 0.18, 0.03, 0.005), M('#c9a24b', 0.35, 0.8), 2.35, 0.76, 2.46);
-  add(g, CB(1.75, 0.08, 0.44, 0.02), MWood('#8a6d48', 0.88), 1.3, 0.5, 1.9).rotation.y = -0.25;
+  // Authentic Cape Agulhas Southernmost Tip cairn + brass compass-rose plaque + coastal boardwalk
+  add(agulhasArch, C(0.46, 0.5, 0.08, 16), stoneTrim, 2.35, 0.49, 2.25);
+  add(agulhasArch, C(0.4, 0.4, 0.02, 16), brass, 2.35, 0.535, 2.25);
+  add(agulhasArch, CB(0.52, 0.14, 0.52, 0.02), stoneTrim, 2.35, 0.56, 2.25);
+  add(agulhasArch, C(0.18, 0.26, 0.38, 8), stoneTrim, 2.35, 0.8, 2.25);
+  add(agulhasArch, CB(0.24, 0.18, 0.03, 0.005), brass, 2.35, 0.78, 2.46);
+  const bwDeck = add(
+    agulhasArch,
+    CB(1.75, 0.05, 0.44, 0.015),
+    MWood('#8a6d48', 0.88),
+    1.3,
+    0.48,
+    1.9
+  );
+  bwDeck.rotation.y = -0.25;
+  // Instanced weathered timber sleepers along the coastal boardwalk
+  const sleeperT: InstanceTransform[] = [];
+  for (let i = 0; i < 11; i++) {
+    const u = (i - 5) * 0.15;
+    sleeperT.push({
+      x: 1.3 + Math.cos(0.25) * u,
+      y: 0.515,
+      z: 1.9 + Math.sin(0.25) * u,
+      ry: -0.25,
+    });
+  }
+  instancedMeshes(g, CB(0.11, 0.026, 0.46, 0.005), MWood('#6e5536', 0.9), sleeperT);
+  g.add(mergeByMaterial(agulhasArch));
   addStreetLampSet(g, [
     { x: -1.45, y: 0.42, z: 1.05, kind: 'lantern', scale: 0.85, color: '#ffd990' },
     { x: 0.55, y: 0.53, z: 1.56, kind: 'bollard', scale: 0.8, color: '#ffcf7d' },

@@ -269,3 +269,32 @@ test('enriched scenery layers stay instanced, trig-free, and WebGPU-safe', () =>
   assert.match(weather, /Belt of Venus/);
   assert.match(weather, /silverLining/);
 });
+
+test('lazy builder prefetching respects data-saver links and flagship landmarks merge & instance detail', () => {
+  const lazy = read('./builders/lazyLandmarkBuilders.ts');
+  assert.match(lazy, /export function shouldPrefetchBuilders\(/);
+  assert.match(lazy, /export function prefetchAdjacentLandmarks\(/);
+  assert.match(lazy, /conn\.saveData/);
+  assert.match(lazy, /isLandmarkChunkLoaded/);
+
+  const engine = read('./CitylitEngine.ts');
+  assert.match(engine, /prefetchAdjacentLandmarks\(\[nextKey, prevKey\]\)/);
+  assert.match(engine, /if \(!this\.prewarmInFlight\.has\(nextIdx\)\)/);
+  assert.match(engine, /if \(!shouldPrefetchBuilders\(\)\) return;/);
+
+  const a = read('./builders/landmarksA.ts');
+  assert.match(a, /function getStadiumSeatTexture\(\)/);
+  assert.match(a, /seatTex\.userData\.sharedResource = true;/);
+  assert.match(a, /g\.add\(mergeByMaterial\(stadiumArch\)\);/);
+  assert.match(a, /bowl\.add\(mergeByMaterial\(bowlDetails\)\);/);
+  assert.match(a, /g\.add\(mergeByMaterial\(palaceArch\)\);/);
+  assert.match(a, /instancedMeshes\(g, tuskGeo, ivory, tuskT\);/);
+  assert.match(a, /g\.add\(mergeByMaterial\(agulhasArch\)\);/);
+
+  const b = read('./builders/landmarksB.ts');
+  assert.match(b, /g\.add\(mergeByMaterial\(saltArch\)\);/);
+  assert.match(b, /instancedMeshes\(en, CB\(0\.05, 0\.22, 0\.09, 0\.008\), alu, louverT\);/);
+  assert.match(b, /g\.add\(mergeByMaterial\(chArch\)\);/);
+  assert.match(b, /g\.add\(mergeByMaterial\(hpArch\)\);/);
+  assert.match(b, /g\.add\(mergeByMaterial\(prArch\)\);/);
+});

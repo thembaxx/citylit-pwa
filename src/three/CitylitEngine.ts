@@ -77,7 +77,9 @@ import {
   getLoadedLandmarkBuilder,
   isLandmarkBuilderLoaded,
   loadLandmarkBuilder,
+  prefetchAdjacentLandmarks,
   prefetchLandmarkBuilder,
+  shouldPrefetchBuilders,
 } from './builders/lazyLandmarkBuilders';
 import { computeMaxLandmarkCacheSize, disposeObjectResources } from './disposeUtils';
 import {
@@ -2667,6 +2669,7 @@ export class CitylitEngine {
 
     const meta = LANDMARKS[targetIndex];
     if (!isLandmarkBuilderLoaded(meta.k)) {
+      if (!shouldPrefetchBuilders()) return;
       this.prewarmInFlight.add(targetIndex);
       void preloadGroupGeometries(meta.k).catch(() => {});
       void loadLandmarkBuilder(meta.k)
@@ -2867,9 +2870,30 @@ export class CitylitEngine {
   }
 
   private prewarmNextLandmark(): void {
-    if (this.getMaxLandmarkCacheSize() === 0) return;
     const next = (this.activeIndex + 1) % LANDMARKS.length;
     const prev = (this.activeIndex - 1 + LANDMARKS.length) % LANDMARKS.length;
+    const nextKey = LANDMARKS[next].k;
+    const prevKey = LANDMARKS[prev].k;
+    const maxCache = this.getMaxLandmarkCacheSize();
+    if (maxCache === 0) {
+      // Zero GPU LRU budget (e.g. <=2GB mobile): still warm the tiny JS chunk
+      // during idle time so taps switch instantly without consuming extra VRAM.
+      if (!this.isSoftwareGl && shouldPrefetchBuilders()) {
+        const win = window as Window & {
+          requestIdleCallback?: (cb: () => void, opts?: { timeout: number }) => number;
+        };
+        const prefetchOnly = () => {
+          if (this.disposed || this.dissolvePhase > 0) return;
+          prefetchAdjacentLandmarks([nextKey, prevKey]);
+        };
+        if (typeof win.requestIdleCallback === 'function') {
+          win.requestIdleCallback(prefetchOnly, { timeout: 900 });
+        } else {
+          window.setTimeout(prefetchOnly, 120);
+        }
+      }
+      return;
+    }
     const candidate = !this.landmarkCache.has(next)
       ? next
       : !this.landmarkCache.has(prev)
@@ -2888,6 +2912,7 @@ export class CitylitEngine {
       const target = this.prewarmIdleQueuedFor;
       this.prewarmIdleQueuedFor = -1;
       if (this.disposed || this.dissolvePhase > 0 || target < 0) return;
+      prefetchAdjacentLandmarks([nextKey, prevKey]);
       this.prewarmLandmarkIndex(target);
     };
     const win = window as Window & {
@@ -3082,8 +3107,10 @@ export class CitylitEngine {
           const nextKey = LANDMARKS[nextIdx].k;
           if (!this.landmarkCache.has(nextIdx) && !isLandmarkBuilderLoaded(nextKey)) {
             this.dissolveT = 1;
-            prefetchLandmarkBuilder(nextKey);
-            if (!this.isSoftwareGl) this.prewarmLandmarkIndex(nextIdx);
+            if (!this.prewarmInFlight.has(nextIdx)) {
+              prefetchLandmarkBuilder(nextKey);
+              if (!this.isSoftwareGl) this.prewarmLandmarkIndex(nextIdx);
+            }
             return;
           }
           this.pendingIndex = null;

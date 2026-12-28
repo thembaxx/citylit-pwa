@@ -350,6 +350,7 @@ export function augrabies(): THREE.Group {
 
 export function salt(): THREE.Group {
   const g = new THREE.Group();
+  const saltArch = new THREE.Group();
   const alu = M('#cfd4d8', 0.3, 0.62);
   const aluFacet = new THREE.MeshStandardMaterial({
     color: '#c9cfd4',
@@ -359,16 +360,30 @@ export function salt(): THREE.Group {
   });
   const dk = M('#242730', 0.48, 0.58);
   const mir = M('#a5cade', 0.08, 0.94);
+  const conc = MStone('#cfc9ba', 0.84);
   add(g, B(15.2, 0.2, 15.2), MStone('#a88462', 0.96), 0, 0.1, 0);
-  add(g, C(2.2, 2.4, 0.5, 36), MStone('#cfc9ba', 0.84), 0, 0.45, 0);
+  add(saltArch, C(2.2, 2.4, 0.5, 36), conc, 0, 0.45, 0);
+  add(saltArch, C(2.58, 2.72, 0.14, 36), MStone('#9e9788', 0.88), 0, 0.24, 0);
+  // Service access steps up the concrete plinth
+  for (let i = 0; i < 3; i++) {
+    add(saltArch, CB(0.72, 0.14, 0.28, 0.015), conc, 0, 0.26 + i * 0.13, 2.52 - i * 0.22);
+  }
 
   // Rotating faceted geodesic aluminum enclosure + 37-degree open shutter exposing 91-hex mirror & tracker truss
   const en = new THREE.Group();
   en.position.y = 0.7;
   g.add(en);
   add(en, C(1.48, 1.54, 2.25, 20), aluFacet, 0, 1.125, 0);
-  // Louvre ventilation collar
+  // Louvre ventilation collar + instanced vertical acoustic louver fins
   add(en, C(1.52, 1.52, 0.28, 24), dk, 0, 2.25, 0);
+  const louverT: InstanceTransform[] = [];
+  for (let i = 0; i < 24; i++) {
+    const a = (i / 24) * Math.PI * 2;
+    louverT.push({ x: Math.cos(a) * 1.545, y: 2.25, z: Math.sin(a) * 1.545, ry: -a });
+  }
+  instancedMeshes(en, CB(0.05, 0.22, 0.09, 0.008), alu, louverT);
+  // Perimeter steel catwalk collar ring
+  add(en, new THREE.TorusGeometry(1.62, 0.032, 6, 36).rotateX(Math.PI / 2), dk, 0, 0.86, 0);
   // Upper rotating dome cap lifts smoothly in Inspect/Cutaway mode to reveal the 91-hex primary mirror
   const domeCap = new THREE.Group();
   domeCap.userData.explodePart = { dy: 1.55 };
@@ -428,40 +443,49 @@ export function salt(): THREE.Group {
   // Subtle warm instrument status LEDs inside the tracker bay
   add(trackerHead, new THREE.SphereGeometry(0.028, 8, 6), G('#6ee7ff', 1.25), -0.06, 2.94, 1.26);
   add(trackerHead, new THREE.SphereGeometry(0.028, 8, 6), G('#ffaa4a', 1.35), 0.06, 2.94, 1.26);
-  // Iconic slender tall white CCAS calibration tower beside SALT + tensioned guy stays
-  add(g, C(0.26, 0.34, 4.85, 16), alu, -4.4, 2.65, -1.2);
-  add(g, C(0.44, 0.44, 0.12, 16), dk, -4.4, 5.14, -1.2);
-  add(g, new THREE.SphereGeometry(0.18, 12, 8), mir, -4.4, 5.32, -1.2);
-  add(g, new THREE.SphereGeometry(0.06, 8, 6), G('#ff3e30', 1.9), -4.4, 5.54, -1.2);
+  // Iconic slender tall white CCAS calibration tower beside SALT + anchor piers + tensioned guy stays
+  add(saltArch, C(0.56, 0.64, 0.2, 16), conc, -4.4, 0.26, -1.2);
+  add(saltArch, C(0.26, 0.34, 4.85, 16), alu, -4.4, 2.65, -1.2);
+  add(saltArch, C(0.44, 0.44, 0.12, 16), dk, -4.4, 5.14, -1.2);
+  add(saltArch, new THREE.SphereGeometry(0.18, 12, 8), mir, -4.4, 5.32, -1.2);
+  add(saltArch, new THREE.SphereGeometry(0.06, 8, 6), G('#ff3e30', 1.9), -4.4, 5.54, -1.2);
+  const guyAnchors: Array<[number, number]> = [
+    [-5.25, -0.45],
+    [-5.25, -1.95],
+    [-3.55, -1.2],
+  ];
+  for (const [ax, az] of guyAnchors) {
+    add(saltArch, CB(0.24, 0.16, 0.24, 0.02), conc, ax, 0.24, az);
+  }
   cableBatch(
     g,
-    [
-      [
-        [-4.4, 4.15, -1.2],
-        [-5.25, 0.22, -0.45],
-      ],
-      [
-        [-4.4, 4.15, -1.2],
-        [-5.25, 0.22, -1.95],
-      ],
-      [
-        [-4.4, 4.15, -1.2],
-        [-3.55, 0.22, -1.2],
-      ],
-    ],
+    guyAnchors.map(([ax, az]) => [[-4.4, 4.15, -1.2] as const, [ax, 0.3, az] as const]),
     0.012,
     alu
   );
 
-  // SAAO Sutherland secondary domes & operations hall
+  // SAAO Sutherland secondary domes with concrete aprons & weather mast
   [
     [-3.4, 2.2],
     [3.5, 1.4],
     [-2.6, -3.2],
   ].forEach(([x, z]) => {
-    add(g, C(0.5, 0.55, 0.5, 20), alu, x, 0.45, z);
-    add(g, new THREE.SphereGeometry(0.55, 20, 10, 0, Math.PI * 2, 0, Math.PI / 2), alu, x, 0.7, z);
+    add(saltArch, C(0.68, 0.72, 0.1, 20), conc, x, 0.22, z);
+    add(saltArch, C(0.5, 0.55, 0.5, 20), alu, x, 0.45, z);
+    add(
+      saltArch,
+      new THREE.SphereGeometry(0.55, 20, 10, 0, Math.PI * 2, 0, Math.PI / 2),
+      alu,
+      x,
+      0.7,
+      z
+    );
+    add(saltArch, CB(0.18, 0.52, 0.06, 0.01), dk, x, 0.94, z + 0.44).rotation.x = -0.32;
   });
+  // Weather anemometer mast next to operations hall
+  add(saltArch, C(0.024, 0.032, 1.55, 6), alu, 2.35, 0.95, -3.35);
+  add(saltArch, CB(0.32, 0.025, 0.025, 0.004), dk, 2.35, 1.72, -3.35);
+  g.add(mergeByMaterial(saltArch));
   colonialHouse(g, {
     x: 3.6,
     y: 0.16,
@@ -3773,22 +3797,28 @@ function coolingTowerMural(seed: number): THREE.CanvasTexture {
  */
 export function constitutionHill(): THREE.Group {
   const g = new THREE.Group();
+  const chArch = new THREE.Group();
   const sandstone = MStone('#927c63', 0.88);
   const paleStone = MStone('#c0aa88', 0.82);
   const brick = MStone('#8e4d3a', 0.88);
   const concrete = M('#81796a', 0.84);
   const timber = MWood('#825b38', 0.78);
+  const verdigris = M('#5a7c68', 0.48, 0.36);
+  const bronze = M('#b89248', 0.34, 0.8);
   const glass = MGlass('#527987', 0.34, 0.48);
   const courtLight = MPlaster('#c5b89e', 0.76);
 
   // Hilltop sandstone plinth & paved Constitution Square forecourt
-  add(g, CB(10.0, 0.36, 8.8, 0.06), concrete, 0, 0.18, 0);
+  add(chArch, CB(10.0, 0.36, 8.8, 0.06), concrete, 0, 0.18, 0);
   add(g, CB(9.4, 0.08, 8.2, 0.03), MWet('#b4a284', 0.86, 0.14, 0.04, 'stone'), 0, 0.38, 0);
 
-  // The Old Fort & Number Four brick perimeter walls with recessed arched prison colonnade
-  add(g, CB(8.2, 1.45, 0.4, 0.04), sandstone, 0, 1.12, -3.45);
-  add(g, CB(0.4, 1.45, 6.6, 0.04), sandstone, -3.9, 1.12, -0.15);
-  add(g, CB(0.4, 1.45, 6.6, 0.04), sandstone, 3.9, 1.12, -0.15);
+  // The Old Fort & Number Four brick perimeter walls with coping stones & recessed arched prison colonnade
+  add(chArch, CB(8.2, 1.45, 0.4, 0.04), sandstone, 0, 1.12, -3.45);
+  add(chArch, CB(8.32, 0.1, 0.5, 0.02), paleStone, 0, 1.88, -3.45);
+  add(chArch, CB(0.4, 1.45, 6.6, 0.04), sandstone, -3.9, 1.12, -0.15);
+  add(chArch, CB(0.5, 0.1, 6.7, 0.02), paleStone, -3.9, 1.88, -0.15);
+  add(chArch, CB(0.4, 1.45, 6.6, 0.04), sandstone, 3.9, 1.12, -0.15);
+  add(chArch, CB(0.5, 0.1, 6.7, 0.02), paleStone, 3.9, 1.88, -0.15);
   for (let i = -3; i <= 3; i++) {
     facadeWindow(g, {
       x: i * 1.05,
@@ -3802,27 +3832,40 @@ export function constitutionHill(): THREE.Group {
     });
   }
   for (const x of [-3.7, 3.7]) {
-    add(g, CB(0.86, 2.5, 0.86, 0.06), paleStone, x, 1.65, -3.15);
-    add(g, CB(1.04, 0.18, 1.04, 0.04), brick, x, 2.95, -3.15);
-    add(g, C(0.08, 0.46, 0.32, 4), M('#5a7c68', 0.48, 0.36), x, 3.2, -3.15).rotation.y =
-      Math.PI / 4;
+    add(chArch, CB(0.86, 2.5, 0.86, 0.06), paleStone, x, 1.65, -3.15);
+    add(chArch, CB(1.04, 0.18, 1.04, 0.04), brick, x, 2.95, -3.15);
+    add(chArch, C(0.08, 0.46, 0.32, 4), verdigris, x, 3.2, -3.15).rotation.y = Math.PI / 4;
+    add(chArch, new THREE.SphereGeometry(0.065, 8, 6), bronze, x, 3.4, -3.15);
   }
 
   // Great African Steps ascending brick passage linking Number Four to the Constitutional Court
   for (let s = 0; s < 6; s++) {
-    add(g, CB(1.35, 0.08, 0.5, 0.01), brick, -2.55, 0.44 + s * 0.065, 2.2 - s * 0.48);
+    add(chArch, CB(1.35, 0.08, 0.5, 0.01), brick, -2.55, 0.44 + s * 0.065, 2.2 - s * 0.48);
   }
-  add(g, CB(0.18, 0.95, 3.0, 0.02), brick, -3.28, 0.86, 0.95);
+  add(chArch, CB(0.18, 0.95, 3.0, 0.02), brick, -3.28, 0.86, 0.95);
+  add(chArch, CB(0.24, 0.07, 3.08, 0.015), paleStone, -3.28, 1.36, 0.95);
 
-  // Modern Constitutional Court: luminous glazed hall, cantilevered roof slab & slanted timber columns
-  add(g, CB(4.6, 1.68, 3.2, 0.08), courtLight, 0.35, 1.24, 1.15);
-  add(g, CB(3.3, 1.15, 0.16, 0.02), glass, 0.35, 1.28, -0.46);
-  add(g, CB(5.05, 0.18, 3.55, 0.03), sandstone, 0.35, 2.18, 1.15);
-  add(g, CB(3.6, 0.24, 0.65, 0.02), glass, 0.35, 2.34, 1.15);
+  // Modern Constitutional Court: luminous glazed hall, cantilevered roof slab, parapet & slanted timber columns
+  add(chArch, CB(4.6, 1.68, 3.2, 0.08), courtLight, 0.35, 1.24, 1.15);
+  add(chArch, CB(3.3, 1.15, 0.16, 0.02), glass, 0.35, 1.28, -0.46);
+  add(chArch, CB(5.05, 0.18, 3.55, 0.03), sandstone, 0.35, 2.18, 1.15);
+  add(chArch, CB(5.16, 0.07, 3.66, 0.015), paleStone, 0.35, 2.3, 1.15);
+  add(chArch, CB(3.6, 0.24, 0.65, 0.02), glass, 0.35, 2.34, 1.15);
   for (let i = 0; i < 6; i++) {
-    const col = add(g, CB(0.08, 1.65, 0.08, 0.01), timber, -1.35 + i * 0.68, 1.26, -0.66);
+    const col = add(chArch, CB(0.08, 1.65, 0.08, 0.01), timber, -1.35 + i * 0.68, 1.26, -0.66);
     col.rotation.z = (i % 2 === 0 ? 1 : -1) * 0.08;
   }
+  // Instanced vertical timber sun-screen louver fins across the court clerestory
+  const louverT: InstanceTransform[] = [];
+  for (let i = 0; i < 12; i++) {
+    louverT.push({ x: -1.25 + i * 0.29, y: 2.36, z: 0.82 });
+  }
+  instancedMeshes(g, CB(0.035, 0.26, 0.09, 0.006), timber, louverT);
+  // Justice Flame bronze pedestal on the Constitution Square forecourt
+  add(chArch, C(0.28, 0.34, 0.2, 12), paleStone, -0.45, 0.52, -2.05);
+  add(chArch, C(0.18, 0.22, 0.55, 12), bronze, -0.45, 0.88, -2.05);
+  add(g, new THREE.SphereGeometry(0.085, 8, 8), G('#ffaa44', 1.6), -0.45, 1.24, -2.05);
+  g.add(mergeByMaterial(chArch));
   const chSign = interpretiveSign('#d8a64a', ['CONSTITUTION', 'HILL']);
   chSign.position.set(2.4, 0.42, 3.2);
   chSign.scale.setScalar(0.32);
@@ -4078,22 +4121,26 @@ export function durbanBotanicGardens(): THREE.Group {
 
 export function hectorPieterson(): THREE.Group {
   const g = new THREE.Group();
+  const hpArch = new THREE.Group();
   const brick = MStone('#985f48', 0.9);
   const darkStone = MStone('#444340', 0.86);
-  const bronze = M('#68553e', 0.72, 0.28);
+  const bronze = M('#68553e', 0.38, 0.72);
+  const steel = M('#c6ccd2', 0.32, 0.78);
   const pale = MPlaster('#c9b998', 0.82);
 
   add(g, C(5.2, 5.3, 0.18, 64), M('#77764e', 0.98), 0, 0.09, 0);
   // Museum entrance and memorial wall in the red-brick language of Soweto.
-  add(g, CB(4.2, 1.9, 2.6, 0.06), brick, 0.2, 1.05, -1.3);
-  add(g, CB(2.2, 1.15, 0.12, 0.025), darkStone, 0.2, 1.12, 0.04);
-  add(g, CB(3.4, 0.15, 2.9, 0.025), pale, 0.2, 2.06, -1.3);
-  // Brick piers and a deeply recessed entrance add a human-scale rhythm to
-  // the museum elevation while leaving its red-brick mass the main read.
+  add(hpArch, CB(4.2, 1.9, 2.6, 0.06), brick, 0.2, 1.05, -1.3);
+  add(hpArch, CB(2.2, 1.15, 0.12, 0.025), darkStone, 0.2, 1.12, 0.04);
+  add(hpArch, CB(3.4, 0.15, 2.9, 0.025), pale, 0.2, 2.06, -1.3);
+  // Horizontal shadow-gap cornice band along the museum crown
+  add(hpArch, CB(4.32, 0.08, 2.7, 0.015), darkStone, 0.2, 1.94, -1.3);
+  // Brick piers and a deeply recessed entrance add a human-scale rhythm
   for (const x of [-1.55, -0.75, 0.05, 0.85, 1.65]) {
-    add(g, CB(0.1, 1.55, 0.1, 0.012), brick, x, 1.12, 0.03);
+    add(hpArch, CB(0.1, 1.55, 0.1, 0.012), brick, x, 1.12, 0.03);
   }
-  add(g, CB(2.45, 0.1, 0.38, 0.018), darkStone, 0.2, 1.75, 0.22);
+  add(hpArch, CB(2.45, 0.1, 0.38, 0.018), darkStone, 0.2, 1.75, 0.22);
+  add(hpArch, CB(1.5, 0.09, 0.03, 0.006), bronze, 0.2, 1.78, 0.42);
   facadeWindow(g, {
     x: 0.2,
     y: 1.13,
@@ -4104,12 +4151,15 @@ export function hectorPieterson(): THREE.Group {
     frame: '#766b5f',
     glass: '#18252a',
   });
+  // Dark granite reflecting pool with stone coping kerb along the memorial forecourt
+  add(hpArch, CB(2.95, 0.1, 1.25, 0.02), darkStone, 0.7, 0.21, 1.38);
+  add(g, CB(2.65, 0.05, 0.96, 0.008), MWater('#1f3b44', 0.08, 0.26), 0.7, 0.25, 1.38);
   // Iconic Sam Nzima photograph bronze sculptural trio: Mbuyisa Makhubo carrying Hector,
   // with Antoinette Sithole striding beside on the stepped granite plinth.
-  add(g, CB(2.8, 0.52, 0.44, 0.04), darkStone, -2.35, 0.42, 1.4);
-  const adultBody = add(g, C(0.14, 0.16, 0.68, 10), bronze, -2.35, 1.18, 1.4);
+  add(hpArch, CB(2.8, 0.52, 0.44, 0.04), darkStone, -2.35, 0.42, 1.4);
+  const adultBody = add(hpArch, C(0.14, 0.16, 0.68, 10), bronze, -2.35, 1.18, 1.4);
   adultBody.rotation.z = -0.14;
-  add(g, new THREE.SphereGeometry(0.16, 12, 10), bronze, -2.23, 1.66, 1.4).scale.set(
+  add(hpArch, new THREE.SphereGeometry(0.16, 12, 10), bronze, -2.23, 1.66, 1.4).scale.set(
     0.88,
     1.05,
     0.85
@@ -4121,14 +4171,14 @@ export function hectorPieterson(): THREE.Group {
       new THREE.Vector3(-2.1, 1.28, 1.4 + s * 0.17),
       new THREE.Vector3(-1.92, 1.34, 1.4 + s * 0.12),
     ]);
-    add(g, new THREE.TubeGeometry(armCurve, 6, 0.042, 6), bronze);
+    add(hpArch, new THREE.TubeGeometry(armCurve, 6, 0.042, 6), bronze);
   }
-  const carriedChild = add(g, C(0.095, 0.115, 0.64, 10), bronze, -1.94, 1.46, 1.4);
+  const carriedChild = add(hpArch, C(0.095, 0.115, 0.64, 10), bronze, -1.94, 1.46, 1.4);
   carriedChild.rotation.z = Math.PI / 2 - 0.14;
-  add(g, new THREE.SphereGeometry(0.12, 10, 8), bronze, -1.62, 1.51, 1.4);
+  add(hpArch, new THREE.SphereGeometry(0.12, 10, 8), bronze, -1.62, 1.51, 1.4);
   for (const side of [-1, 1]) {
     const leg = add(
-      g,
+      hpArch,
       C(0.068, 0.092, 0.48, 8),
       bronze,
       -2.48 + side * 0.1,
@@ -4138,25 +4188,36 @@ export function hectorPieterson(): THREE.Group {
     leg.rotation.z = side * 0.22;
   }
   // Antoinette Sithole running beside in pleated uniform with raised hand
-  add(g, C(0.08, 0.16, 0.44, 10), bronze, -1.55, 1.0, 1.52);
-  add(g, C(0.085, 0.095, 0.26, 8), bronze, -1.53, 1.34, 1.52);
-  add(g, new THREE.SphereGeometry(0.095, 10, 8), bronze, -1.52, 1.54, 1.52);
+  add(hpArch, C(0.08, 0.16, 0.44, 10), bronze, -1.55, 1.0, 1.52);
+  add(hpArch, C(0.085, 0.095, 0.26, 8), bronze, -1.53, 1.34, 1.52);
+  add(hpArch, new THREE.SphereGeometry(0.095, 10, 8), bronze, -1.52, 1.54, 1.52);
   const sisterArm = new THREE.CatmullRomCurve3([
     new THREE.Vector3(-1.53, 1.38, 1.58),
     new THREE.Vector3(-1.42, 1.46, 1.62),
     new THREE.Vector3(-1.35, 1.56, 1.6),
   ]);
-  add(g, new THREE.TubeGeometry(sisterArm, 6, 0.032, 5), bronze);
-  add(g, CB(4.0, 0.82, 0.14, 0.025), pale, 2.55, 0.52, 2.45);
+  add(hpArch, new THREE.TubeGeometry(sisterArm, 6, 0.032, 5), bronze);
+  // Memorial wall, steel flagpole & instanced memorial garden bollards
+  add(hpArch, CB(4.0, 0.82, 0.14, 0.025), pale, 2.55, 0.52, 2.45);
+  add(hpArch, CB(4.12, 0.08, 0.22, 0.015), darkStone, 2.55, 0.96, 2.45);
+  add(hpArch, C(0.035, 0.05, 3.1, 8), steel, -3.55, 1.72, -0.3);
+  add(hpArch, C(0.16, 0.2, 0.16, 8), darkStone, -3.55, 0.24, -0.3);
+  const memPaverT: InstanceTransform[] = [];
+  for (let i = 0; i < 6; i++) {
+    memPaverT.push({ x: -1.6 + i * 0.85, y: 0.2, z: 2.95 });
+  }
+  instancedMeshes(g, CB(0.55, 0.05, 0.36, 0.01), darkStone, memPaverT);
+  g.add(mergeByMaterial(hpArch));
   return g;
 }
 
 export function pilgrimsRest(): THREE.Group {
   const g = new THREE.Group();
+  const prArch = new THREE.Group();
   const timber = MWood('#60432e', 0.88);
   const darkWood = MWood('#462f1f', 0.9);
-  const iron = M('#424746', 0.76, 0.28);
-  const redIron = M('#7c3a2d', 0.72, 0.22);
+  const iron = M('#424746', 0.72, 0.34);
+  const redIron = M('#7c3a2d', 0.68, 0.26);
   const plaster = MPlaster('#c7b99c', 0.86);
   const stone = MStone('#85755f', 0.9);
   const trim = MWood('#e3dac7', 0.76);
@@ -4169,52 +4230,88 @@ export function pilgrimsRest(): THREE.Group {
     [2.35, -0.7, 1.7, 1.14, redIron],
   ] as const) {
     const depth = 1.32;
-    add(g, CB(width, height, depth, 0.035), x === 0.15 ? plaster : timber, x, 0.18 + height / 2, z);
+    add(prArch, CB(width + 0.1, 0.12, depth + 0.1, 0.02), stone, x, 0.22, z);
+    add(
+      prArch,
+      CB(width, height, depth, 0.035),
+      x === 0.15 ? plaster : timber,
+      x,
+      0.24 + height / 2,
+      z
+    );
     // Crisp gabled corrugated-iron pitched roof + overhanging timber stoep canopy
-    add(g, gableRoofGeo(width + 0.22, 0.48, depth + 0.22), roofMat, x, 0.18 + height, z);
+    add(prArch, gableRoofGeo(width + 0.22, 0.48, depth + 0.22), roofMat, x, 0.24 + height, z);
     const veranda = add(
-      g,
+      prArch,
       CB(width + 0.18, 0.06, 0.56, 0.014),
       roofMat,
       x,
-      0.95,
+      0.99,
       z + depth * 0.5 + 0.22
     );
     veranda.rotation.x = 0.2;
     for (const px of [-width * 0.44, 0, width * 0.44]) {
-      add(g, CB(0.055, 0.74, 0.055, 0.01), trim, x + px, 0.55, z + depth * 0.5 + 0.44);
+      add(prArch, CB(0.055, 0.74, 0.055, 0.01), trim, x + px, 0.59, z + depth * 0.5 + 0.44);
     }
     // Raised timber veranda deck + stone hearth chimney
-    add(g, CB(width + 0.16, 0.12, 0.52, 0.02), darkWood, x, 0.24, z + depth * 0.5 + 0.22);
+    add(prArch, CB(width + 0.16, 0.12, 0.52, 0.02), darkWood, x, 0.26, z + depth * 0.5 + 0.22);
     add(
-      g,
+      prArch,
       CB(0.24, height + 0.68, 0.24, 0.02),
       stone,
       x - width * 0.38,
-      0.18 + (height + 0.68) / 2,
+      0.22 + (height + 0.68) / 2,
       z - depth * 0.34
     );
-    add(g, CB(0.34, 0.7, 0.06, 0.015), darkWood, x, 0.55, z + depth * 0.5 + 0.01);
+    add(
+      prArch,
+      CB(0.32, 0.07, 0.32, 0.015),
+      darkWood,
+      x - width * 0.38,
+      0.22 + height + 0.71,
+      z - depth * 0.34
+    );
+    add(prArch, CB(0.34, 0.7, 0.06, 0.015), darkWood, x, 0.59, z + depth * 0.5 + 0.01);
     for (const dx of [-0.5, 0.5]) {
-      add(g, CB(0.28, 0.3, 0.05, 0.01), trim, x + dx, 0.92, z + depth * 0.5);
-      add(g, CB(0.22, 0.24, 0.06, 0.008), glass, x + dx, 0.92, z + depth * 0.5 + 0.01);
+      add(prArch, CB(0.28, 0.3, 0.05, 0.01), trim, x + dx, 0.94, z + depth * 0.5);
+      add(prArch, CB(0.22, 0.24, 0.06, 0.008), glass, x + dx, 0.94, z + depth * 0.5 + 0.01);
     }
   }
   // Timber gold-mine A-frame headgear + spoked upper sheave wheel + hoist cable
   for (const dx of [-0.55, 0.55]) {
-    add(g, CB(0.14, 2.3, 0.14, 0.02), timber, -3.25 + dx, 1.25, 2.4);
-    const brace = add(g, CB(0.11, 2.25, 0.11, 0.016), darkWood, -3.25 + dx, 1.18, 1.72);
+    add(prArch, CB(0.14, 2.3, 0.14, 0.02), timber, -3.25 + dx, 1.25, 2.4);
+    const brace = add(prArch, CB(0.11, 2.25, 0.11, 0.016), darkWood, -3.25 + dx, 1.18, 1.72);
     brace.rotation.x = -0.52;
   }
-  add(g, CB(1.42, 0.15, 0.22, 0.02), timber, -3.25, 2.34, 2.4);
-  const sheaveRim = add(g, new THREE.TorusGeometry(0.36, 0.045, 8, 20), iron, -3.25, 2.02, 2.4);
+  add(prArch, CB(1.42, 0.15, 0.22, 0.02), timber, -3.25, 2.34, 2.4);
+  const sheaveRim = add(
+    prArch,
+    new THREE.TorusGeometry(0.36, 0.045, 8, 20),
+    iron,
+    -3.25,
+    2.02,
+    2.4
+  );
   sheaveRim.rotation.y = Math.PI / 2;
   for (let a = 0; a < 3; a++) {
-    const spoke = add(g, CB(0.032, 0.68, 0.032, 0.006), iron, -3.25, 2.02, 2.4);
+    const spoke = add(prArch, CB(0.032, 0.68, 0.032, 0.006), iron, -3.25, 2.02, 2.4);
     spoke.rotation.x = (a * Math.PI) / 3;
   }
-  add(g, C(0.09, 0.09, 0.28, 10).rotateZ(Math.PI / 2), iron, -3.25, 2.02, 2.4);
-  add(g, C(0.016, 0.016, 1.82, 6), iron, -3.25, 1.11, 2.4);
+  add(prArch, C(0.09, 0.09, 0.28, 10).rotateZ(Math.PI / 2), iron, -3.25, 2.02, 2.4);
+  add(prArch, C(0.016, 0.016, 1.82, 6), iron, -3.25, 1.11, 2.4);
+  // Vintage ore-cart rails & instanced timber sleepers beneath the headgear
+  const tieT: InstanceTransform[] = [];
+  for (let i = 0; i < 10; i++) {
+    tieT.push({ x: -1.8 + i * 0.42, y: 0.195, z: 2.38 });
+  }
+  instancedMeshes(g, CB(0.08, 0.035, 0.56, 0.006), darkWood, tieT);
+  [-0.18, 0.18].forEach((rz) =>
+    add(prArch, CB(4.1, 0.035, 0.035, 0.005), iron, 0.1, 0.22, 2.38 + rz)
+  );
+  // Small steel ore-cart hopper resting on the mine rails
+  add(prArch, CB(0.54, 0.28, 0.4, 0.02), iron, 0.55, 0.42, 2.38);
+  add(prArch, CB(0.6, 0.05, 0.44, 0.01), darkWood, 0.55, 0.56, 2.38);
+  g.add(mergeByMaterial(prArch));
   return g;
 }
 

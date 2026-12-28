@@ -81,6 +81,39 @@ export function landmarkBuilderChunk(name: string): 'a' | 'b' {
   return Object.hasOwn(LANDMARK_A_KEYS, name) ? 'a' : 'b';
 }
 
+/** Whether the underlying JS chunk for `'a'` or `'b'` has finished loading. */
+export function isLandmarkChunkLoaded(chunk: 'a' | 'b'): boolean {
+  return chunk === 'a'
+    ? loadedBuilders.has('Table Mountain')
+    : loadedBuilders.has('Orlando Towers');
+}
+
+/** Number of landmark builders currently ready for synchronous instantiation. */
+export function getLoadedBuilderCount(): number {
+  return loadedBuilders.size;
+}
+
+/**
+ * Returns false on explicit Data Saver or ultra-slow cellular links so idle
+ * prefetching never wastes bandwidth or contends with active foreground taps.
+ */
+export function shouldPrefetchBuilders(): boolean {
+  if (typeof navigator === 'undefined') return true;
+  const conn = (
+    navigator as Navigator & {
+      connection?: { saveData?: boolean; effectiveType?: string };
+    }
+  ).connection;
+  if (!conn) return true;
+  if (conn.saveData) return false;
+  return conn.effectiveType !== 'slow-2g' && conn.effectiveType !== '2g';
+}
+
+/** Preload an entire builder chunk (`'a'` or `'b'`) without duplicating in-flight imports. */
+export function ensureLandmarkChunk(chunk: 'a' | 'b'): Promise<void> {
+  return chunk === 'a' ? loadGroupA() : loadGroupB();
+}
+
 /** Synchronous lookup for an already-loaded landmark builder. */
 export function getLoadedLandmarkBuilder(name: string): LandmarkBuilderFn | undefined {
   return loadedBuilders.get(name);
@@ -112,6 +145,26 @@ export function prefetchLandmarkBuilder(name: string): void {
   void loadLandmarkBuilder(name).catch(() => {
     // Next explicit switch will retry and surface any real load failure.
   });
+}
+
+/**
+ * Deduplicated, connection-aware idle prefetch for adjacent carousel landmarks.
+ * Only downloads chunks that are not yet loaded and skips Data Saver / 2G links
+ * unless `force` is true (e.g. explicit user hover or swipe intent).
+ */
+export function prefetchAdjacentLandmarks(names: readonly string[], force = false): void {
+  if (!force && !shouldPrefetchBuilders()) return;
+  const queued = new Set<'a' | 'b'>();
+  for (let i = 0; i < names.length; i++) {
+    const name = names[i];
+    if (!name || loadedBuilders.has(name)) continue;
+    const chunk = landmarkBuilderChunk(name);
+    if (queued.has(chunk) || isLandmarkChunkLoaded(chunk)) continue;
+    queued.add(chunk);
+    void ensureLandmarkChunk(chunk).catch(() => {
+      // Explicit switch will retry and surface any real load failure.
+    });
+  }
 }
 
 /** Load both builder chunks (used only by full-catalog sync export paths). */
