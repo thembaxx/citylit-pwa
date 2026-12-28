@@ -110,6 +110,15 @@ const SITE_OVERRIDES: Record<string, Partial<EffectWeights>> = {
   'Kruger National Park': { dustHaze: 0.6, heatHaze: 0.28 },
 };
 
+const ATMOSPHERE_EFFECTS: readonly AtmosphereEffect[] = [
+  'ridgeFog',
+  'heatHaze',
+  'seaMist',
+  'sprayMist',
+  'dustHaze',
+  'urbanSmog',
+];
+
 function emptyWeights(): EffectWeights {
   return {
     ridgeFog: 0,
@@ -119,6 +128,11 @@ function emptyWeights(): EffectWeights {
     dustHaze: 0,
     urbanSmog: 0,
   };
+}
+
+function smoothstep01(e0: number, e1: number, x: number): number {
+  const t = Math.max(0, Math.min(1, (x - e0) / (e1 - e0)));
+  return t * t * (3 - 2 * t);
 }
 
 function resolveProfile(site: AtmosphereSite | null): AtmosphereProfile {
@@ -593,7 +607,8 @@ export function createAtmosphereScene(scene: THREE.Scene): AtmosphereSceneContro
   const setSite = (site: AtmosphereSite | null) => {
     const profile = resolveProfile(site);
     if (site) currentBiome = site.biome;
-    for (const key of Object.keys(targetWeights) as AtmosphereEffect[]) {
+    for (let i = 0; i < ATMOSPHERE_EFFECTS.length; i++) {
+      const key = ATMOSPHERE_EFFECTS[i];
       targetWeights[key] = profile.weights[key];
     }
   };
@@ -618,7 +633,8 @@ export function createAtmosphereScene(scene: THREE.Scene): AtmosphereSceneContro
     const atmoLerp = motion === 0 ? 1 : 1 - Math.exp(-safeDt * 2.2);
     const lowQuality = options.qualityIndex >= 2;
 
-    for (const key of Object.keys(currentWeights) as AtmosphereEffect[]) {
+    for (let i = 0; i < ATMOSPHERE_EFFECTS.length; i++) {
+      const key = ATMOSPHERE_EFFECTS[i];
       currentWeights[key] += (targetWeights[key] - currentWeights[key]) * fade;
     }
 
@@ -655,10 +671,6 @@ export function createAtmosphereScene(scene: THREE.Scene): AtmosphereSceneContro
       Math.max(0, 1 - options.rain * 1.35) *
       (1 - options.fog * 0.55) *
       (1 - Math.min(0.6, Math.max(0, options.wind - 1.4) * 0.35));
-    const smoothstep01 = (e0: number, e1: number, x: number) => {
-      const t = Math.max(0, Math.min(1, (x - e0) / (e1 - e0)));
-      return t * t * (3 - 2 * t);
-    };
     const dayWeight = 1 - smoothstep01(0.24, 0.58, options.night);
     const duskNightWeight = smoothstep01(0.18, 0.68, options.night);
 

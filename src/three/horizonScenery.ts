@@ -605,6 +605,36 @@ export function createHorizonScenery(scene: THREE.Scene): HorizonSceneryControll
   const tmpLandformTint = new THREE.Color('#6b8299');
   const tmpMistTint = new THREE.Color('#cbdcf0');
 
+  const horizonLayers = [
+    {
+      ring: nearRidge,
+      alphaBase: 0.52,
+      alphaNight: 0.1,
+      horScale: 1.0,
+      baseLerp: 0.0,
+      hazeHero: 0.06,
+      hazePlaces: 0.22,
+    },
+    {
+      ring: midRidge,
+      alphaBase: 0.34,
+      alphaNight: 0.07,
+      horScale: 0.85,
+      baseLerp: 0.45,
+      hazeHero: 0.28,
+      hazePlaces: 0.42,
+    },
+    {
+      ring: farRidge,
+      alphaBase: 0.2,
+      alphaNight: 0.05,
+      horScale: 0.7,
+      baseLerp: 0.85,
+      hazeHero: 0.55,
+      hazePlaces: 0.66,
+    },
+  ] as const;
+
   let hidden = false;
   let elapsed = 0;
   let lastMorphStamp = -1;
@@ -695,32 +725,8 @@ export function createHorizonScenery(scene: THREE.Scene): HorizonSceneryControll
       valleyMist.rotation.y = elapsed * 0.012;
     }
 
-    const layers = [
-      {
-        ring: nearRidge,
-        alpha: (0.52 - opts.night * 0.1) * placesRidgeMul,
-        horScale: 1.0,
-        baseLerp: 0.0,
-        haze: isPlaces ? 0.22 : 0.06,
-      },
-      {
-        ring: midRidge,
-        alpha: (0.34 - opts.night * 0.07) * placesRidgeMul,
-        horScale: 0.85,
-        baseLerp: 0.45,
-        haze: isPlaces ? 0.42 : 0.28,
-      },
-      {
-        ring: farRidge,
-        alpha: (0.2 - opts.night * 0.05) * placesRidgeMul,
-        horScale: 0.7,
-        baseLerp: 0.85,
-        haze: isPlaces ? 0.66 : 0.55,
-      },
-    ];
-
-    for (let i = 0; i < layers.length; i++) {
-      const l = layers[i];
+    for (let i = 0; i < horizonLayers.length; i++) {
+      const l = horizonLayers[i];
       const u = l.ring.mat.uniforms;
       u.uWeights.value.set(
         currentWeights.mountain,
@@ -735,9 +741,10 @@ export function createHorizonScenery(scene: THREE.Scene): HorizonSceneryControll
       u.uHor.value += (opts.hor * l.horScale - u.uHor.value) * k;
       u.uNight.value += (opts.night - u.uNight.value) * k;
       u.uTime.value = elapsed;
-      const targetAlpha = l.alpha * studioFade;
+      const targetAlpha = (l.alphaBase - opts.night * l.alphaNight) * placesRidgeMul * studioFade;
       u.uAlpha.value += (targetAlpha - u.uAlpha.value) * k;
-      u.uHaze.value += (l.haze + opts.rain * 0.18 - u.uHaze.value) * k;
+      const haze = isPlaces ? l.hazePlaces : l.hazeHero;
+      u.uHaze.value += (haze + opts.rain * 0.18 - u.uHaze.value) * k;
       u.uPolCol.value.lerp(opts.pollutionTint, k);
       u.uSunAz.value.copy(tmpSunAz);
     }

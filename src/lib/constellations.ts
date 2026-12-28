@@ -268,7 +268,8 @@ export function equatorialToSkyVec3(
   decDeg: number,
   lstDeg: number,
   latDeg = -30,
-  radius = 100
+  radius = 100,
+  out?: [x: number, y: number, z: number]
 ): readonly [number, number, number] {
   const haRad = (lstDeg - raHours * 15) * DEG2RAD;
   const decRad = decDeg * DEG2RAD;
@@ -284,6 +285,12 @@ export function equatorialToSkyVec3(
   const x = radius * cosAlt * sinAz;
   const y = radius * sinAlt;
   const z = -radius * cosAlt * cosAz;
+  if (out) {
+    out[0] = x;
+    out[1] = y;
+    out[2] = z;
+    return out;
+  }
   return [x, y, z];
 }
 

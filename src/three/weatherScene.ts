@@ -1050,6 +1050,12 @@ export function createWeatherScene(scene: THREE.Scene): WeatherSceneController {
 
   // Wind direction from the live observation, in degrees (the direction it comes FROM).
   const windDirTmp = new THREE.Vector2(1, 0);
+  const sunDirTuple: [number, number, number] = [0, 0, 0];
+  const constellationStarScratch: Array<[number, number, number]> = [];
+  for (let i = 0; i < SOUTHERN_CONSTELLATIONS.length; i++) {
+    const starCount = SOUTHERN_CONSTELLATIONS[i].stars.length;
+    while (constellationStarScratch.length < starCount) constellationStarScratch.push([0, 0, 0]);
+  }
   const sunDirTargetTmp = new THREE.Vector3(0.5, 0.8, 0.3);
   const cloudTargetCol = new THREE.Color(1, 1, 1);
   let cloudMatricesDirty = true;
@@ -1256,7 +1262,7 @@ export function createWeatherScene(scene: THREE.Scene): WeatherSceneController {
     const hr = current.timeOfDay;
     // Physical solar direction for visual sun/moon/sky/key light. This is kept
     // separate from the schedule arc below so lamp/window timing is unchanged.
-    const [sunX, sunY, sunZ] = southernSunDirection(hr, currentLatitude, currentMonth);
+    const [sunX, sunY, sunZ] = southernSunDirection(hr, currentLatitude, currentMonth, sunDirTuple);
     // Season-dependent solar arc: winter days are short and the sun stays low,
     // summer days run long and climb high. Lamp ignition and the window
     // schedule read the same curve, so the whole scene agrees on sunset.
@@ -1471,19 +1477,27 @@ export function createWeatherScene(scene: THREE.Scene): WeatherSceneController {
         const skyR = 62;
         let sOff = 0;
         let lOff = 0;
-        for (const c of SOUTHERN_CONSTELLATIONS) {
-          const pts: Array<readonly [number, number, number]> = [];
-          for (const st of c.stars) {
-            const vec = equatorialToSkyVec3(st.raHours, st.decDeg, lst, currentLatitude, skyR);
-            pts.push(vec);
+        for (let ci = 0; ci < SOUTHERN_CONSTELLATIONS.length; ci++) {
+          const c = SOUTHERN_CONSTELLATIONS[ci];
+          for (let si = 0; si < c.stars.length; si++) {
+            const st = c.stars[si];
+            const vec = equatorialToSkyVec3(
+              st.raHours,
+              st.decDeg,
+              lst,
+              currentLatitude,
+              skyR,
+              constellationStarScratch[si]
+            );
             const hide = vec[1] < -4;
             constStarPos[sOff++] = vec[0];
             constStarPos[sOff++] = hide ? -120 : vec[1];
             constStarPos[sOff++] = vec[2];
           }
-          for (const [a, b] of c.edges) {
-            const pa = pts[a];
-            const pb = pts[b];
+          for (let ei = 0; ei < c.edges.length; ei++) {
+            const edge = c.edges[ei];
+            const pa = constellationStarScratch[edge[0]];
+            const pb = constellationStarScratch[edge[1]];
             const hiddenEdge = pa[1] < -3 || pb[1] < -3;
             constLinePos[lOff++] = pa[0];
             constLinePos[lOff++] = hiddenEdge ? -120 : pa[1];

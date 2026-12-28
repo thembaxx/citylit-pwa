@@ -29,12 +29,13 @@ export function solarDeclination(month: number): number {
 /**
  * Normalized direction from the site toward the physical sun. Morning is +X
  * (east), afternoon -X (west); solar noon leans north (-Z) for southern sites.
- * The returned tuple is the only allocation.
+ * Pass `out` in hot loops to avoid allocating a tuple each frame.
  */
 export function southernSunDirection(
   hour: number,
   latitude: number,
-  month: number
+  month: number,
+  out?: [x: number, y: number, z: number]
 ): readonly [x: number, y: number, z: number] {
   const h = Number.isFinite(hour) ? ((hour % 24) + 24) % 24 : 12;
   const lat = Math.max(-90, Math.min(90, Number.isFinite(latitude) ? latitude : 0));
@@ -56,5 +57,11 @@ export function southernSunDirection(
   const south = -north;
 
   const length = Math.hypot(east, up, south) || 1;
+  if (out) {
+    out[0] = east / length;
+    out[1] = up / length;
+    out[2] = south / length;
+    return out;
+  }
   return [east / length, up / length, south / length] as const;
 }
