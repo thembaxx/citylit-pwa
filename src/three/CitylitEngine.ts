@@ -940,12 +940,15 @@ export class CitylitEngine {
     // block, exactly like the Places dioramas. A wide plinth under it only hid
     // that block behind a pale apron.
 
-    this.ringMat = new THREE.MeshStandardMaterial({
+    this.ringMat = new THREE.MeshPhysicalMaterial({
       color: '#dfb057',
       emissive: '#e8b04a',
       emissiveIntensity: 0.12,
-      roughness: 0.42,
-      metalness: 0.58,
+      roughness: 0.34,
+      metalness: 0.72,
+      anisotropy: 0.55,
+      clearcoat: 0.18,
+      clearcoatRoughness: 0.26,
       // A solid stand, never a see-through outline.
       transparent: false,
       opacity: 1,

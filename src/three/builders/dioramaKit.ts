@@ -883,7 +883,15 @@ let standUndersideFrameGeo: THREE.BufferGeometry | null = null;
 let standUndersideEdgeGeo: THREE.BufferGeometry | null = null;
 let standUndersidePanelMat: THREE.MeshStandardMaterial | null = null;
 let standUndersideFrameMat: THREE.MeshStandardMaterial | null = null;
-let standUndersideEdgeMat: THREE.MeshStandardMaterial | null = null;
+let standUndersideEdgeMat: THREE.MeshPhysicalMaterial | null = null;
+
+function normalizeStandPart(geo: THREE.BufferGeometry): THREE.BufferGeometry {
+  const g = geo.index ? geo.toNonIndexed() : geo;
+  if (g !== geo) geo.dispose();
+  if (g.attributes.uv) g.deleteAttribute('uv');
+  if (!g.attributes.normal) g.computeVertexNormals();
+  return g;
+}
 
 function getStandUndersideGeometry(): {
   panel: THREE.BufferGeometry;
@@ -891,31 +899,130 @@ function getStandUndersideGeometry(): {
   edge: THREE.BufferGeometry;
 } {
   if (!standUndersidePanelGeo) {
-    standUndersidePanelGeo = new THREE.BoxGeometry(
-      STAND_BLOCK_HALF * 2 - 0.42,
-      0.045,
-      STAND_BLOCK_HALF * 2 - 0.42
-    ).translate(0, -0.645, 0);
+    const footOff = STAND_BLOCK_HALF - 1.15;
+    const footCorners: ReadonlyArray<readonly [number, number]> = [
+      [-footOff, -footOff],
+      [footOff, -footOff],
+      [footOff, footOff],
+      [-footOff, footOff],
+    ];
+
+    const panelParts: THREE.BufferGeometry[] = [
+      normalizeStandPart(
+        new THREE.BoxGeometry(
+          STAND_BLOCK_HALF * 2 - 0.42,
+          0.045,
+          STAND_BLOCK_HALF * 2 - 0.42
+        ).translate(0, -0.645, 0)
+      ),
+    ];
+    // Recessed dark elastomer isolation pads beneath the 4 brass corner feet
+    for (const [fx, fz] of footCorners) {
+      panelParts.push(
+        normalizeStandPart(
+          new THREE.CylinderGeometry(0.36, 0.4, 0.048, 16).translate(fx, -0.716, fz)
+        )
+      );
+    }
+    standUndersidePanelGeo = mergeGeometries(panelParts, false)!;
+    panelParts.forEach((p) => p.dispose());
+    standUndersidePanelGeo.computeBoundingSphere();
     standUndersidePanelGeo.userData.sharedResource = true;
 
     const supports: THREE.BufferGeometry[] = [];
     const span = STAND_BLOCK_HALF * 2 - 0.82;
     for (const offset of [-5.1, -1.7, 1.7, 5.1]) {
-      supports.push(new THREE.BoxGeometry(0.085, 0.035, span).translate(offset, -0.674, 0));
-      supports.push(new THREE.BoxGeometry(span, 0.035, 0.085).translate(0, -0.674, offset));
+      supports.push(
+        normalizeStandPart(new THREE.BoxGeometry(0.095, 0.038, span).translate(offset, -0.674, 0))
+      );
+      supports.push(
+        normalizeStandPart(new THREE.BoxGeometry(span, 0.038, 0.095).translate(0, -0.674, offset))
+      );
     }
+    // Diagonal corner tension gussets
+    supports.push(
+      normalizeStandPart(
+        new THREE.BoxGeometry(span * 0.92, 0.032, 0.085)
+          .rotateY(Math.PI / 4)
+          .translate(0, -0.672, 0)
+      ),
+      normalizeStandPart(
+        new THREE.BoxGeometry(span * 0.92, 0.032, 0.085)
+          .rotateY(-Math.PI / 4)
+          .translate(0, -0.672, 0)
+      )
+    );
     standUndersideFrameGeo = mergeGeometries(supports, false)!;
     supports.forEach((geo) => geo.dispose());
+    standUndersideFrameGeo.computeBoundingSphere();
     standUndersideFrameGeo.userData.sharedResource = true;
 
-    const edgeRails = [
-      new THREE.BoxGeometry(15.5, 0.04, 0.12).translate(0, -0.662, -7.72),
-      new THREE.BoxGeometry(15.5, 0.04, 0.12).translate(0, -0.662, 7.72),
-      new THREE.BoxGeometry(0.12, 0.04, 15.5).translate(-7.72, -0.662, 0),
-      new THREE.BoxGeometry(0.12, 0.04, 15.5).translate(7.72, -0.662, 0),
+    const edgeParts: THREE.BufferGeometry[] = [
+      normalizeStandPart(new THREE.BoxGeometry(15.5, 0.045, 0.14).translate(0, -0.662, -7.72)),
+      normalizeStandPart(new THREE.BoxGeometry(15.5, 0.045, 0.14).translate(0, -0.662, 7.72)),
+      normalizeStandPart(new THREE.BoxGeometry(0.14, 0.045, 15.5).translate(-7.72, -0.662, 0)),
+      normalizeStandPart(new THREE.BoxGeometry(0.14, 0.045, 15.5).translate(7.72, -0.662, 0)),
+      // Central cast-bronze maker/compass medallion on the underside
+      normalizeStandPart(new THREE.CylinderGeometry(1.05, 1.12, 0.044, 24).translate(0, -0.682, 0)),
+      normalizeStandPart(
+        new THREE.TorusGeometry(0.92, 0.034, 8, 24).rotateX(Math.PI / 2).translate(0, -0.704, 0)
+      ),
     ];
-    standUndersideEdgeGeo = mergeGeometries(edgeRails, false)!;
-    edgeRails.forEach((geo) => geo.dispose());
+
+    // 4 machined brass isolation foot collars under the corners
+    for (const [fx, fz] of footCorners) {
+      edgeParts.push(
+        normalizeStandPart(
+          new THREE.CylinderGeometry(0.5, 0.44, 0.056, 16).translate(fx, -0.682, fz)
+        )
+      );
+    }
+
+    // 4 wrap-around brushed-brass L-bracket corner shoes hugging the cutaway slab corners
+    const ch = STAND_BLOCK_HALF - 0.008;
+    const armLen = 1.18;
+    const shoeH = 0.56;
+    const shoeT = 0.065;
+    const shoeY = -0.35;
+    for (const sx of [-1, 1]) {
+      for (const sz of [-1, 1]) {
+        edgeParts.push(
+          normalizeStandPart(
+            new THREE.BoxGeometry(armLen, shoeH, shoeT).translate(
+              sx * (ch - armLen * 0.5),
+              shoeY,
+              sz * (ch - shoeT * 0.5)
+            )
+          ),
+          normalizeStandPart(
+            new THREE.BoxGeometry(shoeT, shoeH, armLen).translate(
+              sx * (ch - shoeT * 0.5),
+              shoeY,
+              sz * (ch - armLen * 0.5)
+            )
+          ),
+          // Crisp chamfered brass base foot-plate flange at each corner
+          normalizeStandPart(
+            new THREE.BoxGeometry(armLen + 0.08, 0.055, 0.16).translate(
+              sx * (ch - armLen * 0.5 - 0.02),
+              -0.638,
+              sz * (ch - 0.08)
+            )
+          ),
+          normalizeStandPart(
+            new THREE.BoxGeometry(0.16, 0.055, armLen + 0.08).translate(
+              sx * (ch - 0.08),
+              -0.638,
+              sz * (ch - armLen * 0.5 - 0.02)
+            )
+          )
+        );
+      }
+    }
+
+    standUndersideEdgeGeo = mergeGeometries(edgeParts, false)!;
+    edgeParts.forEach((geo) => geo.dispose());
+    standUndersideEdgeGeo.computeBoundingSphere();
     standUndersideEdgeGeo.userData.sharedResource = true;
   }
   return {
@@ -928,19 +1035,22 @@ function getStandUndersideGeometry(): {
 function addSquareStandUnderside(group: THREE.Group): void {
   const geometry = getStandUndersideGeometry();
   standUndersidePanelMat ??= new THREE.MeshStandardMaterial({
-    color: '#3b4143',
-    roughness: 0.76,
+    color: '#34393c',
+    roughness: 0.78,
     metalness: 0.16,
   });
   standUndersideFrameMat ??= new THREE.MeshStandardMaterial({
-    color: '#827d70',
-    roughness: 0.68,
-    metalness: 0.28,
+    color: '#7a7568',
+    roughness: 0.64,
+    metalness: 0.34,
   });
-  standUndersideEdgeMat ??= new THREE.MeshStandardMaterial({
-    color: '#b18b52',
-    roughness: 0.48,
-    metalness: 0.56,
+  standUndersideEdgeMat ??= new THREE.MeshPhysicalMaterial({
+    color: '#ba9254',
+    roughness: 0.34,
+    metalness: 0.78,
+    anisotropy: 0.55,
+    clearcoat: 0.14,
+    clearcoatRoughness: 0.28,
   });
   standUndersidePanelMat.userData.sharedResource = true;
   standUndersideFrameMat.userData.sharedResource = true;
@@ -955,6 +1065,7 @@ function addSquareStandUnderside(group: THREE.Group): void {
   for (const mesh of [panel, frame, edge]) {
     mesh.userData.standGeometry = true;
     mesh.userData.noContactStamp = true;
+    mesh.userData.noShadow = true;
     group.add(mesh);
   }
 }
@@ -1130,16 +1241,14 @@ function addVibrantAccents(g: THREE.Group, key: string, profile: SiteProfile): v
     [7.55, -7.55],
   ];
   const studColors = [secondary, tertiary, primary, secondary];
+  const collarMat = M('#9c7f4e', 0.36, 0.72);
   for (let i = 0; i < corners.length; i++) {
     const [x, z] = corners[i];
-    add(
-      grp,
-      C(0.085, 0.1, 0.2, 10),
-      M(studColors[i], heritage ? 0.52 : 0.48, heritage ? 0.34 : 0.06),
-      x,
-      0.16,
-      z
-    );
+    const studMat = M(studColors[i], heritage ? 0.48 : 0.44, heritage ? 0.42 : 0.08);
+    // 3-tier architectural corner bollard: brass base flange + tapered shaft + domed finial
+    add(grp, C(0.14, 0.16, 0.045, 10), collarMat, x, 0.082, z);
+    add(grp, C(0.082, 0.105, 0.18, 10), studMat, x, 0.18, z);
+    add(grp, C(0.045, 0.082, 0.048, 10), collarMat, x, 0.292, z);
   }
 
   mergeByMaterial(grp);

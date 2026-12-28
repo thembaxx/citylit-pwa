@@ -63,6 +63,15 @@ const undersideFrameMat = new THREE.MeshPhysicalMaterial({
 undersidePanelMat.userData.sharedResource = true;
 undersideFrameMat.userData.sharedResource = true;
 
+function toMergeable(geo: THREE.BufferGeometry): THREE.BufferGeometry {
+  const g = geo.index ? geo.toNonIndexed() : geo;
+  if (g !== geo) geo.dispose();
+  if (g.attributes.uv) g.deleteAttribute('uv');
+  if (g.attributes.color) g.deleteAttribute('color');
+  if (!g.attributes.normal) g.computeVertexNormals();
+  return g;
+}
+
 function buildPlinthUnderside(
   silhouette: PlinthSilhouette,
   half: number,
@@ -82,11 +91,33 @@ function buildPlinthUnderside(
       return shape;
     };
 
-    const panel = new THREE.ShapeGeometry(makeShape(half * 0.84))
-      .rotateX(-Math.PI / 2)
-      .translate(0, bottomY - 0.008, 0);
+    const panelParts: THREE.BufferGeometry[] = [
+      toMergeable(
+        new THREE.ShapeGeometry(makeShape(half * 0.84))
+          .rotateX(-Math.PI / 2)
+          .translate(0, bottomY - 0.008, 0)
+      ),
+    ];
+    // Low-profile dark elastomer isolation pads beneath the 4 silhouette corners
+    const padCorners: ReadonlyArray<readonly [number, number]> = [
+      [-0.78, -0.78],
+      [0.78, -0.78],
+      [0.78, 0.78],
+      [-0.78, 0.78],
+    ];
+    for (const [u, v] of padCorners) {
+      const [fx, fz] = mapDomainToPlinth(u, v, silhouette, half * 0.86);
+      panelParts.push(
+        toMergeable(
+          new THREE.CylinderGeometry(0.32, 0.36, 0.045, 16).translate(fx, bottomY - 0.068, fz)
+        )
+      );
+    }
+    const panel = mergeGeometries(panelParts, false)!;
+    panelParts.forEach((p) => p.dispose());
+
     const outer = getPlinthOutlinePoints(silhouette, half * 0.93, 16);
-    const inner = getPlinthOutlinePoints(silhouette, half * 0.86, 16);
+    const inner = getPlinthOutlinePoints(silhouette, half * 0.85, 16);
     const framePositions: number[] = [];
     const frameIndices: number[] = [];
     for (let i = 0; i < outer.length; i++) {
@@ -106,13 +137,43 @@ function buildPlinthUnderside(
     frame.computeVertexNormals();
     frame.computeBoundingSphere();
 
-    const ribs = new THREE.BoxGeometry(half * 1.2, 0.035, 0.12);
-    const crossRib = new THREE.BoxGeometry(0.12, 0.035, half * 1.2);
-    const ribsGeo = mergeGeometries([ribs, crossRib], false)!;
-    ribs.dispose();
-    crossRib.dispose();
-    ribsGeo.translate(0, bottomY - 0.026, 0);
+    // Structural cross-ribs, diagonal gussets, central brass maker medallion, & corner foot collars
+    const ribParts: THREE.BufferGeometry[] = [
+      toMergeable(new THREE.BoxGeometry(half * 1.24, 0.038, 0.14).translate(0, bottomY - 0.026, 0)),
+      toMergeable(new THREE.BoxGeometry(0.14, 0.038, half * 1.24).translate(0, bottomY - 0.026, 0)),
+      toMergeable(
+        new THREE.BoxGeometry(half * 1.05, 0.032, 0.095)
+          .rotateY(Math.PI / 4)
+          .translate(0, bottomY - 0.024, 0)
+      ),
+      toMergeable(
+        new THREE.BoxGeometry(half * 1.05, 0.032, 0.095)
+          .rotateY(-Math.PI / 4)
+          .translate(0, bottomY - 0.024, 0)
+      ),
+      // Central cast-bronze circular maker/compass medallion
+      toMergeable(
+        new THREE.CylinderGeometry(0.95, 1.02, 0.042, 24).translate(0, bottomY - 0.028, 0)
+      ),
+      toMergeable(
+        new THREE.TorusGeometry(0.84, 0.032, 8, 24)
+          .rotateX(Math.PI / 2)
+          .translate(0, bottomY - 0.048, 0)
+      ),
+    ];
+    for (const [u, v] of padCorners) {
+      const [fx, fz] = mapDomainToPlinth(u, v, silhouette, half * 0.86);
+      ribParts.push(
+        toMergeable(
+          new THREE.CylinderGeometry(0.44, 0.39, 0.052, 16).translate(fx, bottomY - 0.032, fz)
+        )
+      );
+    }
+    const ribsGeo = mergeGeometries(ribParts, false)!;
+    ribParts.forEach((p) => p.dispose());
     ribsGeo.computeBoundingSphere();
+    panel.computeBoundingSphere();
+
     geometry = { panel, frame, ribs: ribsGeo };
     undersideGeoCache.set(key, geometry);
     for (const geo of Object.values(geometry)) geo.userData.sharedResource = true;
@@ -131,6 +192,86 @@ function buildPlinthUnderside(
     group.add(mesh);
   }
   return group;
+}
+
+/**
+ * Brushed-brass museum molding hugging the chamfered skirt: upper shadow-reveal
+ * bezel, lower datum collar, and 8 vertical chamfered pilaster gusset ribs
+ * merged into one draw call per landmark plinth.
+ */
+function buildPlinthTrimMolding(
+  skirtPts: ReadonlyArray<readonly [number, number]>,
+  insetRatio: number,
+  topY: number,
+  botY: number
+): THREE.Mesh {
+  const parts: THREE.BufferGeometry[] = [];
+  const makeBand = (scale: number, yCenter: number, height: number, thick: number) => {
+    const n = skirtPts.length;
+    const pos: number[] = [];
+    const idx: number[] = [];
+    for (let i = 0; i < n; i++) {
+      const [x, z] = skirtPts[i];
+      const len = Math.hypot(x, z) || 1;
+      const nx = x / len;
+      const nz = z / len;
+      const ox = x * scale + nx * thick;
+      const oz = z * scale + nz * thick;
+      const ix = x * scale - nx * 0.01;
+      const iz = z * scale - nz * 0.01;
+      pos.push(ox, yCenter + height * 0.5, oz);
+      pos.push(ox, yCenter - height * 0.5, oz);
+      pos.push(ix, yCenter + height * 0.5, iz);
+    }
+    for (let i = 0; i < n; i++) {
+      const j = (i + 1) % n;
+      const a = i * 3;
+      const b = j * 3;
+      // Outer vertical band
+      idx.push(a, a + 1, b, b, a + 1, b + 1);
+      // Top bevel ledge
+      idx.push(a + 2, a, b + 2, b + 2, a, b);
+    }
+    const g = new THREE.BufferGeometry();
+    g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+    g.setIndex(idx);
+    g.computeVertexNormals();
+    return toMergeable(g);
+  };
+
+  // Lower museum datum collar flange & subtle upper shadow-reveal lip
+  parts.push(makeBand(insetRatio + (1 - insetRatio) * 0.14, botY + 0.036, 0.068, 0.036));
+  parts.push(makeBand(0.996, topY - 0.012, 0.036, 0.022));
+
+  // 8 vertical chamfered pilaster ribs spaced evenly along the skirt perimeter
+  const ribCount = 8;
+  const n = skirtPts.length;
+  const hSpan = topY - botY;
+  const midY = (topY + botY) * 0.5;
+  const ribTilt = Math.atan2((1 - insetRatio) * 8.0, hSpan) * 0.45;
+  for (let r = 0; r < ribCount; r++) {
+    const ptIdx = Math.floor(((r + 0.5) / ribCount) * n) % n;
+    const [x, z] = skirtPts[ptIdx];
+    const scaleMid = 0.5 * (1 + insetRatio);
+    const rx = x * scaleMid;
+    const rz = z * scaleMid;
+    const yaw = Math.atan2(rx, rz);
+    const rib = new THREE.BoxGeometry(0.11, hSpan * 0.94, 0.048);
+    rib.rotateX(ribTilt);
+    rib.rotateY(yaw);
+    rib.translate(rx, midY, rz);
+    parts.push(toMergeable(rib));
+  }
+
+  const merged = mergeGeometries(parts, false)!;
+  parts.forEach((p) => p.dispose());
+  merged.computeBoundingSphere();
+
+  const mesh = new THREE.Mesh(merged, undersideFrameMat);
+  mesh.name = 'plinth-museum-trim-molding';
+  mesh.userData.noContactStamp = true;
+  mesh.userData.noShadow = true;
+  return mesh;
 }
 
 /**
@@ -749,43 +890,66 @@ void main() {
 function buildNameplateMesh(spec: PlinthSiteSpec, meta: LandmarkMeta): THREE.Group {
   const grp = new THREE.Group();
   const canvas = document.createElement('canvas');
-  canvas.width = 512;
-  canvas.height = 128;
+  canvas.width = 1024;
+  canvas.height = 256;
   const ctx = canvas.getContext('2d');
   if (ctx) {
     ctx.fillStyle = spec.strata.plateBgColor;
-    ctx.fillRect(0, 0, 512, 128);
+    ctx.fillRect(0, 0, 1024, 256);
 
-    // Double brass/bronze engraved border
+    // Subtle brushed diagonal metallic sheen across the engraved plaque face
+    const sheen = ctx.createLinearGradient(0, 0, 1024, 256);
+    sheen.addColorStop(0, 'rgba(255,255,255,0.09)');
+    sheen.addColorStop(0.32, 'rgba(255,255,255,0.0)');
+    sheen.addColorStop(0.62, 'rgba(0,0,0,0.08)');
+    sheen.addColorStop(1, 'rgba(255,255,255,0.06)');
+    ctx.fillStyle = sheen;
+    ctx.fillRect(0, 0, 1024, 256);
+
+    // Fine horizontal brushed grain lines
+    ctx.fillStyle = 'rgba(255,255,255,0.025)';
+    for (let y = 0; y < 256; y += 4) {
+      ctx.fillRect(0, y, 1024, 1);
+    }
+
+    // Double brass/bronze engraved border with subtle inner recess rule
     ctx.strokeStyle = spec.strata.plateFrameColor;
-    ctx.lineWidth = 6;
-    ctx.strokeRect(8, 8, 496, 112);
-    ctx.lineWidth = 2;
-    ctx.strokeRect(18, 18, 476, 92);
+    ctx.lineWidth = 10;
+    ctx.strokeRect(14, 14, 996, 228);
+    ctx.lineWidth = 3;
+    ctx.strokeRect(34, 34, 956, 188);
 
-    // Corner rivets
-    ctx.fillStyle = spec.strata.plateFrameColor;
+    // Engraved corner rosette brackets
     for (const [rx, ry] of [
-      [28, 28],
-      [484, 28],
-      [28, 100],
-      [484, 100],
+      [58, 58],
+      [966, 58],
+      [58, 198],
+      [966, 198],
     ]) {
+      ctx.fillStyle = 'rgba(0,0,0,0.34)';
       ctx.beginPath();
-      ctx.arc(rx, ry, 4, 0, Math.PI * 2);
+      ctx.arc(rx + 2, ry + 3, 10, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.fillStyle = spec.strata.plateFrameColor;
+      ctx.beginPath();
+      ctx.arc(rx, ry, 8, 0, Math.PI * 2);
       ctx.fill();
     }
+
+    // Center hairline divider rule between landmark title & province/coords
+    ctx.fillStyle = spec.strata.plateFrameColor;
+    ctx.fillRect(360, 132, 304, 2);
 
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
     ctx.fillStyle = spec.strata.plateTextColor;
-    ctx.font = '700 28px Georgia, "Times New Roman", serif';
-    ctx.fillText(meta.k.toUpperCase(), 256, 46);
+    ctx.font = '700 54px Georgia, "Times New Roman", serif';
+    ctx.fillText(meta.k.toUpperCase(), 512, 86);
 
     ctx.fillStyle = spec.strata.plateFrameColor;
-    ctx.font = '600 17px system-ui, -apple-system, sans-serif';
+    ctx.font = '600 32px system-ui, -apple-system, sans-serif';
     const dms = formatDmsCoords(meta.coords[0], meta.coords[1]);
-    ctx.fillText(`${meta.c}   ·   ${dms}`, 256, 86);
+    ctx.fillText(`${meta.c}   ·   ${dms}`, 512, 174);
   }
 
   const tex = prepareCanvasTexture(new THREE.CanvasTexture(canvas));
@@ -793,21 +957,64 @@ function buildNameplateMesh(spec: PlinthSiteSpec, meta: LandmarkMeta): THREE.Gro
 
   const backingMat = new THREE.MeshPhysicalMaterial({
     color: spec.strata.plateFrameColor,
-    roughness: 0.34,
-    metalness: 0.78,
-    anisotropy: 0.55,
-    clearcoat: 0.12,
-    clearcoatRoughness: 0.28,
+    roughness: 0.3,
+    metalness: 0.84,
+    anisotropy: 0.65,
+    clearcoat: 0.22,
+    clearcoatRoughness: 0.24,
   });
   const faceMat = new THREE.MeshStandardMaterial({
     map: tex,
-    roughness: 0.42,
-    metalness: 0.28,
+    roughness: 0.38,
+    metalness: 0.32,
   });
 
-  const backing = new THREE.Mesh(new THREE.BoxGeometry(2.68, 0.64, 0.08), backingMat);
-  const face = new THREE.Mesh(new THREE.PlaneGeometry(2.56, 0.56), faceMat);
-  face.position.z = 0.043;
+  // Beveled extruded metallic mounting frame + 4 real 3D domed brass corner rivets + rear cleat
+  const frameW = 2.74;
+  const frameH = 0.68;
+  const chamfer = 0.06;
+  const frameShape = new THREE.Shape();
+  frameShape.moveTo(-frameW * 0.5 + chamfer, -frameH * 0.5);
+  frameShape.lineTo(frameW * 0.5 - chamfer, -frameH * 0.5);
+  frameShape.lineTo(frameW * 0.5, -frameH * 0.5 + chamfer);
+  frameShape.lineTo(frameW * 0.5, frameH * 0.5 - chamfer);
+  frameShape.lineTo(frameW * 0.5 - chamfer, frameH * 0.5);
+  frameShape.lineTo(-frameW * 0.5 + chamfer, frameH * 0.5);
+  frameShape.lineTo(-frameW * 0.5, frameH * 0.5 - chamfer);
+  frameShape.lineTo(-frameW * 0.5, -frameH * 0.5 + chamfer);
+  frameShape.closePath();
+
+  const backingParts: THREE.BufferGeometry[] = [
+    toMergeable(
+      new THREE.ExtrudeGeometry(frameShape, {
+        depth: 0.068,
+        bevelEnabled: true,
+        bevelThickness: 0.022,
+        bevelSize: 0.022,
+        bevelSegments: 2,
+      }).translate(0, 0, -0.044)
+    ),
+    // Structural rear mounting cleat attaching the plaque cleanly into the chamfered skirt
+    toMergeable(new THREE.BoxGeometry(2.1, 0.28, 0.09).translate(0, 0, -0.088)),
+  ];
+  // 4 domed 3D brass corner rivets matching the canvas rosette positions
+  for (const [rx, ry] of [
+    [-1.16, 0.19],
+    [1.16, 0.19],
+    [-1.16, -0.19],
+    [1.16, -0.19],
+  ]) {
+    backingParts.push(
+      toMergeable(new THREE.SphereGeometry(0.032, 10, 6).scale(1, 1, 0.55).translate(rx, ry, 0.052))
+    );
+  }
+  const backingGeo = mergeGeometries(backingParts, false)!;
+  backingParts.forEach((p) => p.dispose());
+  backingGeo.computeBoundingSphere();
+
+  const backing = new THREE.Mesh(backingGeo, backingMat);
+  const face = new THREE.Mesh(new THREE.PlaneGeometry(2.58, 0.58), faceMat);
+  face.position.z = 0.048;
   grp.add(backing, face);
 
   // Position flush on the front chamfered face of the museum slab
@@ -817,6 +1024,7 @@ function buildNameplateMesh(spec: PlinthSiteSpec, meta: LandmarkMeta): THREE.Gro
   grp.traverse((obj) => {
     if (obj instanceof THREE.Mesh) {
       obj.userData.noContactStamp = true;
+      obj.userData.noShadow = true;
     }
   });
   return grp;
@@ -1219,6 +1427,7 @@ export function buildPilotPlinth(
   skirtMesh.userData.noContactStamp = true;
   pedestalGroup.add(skirtMesh);
 
+  pedestalGroup.add(buildPlinthTrimMolding(skirtPts, insetRatio, baseY + 0.01, botY));
   pedestalGroup.add(buildUndergroundStories(spec.story, spec));
   pedestalGroup.add(buildNameplateMesh(spec, meta));
   pedestalGroup.add(buildPlinthUnderside(sil, half, botY));
