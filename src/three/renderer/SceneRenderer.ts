@@ -13,6 +13,14 @@ import type {
 /** Cap on in-flight GPU timer queries; extra frames drop the oldest instead of queuing. */
 const MAX_PENDING_GPU_QUERIES = 4;
 
+function isPositiveRenderSize(width: number, height: number, pixelRatio: number): boolean {
+  if (!Number.isFinite(width) || !Number.isFinite(height) || width <= 0 || height <= 0) {
+    return false;
+  }
+  const pr = Number.isFinite(pixelRatio) && pixelRatio > 0 ? pixelRatio : 1;
+  return Math.floor(width * pr) >= 1 && Math.floor(height * pr) >= 1;
+}
+
 class WebGLSceneRenderer implements SceneRenderer {
   readonly backend = 'webgl' as const;
   readonly raw: THREE.WebGLRenderer;
@@ -106,6 +114,7 @@ class WebGLSceneRenderer implements SceneRenderer {
   }
 
   setSize(width: number, height: number, updateStyle?: boolean) {
+    if (!isPositiveRenderSize(width, height, this.raw.getPixelRatio())) return;
     this.raw.setSize(width, height, updateStyle);
   }
   setPixelRatio(value: number) {
@@ -338,9 +347,11 @@ class WebGPUSceneRenderer implements SceneRenderer {
   }
 
   setSize(width: number, height: number, updateStyle?: boolean) {
+    if (!isPositiveRenderSize(width, height, this.raw.getPixelRatio())) return;
     this.raw.setSize(width, height, updateStyle);
   }
   setPixelRatio(value: number) {
+    if (!Number.isFinite(value) || value <= 0) return;
     this.raw.setPixelRatio(value);
   }
   getPixelRatio() {
@@ -353,6 +364,8 @@ class WebGPUSceneRenderer implements SceneRenderer {
     return this.raw.getRenderTarget() as THREE.RenderTarget | null;
   }
   render(scene: THREE.Object3D, camera: THREE.Camera, postFX = false) {
+    // WebGPU validation rejects empty swapchain and depthBuffer textures (e.g. collapsed iframe/tab).
+    if (this.domElement.width < 1 || this.domElement.height < 1) return;
     // GLSL materials may be added at any time (landmark swaps, weather rigs).
     // The adapter caches conversions per material, so this traversal is cheap.
     this.compat.adaptScene(scene);

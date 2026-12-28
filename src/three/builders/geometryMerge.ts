@@ -104,6 +104,7 @@ export function mergeDescendantMeshesByMaterial(root: THREE.Group): THREE.Group 
     buckets.set(mat, list);
   });
 
+  const relMatrix = new THREE.Matrix4();
   buckets.forEach((meshes, mat) => {
     if (meshes.length < 2) return;
     const stdMat = mat as THREE.MeshStandardMaterial;
@@ -118,7 +119,8 @@ export function mergeDescendantMeshesByMaterial(root: THREE.Group): THREE.Group 
       else ensureUvAttribute(geo);
       geo.deleteAttribute('uv1');
       geo.deleteAttribute('uv2');
-      geo.applyMatrix4(inverseRoot.clone().multiply(mesh.matrixWorld));
+      relMatrix.copy(inverseRoot).multiply(mesh.matrixWorld);
+      geo.applyMatrix4(relMatrix);
       geos.push(geo);
     }
     const merged = mergeGeometries(geos, false);

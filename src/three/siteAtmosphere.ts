@@ -389,7 +389,9 @@ export function createAtmosphereScene(scene: THREE.Scene): AtmosphereSceneContro
         varying vec3 vWorldNorm;
 
         float aHash(vec2 p) {
-          return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453123);
+          vec3 p3 = fract(vec3(p.xyx) * 0.1031);
+          p3 += dot(p3, p3.yzx + 33.33);
+          return fract((p3.x + p3.y) * p3.z);
         }
         float aNoise(vec2 p) {
           vec2 i = floor(p);
@@ -468,7 +470,7 @@ export function createAtmosphereScene(scene: THREE.Scene): AtmosphereSceneContro
     };
   });
 
-  const wildlifeCount = 36;
+  const wildlifeCount = 48;
   const wildlifeSeeds = new Float32Array(wildlifeCount * 4);
   for (let i = 0; i < wildlifeCount; i++) {
     wildlifeSeeds[i * 4] = i;
@@ -563,8 +565,8 @@ export function createAtmosphereScene(scene: THREE.Scene): AtmosphereSceneContro
           float glow = exp(-r * r * 3.8) * (1.0 - smoothstep(0.2, 1.0, r));
           if (glow < 0.02) discard;
           vec3 col = uMode >= 1.5
-            ? vec3(1.0, 0.86, 0.56)
-            : mix(vec3(0.76, 1.0, 0.42), vec3(1.0, 0.85, 0.35), vSeed.z);
+            ? mix(vec3(1.0, 0.88, 0.58), vec3(1.0, 0.78, 0.44), vSeed.w)
+            : mix(vec3(0.76, 1.0, 0.42), vec3(1.0, 0.82, 0.30), vSeed.z);
           gl_FragColor = vec4(col, glow * vPulse * uOpacity);
         }
       }

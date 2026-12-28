@@ -518,38 +518,47 @@ export async function loadCachedGeometry(key: string): Promise<THREE.BufferGeome
 
 /** Hydrate specific geometry keys from IndexedDB into the in-memory LRU cache. */
 export async function preloadGeometryKeys(keys: readonly string[]): Promise<number> {
+  if (memoryMaxBytes <= 0) return 0;
   const missing = keys.filter((k) => !memoryCache.has(k));
   if (missing.length === 0) return 0;
   const db = await openGeometryDb();
   if (!db) return 0;
-  let loaded = 0;
-  await Promise.all(
-    missing.map(
-      (key) =>
-        new Promise<void>((resolve) => {
-          try {
-            const req = db.transaction(STORE_NAME, 'readonly').objectStore(STORE_NAME).get(key);
-            req.onsuccess = () => {
-              const val = req.result;
-              if (isValidRecord(val, key)) {
-                val.lastUsedAt = Date.now();
-                setMemoryEntry(val);
-                loaded++;
-              }
-              resolve();
-            };
-            req.onerror = () => resolve();
-          } catch {
-            resolve();
+  return new Promise<number>((resolve) => {
+    try {
+      const tx = db.transaction(STORE_NAME, 'readonly');
+      const store = tx.objectStore(STORE_NAME);
+      const now = Date.now();
+      let loaded = 0;
+      let pending = missing.length;
+      const done = () => {
+        pending--;
+        if (pending <= 0) resolve(loaded);
+      };
+      for (let i = 0; i < missing.length; i++) {
+        const key = missing[i];
+        const req = store.get(key);
+        req.onsuccess = () => {
+          const val = req.result;
+          if (isValidRecord(val, key)) {
+            val.lastUsedAt = now;
+            setMemoryEntry(val);
+            loaded++;
           }
-        })
-    )
-  );
-  return loaded;
+          done();
+        };
+        req.onerror = done;
+      }
+      tx.onerror = () => resolve(loaded);
+      tx.onabort = () => resolve(loaded);
+    } catch {
+      resolve(0);
+    }
+  });
 }
 
 /** Preload all persisted individual geometries belonging to a landmark/group key. */
 export async function preloadGroupGeometries(groupKey: string): Promise<number> {
+  if (memoryMaxBytes <= 0) return 0;
   const db = await openGeometryDb();
   if (!db) return 0;
   return new Promise((resolve) => {
@@ -652,17 +661,24 @@ interface MeshPathEntry {
   readonly key: string;
 }
 
-function collectEligibleMeshes(groupKey: string, root: THREE.Object3D): MeshPathEntry[] {
+function collectEligibleMeshes(
+  groupKey: string,
+  root: THREE.Object3D,
+  refCounts?: Map<THREE.BufferGeometry, number>
+): MeshPathEntry[] {
   const entries: MeshPathEntry[] = [];
   const visit = (node: THREE.Object3D, path: string): void => {
-    if (
-      node instanceof THREE.Mesh &&
-      !(node instanceof THREE.InstancedMesh) &&
-      !(node as THREE.SkinnedMesh).isSkinnedMesh &&
-      !node.userData?.noCache &&
-      node.geometry
-    ) {
-      entries.push({ mesh: node, key: buildGeometryCacheKey(groupKey, path) });
+    if (node instanceof THREE.Mesh && node.geometry) {
+      if (refCounts) {
+        refCounts.set(node.geometry, (refCounts.get(node.geometry) ?? 0) + 1);
+      }
+      if (
+        !(node instanceof THREE.InstancedMesh) &&
+        !(node as THREE.SkinnedMesh).isSkinnedMesh &&
+        !node.userData?.noCache
+      ) {
+        entries.push({ mesh: node, key: buildGeometryCacheKey(groupKey, path) });
+      }
     }
     const children = node.children;
     for (let i = 0; i < children.length; i++) {
@@ -720,20 +736,73 @@ export function persistGroupGeometries(
 }
 
 /**
+ * Persist eligible geometries in small time-sliced chunks so buffer cloning
+ * never creates a long task on mobile devices during navigation or transitions.
+ */
+export function persistGroupGeometriesSliced(
+  groupKey: string,
+  root: THREE.Object3D,
+  options: PersistGroupOptions & {
+    readonly budgetMs?: number;
+    readonly shouldContinue?: () => boolean;
+  } = {}
+): () => void {
+  const minVertices = options.minVertices ?? MIN_CACHE_VERTICES;
+  const maxEntries = options.maxEntriesPerGroup ?? 64;
+  const budgetMs = Math.max(0.5, options.budgetMs ?? 2.5);
+  const entries = collectEligibleMeshes(groupKey, root);
+  const seenGeos = new Set<THREE.BufferGeometry>();
+  let cursor = 0;
+  let stored = 0;
+  let cancelled = false;
+  let timerId: number | null = null;
+
+  const step = () => {
+    timerId = null;
+    if (cancelled || (options.shouldContinue && !options.shouldContinue())) return;
+    const deadline =
+      (typeof performance !== 'undefined' ? performance.now() : Date.now()) + budgetMs;
+    while (cursor < entries.length && stored < maxEntries) {
+      const { mesh, key } = entries[cursor++];
+      const geo = mesh.geometry;
+      if (seenGeos.has(geo)) continue;
+      seenGeos.add(geo);
+      if (memoryCache.has(key)) continue;
+      if (storeCachedGeometry(key, geo, groupKey, { minVertices })) {
+        stored++;
+      }
+      const now = typeof performance !== 'undefined' ? performance.now() : Date.now();
+      if (now >= deadline) break;
+    }
+    if (!cancelled && cursor < entries.length && stored < maxEntries) {
+      timerId = window.setTimeout(step, 8);
+    }
+  };
+
+  if (typeof window !== 'undefined') {
+    timerId = window.setTimeout(step, 0);
+  } else {
+    step();
+  }
+
+  return () => {
+    cancelled = true;
+    if (timerId !== null && typeof window !== 'undefined') {
+      window.clearTimeout(timerId);
+      timerId = null;
+    }
+  };
+}
+
+/**
  * Swap freshly constructed static meshes with already-preloaded cached geometries
  * (including pre-baked vertex colours and bounds) when their vertex/index layout matches.
  */
 export function restoreGroupGeometries(groupKey: string, root: THREE.Object3D): RestoreGroupResult {
-  const entries = collectEligibleMeshes(groupKey, root);
+  const refCounts = new Map<THREE.BufferGeometry, number>();
+  const entries = collectEligibleMeshes(groupKey, root, refCounts);
   const restoredBakedMeshes: THREE.Mesh[] = [];
   if (entries.length === 0) return { restoredCount: 0, bytesSaved: 0, restoredBakedMeshes };
-
-  const refCounts = new Map<THREE.BufferGeometry, number>();
-  root.traverse((obj) => {
-    if (obj instanceof THREE.Mesh && obj.geometry) {
-      refCounts.set(obj.geometry, (refCounts.get(obj.geometry) ?? 0) + 1);
-    }
-  });
 
   const toDispose = new Set<THREE.BufferGeometry>();
   let restoredCount = 0;

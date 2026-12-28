@@ -672,9 +672,11 @@ function* bakeGroupSurfacesSteps(
       const fastPos =
         !(position as { isInterleavedBufferAttribute?: boolean }).isInterleavedBufferAttribute &&
         position.itemSize === 3 &&
+        posArr instanceof Float32Array &&
         !(normalAttribute as { isInterleavedBufferAttribute?: boolean })
           .isInterleavedBufferAttribute &&
-        normalAttribute.itemSize === 3;
+        normalAttribute.itemSize === 3 &&
+        nrmArr instanceof Float32Array;
       for (let i = 0; i < vCount; i++) {
         // Yield mid-mesh on big geometries so a sliced bake never blocks a frame.
         if ((i & 4095) === 4095) yield;

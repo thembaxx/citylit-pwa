@@ -82,7 +82,7 @@ import {
 import { computeMaxLandmarkCacheSize, disposeObjectResources } from './disposeUtils';
 import {
   DEFAULT_MEMORY_CACHE_MAX_BYTES,
-  persistGroupGeometries,
+  persistGroupGeometriesSliced,
   preloadGroupGeometries,
   restoreGroupGeometries,
   setGeometryMemoryBudgetBytes,
@@ -432,6 +432,7 @@ export class CitylitEngine {
   private prewarmIdleId: number | null = null;
   private prewarmIdleQueuedFor = -1;
   private readonly dissolveFogLiftTmp = new THREE.Color();
+  private readonly lastMountedBounds = new THREE.Box3();
   private pendingIndex: number | null = null;
   private lastTick = 0;
   private elapsed = 0;
@@ -662,23 +663,39 @@ export class CitylitEngine {
    */
   static async create(
     container: HTMLElement,
-    callbacks: EngineCallbacks = {}
+    callbacks: EngineCallbacks = {},
+    options?: { initialLandmarkIndex?: number }
   ): Promise<CitylitEngine> {
     const softwareGl = detectSoftwareGlBackend();
-    const selection = await selectRenderer(softwareGl);
-    if (import.meta.env.DEV)
-      console.info('[citylit] renderer:', selection.backend, selection.reason);
     const nav =
       typeof navigator !== 'undefined'
         ? (navigator as Navigator & { deviceMemory?: number })
         : null;
-    if (softwareGl || (nav?.deviceMemory !== undefined && nav.deviceMemory <= 4)) {
+    const isLowMemory = softwareGl || (nav?.deviceMemory !== undefined && nav.deviceMemory <= 4);
+    if (isLowMemory) {
       setGeometryMemoryBudgetBytes(4 * 1024 * 1024);
     } else {
       setGeometryMemoryBudgetBytes(DEFAULT_MEMORY_CACHE_MAX_BYTES);
     }
-    // Restore cached procedural maps and initial landmark geometries in parallel.
-    await Promise.all([preloadProceduralTextures(), preloadGroupGeometries(LANDMARKS[0].k)]);
+    const rawIdx = options?.initialLandmarkIndex ?? 0;
+    const initialIdx =
+      Number.isInteger(rawIdx) && rawIdx >= 0 && rawIdx < LANDMARKS.length ? rawIdx : 0;
+    const initialKey = LANDMARKS[initialIdx].k;
+    // Start renderer selection, initial landmark chunk download, and cached
+    // texture/geometry hydration concurrently. Cap the IndexedDB wait so slow
+    // mobile storage never stalls first paint; hydration finishes in background.
+    const hydration = Promise.all([
+      preloadProceduralTextures(isLowMemory),
+      preloadGroupGeometries(initialKey),
+    ]).catch(() => {});
+    const hydrateBounded = Promise.race([
+      hydration,
+      new Promise<void>((resolve) => window.setTimeout(resolve, 150)),
+    ]);
+    void loadLandmarkBuilder(initialKey).catch(() => {});
+    const [selection] = await Promise.all([selectRenderer(softwareGl), hydrateBounded]);
+    if (import.meta.env.DEV)
+      console.info('[citylit] renderer:', selection.backend, selection.reason);
     const instance = new CitylitEngine(container, callbacks, selection);
     if (new URLSearchParams(window.location.search).get('overdraw') === '1') {
       instance.setOverdrawDebug(true);
@@ -711,7 +728,9 @@ export class CitylitEngine {
     // synchronously stalls the frame that first draws a landmark. Keep them in
     // development, drop them in production (all shaders are exercised in dev).
     if (import.meta.env.PROD) this.renderer.debug.checkShaderErrors = false;
-    this.renderer.setSize(window.innerWidth, window.innerHeight);
+    const initW = Math.max(1, window.innerWidth);
+    const initH = Math.max(1, window.innerHeight);
+    this.renderer.setSize(initW, initH);
     this.renderer.setPixelRatio(this.isSoftwareGl ? 1 : this.mobileProfile.maxPixelRatio);
     this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
     this.renderer.toneMappingExposure = 1.08;
@@ -741,7 +760,7 @@ export class CitylitEngine {
     this.scene.background = SKY_COLOR.clone();
     this.scene.fog = new THREE.FogExp2(SKY_COLOR.clone(), 0.01);
 
-    this.camera = new THREE.PerspectiveCamera(42, window.innerWidth / window.innerHeight, 0.2, 200);
+    this.camera = new THREE.PerspectiveCamera(42, initW / initH, 0.2, 200);
     this.camera.position.set(11.5, 6.2, 13);
 
     this.controls = new OrbitControls(this.camera, canvas);
@@ -899,7 +918,7 @@ export class CitylitEngine {
     });
     this.composer = new EffectComposer(this.renderer.raw as THREE.WebGLRenderer, composerTarget);
     this.composer.setPixelRatio(initialPr);
-    this.composer.setSize(window.innerWidth, window.innerHeight);
+    this.composer.setSize(initW, initH);
 
     this.renderPass = new RenderPass(this.scene, this.camera);
     // N8AO, UnrealBloomPass, and SMAAPass are lazy-loaded only on desktop
@@ -2557,7 +2576,11 @@ export class CitylitEngine {
       const persistTask = () => {
         if (this.disposed) return;
         if (this.currentGroup !== group && !this.landmarkCache.has(index)) return;
-        persistGroupGeometries(cacheKey, group);
+        persistGroupGeometriesSliced(cacheKey, group, {
+          budgetMs: this.mobileProfile.isMobileGpu ? 1.5 : 2.5,
+          shouldContinue: () =>
+            !this.disposed && (this.currentGroup === group || this.landmarkCache.has(index)),
+        });
       };
       const ric = (
         window as Window & {
@@ -2642,7 +2665,8 @@ export class CitylitEngine {
     const meta = LANDMARKS[targetIndex];
     if (!isLandmarkBuilderLoaded(meta.k)) {
       this.prewarmInFlight.add(targetIndex);
-      void Promise.all([loadLandmarkBuilder(meta.k), preloadGroupGeometries(meta.k)])
+      void preloadGroupGeometries(meta.k).catch(() => {});
+      void loadLandmarkBuilder(meta.k)
         .then(() => {
           this.prewarmInFlight.delete(targetIndex);
           if (
@@ -2727,19 +2751,28 @@ export class CitylitEngine {
       if (!(obj instanceof THREE.Mesh)) return;
       const materials = Array.isArray(obj.material) ? obj.material : [obj.material];
       const instanced = obj instanceof THREE.InstancedMesh ? 1 : 0;
+      let hasNewMaterial = false;
       for (const material of materials) {
         if (!material) continue;
         const key = `${material.uuid}_${instanced}`;
         if (seen.has(key)) continue;
         seen.add(key);
-        reps.push(obj);
-        break;
+        hasNewMaterial = true;
       }
+      if (hasNewMaterial) reps.push(obj);
     });
 
     let cursor = 0;
     const compileNext = (): void => {
       if (this.disposed) {
+        this.prewarmInFlight.delete(targetIndex);
+        return;
+      }
+      // Stop wasting compile slices if the entry was evicted before finishing.
+      if (
+        targetIndex !== this.activeIndex &&
+        this.landmarkCache.get(targetIndex)?.group !== group
+      ) {
         this.prewarmInFlight.delete(targetIndex);
         return;
       }
@@ -3014,12 +3047,14 @@ export class CitylitEngine {
       WU.dissolveColor.value
         .copy(this.dissolveOutColor)
         .lerp(this.dissolveInColor, Math.max(sample.eased * 0.45, handoff));
-      this.ringMat.color.lerp(this.dissolveInColor, handoff * 0.35);
-      this.ringMat.emissive.lerp(this.dissolveInColor, handoff * 0.35);
+      const handoffLerp = 1 - Math.exp(-dt * 12);
+      const fogLerp = 1 - Math.exp(-dt * 10);
+      this.ringMat.color.lerp(this.dissolveInColor, handoff * handoffLerp);
+      this.ringMat.emissive.lerp(this.dissolveInColor, handoff * handoffLerp);
       if (fogObj && atmoBlend.fogLift > 0.01) {
         this.dissolveFogLiftTmp
           .copy(fogObj.color)
-          .lerp(this.dissolveMistCol, atmoBlend.fogLift * 0.18);
+          .lerp(this.dissolveMistCol, atmoBlend.fogLift * fogLerp);
         fogObj.color.copy(this.dissolveFogLiftTmp);
       }
       this.switchYawOffset = sample.yawOffset;
@@ -3041,19 +3076,26 @@ export class CitylitEngine {
       if (this.dissolveT >= 1) {
         if (this.pendingIndex !== null) {
           const nextIdx = this.pendingIndex;
+          const nextKey = LANDMARKS[nextIdx].k;
+          if (!this.landmarkCache.has(nextIdx) && !isLandmarkBuilderLoaded(nextKey)) {
+            this.dissolveT = 1;
+            prefetchLandmarkBuilder(nextKey);
+            if (!this.isSoftwareGl) this.prewarmLandmarkIndex(nextIdx);
+            return;
+          }
           this.pendingIndex = null;
           this.showLandmarkImmediate(nextIdx, {
             smoothCamera: true,
             preserveTransition: true,
           });
-          if (this.currentGroup) {
-            const box = this.computeDioramaBounds(this.currentGroup, false, false);
-            if (!box.isEmpty()) {
-              const sweep = computeDissolveSweepBounds(box.min.y, box.max.y);
-              this.dissolveBottomY = sweep.bottomY;
-              this.dissolveTopY = sweep.topY;
-              this.dissolveInDuration = sweep.inDuration;
-            }
+          if (this.currentGroup && !this.lastMountedBounds.isEmpty()) {
+            const sweep = computeDissolveSweepBounds(
+              this.lastMountedBounds.min.y,
+              this.lastMountedBounds.max.y
+            );
+            this.dissolveBottomY = sweep.bottomY;
+            this.dissolveTopY = sweep.topY;
+            this.dissolveInDuration = sweep.inDuration;
           }
           this.dissolvePhase = 2;
           this.dissolveT = 0;
@@ -3079,9 +3121,10 @@ export class CitylitEngine {
       WU.dy.value = sample.cutY;
       WU.dissolveColor.value.copy(this.dissolveInColor);
       if (fogObj && atmoBlend.fogLift > 0.01) {
+        const fogInLerp = 1 - Math.exp(-dt * 8);
         this.dissolveFogLiftTmp
           .copy(fogObj.color)
-          .lerp(this.dissolveMistCol, atmoBlend.fogLift * 0.14);
+          .lerp(this.dissolveMistCol, atmoBlend.fogLift * fogInLerp);
         fogObj.color.copy(this.dissolveFogLiftTmp);
       }
       this.switchYawOffset = sample.yawOffset;
@@ -3149,6 +3192,25 @@ export class CitylitEngine {
     const prevGroup = this.currentGroup;
     const prevDynamic = this.currentDynamic;
     const wasEmpty = !prevGroup;
+    const cached = this.landmarkCache.get(index);
+    if (!cached && !isLandmarkBuilderLoaded(LANDMARKS[index].k)) {
+      const requestedName = LANDMARKS[index].k;
+      // Keep the current landmark visible instead of flashing an empty plinth
+      // while the lazy JS chunk downloads; hydrate IndexedDB in parallel without
+      // delaying first paint of the builder.
+      this.activeIndex = index;
+      this.lastSwitchWallAt = performance.now();
+      void preloadGroupGeometries(requestedName).catch(() => {});
+      void loadLandmarkBuilder(requestedName)
+        .then(() => {
+          if (this.disposed || this.activeIndex !== index) return;
+          this.showLandmarkImmediate(index, options);
+        })
+        .catch((err) => {
+          console.error('[citylit] lazy builder load failed for', requestedName, err);
+        });
+      return;
+    }
     this.activeIndex = index;
     this.currentGroupIndex = index;
     this.lastSwitchWallAt = performance.now();
@@ -3166,31 +3228,23 @@ export class CitylitEngine {
       this.outgoingNightEmissives = null;
     }
     resetSceneDynamicLists(this.ringMat);
-    const cached = this.landmarkCache.get(index);
     if (cached) {
       this.landmarkCache.delete(index);
       this.currentGroup = cached.group;
-      // A landmark swapped in before its deferred bake finished pays it now, so
-      // the shown colours are never the un-baked ones.
+      // During dissolve-in (preserveTransition), let the deferred bake drain in
+      // short slices while the diorama rises instead of stalling the swap frame.
       const pendingBake = this.deferredBakeJobs.get(cached.group);
       if (pendingBake) {
-        this.deferredBakeJobs.delete(cached.group);
-        cached.group.userData.surfaceBake = pendingBake.finish();
+        if (preserveTransition && !this.isSoftwareGl) {
+          this.scheduleBakeSlice();
+        } else {
+          this.deferredBakeJobs.delete(cached.group);
+          cached.group.userData.surfaceBake = pendingBake.finish();
+        }
       }
       for (const m of cached.glow) glowMaterials.push(m);
       for (const s of cached.sway) swayItems.push(s);
       for (const w of cached.wet) wetMaterials.push(w);
-    } else if (!isLandmarkBuilderLoaded(LANDMARKS[index].k)) {
-      this.currentGroup = new THREE.Group();
-      const requestedName = LANDMARKS[index].k;
-      void Promise.all([loadLandmarkBuilder(requestedName), preloadGroupGeometries(requestedName)])
-        .then(() => {
-          if (this.disposed || this.activeIndex !== index) return;
-          this.showLandmarkImmediate(index);
-        })
-        .catch((err) => {
-          console.error('[citylit] lazy builder load failed for', requestedName, err);
-        });
     } else {
       try {
         this.currentGroup = this.buildLandmarkGroup(index);
@@ -3377,15 +3431,14 @@ export class CitylitEngine {
     this.rackFocusBlend = 0;
     this.cursorStrengthTarget = 0;
     this.lastInteractAt = this.elapsed;
-    // Refresh cached hover bounding sphere after fitGroupToPlinth + tick
-    this.computeDioramaBounds(this.currentGroup, false, false).getBoundingSphere(
-      this.hoverBoundsSphere
-    );
+    // Compute bounds once and reuse for hover sphere, shadow fitting, and dissolve sweep.
+    const mountedBounds = this.computeDioramaBounds(this.currentGroup, false, false);
+    this.lastMountedBounds.copy(mountedBounds);
+    mountedBounds.getBoundingSphere(this.hoverBoundsSphere);
     this.hoverBoundsSphere.radius = Math.max(2.5, this.hoverBoundsSphere.radius + 0.6);
     this.frameCurrentLandmark(smoothCamera);
     if (!this.isSoftwareGl && !this.isStudio()) {
-      const box = this.computeDioramaBounds(this.currentGroup);
-      fitDioramaShadowBounds(this.keyLight, box);
+      fitDioramaShadowBounds(this.keyLight, mountedBounds);
     }
     this.updateLods(this.camera, true);
     if (!this.isSoftwareGl) {
@@ -3970,13 +4023,16 @@ export class CitylitEngine {
   /** Apply the current quality tier's pixel ratio scaled by the 60fps target. */
   private applyRenderScale(): void {
     if (this.isSoftwareGl) return;
+    const w = window.innerWidth;
+    const h = window.innerHeight;
+    if (w < 1 || h < 1) return;
     const base = this.currentQualityPolicy(this.qualityIndex).basePixelRatio;
     const pr = Math.max(0.6, base * this.renderScale * (this.resizeTransient ? 0.7 : 1));
     if (Math.abs(this.appliedRenderScale - pr) < 0.001) return;
     this.appliedRenderScale = pr;
     this.renderer.setPixelRatio(pr);
     this.composer.setPixelRatio(pr);
-    this.composer.setSize(window.innerWidth, window.innerHeight);
+    this.composer.setSize(w, h);
   }
 
   /**
@@ -5419,6 +5475,7 @@ export class CitylitEngine {
   }
 
   private renderCurrentPass(): void {
+    if (this.renderer.domElement.width < 1 || this.renderer.domElement.height < 1) return;
     if (this.visualReview.mode !== 'none') {
       if (this.visualReview.mode !== 'neutral') {
         this.visualReview.isolateScene();
@@ -5476,7 +5533,8 @@ export class CitylitEngine {
       this.lastInteractAt = this.elapsed;
       const w = window.innerWidth;
       const h = window.innerHeight;
-      this.viewportHeight = Math.max(1, h);
+      if (w < 1 || h < 1) return;
+      this.viewportHeight = h;
       this.camera.aspect = w / h;
       this.camera.updateProjectionMatrix();
       this.globe.setAspect(w / h);
@@ -5892,16 +5950,8 @@ export class CitylitEngine {
     const scheduleStagePrewarm = () => {
       if (this.secondaryStagesPrewarmed || this.disposed || this.isSoftwareGl) return;
       this.secondaryStagesPrewarmed = true;
-      const runPreload = () => {
-        if (this.disposed) return;
-        void this.globe.preload();
-        void this.places.preload();
-      };
-      if (typeof window.requestIdleCallback === 'function') {
-        window.requestIdleCallback(runPreload, { timeout: 2500 });
-      } else {
-        window.setTimeout(runPreload, 1400);
-      }
+      // Keep Globe and Places truly lazy: avoid constructing their full 3D scenes
+      // at startup (lazyControllers loads & builds them on demand when opened).
     };
 
     const finish = () => {
@@ -6129,7 +6179,9 @@ export class CitylitEngine {
             this.keyLight,
             this.weather.current.night
           );
-          this.renderer.render(this.globe.group, this.globe.camera);
+          if (this.renderer.domElement.width >= 1 && this.renderer.domElement.height >= 1) {
+            this.renderer.render(this.globe.group, this.globe.camera);
+          }
           this.lastRenderAt = now;
           this.updateAutoExposure(simDt);
         }
@@ -6272,6 +6324,7 @@ export class CitylitEngine {
             rain: this.weather.current.rain,
             studioWeight: placesStudio,
             placesMode: true,
+            sunDir: this.keyLight.position,
           });
 
           this.syncSpatialAudio('places', this.places.camera, this.places.controls.target);
@@ -6876,6 +6929,7 @@ export class CitylitEngine {
             night: this.weather.current.night,
             rain: this.weather.current.rain,
             studioWeight: this.studioWeight,
+            sunDir: this.keyLight.position,
           });
 
           this.updateLods(this.camera);

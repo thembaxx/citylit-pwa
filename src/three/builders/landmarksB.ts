@@ -540,9 +540,10 @@ export function bloukrans(): THREE.Group {
   const cn = MStone('#aaada6', 0.76, 0.016);
   const roadMat = MWet('#646b66', 0.84, 0.15, 0.05, 'plaster');
   const V = (x: number, y: number, z: number) => new THREE.Vector3(x, y, z);
-  add(g, B(15.2, 0.2, 15.2), MStone('#4b6144', 0.95), 0, 0.1, 0);
+  const bloukransArch = new THREE.Group();
+  add(bloukransArch, B(15.2, 0.2, 15.2), MStone('#4b6144', 0.95), 0, 0.1, 0);
   // Deep forested V-shaped Tsitsikamma gorge floor & dark river ribbon
-  add(g, CB(1.75, 0.08, 12.6, 0.02), MWater('#3d6864', 0.09, 0.24), 0, 0.24, 0);
+  add(bloukransArch, CB(1.75, 0.08, 12.6, 0.02), MWater('#3d6864', 0.09, 0.24), 0, 0.24, 0);
   [-5.25, 5.25].forEach((x) => {
     rock(g, 1.9, 2.5, 4.7, x, 0, '#4b6144', '#6f7f56', 0.11);
     rock(g, 1.5, 2.1, 4.0, x * 1.05, -3.8, '#4b6144', '#6f7f56', 0.11);
@@ -556,23 +557,26 @@ export function bloukrans(): THREE.Group {
       const x = -3.1 + i * (6.2 / 24);
       pt.push(V(x, 2.35 + 1.65 * (1 - (x / 3.1) ** 2), zOff));
     }
-    add(g, new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pt), 48, 0.15, 8), cn);
+    add(bloukransArch, new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pt), 48, 0.15, 8), cn);
   });
   for (let i = -2; i <= 2; i++) {
     const x = i * 1.2;
     const y = 2.35 + 1.65 * (1 - (x / 3.1) ** 2);
-    [-0.26, 0.26].forEach((zOff) => add(g, C(0.08, 0.1, 4.65 - y, 8), cn, x, (y + 4.65) / 2, zOff));
+    [-0.26, 0.26].forEach((zOff) =>
+      add(bloukransArch, C(0.08, 0.1, 4.65 - y, 8), cn, x, (y + 4.65) / 2, zOff)
+    );
   }
   // Reinforced concrete deck spanning cleanly into both cliff abutments
-  add(g, CB(12.4, 0.2, 1.04, 0.02), roadMat, 0, 4.72, 0);
-  [-5.75, 5.75].forEach((ax) => add(g, CB(1.1, 0.45, 1.12, 0.04), cn, ax, 4.58, 0));
+  add(bloukransArch, CB(12.4, 0.2, 1.04, 0.02), roadMat, 0, 4.72, 0);
+  [-5.75, 5.75].forEach((ax) => add(bloukransArch, CB(1.1, 0.45, 1.12, 0.04), cn, ax, 4.58, 0));
   [-0.46, 0.46].forEach((z) =>
-    add(g, CB(11.6, 0.22, 0.05, 0.01), M('#858d86', 0.42, 0.65), 0, 4.92, z)
+    add(bloukransArch, CB(11.6, 0.22, 0.05, 0.01), M('#858d86', 0.42, 0.65), 0, 4.92, z)
   );
 
   // Under-deck suspended steel mesh bungee catwalk & center-crown jump gantry
-  add(g, CB(3.8, 0.04, 0.36, 0.01), M('#4f575f', 0.4, 0.72), 0, 4.18, 0);
-  add(g, CB(0.65, 0.14, 0.62, 0.02), M('#2e343a', 0.4, 0.75), 0, 4.16, 0);
+  add(bloukransArch, CB(3.8, 0.04, 0.36, 0.01), M('#4f575f', 0.4, 0.72), 0, 4.18, 0);
+  add(bloukransArch, CB(0.65, 0.14, 0.62, 0.02), M('#2e343a', 0.4, 0.75), 0, 4.16, 0);
+  g.add(mergeByMaterial(bloukransArch));
   const catwalkSusp: Array<readonly [[number, number, number], [number, number, number]]> = [];
   for (let i = -3; i <= 3; i++) {
     for (const z of [-0.16, 0.16]) {
@@ -686,7 +690,7 @@ export function pilanesberg(): THREE.Group {
     [6.35, 0.58],
     [7.55, 0.12],
   ].map((p) => new THREE.Vector2(...p));
-  const ge = new THREE.LatheGeometry(pr, 120);
+  const ge = new THREE.LatheGeometry(pr, 80);
   const p = ge.attributes.position;
   for (let i = 0; i < p.count; i++) {
     const X = p.getX(i);
@@ -743,7 +747,7 @@ export function pilanesberg(): THREE.Group {
   add(g, granite, craterMat);
 
   // Irregular contoured central Mankwe Dam lake
-  const lakeGeo = new THREE.CircleGeometry(1.65, 48).rotateX(-Math.PI / 2);
+  const lakeGeo = new THREE.CircleGeometry(1.65, 36).rotateX(-Math.PI / 2);
   const lp = lakeGeo.attributes.position;
   for (let i = 0; i < lp.count; i++) {
     const x = lp.getX(i);
@@ -815,12 +819,13 @@ export function robben(): THREE.Group {
   // (`wh`, 0.83) stays inside the deliberate physical-white window.
   add(g, C(4.1, 4.5, 0.3, 64), MStone('#a89f84', 0.95), -0.3, 0.15, 0.2);
 
+  const robbenArch = new THREE.Group();
   // Recessed pale Limestone Quarry bench pit
-  add(g, CB(2.1, 0.03, 1.42, 0.01), MStone('#8f8974', 0.96), 1.55, 0.3, 1.5);
-  add(g, CB(1.9, 0.035, 1.22, 0.01), MStone('#c3bba3', 0.97), 1.55, 0.325, 1.5);
+  add(robbenArch, CB(2.1, 0.03, 1.42, 0.01), MStone('#8f8974', 0.96), 1.55, 0.3, 1.5);
+  add(robbenArch, CB(1.9, 0.035, 1.22, 0.01), MStone('#c3bba3', 0.97), 1.55, 0.325, 1.5);
   for (let i = 0; i < 3; i++) {
     add(
-      g,
+      robbenArch,
       CB(1.6 - i * 0.16, 0.012, 0.035, 0.004),
       MStone('#b4ab93', 0.95),
       1.55,
@@ -830,10 +835,10 @@ export function robben(): THREE.Group {
   }
 
   // 1865 Robben Island Lighthouse: whitewashed masonry cylinder + bold black vertical daymark stripe + red cupola
-  add(g, C(0.2, 0.3, 1.62, 24), wh, -2.2, 1.11, 0.4);
-  add(g, CB(0.055, 1.62, 0.04, 0.005), dk, -2.2, 1.11, 0.63); // Bold black vertical daymark stripe
-  add(g, C(0.32, 0.32, 0.08, 24), dk, -2.2, 1.94, 0.4);
-  add(g, C(0.4, 0.4, 0.045, 24), wh, -2.2, 1.99, 0.4);
+  add(robbenArch, C(0.2, 0.3, 1.62, 20), wh, -2.2, 1.11, 0.4);
+  add(robbenArch, CB(0.055, 1.62, 0.04, 0.005), dk, -2.2, 1.11, 0.63); // Bold black vertical daymark stripe
+  add(robbenArch, C(0.32, 0.32, 0.08, 20), dk, -2.2, 1.94, 0.4);
+  add(robbenArch, C(0.4, 0.4, 0.045, 20), wh, -2.2, 1.99, 0.4);
   const galleryPosts: InstanceTransform[] = [];
   for (let i = 0; i < 12; i++) {
     const a = (i / 12) * Math.PI * 2;
@@ -845,9 +850,16 @@ export function robben(): THREE.Group {
     });
   }
   instancedMeshes(g, C(0.018, 0.018, 0.16, 6), dk, galleryPosts);
-  add(g, new THREE.TorusGeometry(0.38, 0.028, 6, 28).rotateX(Math.PI / 2), dk, -2.2, 2.15, 0.4);
-  add(g, C(0.18, 0.18, 0.28, 16), G('#fff3b0', 2.4), -2.2, 2.13, 0.4);
-  add(g, new THREE.ConeGeometry(0.25, 0.26, 16), red, -2.2, 2.4, 0.4); // Iconic red cupola!
+  add(
+    robbenArch,
+    new THREE.TorusGeometry(0.38, 0.028, 6, 24).rotateX(Math.PI / 2),
+    dk,
+    -2.2,
+    2.15,
+    0.4
+  );
+  add(robbenArch, C(0.18, 0.18, 0.28, 16), G('#fff3b0', 2.4), -2.2, 2.13, 0.4);
+  add(robbenArch, new THREE.ConeGeometry(0.25, 0.26, 16), red, -2.2, 2.4, 0.4); // Iconic red cupola!
   const bm = new THREE.Group();
   bm.position.set(-2.2, 2.13, 0.4);
   bm.userData.noShadow = true;
@@ -879,22 +891,23 @@ export function robben(): THREE.Group {
     [1.9, 0.7, 1.5],
   ];
   hBlocks.forEach(([bx, bz, len]) => {
-    add(g, CB(len, 0.32, 0.3, 0.02), fortMat, bx, 0.47, bz);
-    add(g, CB(len, 0.03, 0.42, 0.01), rf, bx, 0.65, bz);
+    add(robbenArch, CB(len, 0.32, 0.3, 0.02), fortMat, bx, 0.47, bz);
+    add(robbenArch, CB(len, 0.03, 0.42, 0.01), rf, bx, 0.65, bz);
   });
-  add(g, CB(1.7, 0.32, 0.3, 0.02), fortMat, fcx + 0.9, 0.47, -2.1);
+  add(robbenArch, CB(1.7, 0.32, 0.3, 0.02), fortMat, fcx + 0.9, 0.47, -2.1);
   // 5 watchtowers & perimeter courtyard fences
   [-0.6, 0.8, 2.2].forEach((bx) => {
-    add(g, CB(0.2, 0.2, 0.2, 0.02), st, bx, 0.93, -2.3);
-    add(g, C(0.03, 0.03, 0.9, 6), dk, bx + 0.1, 1.4, -2.3);
+    add(robbenArch, CB(0.2, 0.2, 0.2, 0.02), st, bx, 0.93, -2.3);
+    add(robbenArch, C(0.03, 0.03, 0.9, 6), dk, bx + 0.1, 1.4, -2.3);
   });
-  add(g, CB(3.8, 0.04, 0.04, 0.008), dk, fcx + 0.9, 0.75, 1.55);
-  add(g, CB(3.8, 0.04, 0.04, 0.008), dk, fcx + 0.9, 0.6, 1.55);
-  add(g, C(1.05, 1.05, 0.03, 24), MStone('#bdb39a', 0.95), fcx + 0.9, 0.32, -0.3);
+  add(robbenArch, CB(3.8, 0.04, 0.04, 0.008), dk, fcx + 0.9, 0.75, 1.55);
+  add(robbenArch, CB(3.8, 0.04, 0.04, 0.008), dk, fcx + 0.9, 0.6, 1.55);
+  add(robbenArch, C(1.05, 1.05, 0.03, 20), MStone('#bdb39a', 0.95), fcx + 0.9, 0.32, -0.3);
 
   // Keeper's cottage (distinctly south of the lighthouse with facade details)
-  add(g, CB(0.78, 0.42, 0.52, 0.025), wh, -1.2, 0.51, 1.6);
-  add(g, new THREE.ConeGeometry(0.5, 0.28, 4), red, -1.2, 0.86, 1.6).rotation.y = Math.PI / 4;
+  add(robbenArch, CB(0.78, 0.42, 0.52, 0.025), wh, -1.2, 0.51, 1.6);
+  add(robbenArch, new THREE.ConeGeometry(0.5, 0.28, 4), red, -1.2, 0.86, 1.6).rotation.y =
+    Math.PI / 4;
   const keeperDetail = new THREE.Group();
   keeperDetail.position.set(-1.2, 0.51, 1.6);
   doorSurround(keeperDetail, { x: 0.18, y: -0.02, z: 0.27, width: 0.2, height: 0.3, depth: 0.08 });
@@ -908,20 +921,19 @@ export function robben(): THREE.Group {
   });
   g.add(mergeByMaterial(keeperDetail));
 
+  const shoreRockT: InstanceTransform[] = [];
   for (let i = 0; i < 14; i++) {
     const a = (i / 14) * 6.28;
     const rr = 3.7 + R(i) * 0.4;
-    rock(
-      g,
-      0.28 + R(i + 3) * 0.2,
-      0.4 + R(i + 5) * 0.3,
-      0.35 + R(i + 7) * 0.35,
-      -0.3 + rr * Math.cos(a),
-      0.2 + rr * Math.sin(a) * 1.1,
-      '#79836a',
-      '#a89a80',
-      0.2
-    );
+    shoreRockT.push({
+      x: -0.3 + rr * Math.cos(a),
+      y: 0.2,
+      z: 0.2 + rr * Math.sin(a) * 1.1,
+      sx: 0.28 + R(i + 3) * 0.2,
+      sy: 0.4 + R(i + 5) * 0.3,
+      sz: 0.35 + R(i + 7) * 0.35,
+      ry: R(i + 9) * 6.28,
+    });
   }
   const offshoreT: InstanceTransform[] = [];
   for (let i = 0; i < 18; i++) {
@@ -936,10 +948,11 @@ export function robben(): THREE.Group {
       sz: 0.5 + R(i + 5) * 0.4,
     });
   }
-  scatterRocks(g, offshoreT, '#79836a', '#a89a80');
+  scatterRocks(g, [...shoreRockT, ...offshoreT], '#79836a', '#a89a80');
 
   // Murray's Bay harbour stone breakwater & ferry timber jetty
-  add(g, CB(2.1, 0.22, 0.45, 0.02), st, 4.1, 0.24, 1.15).rotation.y = -0.24;
+  add(robbenArch, CB(2.1, 0.22, 0.45, 0.02), st, 4.1, 0.24, 1.15).rotation.y = -0.24;
+  g.add(mergeByMaterial(robbenArch));
   const jetty = MWood('#8a6b47', 0.9);
   const robbenLamps: StreetLampSpec[] = [
     { x: -0.25, y: 0.3, z: 1.66, kind: 'flood', ry: Math.PI * 0.5, scale: 0.82, color: '#e6e8d4' },
@@ -947,14 +960,16 @@ export function robben(): THREE.Group {
     { x: 2.75, y: 0.3, z: 1.66, kind: 'flood', ry: Math.PI * 0.5, scale: 0.82, color: '#e6e8d4' },
     { x: -1.02, y: 0.3, z: 1.98, kind: 'lantern', scale: 0.82, color: '#ffd586' },
   ];
+  const jettyPlankT: InstanceTransform[] = [];
+  const jettyPileT: InstanceTransform[] = [];
   for (let i = 0; i < 12; i++) {
     const u = i / 11;
     const x = 3.2 + u * 2.3;
     const z = 1.6 + u * 0.55;
-    add(g, CB(0.34, 0.05, 0.62, 0.01), jetty, x, 0.34, z).rotation.y = -0.24;
+    jettyPlankT.push({ x, y: 0.34, z, ry: -0.24 });
     if (i % 3 === 0) {
-      add(g, C(0.05, 0.06, 0.45, 8), jetty, x - 0.22, 0.23, z);
-      add(g, C(0.05, 0.06, 0.45, 8), jetty, x + 0.22, 0.23, z);
+      jettyPileT.push({ x: x - 0.22, y: 0.23, z });
+      jettyPileT.push({ x: x + 0.22, y: 0.23, z });
     }
     if (i === 2 || i === 6 || i === 10) {
       robbenLamps.push({
@@ -968,6 +983,8 @@ export function robben(): THREE.Group {
       });
     }
   }
+  instancedMeshes(g, CB(0.34, 0.05, 0.62, 0.01), jetty, jettyPlankT);
+  instancedMeshes(g, C(0.05, 0.06, 0.45, 8), jetty, jettyPileT);
   addStreetLampSet(g, robbenLamps);
 
   // #10 human scale at Murray's Bay harbour: ferry queue silhouettes + a bin.
@@ -1964,7 +1981,7 @@ export function groot(): THREE.Group {
   const hAt = (x: number, z: number) =>
     0.05 * Math.sin(x * 0.62) * Math.cos(z * 0.58) +
     0.09 * Math.max(0, (z + 3) / 9) * Math.sin(x * 0.34 + 1.1);
-  const terrainGeo = new THREE.PlaneGeometry(16.2, 16.2, 40, 40).rotateX(-Math.PI / 2);
+  const terrainGeo = new THREE.PlaneGeometry(16.2, 16.2, 32, 32).rotateX(-Math.PI / 2);
   const tp = terrainGeo.attributes.position;
   const tc = new Float32Array(tp.count * 3);
   const grassA = new THREE.Color('#74804e');
@@ -1990,29 +2007,32 @@ export function groot(): THREE.Group {
   tMat.userData.naturalSurface = true;
   add(g, terrainGeo, tMat);
 
+  const estateArch = new THREE.Group();
   // H-plan Cape Dutch Manor: klompje-brick red stoep, limewashed plaster wings, dark dekriet thatch
-  add(g, CB(3.65, 0.11, 1.56, 0.02), MStone('#9e6e58', 0.88), 0, 0.26, 0.16);
-  add(g, CB(1.1, 0.06, 0.45, 0.01), MStone('#9e6e58', 0.88), 0, 0.23, 1.05);
-  add(g, CB(3.2, 0.9, 1.2, 0.03), wh, 0, 0.68, 0);
+  add(estateArch, CB(3.65, 0.11, 1.56, 0.02), MStone('#9e6e58', 0.88), 0, 0.26, 0.16);
+  add(estateArch, CB(1.1, 0.06, 0.45, 0.01), MStone('#9e6e58', 0.88), 0, 0.23, 1.05);
+  add(estateArch, CB(3.2, 0.9, 1.2, 0.03), wh, 0, 0.68, 0);
   [-1, 1].forEach((s) => {
-    add(g, CB(1.0, 0.8, 1.65, 0.03), wh, s * 2.1, 0.63, -0.2);
-    add(g, gableRoofGeo(1.0, 1.65, 0.52, 0.08), th, s * 2.1, 1.02, -0.2);
+    add(estateArch, CB(1.0, 0.8, 1.65, 0.03), wh, s * 2.1, 0.63, -0.2);
+    add(estateArch, gableRoofGeo(1.0, 1.65, 0.52, 0.08), th, s * 2.1, 1.02, -0.2);
   });
-  add(g, gableRoofGeo(3.2, 1.2, 0.82, 0.12), th, 0, 1.13, 0);
-  add(g, CB(3.38, 0.06, 0.09, 0.015), trim, 0, 1.95, 0); // Whitewashed thatch ridge cap
+  add(estateArch, gableRoofGeo(3.2, 1.2, 0.82, 0.12), th, 0, 1.13, 0);
+  add(estateArch, CB(3.38, 0.06, 0.09, 0.015), trim, 0, 1.95, 0); // Whitewashed thatch ridge cap
   // Anton Anreith Baroque central gable: pilasters, pediment & terracotta niche with bronze figure
-  add(g, capeDutchGableGeo(1.28, 1.04, 0.16), wh, 0, 1.13, 0.58);
-  [-0.36, 0.36].forEach((px) => add(g, CB(0.08, 0.66, 0.05, 0.01), trim, px, 1.46, 0.67));
-  add(g, CB(0.28, 0.34, 0.05, 0.015), terracotta, 0, 1.55, 0.66);
-  add(g, C(0.04, 0.05, 0.18, 8), M('#6f5838', 0.42, 0.65), 0, 1.54, 0.69);
-  [-1.1, 0, 1.1].forEach((x) => add(g, CB(0.16, 0.22, 0.12, 0.01), trim, x, 1.48, -0.36));
-  [-0.85, 0.85].forEach((x) => add(g, C(0.09, 0.11, 0.44, 8), wh, x, 1.55, 0));
+  add(estateArch, capeDutchGableGeo(1.28, 1.04, 0.16), wh, 0, 1.13, 0.58);
+  [-0.36, 0.36].forEach((px) => add(estateArch, CB(0.08, 0.66, 0.05, 0.01), trim, px, 1.46, 0.67));
+  add(estateArch, CB(0.28, 0.34, 0.05, 0.015), terracotta, 0, 1.55, 0.66);
+  add(estateArch, C(0.04, 0.05, 0.18, 8), M('#6f5838', 0.42, 0.65), 0, 1.54, 0.69);
+  [-1.1, 0, 1.1].forEach((x) => add(estateArch, CB(0.16, 0.22, 0.12, 0.01), trim, x, 1.48, -0.36));
+  [-0.85, 0.85].forEach((x) => add(estateArch, C(0.09, 0.11, 0.44, 8), wh, x, 1.55, 0));
 
   [-1.25, -0.85, 0.85, 1.25, -2.1, 2.1].forEach((x) => {
-    add(g, CB(0.24, 0.4, 0.04, 0.01), wn, x, 0.73, 0.62);
-    [-1, 1].forEach((s) => add(g, CB(0.095, 0.4, 0.045, 0.01), gn, x + s * 0.2, 0.73, 0.625));
+    add(estateArch, CB(0.24, 0.4, 0.04, 0.01), wn, x, 0.73, 0.62);
+    [-1, 1].forEach((s) =>
+      add(estateArch, CB(0.095, 0.4, 0.045, 0.01), gn, x + s * 0.2, 0.73, 0.625)
+    );
   });
-  add(g, CB(0.4, 0.6, 0.04, 0.01), teak, 0, 0.53, 0.62);
+  add(estateArch, CB(0.4, 0.6, 0.04, 0.01), teak, 0, 0.53, 0.62);
 
   const manorFacade = new THREE.Group();
   [-1.25, -0.85, 0.85, 1.25].forEach((x) => {
@@ -2061,17 +2081,18 @@ export function groot(): THREE.Group {
   g.add(mergeByMaterial(manorFacade));
 
   // Rear Cloete Wine Cellar set cleanly north of the driveway curve
-  add(g, CB(2.2, 0.1, 1.5, 0.02), MStone('#9e6e58', 0.88), -4.5, 0.3, -3.1);
-  add(g, CB(2.0, 0.72, 1.3, 0.03), wh, -4.5, 0.7, -3.1);
-  add(g, gableRoofGeo(2.0, 1.3, 0.62, 0.1), th, -4.5, 1.08, -3.1);
-  add(g, capeDutchGableGeo(0.95, 0.76, 0.14), wh, -4.5, 1.08, -2.43);
-  add(g, CB(0.55, 0.22, 0.05, 0.01), terracotta, -4.5, 1.24, -2.35);
+  add(estateArch, CB(2.2, 0.1, 1.5, 0.02), MStone('#9e6e58', 0.88), -4.5, 0.3, -3.1);
+  add(estateArch, CB(2.0, 0.72, 1.3, 0.03), wh, -4.5, 0.7, -3.1);
+  add(estateArch, gableRoofGeo(2.0, 1.3, 0.62, 0.1), th, -4.5, 1.08, -3.1);
+  add(estateArch, capeDutchGableGeo(0.95, 0.76, 0.14), wh, -4.5, 1.08, -2.43);
+  add(estateArch, CB(0.55, 0.22, 0.05, 0.01), terracotta, -4.5, 1.24, -2.35);
   [-0.6, 0, 0.6].forEach((dx) => {
-    add(g, CB(0.18, 0.34, 0.04, 0.01), wn, -4.5 + dx, 0.72, -2.42);
+    add(estateArch, CB(0.18, 0.34, 0.04, 0.01), wn, -4.5 + dx, 0.72, -2.42);
     [-1, 1].forEach((s) =>
-      add(g, CB(0.075, 0.34, 0.04, 0.008), gn, -4.5 + dx + s * 0.15, 0.72, -2.415)
+      add(estateArch, CB(0.075, 0.34, 0.04, 0.008), gn, -4.5 + dx + s * 0.15, 0.72, -2.415)
     );
   });
+  g.add(mergeByMaterial(estateArch));
 
   // East lawn reflecting pond with stone curb
   const pondX = 4.7;
@@ -2310,7 +2331,7 @@ export function hermanus(): THREE.Group {
     add(bench, CB(0.03, 0.1, 0.42, 0.006), wood, -0.06, 0.13, 0);
     add(bench, CB(0.04, 0.08, 0.04, 0.005), M('#2a2c30', 0.6), 0, 0.04, -0.15);
     add(bench, CB(0.04, 0.08, 0.04, 0.005), M('#2a2c30', 0.6), 0, 0.04, 0.15);
-    g.add(bench);
+    g.add(mergeByMaterial(bench));
   }
   addStreetLampSet(g, [
     {
@@ -2457,9 +2478,10 @@ export function hermanus(): THREE.Group {
 export function isimangaliso(): THREE.Group {
   const g = new THREE.Group();
   const wood = MWood('#7a6244', 0.88);
-  add(g, B(15.2, 0.2, 15.2), MStone('#cbb897', 0.95), 0, 0.1, 0);
+  const isimangalisoArch = new THREE.Group();
+  add(isimangalisoArch, B(15.2, 0.2, 15.2), MStone('#cbb897', 0.95), 0, 0.1, 0);
   // Deep tea-stained olive-slate St. Lucia estuary lagoon
-  add(g, C(4.6, 4.6, 0.06, 64), MWater('#3f5448', 0.1, 0.24), 0, 0.22, 0.6);
+  add(isimangalisoArch, C(4.6, 4.6, 0.06, 64), MWater('#3f5448', 0.1, 0.24), 0, 0.22, 0.6);
   rock(g, 2.6, 4.6, 2.2, 0, -5.3, '#8e7d6c', '#cbb897', 0.12);
   rock(g, 1.8, 3.2, 1.6, -5.2, -2.4, '#8e7d6c', '#cbb897', 0.12);
   for (let i = 0; i < 8; i++) tree(g, -2 + R(i) * 4, -5.3 + (R(i + 9) - 0.5) * 2, 1, 1, 2.3);
@@ -2498,14 +2520,22 @@ export function isimangaliso(): THREE.Group {
   ]);
 
   // Elevated timber estuary boardwalk & viewing hide projecting from south bank
-  add(g, CB(0.54, 0.06, 2.6, 0.015), wood, -2.6, 0.44, 4.75);
+  add(isimangalisoArch, CB(0.54, 0.06, 2.6, 0.015), wood, -2.6, 0.44, 4.75);
   for (const bz of [3.65, 4.45, 5.25, 5.95]) {
     for (const bx of [-2.82, -2.38]) {
-      add(g, C(0.03, 0.032, 0.44, 6), wood, bx, 0.28, bz);
+      add(isimangalisoArch, C(0.03, 0.032, 0.44, 6), wood, bx, 0.28, bz);
     }
   }
-  add(g, CB(0.76, 0.42, 0.62, 0.02), wood, -2.6, 0.66, 3.6);
-  add(g, gableRoofGeo(0.78, 0.64, 0.22, 0.06), MBark('#685842', 0.94), -2.6, 0.87, 3.6);
+  add(isimangalisoArch, CB(0.76, 0.42, 0.62, 0.02), wood, -2.6, 0.66, 3.6);
+  add(
+    isimangalisoArch,
+    gableRoofGeo(0.78, 0.64, 0.22, 0.06),
+    MBark('#685842', 0.94),
+    -2.6,
+    0.87,
+    3.6
+  );
+  g.add(mergeByMaterial(isimangalisoArch));
   addStreetLampSet(g, [
     {
       x: -2.6,
@@ -3128,9 +3158,10 @@ export function knysna(): THREE.Group {
   // (LANDMARK-RESEARCH 3.40 rock ochre #95724f / cliff ochre #b58d66).
   rock(g, 1.9, 3.2, 4, -3.8, -0.4, '#95724f', '#b58d66', 0.12);
   rock(g, 1.45, 2.5, 3.6, 3.6, -0.8, '#95724f', '#b58d66', 0.12);
-  add(g, C(1.85, 1.9, 0.1, 40), MStone('#455e3d', 0.94), -3.8, 4.03, -0.4);
-  add(g, C(1.65, 1.7, 0.1, 40), MStone('#60754d', 0.94), 3.6, 3.43, -0.8);
-  add(g, CB(7, 0.08, 4.5, 0.02), MWater('#497d78', 0.09, 0.25), 0, 0.24, -5);
+  const knysnaArch = new THREE.Group();
+  add(knysnaArch, C(1.85, 1.9, 0.1, 40), MStone('#455e3d', 0.94), -3.8, 4.03, -0.4);
+  add(knysnaArch, C(1.65, 1.7, 0.1, 40), MStone('#60754d', 0.94), 3.6, 3.43, -0.8);
+  add(knysnaArch, CB(7, 0.08, 4.5, 0.02), MWater('#497d78', 0.09, 0.25), 0, 0.24, -5);
   rock(g, 0.5, 0.8, 0.6, -1.1, 0.8, '#7a6956', '#9a866d', 0.1);
   rock(g, 0.4, 0.7, 0.5, 1.2, 0.4, '#7a6956', '#9a866d', 0.1);
 
@@ -3138,10 +3169,17 @@ export function knysna(): THREE.Group {
   const caveMat = M('#12161b', 0.96);
   const caveRim = MStone('#b58d66', 0.95);
   const cave = (x: number, z: number, s: number) => {
-    const voidBox = add(g, C(0.46 * s, 0.48 * s, 0.48 * s, 16), caveMat, x, 0.44, z + 0.14);
+    const voidBox = add(
+      knysnaArch,
+      C(0.46 * s, 0.48 * s, 0.48 * s, 16),
+      caveMat,
+      x,
+      0.44,
+      z + 0.14
+    );
     voidBox.scale.set(1, 1.35, 0.8);
     const rim = add(
-      g,
+      knysnaArch,
       new THREE.TorusGeometry(0.5 * s, 0.12 * s, 8, 24, Math.PI),
       caveRim,
       x,
@@ -3294,6 +3332,7 @@ export function knysna(): THREE.Group {
     jib.lineTo(0.32, 0.24);
     jib.closePath();
     add(b, extrudeSail(jib), sailMat);
+    mergeByMaterial(b);
     b.scale.setScalar(sc);
     return b;
   };
@@ -3330,7 +3369,7 @@ export function knysna(): THREE.Group {
     [3.6, -0.8, 3.15],
   ] as const) {
     const arc = add(
-      g,
+      knysnaArch,
       new THREE.TorusGeometry(r, 0.045, 6, 36, Math.PI).rotateX(Math.PI / 2),
       rollerMat,
       cx,
@@ -3345,9 +3384,10 @@ export function knysna(): THREE.Group {
       new THREE.Vector3(0, 0.15, z + 0.25),
       new THREE.Vector3(1.3, 0.14, z),
     ]);
-    const bar = add(g, new THREE.TubeGeometry(barCurve, 20, 0.055, 6, false), rollerMat);
+    const bar = add(knysnaArch, new THREE.TubeGeometry(barCurve, 20, 0.055, 6, false), rollerMat);
     bar.scale.y = 0.28;
   }
+  g.add(mergeByMaterial(knysnaArch));
 
   const foam = drift(
     g,
@@ -3444,8 +3484,9 @@ export function donkin(): THREE.Group {
   const dk = M('#2b2d34', 0.48, 0.6);
   const lt = G('#fff3b0', 2.6);
   sea(g, '#2e657c', '#4e8a93');
-  add(g, C(4.6, 5.2, 1.4, 64), MStone('#a99b86', 0.94), 0, 0.7, 0);
-  add(g, C(4.2, 4.4, 0.1, 64), MStone('#76824e', 0.95), 0, 1.42, 0);
+  const donkinArch = new THREE.Group();
+  add(donkinArch, C(4.6, 5.2, 1.4, 64), MStone('#a99b86', 0.94), 0, 0.7, 0);
+  add(donkinArch, C(4.2, 4.4, 0.1, 64), MStone('#76824e', 0.95), 0, 1.42, 0);
 
   // Route 67 stone mosaic walkway across the reserve lawn
   const routeCurve = new THREE.CatmullRomCurve3([
@@ -3455,7 +3496,7 @@ export function donkin(): THREE.Group {
     new THREE.Vector3(1.15, 1.46, -0.35),
   ]);
   const walk = add(
-    g,
+    donkinArch,
     new THREE.TubeGeometry(routeCurve, 28, 0.18, 6, false),
     MStone('#c6bba5', 0.92)
   );
@@ -3463,24 +3504,39 @@ export function donkin(): THREE.Group {
   walk.position.y = 1.25;
 
   // 1820 Donkin Stone Pyramid on 3-step chamfered square plinth + coping trim & bronze memorial plaque
-  add(g, CB(2.12, 0.12, 2.12, 0.02), st, -0.8, 1.5, 0.4);
-  add(g, CB(1.86, 0.12, 1.86, 0.02), st, -0.8, 1.62, 0.4);
-  add(g, CB(1.62, 0.12, 1.62, 0.02), st, -0.8, 1.74, 0.4);
-  add(g, CB(1.24, 0.06, 1.24, 0.014), st, -0.8, 1.83, 0.4);
-  add(g, new THREE.ConeGeometry(0.84, 2.25, 4), st, -0.8, 2.96, 0.4).rotation.y = Math.PI / 4;
-  add(g, new THREE.OctahedronGeometry(0.055, 0), M('#c9a252', 0.35, 0.72), -0.8, 4.11, 0.4);
-  add(g, CB(0.28, 0.18, 0.04, 0.005), M('#56402a', 0.46, 0.58), -0.8, 2.08, 0.96);
+  add(donkinArch, CB(2.12, 0.12, 2.12, 0.02), st, -0.8, 1.5, 0.4);
+  add(donkinArch, CB(1.86, 0.12, 1.86, 0.02), st, -0.8, 1.62, 0.4);
+  add(donkinArch, CB(1.62, 0.12, 1.62, 0.02), st, -0.8, 1.74, 0.4);
+  add(donkinArch, CB(1.24, 0.06, 1.24, 0.014), st, -0.8, 1.83, 0.4);
+  add(donkinArch, new THREE.ConeGeometry(0.84, 2.25, 4), st, -0.8, 2.96, 0.4).rotation.y =
+    Math.PI / 4;
+  add(
+    donkinArch,
+    new THREE.OctahedronGeometry(0.055, 0),
+    M('#c9a252', 0.35, 0.72),
+    -0.8,
+    4.11,
+    0.4
+  );
+  add(donkinArch, CB(0.28, 0.18, 0.04, 0.005), M('#56402a', 0.46, 0.58), -0.8, 2.08, 0.96);
 
   // Octagonal 1861 Donkin Lighthouse + stone keeper's cottage wing + corbelled gallery & centered lantern room
-  add(g, C(0.28, 0.4, 1.62, 8), wh, 1.2, 2.31, -0.4);
-  add(g, CB(0.75, 0.48, 0.62, 0.02), wh, 1.72, 1.7, -0.42);
-  add(g, gableRoofGeo(0.77, 0.64, 0.22, 0.04), MPlaster('#8e4438', 0.8), 1.72, 1.94, -0.42);
-  add(g, C(0.45, 0.3, 0.09, 16), dk, 1.2, 3.06, -0.4);
-  add(g, C(0.46, 0.46, 0.07, 16), dk, 1.2, 3.14, -0.4);
-  railing(g, 0.44, 1.2, 3.17, -0.4, dk, 10, 0.15, 0.013);
-  add(g, C(0.23, 0.23, 0.14, 16), MPlaster('#9e3a30', 0.65), 1.2, 3.24, -0.4);
-  add(g, C(0.18, 0.18, 0.24, 12), lt, 1.2, 3.4, -0.4);
-  add(g, new THREE.ConeGeometry(0.3, 0.3, 16), MPlaster('#9e3a30', 0.65), 1.2, 3.68, -0.4);
+  add(donkinArch, C(0.28, 0.4, 1.62, 8), wh, 1.2, 2.31, -0.4);
+  add(donkinArch, CB(0.75, 0.48, 0.62, 0.02), wh, 1.72, 1.7, -0.42);
+  add(
+    donkinArch,
+    gableRoofGeo(0.77, 0.64, 0.22, 0.04),
+    MPlaster('#8e4438', 0.8),
+    1.72,
+    1.94,
+    -0.42
+  );
+  add(donkinArch, C(0.45, 0.3, 0.09, 16), dk, 1.2, 3.06, -0.4);
+  add(donkinArch, C(0.46, 0.46, 0.07, 16), dk, 1.2, 3.14, -0.4);
+  railing(donkinArch, 0.44, 1.2, 3.17, -0.4, dk, 10, 0.15, 0.013);
+  add(donkinArch, C(0.23, 0.23, 0.14, 16), MPlaster('#9e3a30', 0.65), 1.2, 3.24, -0.4);
+  add(donkinArch, C(0.18, 0.18, 0.24, 12), lt, 1.2, 3.4, -0.4);
+  add(donkinArch, new THREE.ConeGeometry(0.3, 0.3, 16), MPlaster('#9e3a30', 0.65), 1.2, 3.68, -0.4);
   const bm = new THREE.Group();
   bm.position.set(1.2, 3.32, -0.4);
   g.add(bm);
@@ -3504,13 +3560,14 @@ export function donkin(): THREE.Group {
   const sweep = addLighthouseSweep(g, 1.2, 1.49, -0.4, 5.8, '#ffefb2');
 
   // National Flagpole flying detailed South African flag
-  add(g, C(0.02, 0.02, 1.7, 6), M('#999', 0.4, 0.8), -2.4, 2.25, 1.4);
+  add(donkinArch, C(0.02, 0.02, 1.7, 6), M('#999', 0.4, 0.8), -2.4, 2.25, 1.4);
   const flagMat = new THREE.MeshStandardMaterial({
     map: saFlagTexture(),
     roughness: 0.72,
     side: THREE.DoubleSide,
   });
-  add(g, CB(0.54, 0.34, 0.018, 0.004), flagMat, -2.12, 2.9, 1.4);
+  add(donkinArch, CB(0.54, 0.34, 0.018, 0.004), flagMat, -2.12, 2.9, 1.4);
+  g.add(mergeByMaterial(donkinArch));
 
   // Donkin Street Victorian row cottages perched cleanly along hillside stone retaining terraces
   const houseT: InstanceTransform[] = [];
@@ -4408,7 +4465,7 @@ export function orlando(): THREE.Group {
     const flare = u < 0.5 ? 1.85 * Math.pow(1 - 2 * u, 1.8) : 1.3 * Math.pow(2 * u - 1, 1.8);
     profile.push(new THREE.Vector2(0.95 + flare, u * 6.4));
   }
-  const sharedTowerGeo = new THREE.LatheGeometry(profile, 72);
+  const sharedTowerGeo = new THREE.LatheGeometry(profile, 48);
   let tower = 0;
   g.traverse((o) => {
     if (
@@ -4431,7 +4488,7 @@ export function orlando(): THREE.Group {
       // Waist & lip concrete compression rims calibrated to scale 0.85 & base y=0.72
       add(
         towerRims,
-        new THREE.TorusGeometry(0.81, 0.035, 6, 40).rotateX(Math.PI / 2),
+        new THREE.TorusGeometry(0.81, 0.035, 6, 32).rotateX(Math.PI / 2),
         concrete,
         o.position.x,
         3.44,
@@ -4439,7 +4496,7 @@ export function orlando(): THREE.Group {
       );
       add(
         towerRims,
-        new THREE.TorusGeometry(1.91, 0.045, 6, 48).rotateX(Math.PI / 2),
+        new THREE.TorusGeometry(1.91, 0.045, 6, 36).rotateX(Math.PI / 2),
         concrete,
         o.position.x,
         6.16,
@@ -4447,10 +4504,10 @@ export function orlando(): THREE.Group {
       );
 
       // Dark water-catchment cooling basin + 28 diagonal V-strut concrete stilts
-      add(g, C(2.42, 2.42, 0.07, 40), basinMat, o.position.x, 0.22, 0);
+      add(towerRims, C(2.42, 2.42, 0.07, 32), basinMat, o.position.x, 0.22, 0);
       add(
-        g,
-        new THREE.TorusGeometry(2.44, 0.055, 6, 40).rotateX(Math.PI / 2),
+        towerRims,
+        new THREE.TorusGeometry(2.44, 0.055, 6, 32).rotateX(Math.PI / 2),
         concrete,
         o.position.x,
         0.24,

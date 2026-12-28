@@ -23,10 +23,13 @@ export interface WindParticlesController {
   dispose: () => void;
 }
 
-const MAX_PARTICLES = 150;
+const MAX_PARTICLES = 180;
 
 function seeded(i: number): number {
-  const x = Math.sin(i * 127.1 + 31.7) * 43758.5453;
+  let x = (i * 0.1031) % 1;
+  if (x < 0) x += 1;
+  x *= x + 33.33;
+  x *= x + x;
   return x - Math.floor(x);
 }
 
@@ -216,9 +219,9 @@ export function createWindParticles(scene: THREE.Scene): WindParticlesController
         if (mistAlpha < 0.04) discard;
 
         vec3 col = mix(uColA, uColB, vMix);
-        // Sunlit golden pollen shimmer in clear daytime botanical/highland biomes.
-        float pollenBoost = (1.0 - uNight) * (1.0 - uRain) * (uBiomeMode < 0.5 ? 0.14 : 0.0);
-        col += vec3(0.95, 0.85, 0.52) * pollenBoost * smoothstep(0.65, 1.0, vMix);
+        // Sunlit golden pollen / petal shimmer in clear daytime botanical/highland biomes.
+        float pollenBoost = (1.0 - uNight) * (1.0 - uRain) * (uBiomeMode < 0.5 ? 0.22 : 0.06);
+        col += vec3(1.0, 0.88, 0.56) * pollenBoost * smoothstep(0.55, 1.0, vMix);
         // Slightly darker wet leaves during rain, and softer cool tint at night.
         col *= mix(1.0, 0.72, uRain * 0.85);
         col = mix(col, col * vec3(0.52, 0.62, 0.82), uNight * 0.7);

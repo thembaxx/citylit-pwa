@@ -60,36 +60,53 @@ function openTextureDb(): Promise<IDBDatabase | null> {
 
 /** Fill the in-memory canvas map from any cached entries before builders run. */
 export async function preloadProceduralCanvases(keys: readonly string[]): Promise<void> {
+  const missing = keys.filter((k) => !canvasCache.has(k));
+  if (missing.length === 0) return;
   const db = await openTextureDb();
   if (!db) return;
-  await Promise.all(
-    keys.map(
-      (key) =>
-        new Promise<void>((resolve) => {
-          try {
-            const req = db.transaction(STORE_NAME, 'readonly').objectStore(STORE_NAME).get(key);
-            req.onsuccess = () => {
-              const val = req.result as StoredCanvas | undefined;
-              if (!val || val.signature !== `${CACHE_VERSION}:${key}`) {
-                resolve();
-                return;
-              }
-              const img = new Image();
-              img.onload = () => {
-                const canvas = document.createElement('canvas');
-                canvas.width = img.naturalWidth;
-                canvas.height = img.naturalHeight;
-                canvas.getContext('2d')?.drawImage(img, 0, 0);
-                canvasCache.set(key, canvas);
-                resolve();
-              };
-              img.onerror = () => resolve();
-              img.src = val.dataUrl;
-            };
-            req.onerror = () => resolve();
-          } catch {
-            resolve();
+  const entries = await new Promise<Array<{ key: string; dataUrl: string }>>((resolve) => {
+    try {
+      const tx = db.transaction(STORE_NAME, 'readonly');
+      const store = tx.objectStore(STORE_NAME);
+      const hits: Array<{ key: string; dataUrl: string }> = [];
+      let pending = missing.length;
+      const done = () => {
+        pending--;
+        if (pending <= 0) resolve(hits);
+      };
+      for (let i = 0; i < missing.length; i++) {
+        const key = missing[i];
+        const req = store.get(key);
+        req.onsuccess = () => {
+          const val = req.result as StoredCanvas | undefined;
+          if (val && val.signature === `${CACHE_VERSION}:${key}`) {
+            hits.push({ key, dataUrl: val.dataUrl });
           }
+          done();
+        };
+        req.onerror = done;
+      }
+      tx.onerror = () => resolve(hits);
+      tx.onabort = () => resolve(hits);
+    } catch {
+      resolve([]);
+    }
+  });
+  await Promise.all(
+    entries.map(
+      ({ key, dataUrl }) =>
+        new Promise<void>((resolve) => {
+          const img = new Image();
+          img.onload = () => {
+            const canvas = document.createElement('canvas');
+            canvas.width = img.naturalWidth;
+            canvas.height = img.naturalHeight;
+            canvas.getContext('2d')?.drawImage(img, 0, 0);
+            canvasCache.set(key, canvas);
+            resolve();
+          };
+          img.onerror = () => resolve();
+          img.src = dataUrl;
         })
     )
   );

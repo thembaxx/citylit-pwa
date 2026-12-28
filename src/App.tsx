@@ -1,6 +1,4 @@
 import {
-  lazy,
-  Suspense,
   useCallback,
   useEffect,
   useEffectEvent,
@@ -37,21 +35,12 @@ import { AudioVisualizerBar } from './components/AudioVisualizerBar';
 import { BootSplash } from './components/BootSplash';
 import { Compass } from './components/Compass';
 import { FieldCallouts } from './components/FieldCallouts';
-import { GalleryModal } from './components/GalleryModal';
-import { GlobeOverlay } from './components/GlobeOverlay';
-import { InfoDrawer } from './components/InfoDrawer';
 import { LandmarkCard } from './components/LandmarkCard';
-import { PlacesOverlay } from './components/PlacesOverlay';
-import { PostcardModal } from './components/PostcardModal';
-import { ScaleRulerModal } from './components/ScaleRulerModal';
-import { SearchSheet } from './components/SearchSheet';
-import { SettingsModal } from './components/SettingsModal';
 import { TopBar } from './components/TopBar';
-import { MyCitylitSheet, type MyCitylitTab } from './components/MyCitylitSheet';
+import type { MyCitylitTab } from './components/MyCitylitSheet';
 import { WeatherWidget } from './components/WeatherWidget';
 import { ZenHudDrawer } from './components/ZenHudDrawer';
 import { CinematicStampOverlays } from './components/CinematicStampOverlays';
-import { launchConfettiBurst } from './lib/confetti';
 import { LANDMARKS, PROVINCES, slugifyLandmark } from './data/landmarks';
 import {
   DEFAULT_PROP_SCALES,
@@ -161,12 +150,19 @@ const INITIAL_SHARED_COLLECTION =
     ? null
     : decodeSharedCollection(new URLSearchParams(window.location.search).get('collection') ?? '');
 
-// The passport's discovery charts are only needed after the user opens it.
-const PassportModal = lazy(() =>
-  retryImport(() => import('./components/PassportModal')).then(({ PassportModal: component }) => ({
-    default: component,
-  }))
-);
+import {
+  GalleryModal,
+  GlobeOverlay,
+  InfoDrawer,
+  LazyMount,
+  MyCitylitSheet,
+  PassportModal,
+  PlacesOverlay,
+  PostcardModal,
+  ScaleRulerModal,
+  SearchSheet,
+  SettingsModal,
+} from './components/lazyOverlays';
 
 export function App() {
   usePWARegistration();
@@ -251,7 +247,6 @@ export function App() {
   const [galleryOpen, setGalleryOpen] = useState(false);
   const galleryOpenRef = useRef(galleryOpen);
   const [passportOpen, setPassportOpen] = useState(false);
-  const [passportLoaded, setPassportLoaded] = useState(false);
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [globeOpen, setGlobeOpen] = useState(INITIAL_GLOBE.open);
   const [placesOpen, setPlacesOpen] = useState(false);
@@ -470,7 +465,11 @@ export function App() {
   }, []);
 
   const launchConfetti = useCallback(() => {
-    launchConfettiBurst(confettiCanvasRef.current, reducedMotion);
+    void retryImport(() => import('./lib/confetti'))
+      .then(({ launchConfettiBurst }) => {
+        launchConfettiBurst(confettiCanvasRef.current, reducedMotion);
+      })
+      .catch(() => {});
   }, [reducedMotion]);
 
   const selectLandmark = useCallback(
@@ -531,63 +530,67 @@ export function App() {
       .then(async ({ CitylitEngine: Engine }) => {
         if (unmounted) return;
 
-        const instance = await Engine.create(host, {
-          onFirstInteract: () => setHintVisible(false),
-          onFactDot: (text) => showFact(text),
-          onWildlifeTap: handleWildlifeTap,
-          onHiddenDetailFound: (id, label, fact) => {
-            addFoundEgg(id);
-            ambientAudio.playUi('success', { intensity: 0.85 });
-            ambientAudio.vibrate(18);
-            factDurationRef.current = 6200;
-            setFactBanner((previous) => ({
-              id: (previous?.id ?? 0) + 1,
-              text: `${label} — ${fact}`,
-            }));
-            launchConfetti();
-            showToast('Hidden detail found');
-          },
-          onUserNotePin: (noteId) => showUserNoteCallout(displayIndexRef.current, noteId),
-          onPinDropPosition: (pos) => {
-            setPinDropMode(false);
-            if (pos) {
-              setPendingDropPos(pos);
-              ambientAudio.playUi('tap', { intensity: 0.8 });
-              showToast('3D point locked — write your note');
-            }
-          },
-          onGlobePinHover: (pinIndex, x, y) => {
-            setGlobeHover((prev) => {
-              if (pinIndex === null) return prev === null ? prev : null;
-              const px = x ?? 0;
-              const py = y ?? 0;
-              if (
-                prev &&
-                prev.index === pinIndex &&
-                Math.abs(prev.x - px) < 8 &&
-                Math.abs(prev.y - py) < 8
-              ) {
-                return prev;
+        const instance = await Engine.create(
+          host,
+          {
+            onFirstInteract: () => setHintVisible(false),
+            onFactDot: (text) => showFact(text),
+            onWildlifeTap: handleWildlifeTap,
+            onHiddenDetailFound: (id, label, fact) => {
+              addFoundEgg(id);
+              ambientAudio.playUi('success', { intensity: 0.85 });
+              ambientAudio.vibrate(18);
+              factDurationRef.current = 6200;
+              setFactBanner((previous) => ({
+                id: (previous?.id ?? 0) + 1,
+                text: `${label} — ${fact}`,
+              }));
+              launchConfetti();
+              showToast('Hidden detail found');
+            },
+            onUserNotePin: (noteId) => showUserNoteCallout(displayIndexRef.current, noteId),
+            onPinDropPosition: (pos) => {
+              setPinDropMode(false);
+              if (pos) {
+                setPendingDropPos(pos);
+                ambientAudio.playUi('tap', { intensity: 0.8 });
+                showToast('3D point locked — write your note');
               }
-              return { index: pinIndex, x: px, y: py };
-            });
+            },
+            onGlobePinHover: (pinIndex, x, y) => {
+              setGlobeHover((prev) => {
+                if (pinIndex === null) return prev === null ? prev : null;
+                const px = x ?? 0;
+                const py = y ?? 0;
+                if (
+                  prev &&
+                  prev.index === pinIndex &&
+                  Math.abs(prev.x - px) < 8 &&
+                  Math.abs(prev.y - py) < 8
+                ) {
+                  return prev;
+                }
+                return { index: pinIndex, x: px, y: py };
+              });
+            },
+            onGlobeReset: () => setActiveProvince('All'),
+            onLandmarkMounted: (mountedIndex) => {
+              displayIndexRef.current = mountedIndex;
+              setDisplayIndex(mountedIndex);
+            },
+            onSelectLandmarkFromGlobe: selectLandmarkFromGlobe,
+            onSelectPlaceSlice: (info) => {
+              setSelectedPlace(info);
+            },
+            onOpenLandmarkFromPlaces: (pickedIndex) => {
+              instance.closePlaces();
+              setPlacesOpen(false);
+              setPlacesTourActive(false);
+              selectLandmark(pickedIndex, { cinematic: true });
+            },
           },
-          onGlobeReset: () => setActiveProvince('All'),
-          onLandmarkMounted: (mountedIndex) => {
-            displayIndexRef.current = mountedIndex;
-            setDisplayIndex(mountedIndex);
-          },
-          onSelectLandmarkFromGlobe: selectLandmarkFromGlobe,
-          onSelectPlaceSlice: (info) => {
-            setSelectedPlace(info);
-          },
-          onOpenLandmarkFromPlaces: (pickedIndex) => {
-            instance.closePlaces();
-            setPlacesOpen(false);
-            setPlacesTourActive(false);
-            selectLandmark(pickedIndex, { cinematic: true });
-          },
-        });
+          { initialLandmarkIndex: readInitialLandmarkIndex() }
+        );
         engine = instance;
         engineRef.current = instance;
         instance.places.setOnTourStateChange(({ highlightIndex, active }) => {
@@ -2106,32 +2109,34 @@ export function App() {
         />
 
         {/* Globe Overlay HUD */}
-        <GlobeOverlay
-          open={globeOpen}
-          activeProvince={activeProvince}
-          stormFrontsVisible={stormFrontsVisible}
-          flythroughRouteId={flythroughRouteId}
-          flythroughState={flythroughState}
-          reducedMotion={reducedMotion}
-          onSelectProvince={(pv) => {
-            setActiveProvince(pv);
-            engineRef.current?.globe.flyToProvince(pv);
-          }}
-          onSelectLandmark={selectLandmarkFromGlobe}
-          onToggleStormFronts={() => setStormFrontsVisible((v) => !v)}
-          onSelectFlythroughRouteId={setFlythroughRouteId}
-          onStartFlythrough={handleStartFlythrough}
-          onToggleFlythroughPlay={handleToggleFlythroughPlay}
-          onSeekFlythrough={handleSeekFlythrough}
-          onStopFlythrough={handleStopFlythrough}
-          onResetView={() => {
-            setActiveProvince('All');
-            engineRef.current?.globe.resetView();
-          }}
-          onOpenPlaces={openPlaces}
-          onBackToLandmarks={backToLandmarks}
-          onClose={toggleGlobe}
-        />
+        <LazyMount open={globeOpen}>
+          <GlobeOverlay
+            open={globeOpen}
+            activeProvince={activeProvince}
+            stormFrontsVisible={stormFrontsVisible}
+            flythroughRouteId={flythroughRouteId}
+            flythroughState={flythroughState}
+            reducedMotion={reducedMotion}
+            onSelectProvince={(pv) => {
+              setActiveProvince(pv);
+              engineRef.current?.globe.flyToProvince(pv);
+            }}
+            onSelectLandmark={selectLandmarkFromGlobe}
+            onToggleStormFronts={() => setStormFrontsVisible((v) => !v)}
+            onSelectFlythroughRouteId={setFlythroughRouteId}
+            onStartFlythrough={handleStartFlythrough}
+            onToggleFlythroughPlay={handleToggleFlythroughPlay}
+            onSeekFlythrough={handleSeekFlythrough}
+            onStopFlythrough={handleStopFlythrough}
+            onResetView={() => {
+              setActiveProvince('All');
+              engineRef.current?.globe.resetView();
+            }}
+            onOpenPlaces={openPlaces}
+            onBackToLandmarks={backToLandmarks}
+            onClose={toggleGlobe}
+          />
+        </LazyMount>
         <AnimatePresence>
           {globeOpen && globeHover && LANDMARKS[globeHover.index] && (
             <m.div
@@ -2157,70 +2162,72 @@ export function App() {
           )}
         </AnimatePresence>
         {/* Places 3D Geological Diorama Archipelago HUD */}
-        <PlacesOverlay
-          key={placesOpen ? 'places-open' : 'places-closed'}
-          open={placesOpen}
-          activeProvince={activeProvince}
-          selectedPlace={selectedPlace}
-          visited={visited}
-          weather={weatherState}
-          weatherMode={placesWeatherMode}
-          activeTimeHour={timeHour}
-          {...ambientSoundProps}
-          activeExplorerCoords={activeExplorerCoords}
-          savedPlaces={savedPlaces}
-          placesTourActive={placesTourActive}
-          reducedMotion={reducedMotion}
-          skyIsDark={skyIsDark}
-          onSelectProvince={(pv) => {
-            setActiveProvince(pv);
-            setPlacesTourActive(false);
-            if (!engineRef.current) return;
-            engineRef.current.places.flyToProvince(pv);
-            const nextInfo = engineRef.current.places.getSelectedInfo();
-            engineRef.current.focusPlaceSiteAudio(nextInfo.landmarkIndex);
-            setSelectedPlace(nextInfo);
-          }}
-          onStepSlice={(dir) => {
-            if (!engineRef.current) return;
-            setPlacesTourActive(false);
-            const nextInfo = engineRef.current.places.stepSlice(dir, activeProvince);
-            engineRef.current.focusPlaceSiteAudio(nextInfo.landmarkIndex);
-            setSelectedPlace(nextInfo);
-          }}
-          onOpenLandmark={(pickedIndex) => {
-            engineRef.current?.closePlaces();
-            setPlacesOpen(false);
-            setPlacesTourActive(false);
-            setSelectedPlace(null);
-            setActiveExplorerCoords(null);
-            selectLandmark(pickedIndex, { cinematic: true });
-          }}
-          onResetView={() => {
-            setActiveProvince('All');
-            setPlacesTourActive(false);
-            engineRef.current?.places.resetOverview();
-          }}
-          onSwitchToGlobe={toggleGlobe}
-          onBackToLandmarks={backToLandmarks}
-          {...placesCallbacks}
-          onToggleSection={(active) => {
-            engineRef.current?.places.setSectionView(active);
-          }}
-          onSelectTimePreset={(h) => {
-            setTimeHour(h);
-            setTimeScrubbed(true);
-            engineRef.current?.setSunAltitudeImmediate(h);
-          }}
-          onSelectWeatherMode={(mode) => {
-            setPlacesWeatherMode(mode);
-            engineRef.current?.places.setWeatherMode(mode);
-          }}
-          onToggleSavePlace={handleToggleSavePlace}
-          onOpenSavedPlace={handleOpenSavedPlace}
-          onRemoveSavedPlace={handleRemoveSavedPlace}
-          onClose={closePlaces}
-        />
+        <LazyMount open={placesOpen}>
+          <PlacesOverlay
+            key={placesOpen ? 'places-open' : 'places-closed'}
+            open={placesOpen}
+            activeProvince={activeProvince}
+            selectedPlace={selectedPlace}
+            visited={visited}
+            weather={weatherState}
+            weatherMode={placesWeatherMode}
+            activeTimeHour={timeHour}
+            {...ambientSoundProps}
+            activeExplorerCoords={activeExplorerCoords}
+            savedPlaces={savedPlaces}
+            placesTourActive={placesTourActive}
+            reducedMotion={reducedMotion}
+            skyIsDark={skyIsDark}
+            onSelectProvince={(pv) => {
+              setActiveProvince(pv);
+              setPlacesTourActive(false);
+              if (!engineRef.current) return;
+              engineRef.current.places.flyToProvince(pv);
+              const nextInfo = engineRef.current.places.getSelectedInfo();
+              engineRef.current.focusPlaceSiteAudio(nextInfo.landmarkIndex);
+              setSelectedPlace(nextInfo);
+            }}
+            onStepSlice={(dir) => {
+              if (!engineRef.current) return;
+              setPlacesTourActive(false);
+              const nextInfo = engineRef.current.places.stepSlice(dir, activeProvince);
+              engineRef.current.focusPlaceSiteAudio(nextInfo.landmarkIndex);
+              setSelectedPlace(nextInfo);
+            }}
+            onOpenLandmark={(pickedIndex) => {
+              engineRef.current?.closePlaces();
+              setPlacesOpen(false);
+              setPlacesTourActive(false);
+              setSelectedPlace(null);
+              setActiveExplorerCoords(null);
+              selectLandmark(pickedIndex, { cinematic: true });
+            }}
+            onResetView={() => {
+              setActiveProvince('All');
+              setPlacesTourActive(false);
+              engineRef.current?.places.resetOverview();
+            }}
+            onSwitchToGlobe={toggleGlobe}
+            onBackToLandmarks={backToLandmarks}
+            {...placesCallbacks}
+            onToggleSection={(active) => {
+              engineRef.current?.places.setSectionView(active);
+            }}
+            onSelectTimePreset={(h) => {
+              setTimeHour(h);
+              setTimeScrubbed(true);
+              engineRef.current?.setSunAltitudeImmediate(h);
+            }}
+            onSelectWeatherMode={(mode) => {
+              setPlacesWeatherMode(mode);
+              engineRef.current?.places.setWeatherMode(mode);
+            }}
+            onToggleSavePlace={handleToggleSavePlace}
+            onOpenSavedPlace={handleOpenSavedPlace}
+            onRemoveSavedPlace={handleRemoveSavedPlace}
+            onClose={closePlaces}
+          />
+        </LazyMount>
 
         {/* Fact, Wildlife Sightings & Private User Pin Callouts */}
         <FieldCallouts
@@ -2293,184 +2300,197 @@ export function App() {
         />
 
         {/* Modals & Drawers */}
-        <SearchSheet
-          open={searchOpen}
-          activeIndex={index}
-          thumbnails={thumbnails}
-          visited={visited}
-          favorites={favorites}
-          reducedMotion={reducedMotion}
-          instantOpen={instantOpen}
-          onClose={() => setSearchOpen(false)}
-          onSelectLandmark={(i) => selectLandmark(i)}
-          onSelectTime={(h) => {
-            setTimeLapseActive(false);
-            setTimeHour(h);
-            setTimeScrubbed(true);
-            engineRef.current?.setSunAltitudeFromSlider(h);
-          }}
-          onToggleFavorite={toggleFavorite}
-          onOpenPassport={() => {
-            setPassportLoaded(true);
-            setPassportOpen(true);
-          }}
-          onOpenSettings={() => setSettingsOpen(true)}
-          onOpenRuler={() => {
-            setSearchOpen(false);
-            setRulerOpen(true);
-          }}
-          onExploreCoordinates={(center) => void exploreCoordinates(center)}
-          exploring={exploring}
-          onInstalledToast={showToast}
-        />
-        <InfoDrawer
-          open={infoOpen}
-          index={displayIndex}
-          bestMonths={bestMonths}
-          month={month}
-          activeEraMorph={eraMorph}
-          onChangeEraMorph={handleChangeEraMorph}
-          reducedMotion={reducedMotion}
-          onWildlifeFact={showFact}
-          onClose={() => setInfoOpen(false)}
-          onOpenGallery={() => {
-            setInfoOpen(false);
-            setGalleryOpen(true);
-          }}
-        />
-        <GalleryModal
-          open={galleryOpen}
-          index={displayIndex}
-          captureFallbackShots={captureFallbackShots}
-          reducedMotion={reducedMotion}
-          onClose={() => setGalleryOpen(false)}
-          onShare={shareCurrentLandmark}
-        />
-        <Suspense fallback={null}>
-          {passportLoaded && (
-            <PassportModal
-              open={passportOpen}
-              visited={visited}
-              foundEggs={foundEggs}
-              sightedWildlifeCount={sightedWildlifeIds.size}
-              totalWildlifeCount={WILDLIFE.length}
-              notesByLandmark={notesByLandmark}
-              activeRouteId={activeRouteId}
-              reducedMotion={reducedMotion}
-              onClose={() => setPassportOpen(false)}
-              onJumpToNote={handleJumpToNote}
-              onOpenRuler={() => {
-                setPassportOpen(false);
-                setRulerOpen(true);
-              }}
-              onResetEggs={resetEggs}
-              onSelectRoute={handleSelectRoute}
-              onViewRouteOnGlobe={handleViewRouteOnGlobe}
-              onResetPassport={() => {
-                setVisited(new Set());
-                setVisitedAt({});
-                try {
-                  localStorage.removeItem('cl-vs');
-                  localStorage.removeItem(VISIT_DATES_KEY);
-                } catch {
-                  // Ignore storage errors
-                }
-                showToast('Passport stamps cleared');
-                resetEggs();
-              }}
-            />
-          )}
-        </Suspense>
-        <ScaleRulerModal
-          open={rulerOpen}
-          visited={visited}
-          reference={scaleKind}
-          reducedMotion={reducedMotion}
-          onChangeReference={(kind) => setSettings((prev) => ({ ...prev, scaleReference: kind }))}
-          onClose={() => setRulerOpen(false)}
-          onSelectLandmark={(i) => {
-            setRulerOpen(false);
-            setPassportOpen(false);
-            setSearchOpen(false);
-            selectLandmark(i);
-          }}
-        />
-        <SettingsModal
-          open={settingsOpen}
-          settings={settings}
-          effectiveTheme={effectiveTheme}
-          reducedMotion={reducedMotion}
-          tourActive={tourActive}
-          onToggleTour={() => {
-            ambientAudio.playUi('toggle');
-            setTourActive((v) => !v);
-          }}
-          onUpdate={(patch) => setSettings((prev) => ({ ...prev, ...patch }))}
-          onRequestTilt={() => engineRef.current?.requestTiltPermission() ?? Promise.resolve(false)}
-          onCachePruned={(result) => {
-            if (result.mode === 'purge-3d') setThumbnails({});
-            if (result.removedItems > 0) showToast('Offline 3D & tile cache pruned');
-          }}
-          onBackupRestored={handleBackupRestored}
-          onClose={() => setSettingsOpen(false)}
-        />
-        <PostcardModal
-          open={postcardOpen}
-          dataUrl={postcardUrl}
-          landmarkName={LANDMARKS[postcardLandmarkIndex].k}
-          notes={notesByLandmark[postcardLandmarkIndex] ?? []}
-          selectedNoteId={postcardNoteId}
-          previewHour={postcardPreviewHour}
-          framing={postcardFraming}
-          apertureScale={postcardAperture}
-          reducedMotion={reducedMotion}
-          onRegeneratePostcard={handleRegeneratePostcard}
-          onShare={handleSharePostcard}
-          onDownload={handleDownloadPostcard}
-          onClose={() => setPostcardOpen(false)}
-        />
-        <MyCitylitSheet
-          open={myCitylitOpen}
-          initialTab={myCitylitTab}
-          onTabChange={setMyCitylitTab}
-          currentIndex={index}
-          itinerary={itinerary}
-          visited={visited}
-          visitedAt={visitedAt}
-          visitDetails={visitDetails}
-          favorites={favorites}
-          passportStatuses={passportStatuses}
-          weatherSummary={`[${weatherState.temp}°C ${weatherState.label}${
-            LANDMARKS[index].biome === 'coastal' ? ` · ${getCoastalTideState(timeHour).phase}` : ''
-          }]`}
-          notesByLandmark={notesByLandmark}
-          collections={collections}
-          reducedMotion={reducedMotion}
-          onClose={() => setMyCitylitOpen(false)}
-          onSelectLandmark={(pickedIndex) => {
-            setActiveRouteId(null);
-            activeRouteIdRef.current = null;
-            selectLandmark(pickedIndex);
-          }}
-          onAddStop={addItineraryStop}
-          onRemoveStop={(stop) =>
-            replaceItinerary(itinerary.filter((stopIndex) => stopIndex !== stop))
-          }
-          onMoveStop={moveItineraryStop}
-          onSetItinerary={replaceItinerary}
-          onSaveCollection={saveCollection}
-          onSaveVisitDetails={saveVisitDetails}
-          onSetPassportStatus={handleSetPassportStatus}
-          onDeleteCollection={deleteCollection}
-          onUseCollection={(indices) => {
-            replaceItinerary(indices);
-            setMyCitylitTab('plan');
-            showToast('Collection loaded into your itinerary');
-          }}
-          onAddPhotoNote={handleAddPhotoMemory}
-          onShare={handleShareUrl}
-          onToast={showToast}
-        />
+        <LazyMount open={searchOpen}>
+          <SearchSheet
+            open={searchOpen}
+            activeIndex={index}
+            thumbnails={thumbnails}
+            visited={visited}
+            favorites={favorites}
+            reducedMotion={reducedMotion}
+            instantOpen={instantOpen}
+            onClose={() => setSearchOpen(false)}
+            onSelectLandmark={(i) => selectLandmark(i)}
+            onSelectTime={(h) => {
+              setTimeLapseActive(false);
+              setTimeHour(h);
+              setTimeScrubbed(true);
+              engineRef.current?.setSunAltitudeFromSlider(h);
+            }}
+            onToggleFavorite={toggleFavorite}
+            onOpenPassport={() => setPassportOpen(true)}
+            onOpenSettings={() => setSettingsOpen(true)}
+            onOpenRuler={() => {
+              setSearchOpen(false);
+              setRulerOpen(true);
+            }}
+            onExploreCoordinates={(center) => void exploreCoordinates(center)}
+            exploring={exploring}
+            onInstalledToast={showToast}
+          />
+        </LazyMount>
+        <LazyMount open={infoOpen}>
+          <InfoDrawer
+            open={infoOpen}
+            index={displayIndex}
+            bestMonths={bestMonths}
+            month={month}
+            activeEraMorph={eraMorph}
+            onChangeEraMorph={handleChangeEraMorph}
+            reducedMotion={reducedMotion}
+            onWildlifeFact={showFact}
+            onClose={() => setInfoOpen(false)}
+            onOpenGallery={() => {
+              setInfoOpen(false);
+              setGalleryOpen(true);
+            }}
+          />
+        </LazyMount>
+        <LazyMount open={galleryOpen}>
+          <GalleryModal
+            open={galleryOpen}
+            index={displayIndex}
+            captureFallbackShots={captureFallbackShots}
+            reducedMotion={reducedMotion}
+            onClose={() => setGalleryOpen(false)}
+            onShare={shareCurrentLandmark}
+          />
+        </LazyMount>
+        <LazyMount open={passportOpen}>
+          <PassportModal
+            open={passportOpen}
+            visited={visited}
+            foundEggs={foundEggs}
+            sightedWildlifeCount={sightedWildlifeIds.size}
+            totalWildlifeCount={WILDLIFE.length}
+            notesByLandmark={notesByLandmark}
+            activeRouteId={activeRouteId}
+            reducedMotion={reducedMotion}
+            onClose={() => setPassportOpen(false)}
+            onJumpToNote={handleJumpToNote}
+            onOpenRuler={() => {
+              setPassportOpen(false);
+              setRulerOpen(true);
+            }}
+            onResetEggs={resetEggs}
+            onSelectRoute={handleSelectRoute}
+            onViewRouteOnGlobe={handleViewRouteOnGlobe}
+            onResetPassport={() => {
+              setVisited(new Set());
+              setVisitedAt({});
+              try {
+                localStorage.removeItem('cl-vs');
+                localStorage.removeItem(VISIT_DATES_KEY);
+              } catch {
+                // Ignore storage errors
+              }
+              showToast('Passport stamps cleared');
+              resetEggs();
+            }}
+          />
+        </LazyMount>
+        <LazyMount open={rulerOpen}>
+          <ScaleRulerModal
+            open={rulerOpen}
+            visited={visited}
+            reference={scaleKind}
+            reducedMotion={reducedMotion}
+            onChangeReference={(kind) => setSettings((prev) => ({ ...prev, scaleReference: kind }))}
+            onClose={() => setRulerOpen(false)}
+            onSelectLandmark={(i) => {
+              setRulerOpen(false);
+              setPassportOpen(false);
+              setSearchOpen(false);
+              selectLandmark(i);
+            }}
+          />
+        </LazyMount>
+        <LazyMount open={settingsOpen}>
+          <SettingsModal
+            open={settingsOpen}
+            settings={settings}
+            effectiveTheme={effectiveTheme}
+            reducedMotion={reducedMotion}
+            tourActive={tourActive}
+            onToggleTour={() => {
+              ambientAudio.playUi('toggle');
+              setTourActive((v) => !v);
+            }}
+            onUpdate={(patch) => setSettings((prev) => ({ ...prev, ...patch }))}
+            onRequestTilt={() =>
+              engineRef.current?.requestTiltPermission() ?? Promise.resolve(false)
+            }
+            onCachePruned={(result) => {
+              if (result.mode === 'purge-3d') setThumbnails({});
+              if (result.removedItems > 0) showToast('Offline 3D & tile cache pruned');
+            }}
+            onBackupRestored={handleBackupRestored}
+            onClose={() => setSettingsOpen(false)}
+          />
+        </LazyMount>
+        <LazyMount open={postcardOpen}>
+          <PostcardModal
+            open={postcardOpen}
+            dataUrl={postcardUrl}
+            landmarkName={LANDMARKS[postcardLandmarkIndex].k}
+            notes={notesByLandmark[postcardLandmarkIndex] ?? []}
+            selectedNoteId={postcardNoteId}
+            previewHour={postcardPreviewHour}
+            framing={postcardFraming}
+            apertureScale={postcardAperture}
+            reducedMotion={reducedMotion}
+            onRegeneratePostcard={handleRegeneratePostcard}
+            onShare={handleSharePostcard}
+            onDownload={handleDownloadPostcard}
+            onClose={() => setPostcardOpen(false)}
+          />
+        </LazyMount>
+        <LazyMount open={myCitylitOpen}>
+          <MyCitylitSheet
+            open={myCitylitOpen}
+            initialTab={myCitylitTab}
+            onTabChange={setMyCitylitTab}
+            currentIndex={index}
+            itinerary={itinerary}
+            visited={visited}
+            visitedAt={visitedAt}
+            visitDetails={visitDetails}
+            favorites={favorites}
+            passportStatuses={passportStatuses}
+            weatherSummary={`[${weatherState.temp}°C ${weatherState.label}${
+              LANDMARKS[index].biome === 'coastal'
+                ? ` · ${getCoastalTideState(timeHour).phase}`
+                : ''
+            }]`}
+            notesByLandmark={notesByLandmark}
+            collections={collections}
+            reducedMotion={reducedMotion}
+            onClose={() => setMyCitylitOpen(false)}
+            onSelectLandmark={(pickedIndex) => {
+              setActiveRouteId(null);
+              activeRouteIdRef.current = null;
+              selectLandmark(pickedIndex);
+            }}
+            onAddStop={addItineraryStop}
+            onRemoveStop={(stop) =>
+              replaceItinerary(itinerary.filter((stopIndex) => stopIndex !== stop))
+            }
+            onMoveStop={moveItineraryStop}
+            onSetItinerary={replaceItinerary}
+            onSaveCollection={saveCollection}
+            onSaveVisitDetails={saveVisitDetails}
+            onSetPassportStatus={handleSetPassportStatus}
+            onDeleteCollection={deleteCollection}
+            onUseCollection={(indices) => {
+              replaceItinerary(indices);
+              setMyCitylitTab('plan');
+              showToast('Collection loaded into your itinerary');
+            }}
+            onAddPhotoNote={handleAddPhotoMemory}
+            onShare={handleShareUrl}
+            onToast={showToast}
+          />
+        </LazyMount>
         <BootSplash done={booted} reducedMotion={reducedMotion} />
       </div>
     </LayoutGroup>

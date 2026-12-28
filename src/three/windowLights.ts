@@ -154,19 +154,21 @@ function bake(record: FacadeRecord, hour: number, cover: number): void {
     ctx.fillRect(px - 1, py + wh + 1, ww + 2, 1);
 
     if (litHex) {
-      const roomGrad = ctx.createLinearGradient(px, py, px, py + wh);
-      roomGrad.addColorStop(0, litHex);
-      roomGrad.addColorStop(0.65, litHex);
-      roomGrad.addColorStop(1, '#4a321e');
-      ctx.fillStyle = roomGrad;
-      ctx.fillRect(px, py, ww, wh);
+      const lowerH = Math.max(2, Math.round(wh * 0.34));
+      const midH = wh - lowerH;
+      ctx.fillStyle = litHex;
+      ctx.fillRect(px, py, ww, midH);
+      ctx.fillStyle = '#4a321e';
+      ctx.fillRect(px, py + midH, ww, lowerH);
+      ctx.fillStyle = 'rgba(255,244,218,0.16)';
+      ctx.fillRect(px, py + midH - 2, ww, 2);
 
-      const glowGrad = ex.createLinearGradient(px, py, px, py + wh);
-      glowGrad.addColorStop(0, litHex);
-      glowGrad.addColorStop(0.68, litHex);
-      glowGrad.addColorStop(1, '#3a2414');
-      ex.fillStyle = glowGrad;
-      ex.fillRect(px, py, ww, wh);
+      const exLowerH = Math.max(2, Math.round(wh * 0.3));
+      const exMidH = wh - exLowerH;
+      ex.fillStyle = litHex;
+      ex.fillRect(px, py, ww, exMidH);
+      ex.fillStyle = '#3a2414';
+      ex.fillRect(px, py + exMidH, ww, exLowerH);
 
       const style = Math.floor(variantHash * 4) % 4;
       if (style === 0) {
@@ -199,13 +201,15 @@ function bake(record: FacadeRecord, hour: number, cover: number): void {
         ex.fillRect(px + 2, py + 1, ww - 4, 2);
       }
     } else {
-      // Unlit pane catches subtle cool sky gradient from top to deep interior
-      const glassGrad = ctx.createLinearGradient(px, py, px, py + wh);
-      glassGrad.addColorStop(0, '#364657');
-      glassGrad.addColorStop(0.55, `#${record.darkHex}`);
-      glassGrad.addColorStop(1, '#12161d');
-      ctx.fillStyle = glassGrad;
-      ctx.fillRect(px, py, ww, wh);
+      // Unlit pane catches subtle cool sky reflection band over deep interior
+      const topH = Math.max(2, Math.round(wh * 0.34));
+      const botH = Math.max(2, Math.round(wh * 0.32));
+      ctx.fillStyle = '#364657';
+      ctx.fillRect(px, py, ww, topH);
+      ctx.fillStyle = `#${record.darkHex}`;
+      ctx.fillRect(px, py + topH, ww, wh - topH - botH);
+      ctx.fillStyle = '#12161d';
+      ctx.fillRect(px, py + wh - botH, ww, botH);
     }
 
     // Recessed head lintel shadow & crisp mullion/transom crossbars

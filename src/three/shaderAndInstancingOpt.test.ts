@@ -99,3 +99,173 @@ test('placesDioramaKit merges static multi-part assemblies by material while pre
   assert.match(kit, /kit\.localGeometries\.push\(child\.geometry\);/);
   assert.match(kit, /g\.userData\.animate = \(t: number\) => \{/);
 });
+
+test('waterize declares river flow uniforms and avoids illegal GLSL const uniform initializers', () => {
+  const src = read('./shaders.ts');
+  assert.match(
+    src,
+    /uniform float uWT,uSI,uHorW,uRN,uWdW,uMoonRad,uTideNorm,uRiverSpeed,uRiverActive;/
+  );
+  assert.match(src, /uniform vec2 uWdDir,uRiverDir;/);
+  assert.doesNotMatch(src, /const (float|vec2|vec3|vec4|int|mat) [A-Za-z0-9_]+\s*=\s*u[A-Z]/);
+  assert.doesNotMatch(src, /normalize\(vec2\(-0\.52,\s*-0\.85\)\)/);
+  assert.match(src, /vec2\(-0\.5219,\s*-0\.8530\)/);
+});
+
+test('CitylitEngine prewarms all multi-material entries and never blanks or dissolves into unloaded lazy builders', () => {
+  const engine = read('./CitylitEngine.ts');
+  assert.match(engine, /let hasNewMaterial = false;/);
+  assert.match(engine, /if \(hasNewMaterial\) reps\.push\(obj\);/);
+  assert.match(
+    engine,
+    /if \(!this\.landmarkCache\.has\(nextIdx\) && !isLandmarkBuilderLoaded\(nextKey\)\)/
+  );
+  assert.match(engine, /if \(!cached && !isLandmarkBuilderLoaded\(LANDMARKS\[index\]\.k\)\)/);
+  assert.doesNotMatch(
+    engine,
+    /Promise\.all\(\[loadLandmarkBuilder\(requestedName\),\s*preloadGroupGeometries\(requestedName\)\]\)/
+  );
+  const bake = read('./surfaceBakePass.ts');
+  assert.match(bake, /posArr instanceof Float32Array/);
+  assert.match(bake, /nrmArr instanceof Float32Array/);
+  assert.doesNotMatch(
+    bake,
+    /const fastPos =\s*!\(position[\s\S]{0,200}normalAttribute\.itemSize === 3;/
+  );
+});
+
+test('high draw-call landmarks merge static architecture and instance repeated props', () => {
+  const a = read('./builders/landmarksA.ts');
+  const b = read('./builders/landmarksB.ts');
+  assert.match(a, /g\.add\(mergeByMaterial\(unionArch\)\);/);
+  assert.match(a, /g\.add\(mergeByMaterial\(bridgeArch\)\);/);
+  assert.match(a, /g\.add\(mergeByMaterial\(vtArch\)\);/);
+  assert.match(a, /g\.add\(mergeByMaterial\(roofCap\)\);/);
+  assert.match(a, /g\.add\(mergeByMaterial\(capeArch\)\);/);
+  assert.match(a, /g\.add\(mergeByMaterial\(bokaapArch\)\);/);
+  assert.match(a, /g\.add\(mergeByMaterial\(castleArch\)\);/);
+  assert.match(a, /g\.add\(mergeByMaterial\(ponteArch\)\);/);
+  assert.match(
+    a,
+    /instancedMeshes\(g, CB\(0\.7, 0\.45, 0\.55, 0\.02\), MPlaster\('#ffffff', 0\.78\), houseBodyT, houseCols\);/
+  );
+  assert.match(b, /g\.add\(mergeByMaterial\(robbenArch\)\);/);
+  assert.match(b, /g\.add\(mergeByMaterial\(bloukransArch\)\);/);
+  assert.match(b, /g\.add\(mergeByMaterial\(bench\)\);/);
+  assert.match(b, /g\.add\(mergeByMaterial\(isimangalisoArch\)\);/);
+  assert.match(b, /g\.add\(mergeByMaterial\(knysnaArch\)\);/);
+  assert.match(b, /add\(b, extrudeSail\(jib\), sailMat\);\s*mergeByMaterial\(b\);/);
+  assert.match(b, /g\.add\(mergeByMaterial\(donkinArch\)\);/);
+  assert.match(b, /instancedMeshes\(g, CB\(0\.34, 0\.05, 0\.62, 0\.01\), jetty, jettyPlankT\);/);
+  assert.match(b, /g\.add\(mergeByMaterial\(estateArch\)\);/);
+  assert.match(b, /const ge = new THREE\.LatheGeometry\(pr, 80\);/);
+  assert.match(b, /const sharedTowerGeo = new THREE\.LatheGeometry\(profile, 48\);/);
+});
+
+test('postfx uses trig-free IGN hashes, vehicles merge bodyPivot, and geometryMerge avoids loop clones', () => {
+  const postfx = read('./postfx.ts');
+  assert.doesNotMatch(postfx, /fract\s*\(\s*sin\s*\(\s*dot\s*\(/);
+  const roadKit = read('./builders/roadKit.ts');
+  assert.match(roadKit, /mergeByMaterial\(bodyPivot\);/);
+  const geomMerge = read('./builders/geometryMerge.ts');
+  assert.doesNotMatch(geomMerge, /inverseRoot\.clone\(\)/);
+  assert.match(geomMerge, /relMatrix\.copy\(inverseRoot\)\.multiply\(mesh\.matrixWorld\);/);
+});
+
+test('asset loading, lazy splitting, and model-switch transitions avoid blocking startup or swap frames', () => {
+  const shaders = read('./shaders.ts');
+  assert.match(shaders, /const heightPixelCache = new Map</);
+  assert.match(shaders, /generateMipmaps: false/);
+  assert.match(shaders, /colorSpace: THREE\.NoColorSpace/);
+  assert.doesNotMatch(shaders, /function hash2d\([^)]*\): number \{\s*const s = Math\.sin\(/);
+
+  const texCache = read('./textureCache.ts');
+  assert.match(texCache, /const missing = keys\.filter\(\(k\) => !canvasCache\.has\(k\)\);/);
+
+  const windowLights = read('./windowLights.ts');
+  assert.doesNotMatch(windowLights, /createLinearGradient\(/);
+
+  const geoCache = read('./geometryCache.ts');
+  assert.match(geoCache, /export function persistGroupGeometriesSliced\(/);
+  assert.match(geoCache, /if \(memoryMaxBytes <= 0\) return 0;/);
+
+  const engine = read('./CitylitEngine.ts');
+  assert.match(engine, /Promise\.race\(\[/);
+  assert.match(engine, /persistGroupGeometriesSliced\(/);
+  assert.match(
+    engine,
+    /if \(preserveTransition && !this\.isSoftwareGl\) \{\s*this\.scheduleBakeSlice\(\);/
+  );
+  assert.match(
+    engine,
+    /const mountedBounds = this\.computeDioramaBounds\(this\.currentGroup, false, false\);/
+  );
+  assert.doesNotMatch(engine, /void this\.globe\.preload\(\);/);
+  assert.doesNotMatch(engine, /void this\.places\.preload\(\);/);
+
+  const overlays = read('../components/lazyOverlays.tsx');
+  assert.match(overlays, /export const GalleryModal = lazy\(/);
+  assert.match(overlays, /export const SearchSheet = lazy\(/);
+  assert.match(overlays, /export const SettingsModal = lazy\(/);
+  assert.match(overlays, /export const GlobeOverlay = lazy\(/);
+  assert.match(overlays, /export const PlacesOverlay = lazy\(/);
+
+  const app = read('../App.tsx');
+  assert.match(app, /from '\.\/components\/lazyOverlays'/);
+  assert.match(app, /<LazyMount open=\{globeOpen\}>/);
+  assert.match(app, /retryImport\(\(\) => import\('\.\/lib\/confetti'\)\)/);
+});
+
+test('WebGPU renderer, postFX, and engine skip zero-sized resize and render calls', () => {
+  const sceneRenderer = read('./renderer/SceneRenderer.ts');
+  assert.match(sceneRenderer, /function isPositiveRenderSize\(/);
+  assert.match(
+    sceneRenderer,
+    /if \(!isPositiveRenderSize\(width, height, this\.raw\.getPixelRatio\(\)\)\) return;/
+  );
+  assert.match(
+    sceneRenderer,
+    /if \(this\.domElement\.width < 1 \|\| this\.domElement\.height < 1\) return;/
+  );
+
+  const webgpuPostFX = read('./renderer/webgpuPostFX.ts');
+  assert.match(
+    webgpuPostFX,
+    /if \(canvas && \(canvas\.width < 1 \|\| canvas\.height < 1\)\) return;/
+  );
+
+  const engine = read('./CitylitEngine.ts');
+  assert.match(engine, /const initW = Math\.max\(1, window\.innerWidth\);/);
+  assert.match(engine, /const initH = Math\.max\(1, window\.innerHeight\);/);
+  assert.match(engine, /if \(w < 1 \|\| h < 1\) return;/);
+  assert.match(
+    engine,
+    /if \(this\.renderer\.domElement\.width < 1 \|\| this\.renderer\.domElement\.height < 1\) return;/
+  );
+});
+
+test('enriched scenery layers stay instanced, trig-free, and WebGPU-safe', () => {
+  const horizon = read('./horizonScenery.ts');
+  assert.match(horizon, /createMidLandformGeometry\(/);
+  assert.match(horizon, /createMidCanopyGeometry\(/);
+  assert.match(horizon, /createValleyMistTexture\(/);
+  assert.match(horizon, /new THREE\.InstancedMesh\(\s*midLandformGeo,/);
+  assert.match(horizon, /new THREE\.InstancedMesh\(midCanopyGeo,/);
+  assert.match(horizon, /uSunAz/);
+  assert.doesNotMatch(horizon, /fract\s*\(\s*sin\s*\(/);
+
+  const atmo = read('./siteAtmosphere.ts');
+  assert.match(atmo, /const wildlifeCount = 48;/);
+  assert.doesNotMatch(atmo, /fract\s*\(\s*sin\s*\(\s*dot\s*\(/);
+
+  const wind = read('./windParticles.ts');
+  assert.match(wind, /const MAX_PARTICLES = 180;/);
+  assert.doesNotMatch(wind, /Math\.sin\(i \* 127\.1/);
+
+  const birds = read('./daylightBirds.ts');
+  assert.match(birds, /const BIRD_POOL_SIZE = 8;/);
+
+  const weather = read('./weatherScene.ts');
+  assert.match(weather, /Belt of Venus/);
+  assert.match(weather, /silverLining/);
+});

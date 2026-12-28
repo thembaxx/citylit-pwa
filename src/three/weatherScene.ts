@@ -221,7 +221,7 @@ export function createWeatherScene(scene: THREE.Scene): WeatherSceneController {
           col += polCol * polBand * nt * uPol * 0.6;
         }
 
-        // Warm directional horizon & Mie-like solar bloom
+        // Warm directional horizon, Mie-like solar bloom, & anti-solar Belt of Venus twilight band
         float hy = 1.0 - y;
         float hy2 = hy * hy;
         float sd2 = sdDot * sdDot;
@@ -229,10 +229,15 @@ export function createWeatherScene(scene: THREE.Scene): WeatherSceneController {
         float sd16 = sd4 * sd4;
         sd16 = sd16 * sd16;
         col += glow * (hor * (hy2 * hy2) * (0.45 + 0.55 * sdDot) + sd16 * sd2 * 0.35) * sunUp * horMask;
+        float antiDot = max(0.0, dot(d, -sd));
+        float beltElev = exp(-pow((v.y - 0.11) * 7.5, 2.0));
+        col += mix(vec3(0.84, 0.48, 0.62), vec3(0.28, 0.36, 0.62), clamp(0.16 - v.y, 0.0, 1.0) * 4.0)
+             * beltElev * antiDot * hor * (1.0 - uSkyStorm * 0.7) * 0.24;
         float sp = (sdDot > 0.96 ? exp(-(1.0 - sdDot) * 420.0) : 0.0) * (1.0 - cv * 0.85) * sunUp;
         col += mix(vec3(1.0, 0.96, 0.88), glow, hor) * sp * 1.5;
 
-        // Dual skybox cloud layers: high wispy cirrus + lower billowy cumulus/nimbus
+        // Dual skybox cloud layers: high wispy cirrus + lower billowy cumulus/nimbus with silver-lining scatter
+        float silverLining = sd4 * sd2 * (1.0 - nt * 0.82) * (1.0 - uSkyStorm * 0.65);
         if (uSkyClouds > 0.01 && v.y > 0.02 && (uCirrus > 0.01 || uCumulus > 0.01 || cv > 0.01)) {
           vec2 p = v.xz / (v.y + 0.18);
           float altMask = smoothstep(0.02, 0.22, v.y);
@@ -240,15 +245,18 @@ export function createWeatherScene(scene: THREE.Scene): WeatherSceneController {
           // Layer 1: High-altitude wispy cirrus streaks
           float cirNoise = fbm(vec2(p.x * 1.55 + t * 0.022, p.y * 0.95 + t * 0.008));
           float cirMask = smoothstep(0.66 - uCirrus * 0.32, 0.90 - uCirrus * 0.22, cirNoise) * altMask * uCirrus * uSkyClouds;
-          vec3 cirCol = mix(vec3(0.92, 0.95, 1.0), vec3(0.34, 0.39, 0.52), nt * 0.72) + glow * hor * 0.58;
-          col = mix(col, cirCol, cirMask * 0.56);
+          vec3 cirCol = mix(vec3(0.92, 0.95, 1.0), vec3(0.34, 0.39, 0.52), nt * 0.72) + glow * hor * 0.62;
+          cirCol += mix(vec3(1.0, 0.96, 0.86), glow, hor) * silverLining * (1.0 - cirMask * 0.4) * 0.32;
+          col = mix(col, cirCol, cirMask * 0.58);
 
-          // Layer 2: Lower cumulus/nimbus cloud deck with storm under-belly & lightning scatter
+          // Layer 2: Lower cumulus/nimbus cloud deck with storm under-belly, silver-lining & lightning scatter
           float cumNoise = fbm(p * 0.74 + vec2(t * 0.011, -t * 0.004));
           float cumMask = smoothstep(0.62 - uCumulus * 0.44, 0.86 - uCumulus * 0.32, cumNoise) * altMask * uCumulus * uSkyClouds;
           vec3 cumDay = mix(vec3(0.90, 0.93, 0.97), vec3(0.28, 0.31, 0.38), uSkyStorm * 0.78);
           vec3 cumCol = mix(cumDay, vec3(0.18, 0.22, 0.33), nt * 0.78 + cv * 0.22);
-          cumCol += glow * hor * (0.48 * (1.0 - uSkyStorm * 0.65));
+          float cumRim = (1.0 - smoothstep(0.38, 0.88, cumMask));
+          cumCol += glow * hor * (0.50 * (1.0 - uSkyStorm * 0.65));
+          cumCol += mix(vec3(1.0, 0.95, 0.84), glow, hor) * silverLining * cumRim * 0.48;
           cumCol += vec3(0.65, 0.76, 1.0) * uFlash * smoothstep(0.35, 0.85, cumNoise) * 0.85;
           col = mix(col, cumCol, cumMask * 0.84);
         }

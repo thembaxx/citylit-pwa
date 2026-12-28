@@ -19,6 +19,7 @@ import {
   getCarTaillightMat,
   instancedMeshes,
   M,
+  mergeByMaterial,
   MStone,
   surfaceDetail,
   type InstanceTransform,
@@ -880,6 +881,7 @@ export function createDetailedVehicle(
   const tlLensMat = G('#ff2a2a', 1.5);
   add(bodyPivot, sharedLampPairGeo, hlLensMat, 0.522, 0.17, 0);
   add(bodyPivot, sharedLampPairGeo, tlLensMat, -0.522, 0.185, 0);
+  mergeByMaterial(bodyPivot);
 
   if (withLights) {
     const beamGeo = cachedRoadGeo('veh_beam', () =>

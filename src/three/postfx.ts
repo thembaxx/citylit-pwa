@@ -161,7 +161,7 @@ const MiniatureShader = {
       if (uMobileFast < 0.5 && uGodRayStrength > 0.001 && uSunVisibility > 0.001) {
         vec2 toSun = uSunUv - vUv;
         vec2 stepUv = toSun * (0.20 / 12.0);
-        float rayJitter = fract(sin(dot(vUv * uResolution, vec2(12.9898, 78.233))) * 43758.5453);
+        float rayJitter = fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715))));
         vec2 rayUv = vUv + stepUv * rayJitter;
         float shafts = 0.0;
         for (int i = 0; i < 12; i++) {
@@ -303,8 +303,9 @@ const MiniatureShader = {
       }
       #include <colorspace_fragment>
       if (uDither > 0.5) {
-        float u = fract(sin(dot(vUv, vec2(127.1, 311.7))) * 43758.5453);
-        gl_FragColor.rgb += vec3(u * 0.0078 - 0.0039);
+        // Trig-free Interleaved Gradient Noise dither.
+        float ign = fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715))));
+        gl_FragColor.rgb += vec3(ign * 0.0078 - 0.0039);
       }
     }
   `,
@@ -439,7 +440,8 @@ const DitherShader = {
       vec4 c = texture2D(tDiffuse, vUv);
       // Ordered-value dither: kicks posterization bands of the 8-bit grid up
       // by a half-step per pixel. Cheap at full resolution, visible only at 1/4.
-      float u = fract(sin(dot(vUv, vec2(127.1, 311.7))) * 43758.5453);
+      // Trig-free Interleaved Gradient Noise dither.
+      float u = fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715))));
       gl_FragColor = vec4(c.rgb + vec3(u * 0.0078 - 0.0039), 1.0);
     }
   `,
@@ -464,7 +466,7 @@ export function injectDitherIntoSmaaPass(smaaPass: object): boolean {
     target,
     `${target}
       /* citylit-dither */
-      float _ditherU = fract(sin(dot(vUv, vec2(127.1, 311.7))) * 43758.5453);
+      float _ditherU = fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715))));
       gl_FragColor.rgb += vec3(_ditherU * 0.0078 - 0.0039);`
   );
   mat.needsUpdate = true;

@@ -54,7 +54,7 @@ interface BirdAgent {
   headLookSeed: number;
 }
 
-const BIRD_POOL_SIZE = 5;
+const BIRD_POOL_SIZE = 8;
 const RAYCAST_SPIRAL_COUNT = 24;
 const MAX_PERCHES = 10;
 const MIN_PERCH_SPACING_SQ = 0.9 * 0.9;

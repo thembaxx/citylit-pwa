@@ -26,6 +26,7 @@ type Uniforms = ReturnType<typeof makeUniforms>;
 /** TSL counterpart of the WebGL miniature/post chain, in linear HDR. */
 export class WebGPUPostFX {
   private readonly pipeline: RenderPipeline;
+  private readonly renderer: WebGPURenderer;
   private readonly tsl: TSL;
   private readonly bloomModule: BloomModule;
   private readonly ssaoModule: SSAOModule | null;
@@ -43,6 +44,7 @@ export class WebGPUPostFX {
     ssaoModule?: SSAOModule,
     dofModule?: DOFModule
   ) {
+    this.renderer = renderer;
     this.tsl = tsl;
     this.bloomModule = bloomModule;
     this.ssaoModule = ssaoModule ?? null;
@@ -79,6 +81,8 @@ export class WebGPUPostFX {
   }
 
   render(scene: THREE.Object3D, camera: THREE.Camera): void {
+    const canvas = this.renderer.domElement;
+    if (canvas && (canvas.width < 1 || canvas.height < 1)) return;
     if (scene !== this.scene || camera !== this.camera) this.rebuild(scene, camera);
     this.pipeline.render();
   }

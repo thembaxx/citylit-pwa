@@ -198,12 +198,21 @@ const normalTextureCache: Record<string, THREE.CanvasTexture> = {};
 /** Surfaces that share the procedural height -> roughness pipeline. */
 export type RoughnessKind = 'stone' | 'plaster' | 'roof' | 'canvas' | 'wood';
 const roughnessTextureCache: Record<string, THREE.CanvasTexture> = {};
+/** Raw RGBA bytes kept for newly generated height maps to avoid getImageData readbacks. */
+const heightPixelCache = new Map<string, { w: number; h: number; data: Uint8ClampedArray }>();
 
-export function prepareCanvasTexture(tex: THREE.CanvasTexture): THREE.CanvasTexture {
-  tex.anisotropy = textureAnisotropy;
-  tex.generateMipmaps = true;
-  tex.minFilter = THREE.LinearMipmapLinearFilter;
+export function prepareCanvasTexture(
+  tex: THREE.CanvasTexture,
+  options?: { generateMipmaps?: boolean; colorSpace?: THREE.ColorSpace }
+): THREE.CanvasTexture {
+  const useMipmaps = options?.generateMipmaps !== false;
+  tex.anisotropy = useMipmaps ? textureAnisotropy : 1;
+  tex.generateMipmaps = useMipmaps;
+  tex.minFilter = useMipmaps ? THREE.LinearMipmapLinearFilter : THREE.LinearFilter;
   tex.magFilter = THREE.LinearFilter;
+  if (options?.colorSpace !== undefined) {
+    tex.colorSpace = options.colorSpace;
+  }
   tex.needsUpdate = true;
   trackedCanvasTextures.add(tex);
   return tex;
@@ -219,17 +228,34 @@ export function configureTextureQuality(
   normalMapsEnabled = useNormalMaps;
   normalMapHalfRes = halfResNormals;
   for (const tex of trackedCanvasTextures) {
-    tex.anisotropy = textureAnisotropy;
+    tex.anisotropy = tex.generateMipmaps ? textureAnisotropy : 1;
     tex.needsUpdate = true;
   }
   for (const tex of Object.values(normalTextureCache)) {
-    tex.anisotropy = textureAnisotropy;
+    tex.anisotropy = tex.generateMipmaps ? textureAnisotropy : 1;
     tex.needsUpdate = true;
   }
 }
 
 export function normalMapsActive(): boolean {
   return normalMapsEnabled;
+}
+
+function readHeightPixels(
+  heightTex: THREE.CanvasTexture,
+  cacheKey?: string
+): { w: number; h: number; data: Uint8ClampedArray } | null {
+  if (cacheKey) {
+    const cached = heightPixelCache.get(cacheKey);
+    if (cached) return cached;
+  }
+  const src = heightTex.image as HTMLCanvasElement | undefined;
+  const sctx = src?.getContext('2d', { willReadFrequently: true });
+  if (!src || !sctx) return null;
+  const data = sctx.getImageData(0, 0, src.width, src.height).data;
+  const entry = { w: src.width, h: src.height, data };
+  if (cacheKey) heightPixelCache.set(cacheKey, entry);
+  return entry;
 }
 
 /**
@@ -243,24 +269,36 @@ function heightToNormalTexture(
   strength: number
 ): THREE.CanvasTexture | null {
   if (!normalMapsEnabled) return null;
-  const cached = normalTextureCache[key];
+  const suffix = normalMapHalfRes ? '_lr' : '';
+  const cacheSlot = `${key}${suffix}`;
+  const cached = normalTextureCache[cacheSlot];
   if (cached) return cached;
-  const src = heightTex.image as HTMLCanvasElement | undefined;
-  const sctx = src?.getContext('2d', { willReadFrequently: true });
-  if (!src || !sctx) return null;
-  const srcW = src.width;
-  const srcH = src.height;
+  const outKey = `normal:${cacheSlot}`;
+  const preloaded = getCachedCanvas(outKey);
+  if (preloaded) {
+    const tex = new THREE.CanvasTexture(preloaded);
+    tex.wrapS = heightTex.wrapS;
+    tex.wrapT = heightTex.wrapT;
+    tex.repeat.copy(heightTex.repeat);
+    const prepared = prepareCanvasTexture(tex, { colorSpace: THREE.NoColorSpace });
+    prepared.userData.sharedResource = true;
+    normalTextureCache[cacheSlot] = prepared;
+    return tex;
+  }
+  const pixels = readHeightPixels(heightTex, `height:${key}`);
+  if (!pixels) return null;
+  const { w: srcW, h: srcH, data: srcData } = pixels;
   // On low-end devices (tier 2) generate a half-resolution normal map.
   // The Sobel pass samples from the full-res source so the derivatives are
   // still accurate; only the output canvas is smaller, halving upload cost.
   const w = normalMapHalfRes ? Math.max(1, srcW >> 1) : srcW;
   const h = normalMapHalfRes ? Math.max(1, srcH >> 1) : srcH;
-  const srcData = sctx.getImageData(0, 0, srcW, srcH).data;
-  const out = getOrCreateCanvas(`normal:${key}${normalMapHalfRes ? '_lr' : ''}`, w, h, (dst) => {
-    // Sample from the full-res height data, downscaling coordinates.
+  const scaleX = srcW / w;
+  const scaleY = srcH / h;
+  const out = getOrCreateCanvas(outKey, w, h, (dst) => {
     const sample = (x: number, y: number) => {
-      const sx = Math.round(x * (srcW / w));
-      const sy = Math.round(y * (srcH / h));
+      const sx = Math.round(x * scaleX);
+      const sy = Math.round(y * scaleY);
       return (
         srcData[((((sy % srcH) + srcH) % srcH) * srcW + (((sx % srcW) + srcW) % srcW)) * 4] / 255
       );
@@ -282,9 +320,9 @@ function heightToNormalTexture(
   tex.wrapS = heightTex.wrapS;
   tex.wrapT = heightTex.wrapT;
   tex.repeat.copy(heightTex.repeat);
-  const prepared = prepareCanvasTexture(tex);
+  const prepared = prepareCanvasTexture(tex, { colorSpace: THREE.NoColorSpace });
   prepared.userData.sharedResource = true;
-  normalTextureCache[key] = prepared;
+  normalTextureCache[cacheSlot] = prepared;
   return tex;
 }
 
@@ -298,21 +336,39 @@ function heightToRoughnessTexture(
   kind: RoughnessKind,
   heightTex: THREE.CanvasTexture
 ): THREE.CanvasTexture | null {
-  const cached = roughnessTextureCache[kind];
+  const suffix = normalMapHalfRes ? '_lr' : '';
+  const cacheSlot = `${kind}${suffix}`;
+  const cached = roughnessTextureCache[cacheSlot];
   if (cached) return cached;
-  const src = heightTex.image as HTMLCanvasElement | undefined;
-  const sctx = src?.getContext('2d', { willReadFrequently: true });
-  if (!src || !sctx) return null;
-  const w = src.width;
-  const h = src.height;
-  const srcData = sctx.getImageData(0, 0, w, h).data;
-  const out = getOrCreateCanvas(`rough:${kind}`, w, h, (dst) => {
+  const outKey = `rough:${cacheSlot}`;
+  const preloaded = getCachedCanvas(outKey);
+  if (preloaded) {
+    const tex = new THREE.CanvasTexture(preloaded);
+    tex.wrapS = heightTex.wrapS;
+    tex.wrapT = heightTex.wrapT;
+    tex.repeat.copy(heightTex.repeat);
+    const prepared = prepareCanvasTexture(tex, { colorSpace: THREE.NoColorSpace });
+    prepared.userData.sharedResource = true;
+    roughnessTextureCache[cacheSlot] = prepared;
+    return tex;
+  }
+  const pixels = readHeightPixels(heightTex, `height:${kind}`);
+  if (!pixels) return null;
+  const { w: srcW, h: srcH, data: srcData } = pixels;
+  const w = normalMapHalfRes ? Math.max(1, srcW >> 1) : srcW;
+  const h = normalMapHalfRes ? Math.max(1, srcH >> 1) : srcH;
+  const stepX = srcW / w;
+  const stepY = srcH / h;
+  const out = getOrCreateCanvas(outKey, w, h, (dst) => {
     for (let y = 0; y < h; y++) {
+      const sy = Math.min(srcH - 1, Math.round(y * stepY));
       for (let x = 0; x < w; x++) {
-        const i = (y * w + x) * 4;
-        const height = srcData[i] / 255;
-        const variation = (hash2d(x * 0.37, y * 0.53) - 0.5) * 7;
+        const sx = Math.min(srcW - 1, Math.round(x * stepX));
+        const si = (sy * srcW + sx) * 4;
+        const height = srcData[si] / 255;
+        const variation = (hash2d(sx * 0.37, sy * 0.53) - 0.5) * 7;
         const v = Math.max(190, Math.min(248, Math.round(224 + (height - 0.5) * 44 + variation)));
+        const i = (y * w + x) * 4;
         dst[i] = v;
         dst[i + 1] = v;
         dst[i + 2] = v;
@@ -324,9 +380,9 @@ function heightToRoughnessTexture(
   tex.wrapS = heightTex.wrapS;
   tex.wrapT = heightTex.wrapT;
   tex.repeat.copy(heightTex.repeat);
-  const prepared = prepareCanvasTexture(tex);
+  const prepared = prepareCanvasTexture(tex, { colorSpace: THREE.NoColorSpace });
   prepared.userData.sharedResource = true;
-  roughnessTextureCache[kind] = prepared;
+  roughnessTextureCache[cacheSlot] = prepared;
   return tex;
 }
 
@@ -373,25 +429,28 @@ const HEIGHT_KEYS = {
   wood: 'height:wood',
 } as const;
 
-/** Every canvas the deterministic generators can persist across visits. */
-const PROCEDURAL_CANVAS_KEYS: readonly string[] = [
-  ...Object.values(HEIGHT_KEYS),
-  'normal:stone',
-  'normal:plaster',
-  'normal:roof',
-  'normal:canvas',
-  'normal:wood',
-  'normal:brushed',
-  'rough:stone',
-  'rough:plaster',
-  'rough:roof',
-  'rough:canvas',
-  'rough:wood',
-];
+/** Keys for the deterministic generators that persist across visits. */
+function proceduralCanvasKeys(halfRes: boolean): readonly string[] {
+  const suffix = halfRes ? '_lr' : '';
+  return [
+    ...Object.values(HEIGHT_KEYS),
+    `normal:stone${suffix}`,
+    `normal:plaster${suffix}`,
+    `normal:roof${suffix}`,
+    `normal:canvas${suffix}`,
+    `normal:wood${suffix}`,
+    `normal:brushed${suffix}`,
+    `rough:stone${suffix}`,
+    `rough:plaster${suffix}`,
+    `rough:roof${suffix}`,
+    `rough:canvas${suffix}`,
+    `rough:wood${suffix}`,
+  ];
+}
 
-/** Call once at boot, before any material builder asks for a surface map. */
-export async function preloadProceduralTextures(): Promise<void> {
-  await preloadProceduralCanvases(PROCEDURAL_CANVAS_KEYS);
+/** Preload cached procedural maps for the target resolution tier. */
+export async function preloadProceduralTextures(halfRes = false): Promise<void> {
+  await preloadProceduralCanvases(proceduralCanvasKeys(halfRes));
 }
 
 function getOrCreateCanvas(
@@ -410,14 +469,19 @@ function getOrCreateCanvas(
     const img = ctx.createImageData(width, height);
     fill(img.data);
     ctx.putImageData(img, 0, 0);
+    if (key.startsWith('height:')) {
+      heightPixelCache.set(key, { w: width, h: height, data: img.data });
+    }
   }
   storeGeneratedCanvas(key, canvas);
   return canvas;
 }
 
 function hash2d(x: number, y: number): number {
-  const s = Math.sin(x * 127.1 + y * 311.7) * 43758.5453;
-  return s - Math.floor(s);
+  let h = Math.imul(Math.floor(x * 16.0) ^ 0x9e3779b9, 0x85ebca6b);
+  h = Math.imul(h ^ Math.floor(y * 16.0), 0xc2b2ae35);
+  h ^= h >>> 15;
+  return (h >>> 0) / 4294967296;
 }
 
 export function getSoftTexture(): THREE.CanvasTexture {
@@ -434,7 +498,9 @@ export function getSoftTexture(): THREE.CanvasTexture {
     ctx.fillStyle = g;
     ctx.fillRect(0, 0, 64, 64);
   }
-  softTextureCache = prepareCanvasTexture(new THREE.CanvasTexture(c));
+  softTextureCache = prepareCanvasTexture(new THREE.CanvasTexture(c), {
+    generateMipmaps: false,
+  });
   softTextureCache.userData.sharedResource = true;
   return softTextureCache;
 }
@@ -469,7 +535,7 @@ export function getStoneBumpTexture(): THREE.CanvasTexture {
   tex.wrapS = THREE.RepeatWrapping;
   tex.wrapT = THREE.RepeatWrapping;
   tex.repeat.set(3, 2);
-  prepareCanvasTexture(tex);
+  prepareCanvasTexture(tex, { colorSpace: THREE.NoColorSpace });
   stoneBumpCache = tex;
   return tex;
 }
@@ -499,7 +565,7 @@ export function getPlasterBumpTexture(): THREE.CanvasTexture {
   tex.wrapS = THREE.RepeatWrapping;
   tex.wrapT = THREE.RepeatWrapping;
   tex.repeat.set(2, 2);
-  prepareCanvasTexture(tex);
+  prepareCanvasTexture(tex, { colorSpace: THREE.NoColorSpace });
   plasterBumpCache = tex;
   return tex;
 }
@@ -533,7 +599,7 @@ export function getRoofBumpTexture(): THREE.CanvasTexture {
   tex.wrapS = THREE.RepeatWrapping;
   tex.wrapT = THREE.RepeatWrapping;
   tex.repeat.set(3, 3);
-  prepareCanvasTexture(tex);
+  prepareCanvasTexture(tex, { colorSpace: THREE.NoColorSpace });
   roofBumpCache = tex;
   return tex;
 }
@@ -561,7 +627,7 @@ export function getCanvasBumpTexture(): THREE.CanvasTexture {
   tex.wrapS = THREE.RepeatWrapping;
   tex.wrapT = THREE.RepeatWrapping;
   tex.repeat.set(2, 2);
-  prepareCanvasTexture(tex);
+  prepareCanvasTexture(tex, { colorSpace: THREE.NoColorSpace });
   canvasBumpCache = tex;
   return tex;
 }
@@ -591,7 +657,7 @@ export function getBrushedRoughnessTexture(): THREE.CanvasTexture {
   tex.wrapS = THREE.RepeatWrapping;
   tex.wrapT = THREE.RepeatWrapping;
   tex.repeat.set(4, 1);
-  prepareCanvasTexture(tex);
+  prepareCanvasTexture(tex, { colorSpace: THREE.NoColorSpace });
   brushedRoughCache = tex;
   return tex;
 }
@@ -622,7 +688,7 @@ export function getWoodBumpTexture(): THREE.CanvasTexture {
   tex.wrapS = THREE.RepeatWrapping;
   tex.wrapT = THREE.RepeatWrapping;
   tex.repeat.set(2, 2);
-  prepareCanvasTexture(tex);
+  prepareCanvasTexture(tex, { colorSpace: THREE.NoColorSpace });
   woodBumpCache = tex;
   return tex;
 }
@@ -676,14 +742,16 @@ vW=(modelMatrix*vec4(transformed,1.)).xyz;
       .replace(
         '#include <common>',
         `#include <common>
-varying vec3 vW;uniform float uWT,uSI,uHorW,uRN,uWdW,uMoonRad,uTideNorm;uniform vec2 uWdDir;uniform vec3 uSky;
+varying vec3 vW;uniform float uWT,uSI,uHorW,uRN,uWdW,uMoonRad,uTideNorm,uRiverSpeed,uRiverActive;uniform vec2 uWdDir,uRiverDir;uniform vec3 uSky;
 float wHash(vec2 p){vec3 p3=fract(vec3(p.xyx)*0.1031);p3+=dot(p3,p3.yzx+33.33);return fract((p3.x+p3.y)*p3.z);}
 float wNoise(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);return mix(mix(wHash(i),wHash(i+vec2(1.,0.)),f.x),mix(wHash(i+vec2(0.,1.)),wHash(i+vec2(1.,1.)),f.x),f.y);}
 float wFbm(vec2 p){float a=.5,s=0.;for(int i=0;i<3;i++){s+=a*wNoise(p);p=p*2.07+vec2(13.,7.);a*=.5;}return s;}
 float wCaustic(vec2 p,float t){
   float c1=abs(sin(p.x*5.2+t*1.4+sin(p.y*4.1-t*1.1)));
   float c2=abs(sin(p.y*5.7-t*1.3+cos(p.x*4.6+t*0.9)));
-  return pow(1.0-min(c1,c2),4.5);
+  float cw=max(0.0,1.0-min(c1,c2));
+  float cw2=cw*cw;
+  return cw2*cw2*sqrt(cw);
 }
 float wRainRing(vec2 q,float t){
   vec2 cell=floor(q*3.2),f=fract(q*3.2)-0.5;
@@ -696,17 +764,14 @@ float wRainRing(vec2 q,float t){
   float ring2=smoothstep(0.035,0.0,abs(d-phase*0.14))*(1.0-phase)*0.55;
   return (ring+ring2)*step(0.28,h);
 }
-const vec2 RIVER_DIR=uRiverDir;
-const float RIVER_SPEED=uRiverSpeed;
-const float RIVER_ACTIVE=uRiverActive;
 float wHeight(vec2 p,float t){
 float windN=min(2.5,max(0.0,uWdW));
 float chop=1.0+windN*0.28;
 float wt=t*(1.0+windN*0.18);
 vec2 windDrift=uWdDir*(t*(0.12+windN*0.24));
-vec2 riverDrift=RIVER_DIR*(t*RIVER_SPEED*(0.12+windN*0.10))*RIVER_ACTIVE;
+vec2 riverDrift=uRiverDir*(t*uRiverSpeed*(0.12+windN*0.10))*uRiverActive;
 float alignWave=sin(dot(p,uWdDir)*2.75-wt*1.9)*(0.18+windN*0.16);
-float riverWave=sin(dot(p,RIVER_DIR)*2.15-t*RIVER_SPEED*1.45)*0.17*RIVER_ACTIVE;
+float riverWave=sin(dot(p,uRiverDir)*2.15-t*uRiverSpeed*1.45)*0.17*uRiverActive;
 float ripple2=sin(p.x*5.8-p.y*6.3+wt*2.35)*0.075;
 float h=(sin(p.x*1.9+wt*1.25)*.5+sin(p.y*1.45-wt*.95)*.42+sin((p.x+p.y)*2.6+wt*1.7)*.2+alignWave+riverWave+ripple2)*chop;
 h+=(wFbm(p*2.1+windDrift+riverDrift+vec2(wt*.14,-wt*.10))-.5)*(.42+windN*.12);
@@ -735,11 +800,12 @@ vec3 wWaterN=normalize(vec3(-(hx-h)/e*0.125+rSplash*0.09,1.0,-(hy-h)/e*0.125+rSp
 vec3 wV=normalize(cameraPosition-vW);
 vec3 wR=reflect(-wV,wWaterN);
 float nDotV=clamp(dot(normalize(vViewPosition),normal),0.,1.);
-float fr=0.036+0.964*pow(1.-nDotV,3.7);
+float f1=1.-nDotV;float f2=f1*f1;
+float fr=0.036+0.964*(f2*f2);
 float wReflUp=clamp(wR.y,0.,1.);
 vec3 zenithWash=mix(vec3(.04,.10,.26),vec3(.24,.56,.90),uSI);
 vec3 horWash=mix(uSky*1.16,vec3(1.,.68,.36),uHorW*.68);
-vec3 skyWash=mix(horWash,zenithWash,pow(wReflUp,.52));
+vec3 skyWash=mix(horWash,zenithWash,sqrt(wReflUp));
 float wReflCloud=smoothstep(0.50,0.84,wNoise(wR.xz/(wReflUp+0.25)*1.35+vec2(t*0.015,0.0)));
 skyWash=mix(skyWash,mix(horWash,vec3(0.98,0.99,1.0),0.42),wReflCloud*smoothstep(0.05,0.34,wReflUp)*0.24*uSI);
 skyWash*=smoothstep(-.12,.10,wR.y)*.76+.24;
@@ -747,7 +813,8 @@ outgoingLight=mix(outgoingLight,skyWash,clamp(fr*.86,0.,.90));
 // Wave-crest subsurface turquoise scatter when backlit by sunlight
 vec3 wSunDir=normalize(vec3(0.45,mix(0.28,0.82,uSI),0.42));
 float wWaveCrest=smoothstep(-0.15,0.55,h);
-float wSss=pow(clamp(dot(wV,-wSunDir+wWaterN*0.45),0.,1.),3.0);
+float wSssB=clamp(dot(wV,-wSunDir+wWaterN*0.45),0.,1.);
+float wSss=wSssB*wSssB*wSssB;
 outgoingLight+=mix(vec3(0.16,0.78,0.76),diffuseColor.rgb*vec3(0.45,1.15,1.05),0.5)*wSss*(0.28+0.72*wWaveCrest)*uSI*0.24;
 // Subsurface dual-layer sunlit caustics strongest in turquoise shallows near shore
 float rEdge=max(abs(vW.x),abs(vW.z));
@@ -773,16 +840,21 @@ outgoingLight+=vec3(.90,.98,1.)*(crest*(.22+min(2.0,uWdW)*.09)+shoreFoam*.46);
 if(uRN>0.05){
   outgoingLight+=vec3(.82,.92,1.)*wRainRing(q,t)*uRN*0.28;
 }
-float glint=pow(wNoise(q*7.+vec2(t*1.4,-t*1.1)),16.);
+float gN=wNoise(q*7.+vec2(t*1.4,-t*1.1));
+float g2=gN*gN;float g4=g2*g2;float g8=g4*g4;float glint=g8*g8;
 vec3 glintCol=mix(vec3(1.,.96,.84),vec3(1.,.74,.36),uHorW*.72);
 outgoingLight+=glintCol*glint*(.88+.52*uHorW)*uSI;
 // Night moonlight silver sparkle + moon-phase ocean shimmer path across wave crests
 float moonVis=smoothstep(0.38,0.04,uSI)*(1.0-uRN*0.7);
 if(moonVis>0.01){
   float mRad=clamp(uMoonRad,0.12,1.0);
-  float mGlint=pow(wNoise(q*5.8+vec2(-t*0.95,t*0.85)),12.)*smoothstep(0.36,0.85,h*0.5+0.5);
-  float mPath=pow(max(0.,dot(normalize(vec2(q.x,q.y)+vec2(0.0001)),normalize(vec2(-0.52,-0.85)))),3.0);
-  float mRipple=pow(wNoise(q*3.4+vec2(t*0.42,-t*0.52)),2.6);
+  float mN=wNoise(q*5.8+vec2(-t*0.95,t*0.85));
+  float m2=mN*mN;float m4=m2*m2;
+  float mGlint=(m4*m4*m4)*smoothstep(0.36,0.85,h*0.5+0.5);
+  float mD=max(0.,dot(normalize(q+vec2(0.0001)),vec2(-0.5219,-0.8530)));
+  float mPath=mD*mD*mD;
+  float mR=wNoise(q*3.4+vec2(t*0.42,-t*0.52));
+  float mRipple=mR*mR*sqrt(max(mR,0.0));
   outgoingLight+=vec3(0.76,0.89,1.0)*mGlint*moonVis*(0.24+0.92*mRad);
   outgoingLight+=vec3(0.56,0.78,0.98)*mPath*mRipple*moonVis*mRad*0.30;
   outgoingLight+=vec3(0.38,0.78,0.88)*shoreFoam*moonVis*(0.20+0.55*mRad);
@@ -1034,8 +1106,10 @@ vFolPos=wp;
           '#include <opaque_fragment>',
           `{
 vec3 fView=normalize(vViewPosition);
-float backScatter=pow(clamp(-dot(fView,normal)*.5+.5,0.,1.),2.0);
-float rimScatter=pow(1.0-max(dot(fView,normal),0.0),2.4);
+float bs=clamp(-dot(fView,normal)*.5+.5,0.,1.);
+float backScatter=bs*bs;
+float rs=1.0-max(dot(fView,normal),0.0);
+float rimScatter=rs*rs*sqrt(max(rs,0.0));
 vec3 sssTint=mix(vec3(.62,.96,.38),vec3(1.0,.82,.38),uHorF*.75);
 outgoingLight*=mix(vec3(.96,1.0,.94),vec3(1.05,.97,.89),uSeasonF);
 outgoingLight+=sssTint*(backScatter*0.11+rimScatter*0.08)*(uSunF+1.65*uHorF);
