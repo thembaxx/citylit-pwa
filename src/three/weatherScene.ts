@@ -40,6 +40,21 @@ export interface WeatherTargetState {
   timeOfDay: number;
 }
 
+export interface WeatherUpdateOptions {
+  qualityIndex: number;
+  motionScale: number;
+  /** Software GL skips the extra night-sky astronomy maths and events. */
+  lowDetail?: boolean;
+  keyLight: THREE.DirectionalLight;
+  fillLight: THREE.DirectionalLight;
+  hemiLight: THREE.HemisphereLight;
+  scene: THREE.Scene;
+  renderer: { xr: { isPresenting: boolean } };
+  /** Used to keep the eclipse disc aligned between camera and sun. */
+  camera: THREE.Camera;
+  onThunder?: () => void;
+}
+
 export interface WeatherSceneController {
   root: THREE.Group;
   starPoints: THREE.Points;
@@ -78,24 +93,7 @@ export interface WeatherSceneController {
   setStargazing: (enabled: boolean) => void;
   isStargazing: () => boolean;
   setHidden: (hidden: boolean) => void;
-  update: (
-    dt: number,
-    elapsed: number,
-    options: {
-      qualityIndex: number;
-      motionScale: number;
-      /** Software GL skips the extra night-sky astronomy maths and events. */
-      lowDetail?: boolean;
-      keyLight: THREE.DirectionalLight;
-      fillLight: THREE.DirectionalLight;
-      hemiLight: THREE.HemisphereLight;
-      scene: THREE.Scene;
-      renderer: { xr: { isPresenting: boolean } };
-      /** Used to keep the eclipse disc aligned between camera and sun. */
-      camera: THREE.Camera;
-      onThunder?: () => void;
-    }
-  ) => void;
+  update: (dt: number, elapsed: number, options: WeatherUpdateOptions) => void;
 }
 
 export function createWeatherScene(scene: THREE.Scene): WeatherSceneController {

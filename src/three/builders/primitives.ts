@@ -902,7 +902,9 @@ export function mergeByMaterial(g: THREE.Group, roundedBoxSegments?: number): TH
     if (!merged) return;
     meshes.forEach((m) => m.removeFromParent());
     merged.computeBoundingSphere();
-    g.add(new THREE.Mesh(merged, mat));
+    const mergedMesh = new THREE.Mesh(merged, mat);
+    mergedMesh.matrixAutoUpdate = false;
+    g.add(mergedMesh);
   });
   return g;
 }
@@ -924,6 +926,7 @@ export function mergeDescendantMeshesByMaterial(root: THREE.Group): THREE.Group 
     buckets.set(mat, list);
   });
 
+  const relMatrix = new THREE.Matrix4();
   buckets.forEach((meshes, mat) => {
     if (meshes.length < 2) return;
     const stdMat = mat as THREE.MeshStandardMaterial;
@@ -949,7 +952,8 @@ export function mergeDescendantMeshesByMaterial(root: THREE.Group): THREE.Group 
       }
       geo.deleteAttribute('uv1');
       geo.deleteAttribute('uv2');
-      geo.applyMatrix4(inverseRoot.clone().multiply(mesh.matrixWorld));
+      relMatrix.copy(inverseRoot).multiply(mesh.matrixWorld);
+      geo.applyMatrix4(relMatrix);
       geos.push(geo);
     }
     const commonAttrs = new Set(Object.keys(geos[0].attributes));
@@ -969,7 +973,9 @@ export function mergeDescendantMeshesByMaterial(root: THREE.Group): THREE.Group 
     if (!merged) return;
     meshes.forEach((mesh) => mesh.removeFromParent());
     merged.computeBoundingSphere();
-    root.add(new THREE.Mesh(merged, mat));
+    const mergedMesh = new THREE.Mesh(merged, mat);
+    mergedMesh.matrixAutoUpdate = false;
+    root.add(mergedMesh);
   });
   return root;
 }

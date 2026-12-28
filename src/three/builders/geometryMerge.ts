@@ -82,7 +82,10 @@ export function mergeByMaterial(g: THREE.Group, roundedBoxSegments?: number): TH
     if (!merged) return; // keep the originals if the attribute sets disagree
     meshes.forEach((m) => m.removeFromParent());
     merged.computeBoundingSphere();
-    g.add(new THREE.Mesh(merged, mat));
+    const mergedMesh = new THREE.Mesh(merged, mat);
+    // Static merged geometry keeps its identity transform; skip matrix updates.
+    mergedMesh.matrixAutoUpdate = false;
+    g.add(mergedMesh);
   });
   return g;
 }
@@ -128,7 +131,9 @@ export function mergeDescendantMeshesByMaterial(root: THREE.Group): THREE.Group 
     if (!merged) return;
     meshes.forEach((mesh) => mesh.removeFromParent());
     merged.computeBoundingSphere();
-    root.add(new THREE.Mesh(merged, mat));
+    const mergedMesh = new THREE.Mesh(merged, mat);
+    mergedMesh.matrixAutoUpdate = false;
+    root.add(mergedMesh);
   });
   return root;
 }

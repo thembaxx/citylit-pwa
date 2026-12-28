@@ -119,6 +119,7 @@ import {
   type InteractiveTarget,
 } from './engine/engineTypes';
 export { type EngineCallbacks, type InteractiveKind, type InteractiveTarget };
+type Mutable<T> = { -readonly [K in keyof T]: T[K] };
 import {
   createLazyGlobeController,
   createLazyPlacesController,
@@ -166,12 +167,31 @@ import {
   updateShadowMood,
 } from './lightingRig';
 import { getSiteVisualProfile, type SiteVisualProfile } from './siteVisuals';
-import { createHorizonScenery, type HorizonSceneryController } from './horizonScenery';
-import { createAtmosphereScene, type AtmosphereSceneController } from './siteAtmosphere';
-import { createWeatherScene, type WeatherSceneController } from './weatherScene';
-import { createWindParticles, type WindParticlesController } from './windParticles';
+import {
+  createHorizonScenery,
+  type HorizonSceneryController,
+  type HorizonUpdateOptions,
+} from './horizonScenery';
+import {
+  createAtmosphereScene,
+  type AtmosphereSceneController,
+  type AtmosphereUpdateOptions,
+} from './siteAtmosphere';
+import {
+  createWeatherScene,
+  type WeatherSceneController,
+  type WeatherUpdateOptions,
+} from './weatherScene';
+import {
+  createWindParticles,
+  type WindParticlesController,
+  type WindParticlesUpdateOptions,
+} from './windParticles';
 import {
   createWebGPUParticleCompute,
+  type ComputeAmbientOptions,
+  type ComputeCoastalOptions,
+  type ComputeSnowOptions,
   type WebGPUParticleComputeController,
 } from './gpuComputeParticles';
 import { attachEquirect, installGI } from './globalIllumination';
@@ -567,6 +587,17 @@ export class CitylitEngine {
   private readonly lastAudioTarget = new THREE.Vector3(Infinity, Infinity, Infinity);
   private readonly tmpCasterSize = new THREE.Vector3();
   private readonly tmpAnimalLodPos = new THREE.Vector3();
+  /** Reused per-frame option records so the render loop allocates no closures or object literals. */
+  private readonly weatherOpts = {} as WeatherUpdateOptions;
+  private readonly atmosphereOpts = {} as AtmosphereUpdateOptions;
+  private readonly horizonOpts = {} as HorizonUpdateOptions;
+  private readonly windOpts = {} as WindParticlesUpdateOptions;
+  private readonly gpuAmbientOpts = {} as Mutable<ComputeAmbientOptions>;
+  private readonly gpuCoastalOpts = {} as Mutable<ComputeCoastalOptions>;
+  private readonly gpuSnowOpts = {} as Mutable<ComputeSnowOptions>;
+  private readonly coastalSurfOpts = {} as Mutable<
+    Parameters<CoastalSurfAndSprayHandle['update']>[0]
+  >;
   private readonly fitSizeTmp = new THREE.Vector3();
   private readonly fitCenterTmp = new THREE.Vector3();
   private readonly settleWorldTmp = new THREE.Vector3();
@@ -2121,38 +2152,38 @@ export class CitylitEngine {
     });
     const useGpuSpray = Boolean(this.gpuParticles?.hasCoastalSites);
     const surfPointScale = Math.min(260, Math.max(110, this.viewportHeight * 0.24));
-    this.coastalSurfSpray?.update({
-      tideOffset: this.coastalTideOffset,
-      tideNorm,
-      tidalRangeMultiplier: this.lunarPhaseInfo.tidalRangeMultiplier,
-      elapsed: this.shaderTime,
-      wind: this.weather.current.wind,
-      windDir: WU.windDir.value,
-      sun: WU.sun.value,
-      hor: WU.sunHor.value,
-      moonRadiance: WU.moonRadiance.value,
-      rain: this.weather.current.rain,
-      isStudio: this.isStudio(),
-      pointScale: surfPointScale,
-      hideSprayPoints: useGpuSpray,
-    });
+    const surfOpts = this.coastalSurfOpts;
+    surfOpts.tideOffset = this.coastalTideOffset;
+    surfOpts.tideNorm = tideNorm;
+    surfOpts.tidalRangeMultiplier = this.lunarPhaseInfo.tidalRangeMultiplier;
+    surfOpts.elapsed = this.shaderTime;
+    surfOpts.wind = this.weather.current.wind;
+    surfOpts.windDir = WU.windDir.value;
+    surfOpts.sun = WU.sun.value;
+    surfOpts.hor = WU.sunHor.value;
+    surfOpts.moonRadiance = WU.moonRadiance.value;
+    surfOpts.rain = this.weather.current.rain;
+    surfOpts.isStudio = this.isStudio();
+    surfOpts.pointScale = surfPointScale;
+    surfOpts.hideSprayPoints = useGpuSpray;
+    this.coastalSurfSpray?.update(surfOpts);
     if (this.gpuParticles) {
-      this.gpuParticles.updateCoastal(dt, {
-        tideOffset: this.coastalTideOffset,
-        tideNorm,
-        tidalRangeMultiplier: this.lunarPhaseInfo.tidalRangeMultiplier,
-        wind: this.weather.current.wind,
-        windDir: WU.windDir.value,
-        sun: WU.sun.value,
-        hor: WU.sunHor.value,
-        moonRadiance: WU.moonRadiance.value,
-        isStudio: this.isStudio(),
-        pointScale: surfPointScale,
-        storm: this.weather.current.storm,
-        rain: this.weather.current.rain,
-        fog: this.weather.current.fog,
-        night: this.weather.current.night,
-      });
+      const coastalOpts = this.gpuCoastalOpts;
+      coastalOpts.tideOffset = this.coastalTideOffset;
+      coastalOpts.tideNorm = tideNorm;
+      coastalOpts.tidalRangeMultiplier = this.lunarPhaseInfo.tidalRangeMultiplier;
+      coastalOpts.wind = this.weather.current.wind;
+      coastalOpts.windDir = WU.windDir.value;
+      coastalOpts.sun = WU.sun.value;
+      coastalOpts.hor = WU.sunHor.value;
+      coastalOpts.moonRadiance = WU.moonRadiance.value;
+      coastalOpts.isStudio = this.isStudio();
+      coastalOpts.pointScale = surfPointScale;
+      coastalOpts.storm = this.weather.current.storm;
+      coastalOpts.rain = this.weather.current.rain;
+      coastalOpts.fog = this.weather.current.fog;
+      coastalOpts.night = this.weather.current.night;
+      this.gpuParticles.updateCoastal(dt, coastalOpts);
     }
   }
 
@@ -5945,6 +5976,40 @@ export class CitylitEngine {
     }
   }
 
+  /** Snapshot of current renderer counters for device profiling. */
+  getPerformanceStats(): {
+    backend: 'webgpu' | 'webgl';
+    qualityIndex: QualityIndex;
+    renderScale: number;
+    pixelRatio: number;
+    drawCalls: number;
+    triangles: number;
+    geometries: number;
+    textures: number;
+    programs: number;
+  } {
+    const raw = this.renderer.raw as unknown as {
+      info?: {
+        render?: { calls?: number; triangles?: number; drawCalls?: number };
+        memory?: { geometries?: number; textures?: number };
+        programs?: unknown[] | null;
+      };
+    };
+    const info = raw.info;
+    const render = info?.render;
+    return {
+      backend: this.renderer.backend,
+      qualityIndex: this.qualityIndex,
+      renderScale: this.renderScale,
+      pixelRatio: this.renderer.getPixelRatio(),
+      drawCalls: render?.calls ?? render?.drawCalls ?? 0,
+      triangles: render?.triangles ?? 0,
+      geometries: info?.memory?.geometries ?? 0,
+      textures: info?.memory?.textures ?? 0,
+      programs: Array.isArray(info?.programs) ? info.programs.length : 0,
+    };
+  }
+
   /** Pre-compile common custom shader variants to avoid landmark switch stutters. */
   prewarmShaders(): void {
     if (this.warmupDone || this.disposed || this.isSoftwareGl) return;
@@ -6115,6 +6180,100 @@ export class CitylitEngine {
     });
   }
 
+  private fillWeatherOpts(): WeatherUpdateOptions {
+    const o = this.weatherOpts;
+    o.qualityIndex = this.qualityIndex;
+    o.motionScale = this.motionScale;
+    o.lowDetail = this.isSoftwareGl;
+    o.keyLight = this.keyLight;
+    o.fillLight = this.fillLight;
+    o.hemiLight = this.hemiLight;
+    o.scene = this.scene;
+    o.renderer = this.renderer;
+    o.camera = this.camera;
+    o.onThunder = this.onThunder;
+    return o;
+  }
+
+  private fillAtmosphereOpts(
+    fogColor: THREE.Color,
+    studioWeight: number,
+    transitionPulse = 0
+  ): AtmosphereUpdateOptions {
+    const o = this.atmosphereOpts;
+    o.qualityIndex = this.qualityIndex;
+    o.motionScale = this.motionScale;
+    o.night = this.weather.current.night;
+    o.rain = this.weather.current.rain;
+    o.fog = this.weather.current.fog;
+    o.cover = this.weather.current.cover;
+    o.wind = this.weather.current.wind;
+    o.fogColor = fogColor;
+    o.studioWeight = studioWeight;
+    o.transitionPulse = transitionPulse;
+    return o;
+  }
+
+  private fillHorizonOpts(
+    fogColor: THREE.Color,
+    studioWeight: number,
+    placesMode: boolean
+  ): HorizonUpdateOptions {
+    const o = this.horizonOpts;
+    o.fogColor = fogColor;
+    o.skyColor = this.weather.skyTopColor;
+    o.sunGlow = this.weather.sunGlowColor;
+    o.pollutionTint = this.pollutionTintCol;
+    o.hor = WU.sunHor.value;
+    o.night = this.weather.current.night;
+    o.rain = this.weather.current.rain;
+    o.studioWeight = studioWeight;
+    o.placesMode = placesMode;
+    o.sunDir = this.keyLight.position;
+    return o;
+  }
+
+  private fillWindOpts(): WindParticlesUpdateOptions {
+    const o = this.windOpts;
+    o.qualityIndex = this.qualityIndex;
+    o.motionScale = this.motionScale;
+    o.wind = this.weather.current.wind;
+    o.rain = this.weather.current.rain;
+    o.fog = this.weather.current.fog;
+    o.storm = this.weather.current.storm;
+    o.cover = this.weather.current.cover;
+    o.night = this.weather.current.night;
+    o.season = WU.season.value;
+    o.windDir = WU.windDir.value;
+    return o;
+  }
+
+  private fillGpuAmbientOpts(): Mutable<ComputeAmbientOptions> {
+    const o = this.gpuAmbientOpts;
+    o.qualityIndex = this.qualityIndex;
+    o.motionScale = this.motionScale;
+    o.wind = this.weather.current.wind;
+    o.rain = this.weather.current.rain;
+    o.fog = this.weather.current.fog;
+    o.storm = this.weather.current.storm;
+    o.night = this.weather.current.night;
+    o.season = WU.season.value;
+    o.windDir = WU.windDir.value;
+    o.studioWeight = this.studioWeight;
+    return o;
+  }
+
+  private fillGpuSnowOpts(opacity: number): Mutable<ComputeSnowOptions> {
+    const o = this.gpuSnowOpts;
+    o.motionScale = this.motionScale;
+    o.opacity = opacity;
+    o.wind = this.weather.current.wind;
+    o.windDir = WU.windDir.value;
+    o.isStudio = this.isStudio();
+    o.pointScale = Math.min(260, Math.max(95, window.innerHeight * 0.22));
+    return o;
+  }
+
   private readonly frame = (now: number): void => {
     if (this.disposed || this.contextLost || this.paused) return;
     try {
@@ -6259,18 +6418,7 @@ export class CitylitEngine {
             (occupancyPollution - WU.pollution.value) *
             (this.motionScale === 0 ? 1 : Math.min(1, simDt * 1.5));
 
-          this.weather.update(simDt, this.elapsed, {
-            qualityIndex: this.qualityIndex,
-            motionScale: this.motionScale,
-            lowDetail: this.isSoftwareGl,
-            keyLight: this.keyLight,
-            fillLight: this.fillLight,
-            hemiLight: this.hemiLight,
-            scene: this.scene,
-            renderer: this.renderer,
-            camera: this.camera,
-            onThunder: this.onThunder,
-          });
+          this.weather.update(simDt, this.elapsed, this.fillWeatherOpts());
           updateRimLight(
             this.rimLight,
             this.weather.current.night,
@@ -6348,29 +6496,16 @@ export class CitylitEngine {
               ? placesFog.color
               : (this.scene.background as THREE.Color);
           const placesStudio = this.isStudio() ? 1 : 0;
-          this.atmosphere.update(simDt, this.elapsed, {
-            qualityIndex: this.qualityIndex,
-            motionScale: this.motionScale,
-            night: this.weather.current.night,
-            rain: this.weather.current.rain,
-            fog: this.weather.current.fog,
-            cover: this.weather.current.cover,
-            wind: this.weather.current.wind,
-            fogColor: placesFogColor,
-            studioWeight: placesStudio,
-          });
-          this.horizon.update(simDt, this.motionScale, {
-            fogColor: placesFogColor,
-            skyColor: this.weather.skyTopColor,
-            sunGlow: this.weather.sunGlowColor,
-            pollutionTint: this.pollutionTintCol,
-            hor: WU.sunHor.value,
-            night: this.weather.current.night,
-            rain: this.weather.current.rain,
-            studioWeight: placesStudio,
-            placesMode: true,
-            sunDir: this.keyLight.position,
-          });
+          this.atmosphere.update(
+            simDt,
+            this.elapsed,
+            this.fillAtmosphereOpts(placesFogColor, placesStudio)
+          );
+          this.horizon.update(
+            simDt,
+            this.motionScale,
+            this.fillHorizonOpts(placesFogColor, placesStudio, true)
+          );
 
           this.syncSpatialAudio('places', this.places.camera, this.places.controls.target);
           ambientAudio.update(
@@ -6387,7 +6522,7 @@ export class CitylitEngine {
           );
 
           const hasAnimatedSlice = Boolean(this.places.slices[0]?.tick);
-          if (!this.isSoftwareGl && this.qualityIndex < 3) {
+          if (!this.isSoftwareGl && this.qualityIndex < 2) {
             const forcePlaceShadow = sliceChanged || this.places.isTransitioning();
             if (
               forcePlaceShadow ||
@@ -6663,18 +6798,7 @@ export class CitylitEngine {
           }
 
           // Weather simulation
-          this.weather.update(simDt, this.elapsed, {
-            qualityIndex: this.qualityIndex,
-            motionScale: this.motionScale,
-            lowDetail: this.isSoftwareGl,
-            keyLight: this.keyLight,
-            fillLight: this.fillLight,
-            hemiLight: this.hemiLight,
-            scene: this.scene,
-            renderer: this.renderer,
-            camera: this.camera,
-            onThunder: this.onThunder,
-          });
+          this.weather.update(simDt, this.elapsed, this.fillWeatherOpts());
           this.updateFoliageWindSway(simDt);
           const hoverLerp = this.motionScale === 0 ? 1 : Math.min(1, simDt * 7);
           this.hoverRimBoost += ((this.hoveredHero ? 1 : 0) - this.hoverRimBoost) * hoverLerp;
@@ -6911,71 +7035,29 @@ export class CitylitEngine {
           const fog = this.scene.fog;
           const fogColor =
             fog instanceof THREE.FogExp2 ? fog.color : (this.scene.background as THREE.Color);
-          this.atmosphere.update(simDt, this.elapsed, {
-            qualityIndex: this.qualityIndex,
-            motionScale: this.motionScale,
-            night: this.weather.current.night,
-            rain: this.weather.current.rain,
-            fog: this.weather.current.fog,
-            cover: this.weather.current.cover,
-            wind: this.weather.current.wind,
-            fogColor,
-            studioWeight: this.studioWeight,
-            transitionPulse: this.ringTransitionBoost,
-          });
+          this.atmosphere.update(
+            simDt,
+            this.elapsed,
+            this.fillAtmosphereOpts(fogColor, this.studioWeight, this.ringTransitionBoost)
+          );
 
           if (this.gpuParticles) {
-            this.gpuParticles.updateAmbient(simDt, this.elapsed, {
-              qualityIndex: this.qualityIndex,
-              motionScale: this.motionScale,
-              wind: this.weather.current.wind,
-              rain: this.weather.current.rain,
-              fog: this.weather.current.fog,
-              storm: this.weather.current.storm,
-              night: this.weather.current.night,
-              season: WU.season.value,
-              windDir: WU.windDir.value,
-              studioWeight: this.studioWeight,
-            });
+            this.gpuParticles.updateAmbient(simDt, this.elapsed, this.fillGpuAmbientOpts());
             const snowOp = this.weather.getSnowOpacity();
-            this.gpuParticles.updateSnow(simDt, {
-              motionScale: this.motionScale,
-              opacity: snowOp,
-              wind: this.weather.current.wind,
-              windDir: WU.windDir.value,
-              isStudio: this.isStudio(),
-              pointScale: Math.min(260, Math.max(95, window.innerHeight * 0.22)),
-            });
+            this.gpuParticles.updateSnow(simDt, this.fillGpuSnowOpts(snowOp));
             // Hand snowfall rendering off to WebGPU compute on supported adapters.
             this.weather.snowPoints.visible = false;
           } else {
-            this.windParticles.update(simDt, this.elapsed, {
-              qualityIndex: this.qualityIndex,
-              motionScale: this.motionScale,
-              wind: this.weather.current.wind,
-              rain: this.weather.current.rain,
-              fog: this.weather.current.fog,
-              storm: this.weather.current.storm,
-              cover: this.weather.current.cover,
-              night: this.weather.current.night,
-              season: WU.season.value,
-              windDir: WU.windDir.value,
-            });
+            this.windParticles.update(simDt, this.elapsed, this.fillWindOpts());
             if (this.studioWeight >= 0.96) {
               this.windParticles.points.visible = false;
             }
           }
-          this.horizon.update(simDt, this.motionScale, {
-            fogColor,
-            skyColor: this.weather.skyTopColor,
-            sunGlow: this.weather.sunGlowColor,
-            pollutionTint: this.pollutionTintCol,
-            hor: WU.sunHor.value,
-            night: this.weather.current.night,
-            rain: this.weather.current.rain,
-            studioWeight: this.studioWeight,
-            sunDir: this.keyLight.position,
-          });
+          this.horizon.update(
+            simDt,
+            this.motionScale,
+            this.fillHorizonOpts(fogColor, this.studioWeight, false)
+          );
 
           this.updateLods(this.camera);
 
@@ -6994,7 +7076,7 @@ export class CitylitEngine {
             this.weather.current.timeOfDay
           );
 
-          if (!this.isSoftwareGl && this.qualityIndex < 3) {
+          if (!this.isSoftwareGl && this.qualityIndex < 2) {
             const shadowStride = resolveAdaptiveShadowStride({
               isMobileGpu: this.mobileProfile.isMobileGpu,
               isUserOrbiting: this.isUserOrbiting,
