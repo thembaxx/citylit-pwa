@@ -1,8 +1,9 @@
-export type QualitySetting = 'auto' | 'high' | 'balanced' | 'low';
+export type QualitySetting = 'auto' | 'high' | 'balanced' | 'low' | 'performance';
 export type RendererSetting = 'auto' | 'webgpu' | 'webgl';
 /** Frame-rate ceiling. 'auto' keeps the existing adaptive/idle pacing. */
 export type FpsCapSetting = 'auto' | '60' | '30';
-export type QualityIndex = 0 | 1 | 2;
+export type QualityIndex = 0 | 1 | 2 | 3;
+/** Quality index 0 = high, 1 = balanced, 2 = low, 3 = performance (lowest) */
 export type MotionSetting = 'auto' | 'reduce';
 export type ResolvedTheme = 'dark' | 'daylight' | 'studio';
 export type ThemeSetting = 'auto' | ResolvedTheme;

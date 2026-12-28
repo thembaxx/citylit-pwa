@@ -2984,7 +2984,7 @@ export class CitylitEngine {
     this.lastLodCamPos.copy(cam.position);
     this.lastLodQuality = this.qualityIndex;
     const lodBias =
-      (this.qualityIndex === 2 ? 1.45 : this.qualityIndex === 1 ? 1.18 : 1.0) *
+      (this.qualityIndex >= 2 ? 1.45 : this.qualityIndex === 1 ? 1.18 : 1.0) *
       lodShortViewportBias(this.viewportHeight);
     if (lodBias === 1) {
       for (let i = 0; i < this.activeLods.length; i++) {
@@ -3610,7 +3610,7 @@ export class CitylitEngine {
       return;
     }
     this.cancelQualityBenchmark();
-    const idx: QualityIndex = setting === 'low' ? 2 : setting === 'balanced' ? 1 : 0;
+    const idx: QualityIndex = setting === 'performance' ? 3 : setting === 'low' ? 2 : setting === 'balanced' ? 1 : 0;
     this.lastInteractAt = this.elapsed;
     this.setQualityIndex(idx);
   }
@@ -5531,7 +5531,7 @@ export class CitylitEngine {
     // EffectComposer/N8AO/ShaderPass are GLSL-only: the WebGPU path renders
     // the scene directly with node materials until those passes are ported.
     const useComposer =
-      this.rendererBackend === 'webgl' && !this.isSoftwareGl && this.qualityIndex < 2;
+      this.rendererBackend === 'webgl' && !this.isSoftwareGl && this.qualityIndex < 3;
     if (this.renderer.isWebGPU && !this.globe.isOpen) {
       const cam = this.places.isOpen ? this.places.camera : this.camera;
       const target = this.places.isOpen ? this.places.controls.target : this.controls.target;
@@ -6126,6 +6126,14 @@ export class CitylitEngine {
       // reduced motion eases into the new rate rather than jumping the shader phase.
       this.shaderTime += dt * this.motionScale;
       WU.t.value = this.shaderTime;
+      // Frame-rate gating on idle: after 2 seconds of no interaction, cap at 30fps
+      // to save GPU power and restore immediately on user input.
+      if (!this.isSoftwareGl && this.mobileProfile.isMobileGpu && this.elapsed - this.lastInteractAt > 2) {
+        const idleCapMs = 1000 / 30;
+        if (this.fpsCapMs > idleCapMs) this.fpsCapMs = idleCapMs;
+      } else if (this.fpsCapMs < this.originalFpsCapMs) {
+        this.fpsCapMs = this.originalFpsCapMs;
+      }
       // Switching between the hero stage, globe, places and studio changes who
       // owns the framing, so the off-axis composition is recomposed once.
       const lensMode = this.lensModeKey();
@@ -6376,7 +6384,7 @@ export class CitylitEngine {
           );
 
           const hasAnimatedSlice = Boolean(this.places.slices[0]?.tick);
-          if (!this.isSoftwareGl && this.qualityIndex < 2) {
+          if (!this.isSoftwareGl && this.qualityIndex < 3) {
             const forcePlaceShadow = sliceChanged || this.places.isTransitioning();
             if (
               forcePlaceShadow ||
@@ -6776,13 +6784,13 @@ export class CitylitEngine {
           const useInlineBloom = this.mobileProfile.preferMobileBloom || this.qualityIndex === 1;
           const bloomActive =
             !this.isSoftwareGl &&
-            this.qualityIndex < 2 &&
+            this.qualityIndex < 3 &&
             this.studioWeight < 0.99 &&
             (nightBloomMix > 0.02 ||
               horVal > 0.06 ||
               litStrength > 0.08 ||
               this.hasDayBloomEmitters);
-          if (!this.isSoftwareGl && this.qualityIndex < 2) {
+          if (!this.isSoftwareGl && this.qualityIndex < 3) {
             const wantLegacyBloom = bloomActive && !useInlineBloom;
             if (wantLegacyBloom && !this.bloomPass) {
               this.ensureBloomLoaded();
@@ -6983,7 +6991,7 @@ export class CitylitEngine {
             this.weather.current.timeOfDay
           );
 
-          if (!this.isSoftwareGl && this.qualityIndex < 2) {
+          if (!this.isSoftwareGl && this.qualityIndex < 3) {
             const shadowStride = resolveAdaptiveShadowStride({
               isMobileGpu: this.mobileProfile.isMobileGpu,
               isUserOrbiting: this.isUserOrbiting,
