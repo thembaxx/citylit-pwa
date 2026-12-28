@@ -1,7 +1,8 @@
 import * as THREE from 'three';
+import type { QualityIndex } from '../types/citylit';
 
 export interface LandmarkCachePolicyInput {
-  readonly qualityIndex: 0 | 1 | 2;
+  readonly qualityIndex: QualityIndex;
   readonly isSoftwareGl: boolean;
   readonly isCompactViewport: boolean;
   readonly deviceMemoryGb?: number;

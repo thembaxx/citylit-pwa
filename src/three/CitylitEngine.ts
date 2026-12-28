@@ -83,12 +83,12 @@ import {
 } from './builders/lazyLandmarkBuilders';
 import { computeMaxLandmarkCacheSize, disposeObjectResources } from './disposeUtils';
 import {
-  DEFAULT_MEMORY_CACHE_MAX_BYTES,
   persistGroupGeometriesSliced,
   preloadGroupGeometries,
   restoreGroupGeometries,
   setGeometryMemoryBudgetBytes,
 } from './geometryCache';
+import { tierFromQualityIndex } from './creatures/budget';
 import { publishCreatureEnvironment } from './creatures/env';
 import {
   glowMaterials,
@@ -3610,7 +3610,8 @@ export class CitylitEngine {
       return;
     }
     this.cancelQualityBenchmark();
-    const idx: QualityIndex = setting === 'performance' ? 3 : setting === 'low' ? 2 : setting === 'balanced' ? 1 : 0;
+    const idx: QualityIndex =
+      setting === 'performance' ? 3 : setting === 'low' ? 2 : setting === 'balanced' ? 1 : 0;
     this.lastInteractAt = this.elapsed;
     this.setQualityIndex(idx);
   }
@@ -6128,11 +6129,13 @@ export class CitylitEngine {
       WU.t.value = this.shaderTime;
       // Frame-rate gating on idle: after 2 seconds of no interaction, cap at 30fps
       // to save GPU power and restore immediately on user input.
-      if (!this.isSoftwareGl && this.mobileProfile.isMobileGpu && this.elapsed - this.lastInteractAt > 2) {
+      if (
+        !this.isSoftwareGl &&
+        this.mobileProfile.isMobileGpu &&
+        this.elapsed - this.lastInteractAt > 2
+      ) {
         const idleCapMs = 1000 / 30;
         if (this.fpsCapMs > idleCapMs) this.fpsCapMs = idleCapMs;
-      } else if (this.fpsCapMs < this.originalFpsCapMs) {
-        this.fpsCapMs = this.originalFpsCapMs;
       }
       // Switching between the hero stage, globe, places and studio changes who
       // owns the framing, so the off-axis composition is recomposed once.
@@ -6529,7 +6532,7 @@ export class CitylitEngine {
             this.weather.current.storm,
             getSeasonMonth() ?? 1,
             this.motionScale,
-            this.qualityIndex,
+            tierFromQualityIndex(this.qualityIndex, this.isSoftwareGl),
             this.isSoftwareGl,
             this.camera.position.distanceTo(this.heroRoot.position)
           );

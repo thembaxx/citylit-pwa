@@ -122,6 +122,9 @@ export default defineConfig({
     // Match tsconfig.json's ES2022 target explicitly instead of relying on the
     // Vite default, so emitted syntax stays in step with type checking.
     target: 'es2022',
+    // Three.js core and its WebGPU build are each one upstream module, so they
+    // cannot be split further. Both load lazily; keep the warning above them.
+    chunkSizeWarningLimit: 800,
     modulePreload: {
       resolveDependencies: (_filename, deps, { hostType }) => {
         // The engine is loaded on demand by App.tsx. Vite otherwise adds its
@@ -157,6 +160,11 @@ export default defineConfig({
           // bloat the core three chunk and cache independently.
           if (path.includes('/postprocessing/')) {
             return 'three-postfx';
+          }
+          // Addons (controls, loaders, geometry helpers) cache separately from
+          // the Three.js core module, which is a single upstream file.
+          if (path.includes('/three/examples/jsm/')) {
+            return 'three-addons';
           }
           if (path.includes('/three/')) {
             return 'three';

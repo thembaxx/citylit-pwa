@@ -27,8 +27,8 @@ export interface AutoScaleSample {
   avgGpuMs: number | null;
   /** Average CPU render-call time in ms (only reliable when non-blocking). */
   avgRenderMs: number;
-  /** Current quality tier (0 = high, 1 = balanced, 2 = low). */
-  qualityIndex: 0 | 1 | 2;
+  /** Current quality tier (0 = high, 1 = balanced, 2 = low, 3 = performance). */
+  qualityIndex: 0 | 1 | 2 | 3;
   /** Lowest allowed render scale for the current display pixel ratio. */
   floorScale: number;
   /** True when the engine deliberately throttled the frame rate (idle / fps cap). */
