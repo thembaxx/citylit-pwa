@@ -9,6 +9,8 @@
 export const IDLE_REDUCED_MS = 66;
 export const IDLE_SOFTWARE_MS = 50;
 export const IDLE_QUIET_MS = 20;
+/** Shorter quiet interval for desktop GPUs (no TBDR stalling), allowing faster 60fps recovery. */
+export const IDLE_QUIET_DESKTOP_MS = 10;
 
 /** Default settle time before a static stage is allowed to drop to 30 fps. */
 export const DEFAULT_QUIET_SECONDS = 2;

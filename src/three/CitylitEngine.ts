@@ -677,10 +677,11 @@ export class CitylitEngine {
     const isLowMemory = softwareGl || (nav?.deviceMemory !== undefined && nav.deviceMemory <= 4);
     // Mobile TBDR GPUs share system RAM with the browser, so keep the in-memory
     // geometry cache small there even when the device reports plenty of RAM.
+    // Desktop gets a larger cache to hold more geometry resident.
     if (isLowMemory || mobileGpu) {
       setGeometryMemoryBudgetBytes(4 * 1024 * 1024);
     } else {
-      setGeometryMemoryBudgetBytes(DEFAULT_MEMORY_CACHE_MAX_BYTES);
+      setGeometryMemoryBudgetBytes(12 * 1024 * 1024);
     }
     const rawIdx = options?.initialLandmarkIndex ?? 0;
     const initialIdx =

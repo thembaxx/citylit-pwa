@@ -356,7 +356,7 @@ export function createLazyPlacesController(
             rendererDom,
             aspect,
             isSoftwareGl,
-            detectMobileProfile().isMobileGpu ? 2 : 4
+            detectMobileProfile().isMobileGpu ? 2 : 6
           );
           ctrl.setAspect(aspect);
           rootGroup.add(ctrl.group);

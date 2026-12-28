@@ -321,7 +321,8 @@ export function createPlacesScene(
   // so initial boot avoids constructing 24 heavy isometric stages up front.
   // Mobile TBDR GPUs keep fewer built slices resident (2) while still covering
   // the selected, visible and in-flight transition slots.
-  const MAX_CACHED_SLICES = Math.max(2, Math.min(4, Math.floor(maxCachedSlices)));
+  // Desktop keeps more slices (6) for richer landmark browsing without reloading.
+  const MAX_CACHED_SLICES = Math.max(2, Math.min(6, Math.floor(maxCachedSlices)));
   interface SliceSlot {
     spec: PlaceSliceSpec;
     built: BuiltPlaceSlice | null;
