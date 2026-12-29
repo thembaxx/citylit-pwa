@@ -8,7 +8,7 @@ import {
   useSyncExternalStore,
 } from 'react';
 import { AnimatePresence, LayoutGroup, m } from 'motion/react';
-import { DURATION, EASE_SMOOTH_OUT, toastVariants, Z } from './lib/motion';
+import { EASE_SMOOTH_OUT, toastVariants, Z } from './lib/motion';
 import { adjacentRouteStop } from './lib/routeNavigation';
 import { retryImport } from './lib/retryImport';
 import { referenceDisplayFactor } from './lib/scale';
@@ -40,6 +40,7 @@ import { TopBar } from './components/TopBar';
 import type { MyCitylitTab } from './components/MyCitylitSheet';
 import { WeatherWidget } from './components/WeatherWidget';
 import { ZenHudDrawer } from './components/ZenHudDrawer';
+import { GlobeHoverTooltip, globeHoverStore } from './components/GlobeHoverTooltip';
 import { CinematicStampOverlays } from './components/CinematicStampOverlays';
 import { LANDMARKS, PROVINCES, slugifyLandmark } from './data/landmarks';
 import {
@@ -96,7 +97,7 @@ import { useOnlineStatus, usePWARegistration } from './hooks/usePWAInstall';
 import { useChromeCallbacks } from './hooks/useChromeCallbacks';
 import { useCitylitBackup } from './hooks/useCitylitBackup';
 import { useViewportChrome } from './hooks/useViewportChrome';
-import { formatCoordinates, loadOsmPlace, type LatLon } from './services/osmService';
+import { formatCoordinates, type LatLon } from './lib/formatCoordinates';
 import type { CitylitEngine } from './three/CitylitEngine';
 import { loadCachedThumbnails, saveCachedThumbnails } from './three/thumbnailCache';
 import type { PlacesSelectionInfo, PlacesWeatherMode } from './three/placesScene';
@@ -255,9 +256,6 @@ export function App() {
   const [selectedPlace, setSelectedPlace] = useState<PlacesSelectionInfo | null>(null);
   const [exploring, setExploring] = useState(false);
   const [activeProvince, setActiveProvince] = useState(INITIAL_GLOBE.province);
-  const [globeHover, setGlobeHover] = useState<{ index: number; x: number; y: number } | null>(
-    null
-  );
   const globeUrlSynced = useRef(false);
   const [placesWeatherMode, setPlacesWeatherMode] = useState<PlacesWeatherMode>('auto');
 
@@ -501,7 +499,7 @@ export function App() {
   const selectLandmarkFromGlobe = useCallback(
     (pickedIndex: number) => {
       ambientAudio.playUi('open');
-      setGlobeHover(null);
+      globeHoverStore.set(null);
       if (engineRef.current?.globe.isOpen) engineRef.current.closeGlobe();
       setGlobeOpen(false);
       selectLandmark(pickedIndex, { cinematic: true });
@@ -558,7 +556,7 @@ export function App() {
               }
             },
             onGlobePinHover: (pinIndex, x, y) => {
-              setGlobeHover((prev) => {
+              globeHoverStore.set((prev) => {
                 if (pinIndex === null) return prev === null ? prev : null;
                 const px = x ?? 0;
                 const py = y ?? 0;
@@ -625,12 +623,14 @@ export function App() {
         const initialCoord = readInitialCoordinate();
         if (initialCoord) {
           setActiveExplorerCoords(initialCoord);
-          void loadOsmPlace(initialCoord).then((data) => {
-            if (unmounted) return;
-            const info = instance.openOsmPlace(data);
-            setSelectedPlace(info);
-            setPlacesOpen(true);
-          });
+          void retryImport(() => import('./services/osmService'))
+            .then(({ loadOsmPlace }) => loadOsmPlace(initialCoord))
+            .then((data) => {
+              if (unmounted) return;
+              const info = instance.openOsmPlace(data);
+              setSelectedPlace(info);
+              setPlacesOpen(true);
+            });
         } else {
           instance.showLandmarkImmediate(initialIdx);
           if (INITIAL_GLOBE.open) {
@@ -642,6 +642,10 @@ export function App() {
             setGlobeOpen(true);
           }
         }
+        await new Promise<void>((resolve) =>
+          requestAnimationFrame(() => requestAnimationFrame(() => resolve()))
+        );
+        if (unmounted) return;
         setBooted(true);
         instance.prewarmShaders();
 
@@ -938,7 +942,7 @@ export function App() {
       last = now;
       curHour = (curHour + dt * 2.2) % 24;
       engineRef.current?.setSunAltitudeFromSlider(curHour);
-      if (now - lastUiSync >= 140) {
+      if (now - lastUiSync >= 280) {
         lastUiSync = now;
         setTimeHour(curHour);
       }
@@ -1555,7 +1559,7 @@ export function App() {
     if (!engineRef.current) return;
     if (globeOpen) {
       ambientAudio.playUi('close');
-      setGlobeHover(null);
+      globeHoverStore.set(null);
       // Never leave the Places stage visible behind a closed globe.
       if (engineRef.current.places.isOpen) engineRef.current.closePlaces();
       engineRef.current.closeGlobe();
@@ -1604,6 +1608,7 @@ export function App() {
       setTodOpen(false);
       setGlobeOpen(false);
       try {
+        const { loadOsmPlace } = await retryImport(() => import('./services/osmService'));
         const data = await loadOsmPlace(center);
         const info = engineRef.current.openOsmPlace(data);
         setActiveExplorerCoords(center);
@@ -2137,30 +2142,11 @@ export function App() {
             onClose={toggleGlobe}
           />
         </LazyMount>
-        <AnimatePresence>
-          {globeOpen && globeHover && LANDMARKS[globeHover.index] && (
-            <m.div
-              key={globeHover.index}
-              role="status"
-              initial={reducedMotion ? { opacity: 0 } : { opacity: 0, scale: 0.96, y: 4 }}
-              animate={{ opacity: 1, scale: 1, y: 0 }}
-              exit={reducedMotion ? { opacity: 0 } : { opacity: 0, scale: 0.96 }}
-              transition={{ duration: reducedMotion ? 0 : DURATION.micro, ease: EASE_SMOOTH_OUT }}
-              className="pointer-events-none fixed z-30 max-w-[228px] -translate-y-full rounded-xl border border-white/15 bg-[#121319]/95 px-2.5 py-1.5 text-[12px] leading-tight text-[#f3efe6] shadow-xl"
-              style={{
-                left: Math.min(window.innerWidth - 240, Math.max(12, globeHover.x + 14)),
-                top: Math.max(72, globeHover.y - 8),
-              }}
-            >
-              <span className="font-semibold text-[#e8b04a]">{LANDMARKS[globeHover.index].k}</span>
-              <span className="block text-[11px] text-white/65">
-                {LANDMARKS[globeHover.index].c}
-                {LANDMARKS[globeHover.index].biome ? ` · ${LANDMARKS[globeHover.index].biome}` : ''}
-                {visited.has(globeHover.index) ? ' · visited' : ''}
-              </span>
-            </m.div>
-          )}
-        </AnimatePresence>
+        <GlobeHoverTooltip
+          globeOpen={globeOpen}
+          visited={visited}
+          reducedMotion={reducedMotion}
+        />
         {/* Places 3D Geological Diorama Archipelago HUD */}
         <LazyMount open={placesOpen}>
           <PlacesOverlay

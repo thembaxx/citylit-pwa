@@ -1,5 +1,5 @@
 import { CaretDown, SpeakerHigh, SpeakerSlash, X } from '@phosphor-icons/react';
-import { useEffect, useRef, useState } from 'react';
+import { lazy, Suspense, useEffect, useRef, useState } from 'react';
 import { AnimatePresence, m } from 'motion/react';
 import { ambientAudio } from '../audio/ambientAudio';
 import {
@@ -10,10 +10,15 @@ import {
   springFromResponse,
   Z,
 } from '../lib/motion';
+import { retryImport } from '../lib/retryImport';
+import { AnimatedNumber } from './ui/AnimatedNumber';
 
 const SOUND_CLOSE_SPRING = springFromResponse(0.24, 0.96);
-import { AmbientLoopToggles } from './AmbientLoopToggles';
-import { AnimatedNumber } from './ui/AnimatedNumber';
+const LazyAmbientLoopToggles = lazy(() =>
+  retryImport(() => import('./AmbientLoopToggles')).then((mod) => ({
+    default: mod.AmbientLoopToggles,
+  }))
+);
 
 export interface AmbientSoundControlsProps {
   soundOn: boolean;
@@ -145,15 +150,17 @@ function AmbientSoundPopover(props: {
       </div>
 
       <div className="py-3">
-        <AmbientLoopToggles
-          soundOn={soundOn}
-          wildlifeOn={wildlifeOn}
-          coastalWindOn={coastalWindOn}
-          reducedMotion={reducedMotion}
-          compact
-          onToggleWildlife={props.onToggleWildlife}
-          onToggleCoastalWind={props.onToggleCoastalWind}
-        />
+        <Suspense fallback={<div className="h-[68px] rounded-xl shimmer-bg" />}>
+          <LazyAmbientLoopToggles
+            soundOn={soundOn}
+            wildlifeOn={wildlifeOn}
+            coastalWindOn={coastalWindOn}
+            reducedMotion={reducedMotion}
+            compact
+            onToggleWildlife={props.onToggleWildlife}
+            onToggleCoastalWind={props.onToggleCoastalWind}
+          />
+        </Suspense>
       </div>
 
       <div className="pt-2.5 border-t border-white/10 flex items-center justify-between gap-3">

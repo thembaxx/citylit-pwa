@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { fillFbm2GridViewFast } from '../lib/rustWasmBridge';
+import { getCachedFbm2Grid } from '../lib/terrainWorkerClient';
 import { getSeasonMonth, isSpeciesBlooming, PLANT_SPECIES, type PlantSpecies } from '../lib/season';
 import {
   createTerrainHeightSampler,
@@ -149,14 +150,11 @@ function buildTerrainAndWaterMeshes(
   const cStrataMix = new THREE.Color();
   const cShoreSand = new THREE.Color(cfg.shoreSand ?? '#e6d2a8');
 
-  const microGrid = fillFbm2GridViewFast(
-    N + 1,
-    N + 1,
-    -half * 2.6,
-    -half * 2.6,
-    step * 2.6,
-    step * 2.6
-  );
+  const microOrigin = -half * 2.6;
+  const microStep = step * 2.6;
+  const microGrid =
+    getCachedFbm2Grid(N + 1, N + 1, microOrigin, microOrigin, microStep, microStep) ??
+    fillFbm2GridViewFast(N + 1, N + 1, microOrigin, microOrigin, microStep, microStep);
 
   // Top terrain vertices
   for (let iz = 0; iz <= N; iz++) {

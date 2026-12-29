@@ -12,7 +12,7 @@ import { LANDMARKS } from '../data/landmarks';
 import { HERITAGE_ROUTES } from '../data/routes';
 import { WILDLIFE, type WildlifeSpot } from '../data/wildlife';
 import { getDefaultEraMorphForLandmark, type AtmosphereMoodPreset } from '../lib/atmosphereMoods';
-import { buildPrecipitationRadarFrame } from '../lib/precipitationRadar';
+import { retryImport } from '../lib/retryImport';
 import {
   PASSPORT_STATUS_KEY,
   WILDLIFE_SIGHTINGS_KEY,
@@ -126,15 +126,23 @@ export function useFieldGuideFeatures({
   useEffect(() => {
     if (!booted) return;
     engineRef.current?.globe.setStormFrontsVisible(stormFrontsVisible);
-    if (stormFrontsVisible && globeOpen) {
-      const frame = buildPrecipitationRadarFrame({
-        month,
-        hour: timeHour,
-        activeIndex: index,
-        liveSample: liveWeather,
-      });
-      engineRef.current?.globe.updateStormRadar(frame.cells);
-    }
+    if (!stormFrontsVisible || !globeOpen) return;
+    let cancelled = false;
+    void retryImport(() => import('../lib/precipitationRadar')).then(
+      ({ buildPrecipitationRadarFrame }) => {
+        if (cancelled) return;
+        const frame = buildPrecipitationRadarFrame({
+          month,
+          hour: timeHour,
+          activeIndex: index,
+          liveSample: liveWeather,
+        });
+        engineRef.current?.globe.updateStormRadar(frame.cells);
+      }
+    );
+    return () => {
+      cancelled = true;
+    };
   }, [engineRef, booted, stormFrontsVisible, globeOpen, month, timeHour, index, liveWeather]);
 
   useEffect(() => {

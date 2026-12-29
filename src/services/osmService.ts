@@ -11,10 +11,9 @@
  * patch so the explorer still works offline (the PWA caches the app shell).
  */
 
-export interface LatLon {
-  lat: number;
-  lon: number;
-}
+import type { LatLon } from '../lib/formatCoordinates';
+export type { LatLon };
+export { formatCoordinates } from '../lib/formatCoordinates';
 
 /** A point in the local tangent plane: X is east, Z is south, units are metres. */
 export interface LocalPoint {
@@ -103,12 +102,6 @@ export function parseCoordinateInput(input: string): LatLon | null {
   if (lat === null || lon === null) return null;
   if (lat < -90 || lat > 90 || lon < -180 || lon > 180) return null;
   return { lat, lon };
-}
-
-export function formatCoordinates({ lat, lon }: LatLon): string {
-  const ns = lat < 0 ? 'S' : 'N';
-  const ew = lon < 0 ? 'W' : 'E';
-  return `${Math.abs(lat).toFixed(4)}° ${ns}, ${Math.abs(lon).toFixed(4)}° ${ew}`;
 }
 
 /** Nominatim lookups for named places. Results are cached and rate-limited by usage, not by a timer. */

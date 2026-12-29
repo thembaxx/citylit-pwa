@@ -2,7 +2,13 @@ import { defineConfig } from 'vite';
 import react from '@vitejs/plugin-react';
 import tailwindcss from '@tailwindcss/vite';
 import { VitePWA } from 'vite-plugin-pwa';
-export default defineConfig({
+export default defineConfig(({ command, mode }) => {
+  // Ensure Vite/Rolldown always resolve React's production CJS branch and emit
+  // minified bundles even when the host shell exports NODE_ENV=development.
+  if (command === 'build' && mode === 'production') {
+    process.env.NODE_ENV = 'production';
+  }
+  return {
   plugins: [
     react(),
     tailwindcss(),
@@ -176,16 +182,19 @@ export default defineConfig({
           ) {
             return 'react';
           }
-          if (path.includes('/@ui-sdk/')) return 'ui-sdk';
-          if (path.includes('/motion/') || path.includes('/phosphor-icons/')) return 'ui';
         },
       },
     },
+  },
+  resolve: {
+    dedupe: ['react', 'react-dom', 'three'],
   },
   optimizeDeps: {
     include: [
       'react',
       'react-dom',
+      'react/jsx-runtime',
+      'react/jsx-dev-runtime',
       'motion/react',
       'n8ao',
       'three',
@@ -199,9 +208,6 @@ export default defineConfig({
       'three/examples/jsm/postprocessing/SMAAPass.js',
       'three/examples/jsm/postprocessing/UnrealBloomPass.js',
       'three/examples/jsm/utils/BufferGeometryUtils.js',
-      'three/examples/jsm/textures/CompressedTextureLoader.js',
-      'three/examples/jsm/textures/compressed/ETCTextureFormat.js',
-      'three/examples/jsm/textures/compressed/BC7TextureFormat.js',
     ],
   },
   server: {
@@ -214,4 +220,5 @@ export default defineConfig({
     port: 3000,
     allowedHosts: true,
   },
+  };
 });

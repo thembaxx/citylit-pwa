@@ -69,25 +69,50 @@ export function AudioVisualizerBar({
     ro?.observe(canvas);
 
     let rafId = 0;
+    let pollTimer = 0;
     let lastTime = performance.now();
     let lastDrawTime = 0;
+    let paintedSilent = false;
+    let disposed = false;
     const resolvedTheme = resolveTheme(theme);
     const palette = resolvedTheme !== 'dark' ? LIGHT_PALETTE : DARK_PALETTE;
     const baselineColor =
       resolvedTheme !== 'dark' ? 'rgba(28, 35, 48, 0.14)' : 'rgba(243, 239, 230, 0.14)';
 
-    const draw = (now: number) => {
-      if (document.hidden) {
-        rafId = 0;
-        return;
+    const clearPoll = () => {
+      if (pollTimer) {
+        window.clearTimeout(pollTimer);
+        pollTimer = 0;
       }
+    };
+
+    const wake = () => {
+      if (disposed || document.hidden || rafId) return;
+      clearPoll();
+      lastTime = performance.now();
       rafId = window.requestAnimationFrame(draw);
+    };
+
+    const scheduleSilentPoll = () => {
+      if (disposed || document.hidden || pollTimer || !ambientAudio.isEnabled()) return;
+      pollTimer = window.setTimeout(() => {
+        pollTimer = 0;
+        wake();
+      }, 250);
+    };
+
+    const draw = (now: number) => {
+      rafId = 0;
+      if (disposed || document.hidden) return;
 
       const dt = Math.min(0.1, Math.max(0.001, (now - lastTime) / 1000));
       lastTime = now;
 
       // Throttle visual cadence under reduced motion while still reflecting active levels
-      if (reducedMotion && now - lastDrawTime < 140) return;
+      if (reducedMotion && now - lastDrawTime < 140) {
+        rafId = window.requestAnimationFrame(draw);
+        return;
+      }
       lastDrawTime = now;
 
       ambientAudio.sampleFrequencyBars(rawBands);
@@ -96,12 +121,26 @@ export function AudioVisualizerBar({
       const damping = reducedMotion ? 22 : 20;
       const stepDt = Math.min(0.032, dt);
 
+      let maxEnergy = 0;
       for (let i = 0; i < BAND_COUNT; i++) {
         const target = rawBands[i];
         const disp = smoothBands[i] - target;
         const accel = -stiffness * disp - damping * bandVelocities[i];
         bandVelocities[i] += accel * stepDt;
-        smoothBands[i] = Math.max(0, Math.min(1, smoothBands[i] + bandVelocities[i] * stepDt));
+        const next = Math.max(0, Math.min(1, smoothBands[i] + bandVelocities[i] * stepDt));
+        smoothBands[i] = next;
+        if (next > maxEnergy) maxEnergy = next;
+        if (target > maxEnergy) maxEnergy = target;
+      }
+
+      if (maxEnergy < 0.003) {
+        if (paintedSilent) {
+          scheduleSilentPoll();
+          return;
+        }
+        paintedSilent = true;
+      } else {
+        paintedSilent = false;
       }
 
       ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
@@ -132,22 +171,35 @@ export function AudioVisualizerBar({
         ctx.roundRect(x, y, barWidth, h, 1);
         ctx.fill();
       }
+
+      if (maxEnergy < 0.003) {
+        scheduleSilentPoll();
+        return;
+      }
+      rafId = window.requestAnimationFrame(draw);
     };
 
     const onVisibility = () => {
-      if (!document.hidden && !rafId) {
-        lastTime = performance.now();
-        rafId = window.requestAnimationFrame(draw);
+      if (document.hidden) {
+        clearPoll();
+        if (rafId) {
+          window.cancelAnimationFrame(rafId);
+          rafId = 0;
+        }
+        return;
       }
+      wake();
     };
 
+    const unsubAudio = ambientAudio.subscribeState(wake);
     document.addEventListener('visibilitychange', onVisibility);
-    if (!document.hidden) {
-      rafId = window.requestAnimationFrame(draw);
-    }
+    wake();
 
     return () => {
+      disposed = true;
+      unsubAudio();
       document.removeEventListener('visibilitychange', onVisibility);
+      clearPoll();
       if (rafId) window.cancelAnimationFrame(rafId);
       ro?.disconnect();
     };
