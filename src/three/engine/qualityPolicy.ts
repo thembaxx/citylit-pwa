@@ -85,9 +85,12 @@ export function resolveQualityPassPolicy(input: QualityPolicyInput): QualityPass
   const maxAnisotropyCap = mobileProfile.isMobileGpu ? 4 : 16;
 
   const dpr = devicePixelRatio || 1;
+  // Four tiers (0 high, 1 balanced, 2 low, 3 performance). An indexed table
+  // silently produced undefined for tier 3, which then became NaN in
+  // applyRenderScale(). Every tier must resolve to a finite ratio.
   const basePixelRatio = mobileProfile.isMobileGpu
-    ? [mobileProfile.maxPixelRatio, Math.min(mobileProfile.maxPixelRatio, 1.15), 1][idx]
-    : [Math.min(dpr, 1.5), Math.min(dpr, 1.25), 1][idx];
+    ? ([mobileProfile.maxPixelRatio, Math.min(mobileProfile.maxPixelRatio, 1.15), 1, 1][idx] ?? 1)
+    : ([Math.min(dpr, 1.5), Math.min(dpr, 1.25), 1, 1][idx] ?? 1);
 
   return {
     highFx,

@@ -310,6 +310,44 @@ test('resolveQualityPassPolicy enforces mobile TBDR savings and desktop fidelity
   assert.equal(desktopCine.maxAnisotropyCap, 16);
 });
 
+test('every quality tier resolves to a finite basePixelRatio', () => {
+  const desktopProfile = resolveMobileProfile({
+    innerWidth: 1440,
+    innerHeight: 900,
+    devicePixelRatio: 2,
+    coarsePointer: false,
+    hardwareConcurrency: 12,
+    deviceMemory: 16,
+  });
+  const phoneProfile = resolveMobileProfile({
+    innerWidth: 390,
+    innerHeight: 844,
+    devicePixelRatio: 3,
+    coarsePointer: true,
+    hardwareConcurrency: 6,
+    deviceMemory: 4,
+  });
+  for (const mobileProfile of [desktopProfile, phoneProfile]) {
+    for (const qualityIndex of [0, 1, 2, 3] as const) {
+      const policy = resolveQualityPassPolicy({
+        qualityIndex,
+        qualitySetting: qualityIndex === 3 ? 'performance' : 'auto',
+        isSoftwareGl: false,
+        cinematic: false,
+        studioWeight: 0,
+        mobileProfile,
+        devicePixelRatio: 2,
+        motionActive: false,
+        hasAoPass: false,
+      });
+      assert.ok(
+        Number.isFinite(policy.basePixelRatio) && policy.basePixelRatio > 0,
+        `tier ${qualityIndex} must return a positive pixel ratio, got ${policy.basePixelRatio}`
+      );
+    }
+  }
+});
+
 test('MiniaturePass clears uBlurActive on mobile fast mode and skips half-res blur', () => {
   const postfxSrc = readFileSync(new URL('./postfx.ts', import.meta.url), 'utf8');
   assert.ok(
