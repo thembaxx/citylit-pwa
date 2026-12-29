@@ -120,6 +120,7 @@ export function useCompassController({
   const lastModeRef = useRef<CompassState['mode'] | null>(null);
   const didInitNeedleRef = useRef(false);
   const didInitHoverRef = useRef(false);
+  const wakeRef = useRef<((graceMs?: number) => void) | null>(null);
 
   useEffect(() => {
     if (!visible) {
@@ -175,11 +176,24 @@ export function useCompassController({
       }
     };
 
+    let activeUntil = performance.now() + 500;
+    const wake = (graceMs = 350) => {
+      if (disposed || document.hidden) return;
+      const nextUntil = performance.now() + graceMs;
+      if (nextUntil > activeUntil) activeUntil = nextUntil;
+      if (!raf) {
+        lastNow = 0;
+        raf = requestAnimationFrame(tick);
+      }
+    };
+    wakeRef.current = wake;
+
     const triggerOrientationFlip = () => {
       const el = rootRef.current;
       if (!el || reduceRef.current || pendingFlipFrame) return;
       const prevRect = lastKnownRect;
       if (!prevRect) return;
+      wake(600);
       // Wait one frame for iOS Safari portrait <-> landscape layout & safe-area-inset to commit.
       pendingFlipFrame = requestAnimationFrame(() => {
         pendingFlipFrame = 0;
@@ -204,6 +218,7 @@ export function useCompassController({
         } else {
           targetEl.style.transform = savedTransform;
         }
+        wake(600);
       });
     };
 
@@ -215,6 +230,7 @@ export function useCompassController({
       const dt = lastNow > 0 ? Math.min(0.05, Math.max(0.001, (now - lastNow) * 0.001)) : 1 / 60;
       lastNow = now;
       const isReduced = reduceRef.current;
+      let needsNextFrame = now < activeUntil;
 
       const e = getEngine();
       if (e) {
@@ -258,10 +274,14 @@ export function useCompassController({
           if (isSpringSettled(needle, needleTarget)) {
             needle.value = needleTarget;
             needle.velocity = 0;
+          } else {
+            needsNextFrame = true;
           }
           if (isSpringSettled(rose, roseTarget)) {
             rose.value = roseTarget;
             rose.velocity = 0;
+          } else {
+            needsNextFrame = true;
           }
 
           if (
@@ -299,6 +319,8 @@ export function useCompassController({
         if (isSpringSettled(tilt, targetTilt, 0.04, 0.08)) {
           tilt.value = targetTilt;
           tilt.velocity = 0;
+        } else {
+          needsNextFrame = true;
         }
         if (Number.isNaN(lastWrittenTilt) || Math.abs(tilt.value - lastWrittenTilt) > 0.05) {
           lastWrittenTilt = tilt.value;
@@ -323,6 +345,8 @@ export function useCompassController({
         if (isSpringSettled(marker, markerTargetRef.current)) {
           marker.value = markerTargetRef.current;
           marker.velocity = 0;
+        } else {
+          needsNextFrame = true;
         }
         if (Number.isNaN(lastWrittenMarker) || Math.abs(marker.value - lastWrittenMarker) > 0.02) {
           lastWrittenMarker = marker.value;
@@ -339,6 +363,7 @@ export function useCompassController({
         !isSpringSettled(fy, 0, 0.15, 0.5) ||
         !isSpringSettled(fs, 1, 0.002, 0.01);
       if (flipActive) {
+        needsNextFrame = true;
         const orientCfg = effectiveConfig(COMPASS_SPRINGS.orientation, isReduced);
         stepAnalyticalSpring(fx, 0, orientCfg, dt);
         stepAnalyticalSpring(fy, 0, orientCfg, dt);
@@ -360,9 +385,16 @@ export function useCompassController({
         lastKnownRect = rootRef.current?.getBoundingClientRect() ?? lastKnownRect;
       }
 
-      raf = requestAnimationFrame(tick);
+      if (needsNextFrame || dragSession.current !== null) {
+        raf = requestAnimationFrame(tick);
+      } else {
+        raf = 0;
+        lastNow = 0;
+      }
     };
 
+    const onPointerWake = () => wake(650);
+    const onKeyWake = () => wake(500);
     const onVisibilityChange = () => {
       if (document.hidden) {
         if (raf) {
@@ -370,9 +402,8 @@ export function useCompassController({
           raf = 0;
         }
         lastNow = 0;
-      } else if (!raf && !disposed) {
-        lastNow = 0;
-        raf = requestAnimationFrame(tick);
+      } else {
+        wake(450);
       }
     };
 
@@ -380,18 +411,33 @@ export function useCompassController({
     window.addEventListener('orientationchange', triggerOrientationFlip);
     window.addEventListener('resize', triggerOrientationFlip, { passive: true });
     window.visualViewport?.addEventListener('resize', triggerOrientationFlip, { passive: true });
-    if (!document.hidden) raf = requestAnimationFrame(tick);
+    window.addEventListener('pointerdown', onPointerWake, { passive: true });
+    window.addEventListener('pointermove', onPointerWake, { passive: true });
+    window.addEventListener('wheel', onPointerWake, { passive: true });
+    window.addEventListener('touchmove', onPointerWake, { passive: true });
+    window.addEventListener('keydown', onKeyWake, { passive: true });
+    wake(600);
 
     return () => {
       disposed = true;
+      wakeRef.current = null;
       document.removeEventListener('visibilitychange', onVisibilityChange);
       window.removeEventListener('orientationchange', triggerOrientationFlip);
       window.removeEventListener('resize', triggerOrientationFlip);
       window.visualViewport?.removeEventListener('resize', triggerOrientationFlip);
+      window.removeEventListener('pointerdown', onPointerWake);
+      window.removeEventListener('pointermove', onPointerWake);
+      window.removeEventListener('wheel', onPointerWake);
+      window.removeEventListener('touchmove', onPointerWake);
+      window.removeEventListener('keydown', onKeyWake);
       if (pendingFlipFrame) cancelAnimationFrame(pendingFlipFrame);
       if (raf) cancelAnimationFrame(raf);
     };
   }, [visible, getEngine]);
+
+  useEffect(() => {
+    if (showReadout) wakeRef.current?.(450);
+  }, [showReadout]);
 
   useEffect(() => {
     const el = rootRef.current;
@@ -417,6 +463,7 @@ export function useCompassController({
       ambientAudio.playUi('tap', { intensity: isTrueNorth ? 0.85 : 0.72 });
       ambientAudio.haptic(isTrueNorth ? 'cardinalN' : 'cardinal');
       e.snapCompassHeading(deg);
+      wakeRef.current?.(900);
     },
     [getEngine]
   );
@@ -428,10 +475,12 @@ export function useCompassController({
     ambientAudio.haptic('reset');
     e.resetToDefaultOrientation();
     setResetPulseSeq((s) => s + 1);
+    wakeRef.current?.(900);
     onResetCamera?.();
   }, [getEngine, onResetCamera]);
 
   const updateHoverMarker = useCallback((bearing: number | null) => {
+    wakeRef.current?.(450);
     const marker = hoverMarkerRef.current;
     if (marker) {
       if (bearing === null) {

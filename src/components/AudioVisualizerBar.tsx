@@ -71,6 +71,7 @@ export function AudioVisualizerBar({
     let rafId = 0;
     let lastTime = performance.now();
     let lastDrawTime = 0;
+    let paintedSilent = false;
     const resolvedTheme = resolveTheme(theme);
     const palette = resolvedTheme !== 'dark' ? LIGHT_PALETTE : DARK_PALETTE;
     const baselineColor =
@@ -96,12 +97,23 @@ export function AudioVisualizerBar({
       const damping = reducedMotion ? 22 : 20;
       const stepDt = Math.min(0.032, dt);
 
+      let maxEnergy = 0;
       for (let i = 0; i < BAND_COUNT; i++) {
         const target = rawBands[i];
         const disp = smoothBands[i] - target;
         const accel = -stiffness * disp - damping * bandVelocities[i];
         bandVelocities[i] += accel * stepDt;
-        smoothBands[i] = Math.max(0, Math.min(1, smoothBands[i] + bandVelocities[i] * stepDt));
+        const next = Math.max(0, Math.min(1, smoothBands[i] + bandVelocities[i] * stepDt));
+        smoothBands[i] = next;
+        if (next > maxEnergy) maxEnergy = next;
+        if (target > maxEnergy) maxEnergy = target;
+      }
+
+      if (maxEnergy < 0.003) {
+        if (paintedSilent) return;
+        paintedSilent = true;
+      } else {
+        paintedSilent = false;
       }
 
       ctx.setTransform(dpr, 0, 0, dpr, 0, 0);

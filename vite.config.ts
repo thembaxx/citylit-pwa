@@ -176,7 +176,6 @@ export default defineConfig({
           ) {
             return 'react';
           }
-          if (path.includes('/@phosphor-icons/')) return 'icons';
           if (path.includes('/motion/')) return 'ui';
         },
       },

@@ -15,6 +15,7 @@ import { createAutoScaleState, evaluateAutoScale } from '../lib/autoScale';
 import { getEraMorphStage } from '../lib/atmosphereMoods';
 import { frameThrottleMs, stageQuiet } from '../lib/framePacing';
 import { detectMobileProfile, type MobileRenderProfile } from '../lib/mobileProfile';
+import { computeFbm2GridAsync } from '../lib/terrainWorkerClient';
 import { computeDeterministicExposure } from './engine/exposure';
 import { resolveQualityPassPolicy } from './engine/qualityPolicy';
 import type { OsmPlaceData } from '../services/osmService';
@@ -4499,6 +4500,7 @@ export class CitylitEngine {
     activeLandmarkIndex?: number
   ): PlacesSelectionInfo {
     this.idleSimDtAccum = 0;
+    void computeFbm2GridAsync(1, 1, 0, 0, 1, 1);
     this.stopCinematicSweep();
     this.cursorStrengthTarget = 0;
     WU.cursorStrength.value = 0;
