@@ -1,6 +1,6 @@
 import { GlobeHemisphereEast } from '@phosphor-icons/react';
 import { AnimatePresence, m } from 'motion/react';
-import { lazy, Suspense } from 'react';
+import { lazy, memo, Suspense } from 'react';
 import { ambientAudio } from '../audio/ambientAudio';
 import { getExtremeWeatherWarnings } from '../data/weatherData';
 import type { AtmosphereMoodPreset } from '../lib/atmosphereMoods';
@@ -54,7 +54,7 @@ interface WeatherWidgetProps {
   onToggleGlobe: () => void;
 }
 
-export function WeatherWidget({
+export const WeatherWidget = memo(function WeatherWidget({
   landmarkIndex = 0,
   weather,
   expanded,
@@ -197,4 +197,4 @@ export function WeatherWidget({
       </m.button>
     </div>
   );
-}
+});

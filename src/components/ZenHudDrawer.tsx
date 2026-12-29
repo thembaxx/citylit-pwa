@@ -13,7 +13,7 @@ import {
   SpeakerSlash,
   SunHorizon,
 } from '@phosphor-icons/react';
-import { useState, type ComponentType } from 'react';
+import { memo, useState, type ComponentType } from 'react';
 import { AnimatePresence, m } from 'motion/react';
 import { ambientAudio } from '../audio/ambientAudio';
 import { LANDMARKS } from '../data/landmarks';
@@ -116,7 +116,7 @@ function buildZenTools(props: {
   ];
 }
 
-export function ZenHudDrawer({
+export const ZenHudDrawer = memo(function ZenHudDrawer({
   open,
   landmarkIndex,
   isFavorite,
@@ -255,4 +255,4 @@ export function ZenHudDrawer({
       )}
     </AnimatePresence>
   );
-}
+});

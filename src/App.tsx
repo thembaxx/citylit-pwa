@@ -642,6 +642,10 @@ export function App() {
             setGlobeOpen(true);
           }
         }
+        await new Promise<void>((resolve) =>
+          requestAnimationFrame(() => requestAnimationFrame(() => resolve()))
+        );
+        if (unmounted) return;
         setBooted(true);
         instance.prewarmShaders();
 
@@ -938,7 +942,7 @@ export function App() {
       last = now;
       curHour = (curHour + dt * 2.2) % 24;
       engineRef.current?.setSunAltitudeFromSlider(curHour);
-      if (now - lastUiSync >= 140) {
+      if (now - lastUiSync >= 280) {
         lastUiSync = now;
         setTimeHour(curHour);
       }

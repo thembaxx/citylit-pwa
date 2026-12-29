@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { memo, useState } from 'react';
 import { AnimatePresence, m, useReducedMotion } from 'motion/react';
 import { DURATION, EASE_SMOOTH_OUT, PRESS_SCALE } from '../lib/motion';
 import { useCoarsePointer } from '../lib/useMediaQuery';
@@ -16,7 +16,7 @@ interface CompassProps {
   reducedMotion?: boolean;
 }
 
-export function Compass({
+export const Compass = memo(function Compass({
   getEngine,
   landmarkIndex = 0,
   onResetCamera,
@@ -149,4 +149,4 @@ export function Compass({
       </AnimatePresence>
     </div>
   );
-}
+});
