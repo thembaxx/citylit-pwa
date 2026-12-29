@@ -2,7 +2,13 @@ import { defineConfig } from 'vite';
 import react from '@vitejs/plugin-react';
 import tailwindcss from '@tailwindcss/vite';
 import { VitePWA } from 'vite-plugin-pwa';
-export default defineConfig({
+export default defineConfig(({ command, mode }) => {
+  // Ensure Vite/Rolldown always resolve React's production CJS branch and emit
+  // minified bundles even when the host shell exports NODE_ENV=development.
+  if (command === 'build' && mode === 'production') {
+    process.env.NODE_ENV = 'production';
+  }
+  return {
   plugins: [
     react(),
     tailwindcss(),
@@ -176,7 +182,6 @@ export default defineConfig({
           ) {
             return 'react';
           }
-          if (path.includes('/motion/')) return 'ui';
         },
       },
     },
@@ -215,4 +220,5 @@ export default defineConfig({
     port: 3000,
     allowedHosts: true,
   },
+  };
 });

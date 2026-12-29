@@ -245,9 +245,24 @@ class AmbientAudioController {
   };
   private uiLastPlayed = new Map<UiCueKind, number>();
   private retireTimers = new Map<number, SpatialEmitter[]>();
+  private stateListeners = new Set<() => void>();
 
   constructor() {
     this.setSeasonMonth(this.seasonMonth, true);
+  }
+
+  /** Subscribe to playback/layer/volume state changes so visualizers can sleep when idle. */
+  subscribeState(listener: () => void): () => void {
+    this.stateListeners.add(listener);
+    return () => {
+      this.stateListeners.delete(listener);
+    };
+  }
+
+  private emitState(): void {
+    for (const listener of this.stateListeners) {
+      listener();
+    }
   }
 
   setMoodPresetTexture(
@@ -432,6 +447,7 @@ class AmbientAudioController {
     if (this.enabled && this.masterGain && this.ctx) {
       this.masterGain.gain.setTargetAtTime(this.volume, this.ctx.currentTime, 0.1);
     }
+    this.emitState();
   }
 
   /** Enable or disable the dedicated natural wildlife and coastal wind audio loops independently. */
@@ -470,6 +486,7 @@ class AmbientAudioController {
       }
     }
 
+    this.emitState();
     return this.getLayerToggles();
   }
 
@@ -920,6 +937,7 @@ class AmbientAudioController {
         0.35
       );
     }
+    this.emitState();
     return this.enabled;
   }
 

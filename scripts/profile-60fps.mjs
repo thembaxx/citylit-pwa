@@ -30,7 +30,7 @@ function measureDistEager() {
     eagerFiles: files.length,
     totalRawKB: +(rawBytes / 1024).toFixed(1),
     totalGzKB: +(gzipBytes / 1024).toFixed(1),
-    topChunks: breakdown.slice(0, 8),
+    topChunks: breakdown.slice(0, 10),
   };
 }
 
@@ -44,7 +44,26 @@ function findChrome() {
   return candidates.find((p) => existsSync(p));
 }
 
-async function sampleFrames(page, count = 40) {
+async function waitForWarmFrames(page, maxWaitMs = 6000) {
+  return page.evaluate(async (limit) => {
+    const start = performance.now();
+    let last = start;
+    let steadyStreak = 0;
+    while (performance.now() - start < limit) {
+      const dt = await new Promise((resolveDone) => requestAnimationFrame((now) => resolveDone(now - last)));
+      last = performance.now();
+      if (dt < 260) {
+        steadyStreak++;
+        if (steadyStreak >= 2) break;
+      } else {
+        steadyStreak = 0;
+      }
+    }
+    return +(performance.now() - start).toFixed(0);
+  }, maxWaitMs);
+}
+
+async function sampleFrames(page, count = 24) {
   return page.evaluate(async (target) => {
     const deltas = [];
     let last = performance.now();
@@ -65,6 +84,24 @@ async function sampleFrames(page, count = 40) {
   }, count);
 }
 
+async function measureOrbitDrag(page) {
+  const sampler = sampleFrames(page, 20);
+  await page.mouse.move(640, 360);
+  await page.mouse.down();
+  for (let i = 1; i <= 10; i++) {
+    await page.mouse.move(640 + i * 16, 360 + Math.sin(i / 2) * 12);
+    await page.waitForTimeout(20);
+  }
+  await page.mouse.up();
+  return sampler;
+}
+
+async function measureLandmarkSwitch(page) {
+  const sampler = sampleFrames(page, 18);
+  await page.keyboard.press('ArrowRight');
+  return sampler;
+}
+
 const distReport = measureDistEager();
 const { chromium } = await import('playwright');
 const executablePath = findChrome();
@@ -81,26 +118,62 @@ const browser = await chromium.launch({
 });
 
 try {
-  const page = await browser.newPage({ viewport: { width: 1280, height: 720 } });
   const errors = [];
+  const page = await browser.newPage({ viewport: { width: 1280, height: 720 } });
   page.on('console', (m) => {
     if (m.type() === 'error') errors.push(m.text());
   });
   page.on('pageerror', (e) => errors.push(e.message));
 
   await page.goto(URL_ARG, { waitUntil: 'domcontentloaded', timeout: 25000 });
-  await page.waitForTimeout(3500);
-  const idle = await sampleFrames(page, 40);
+  const warmupMs = await waitForWarmFrames(page, 6000);
+  const idle = await sampleFrames(page, 24);
+  const orbitDrag = await measureOrbitDrag(page);
+  const landmarkSwitch = await measureLandmarkSwitch(page);
 
   let weatherExpanded = false;
   const weatherBtn = page.locator('.weather-panel button').first();
   if (await weatherBtn.count()) {
     await weatherBtn.click();
-    await page.waitForTimeout(800);
+    await page.waitForTimeout(600);
     weatherExpanded = (await page.locator('[data-weather-expansion-panel]').count()) > 0;
   }
+  await page.close();
 
-  console.log(JSON.stringify({ url: URL_ARG, dist: distReport, idle, weatherExpanded, errors }, null, 2));
+  const includeMobile = process.argv.includes('--mobile');
+  let mobile = null;
+  if (includeMobile) {
+    const mobilePage = await browser.newPage({
+      viewport: { width: 390, height: 844 },
+      deviceScaleFactor: 2,
+      isMobile: true,
+      hasTouch: true,
+    });
+    mobilePage.on('console', (m) => {
+      if (m.type() === 'error') errors.push(`[mobile] ${m.text()}`);
+    });
+    mobilePage.on('pageerror', (e) => errors.push(`[mobile] ${e.message}`));
+    await mobilePage.goto(URL_ARG, { waitUntil: 'domcontentloaded', timeout: 25000 });
+    const mobileWarmupMs = await waitForWarmFrames(mobilePage, 6000);
+    const mobileIdle = await sampleFrames(mobilePage, 18);
+    await mobilePage.close();
+    mobile = { warmupMs: mobileWarmupMs, idle: mobileIdle };
+  }
+
+  console.log(
+    JSON.stringify(
+      {
+        url: URL_ARG,
+        dist: distReport,
+        desktop: { warmupMs, idle, orbitDrag, landmarkSwitch },
+        ...(mobile ? { mobile } : {}),
+        weatherExpanded,
+        errors,
+      },
+      null,
+      2
+    )
+  );
 } finally {
   await browser.close();
 }
