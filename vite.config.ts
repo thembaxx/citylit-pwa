@@ -182,10 +182,15 @@ export default defineConfig({
       },
     },
   },
+  resolve: {
+    dedupe: ['react', 'react-dom', 'three'],
+  },
   optimizeDeps: {
     include: [
       'react',
       'react-dom',
+      'react/jsx-runtime',
+      'react/jsx-dev-runtime',
       'motion/react',
       'n8ao',
       'three',
@@ -199,9 +204,6 @@ export default defineConfig({
       'three/examples/jsm/postprocessing/SMAAPass.js',
       'three/examples/jsm/postprocessing/UnrealBloomPass.js',
       'three/examples/jsm/utils/BufferGeometryUtils.js',
-      'three/examples/jsm/textures/CompressedTextureLoader.js',
-      'three/examples/jsm/textures/compressed/ETCTextureFormat.js',
-      'three/examples/jsm/textures/compressed/BC7TextureFormat.js',
     ],
   },
   server: {
