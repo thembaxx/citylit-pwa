@@ -18,4 +18,4 @@ overrides:
   # postprocessing). Both declare wide peer ranges, so pinning here prevents a
   # future install from resolving a second copy and breaking WebGL with
   # cross-instance Matrix4 errors.
-  three: "0.187.0"
+  three: "0.188.0"

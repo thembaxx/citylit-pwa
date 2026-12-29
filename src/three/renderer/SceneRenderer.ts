@@ -276,6 +276,7 @@ class WebGPUSceneRenderer implements SceneRenderer {
   private postFX: WebGPUPostFX | null = null;
   private lastGpuMs: number | null = null;
   private timestampPending = false;
+  private gpuTimer: { begin(): void; end(): Promise<{ delta: number } | null> } | null = null;
   private warnedReadback = false;
 
   constructor(selection: RendererSelection) {
@@ -439,15 +440,28 @@ class WebGPUSceneRenderer implements SceneRenderer {
   setPostFXAperture(aperture: number) {
     this.postFX?.setAperture(aperture);
   }
-  startGpuTiming() {}
-  endGpuTiming() {
+  startGpuTiming() {
     if (this.timestampPending) return;
+    // three r188 removed Renderer.resolveTimestampsAsync in favour of GPUTimer.
+    // It has to be constructed before a begin(), so create it lazily here.
+    if (!this.gpuTimer && typeof this.module.GPUTimer === 'function') {
+      try {
+        this.gpuTimer = new this.module.GPUTimer(this.raw);
+      } catch {
+        this.gpuTimer = null;
+      }
+    }
+    this.gpuTimer?.begin();
+  }
+  endGpuTiming() {
+    const timer = this.gpuTimer;
+    if (!timer || this.timestampPending) return;
     this.timestampPending = true;
-    void this.raw
-      .resolveTimestampsAsync('render')
-      .then((ms) => {
+    void timer
+      .end()
+      .then((result) => {
         this.timestampPending = false;
-        if (typeof ms === 'number' && Number.isFinite(ms)) this.lastGpuMs = ms;
+        if (result && Number.isFinite(result.delta)) this.lastGpuMs = result.delta;
       })
       .catch(() => {
         this.timestampPending = false;
