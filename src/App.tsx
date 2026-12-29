@@ -2142,11 +2142,7 @@ export function App() {
             onClose={toggleGlobe}
           />
         </LazyMount>
-        <GlobeHoverTooltip
-          globeOpen={globeOpen}
-          visited={visited}
-          reducedMotion={reducedMotion}
-        />
+        <GlobeHoverTooltip globeOpen={globeOpen} visited={visited} reducedMotion={reducedMotion} />
         {/* Places 3D Geological Diorama Archipelago HUD */}
         <LazyMount open={placesOpen}>
           <PlacesOverlay

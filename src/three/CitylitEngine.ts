@@ -4504,14 +4504,7 @@ export class CitylitEngine {
     for (const segments of [64, 48]) {
       const microStep = ((SLICE_HALF * 2) / segments) * 2.6;
       const microOrigin = -SLICE_HALF * 2.6;
-      prefetchFbm2Grid(
-        segments + 1,
-        segments + 1,
-        microOrigin,
-        microOrigin,
-        microStep,
-        microStep
-      );
+      prefetchFbm2Grid(segments + 1, segments + 1, microOrigin, microOrigin, microStep, microStep);
     }
     this.stopCinematicSweep();
     this.cursorStrengthTarget = 0;

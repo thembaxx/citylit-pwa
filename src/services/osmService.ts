@@ -11,9 +11,9 @@
  * patch so the explorer still works offline (the PWA caches the app shell).
  */
 
-import type { LatLon } from '../lib/formatCoordinates';
+import type { LatLon } from '../lib/formatCoordinates.ts';
 export type { LatLon };
-export { formatCoordinates } from '../lib/formatCoordinates';
+export { formatCoordinates } from '../lib/formatCoordinates.ts';
 
 /** A point in the local tangent plane: X is east, Z is south, units are metres. */
 export interface LocalPoint {

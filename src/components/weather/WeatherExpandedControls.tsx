@@ -13,11 +13,7 @@ import {
   WeatherSkyCalendar,
   WeatherTimeControls,
 } from './WeatherControlsSection';
-import {
-  WeatherMomentCard,
-  WeatherSkyEventCard,
-  WeatherUpcoming,
-} from './WeatherEventsSection';
+import { WeatherMomentCard, WeatherSkyEventCard, WeatherUpcoming } from './WeatherEventsSection';
 
 interface WeatherExpandedControlsProps {
   weather: WeatherDisplayState;
