@@ -176,8 +176,8 @@ export default defineConfig({
           ) {
             return 'react';
           }
-          if (path.includes('/@ui-sdk/')) return 'ui-sdk';
-          if (path.includes('/motion/') || path.includes('/phosphor-icons/')) return 'ui';
+          if (path.includes('/@phosphor-icons/')) return 'icons';
+          if (path.includes('/motion/')) return 'ui';
         },
       },
     },

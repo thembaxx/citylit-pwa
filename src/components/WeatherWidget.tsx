@@ -1,9 +1,11 @@
 import { GlobeHemisphereEast } from '@phosphor-icons/react';
 import { AnimatePresence, m } from 'motion/react';
+import { lazy, Suspense } from 'react';
 import { ambientAudio } from '../audio/ambientAudio';
 import { getExtremeWeatherWarnings } from '../data/weatherData';
 import type { AtmosphereMoodPreset } from '../lib/atmosphereMoods';
 import { PRESS_SCALE } from '../lib/motion';
+import { retryImport } from '../lib/retryImport';
 import { getWeatherPanelMotion } from '../lib/weatherWidgetMotion';
 import type {
   AtmosphereMoodId,
@@ -12,20 +14,16 @@ import type {
   WeatherDisplayState,
   WeatherMoment,
 } from '../types/citylit';
-import { HourlyForecast } from './HourlyForecast';
-import {
-  WEATHER_TIME_PRESETS,
-  WeatherLiveConditions,
-  WeatherMoodMixer,
-  WeatherSkyCalendar,
-  WeatherTimeControls,
-} from './weather/WeatherControlsSection';
-import {
-  WeatherMomentCard,
-  WeatherSkyEventCard,
-  WeatherUpcoming,
-} from './weather/WeatherEventsSection';
 import { WeatherTrigger } from './weather/WeatherTrigger';
+
+const LazyHourlyForecast = lazy(() =>
+  retryImport(() => import('./HourlyForecast')).then((mod) => ({ default: mod.HourlyForecast }))
+);
+const LazyWeatherExpandedControls = lazy(() =>
+  retryImport(() => import('./weather/WeatherExpandedControls')).then((mod) => ({
+    default: mod.WeatherExpandedControls,
+  }))
+);
 
 interface WeatherWidgetProps {
   landmarkIndex?: number;
@@ -86,9 +84,6 @@ export function WeatherWidget({
 }: WeatherWidgetProps) {
   if (!visible || globeOpen) return null;
 
-  const activePreset = WEATHER_TIME_PRESETS.find(
-    (p) => Math.abs(activeTimeHour - p.hour) < 1.5
-  )?.value;
   const warnings = weather.live ? getExtremeWeatherWarnings(weather.live) : [];
   const motionProps = getWeatherPanelMotion(expanded, reducedMotion);
 
@@ -135,15 +130,17 @@ export function WeatherWidget({
                   exit={motionProps.forecastExit}
                   className="origin-top"
                 >
-                  <HourlyForecast
-                    landmarkIndex={landmarkIndex}
-                    month={month}
-                    forecast={forecast}
-                    liveWeather={weather.live}
-                    activeTimeHour={activeTimeHour}
-                    reducedMotion={reducedMotion}
-                    onSelectHour={onSelectTimePreset}
-                  />
+                  <Suspense fallback={<div className="h-[116px] rounded-xl shimmer-bg" />}>
+                    <LazyHourlyForecast
+                      landmarkIndex={landmarkIndex}
+                      month={month}
+                      forecast={forecast}
+                      liveWeather={weather.live}
+                      activeTimeHour={activeTimeHour}
+                      reducedMotion={reducedMotion}
+                      onSelectHour={onSelectTimePreset}
+                    />
+                  </Suspense>
                 </m.div>
 
                 <m.div
@@ -152,42 +149,29 @@ export function WeatherWidget({
                   exit={motionProps.controlsExit}
                   className="space-y-3 origin-top"
                 >
-                  <WeatherLiveConditions weather={weather} warnings={warnings} />
-                  <WeatherTimeControls
-                    activePreset={activePreset}
-                    month={month}
-                    bestMonths={bestMonths}
-                    timeLapseActive={timeLapseActive}
-                    reducedMotion={reducedMotion}
-                    onSelectTimePreset={onSelectTimePreset}
-                    onToggleTimeLapse={onToggleTimeLapse}
-                    onChangeMonth={onChangeMonth}
-                  />
-                  <WeatherSkyCalendar
-                    calendarYear={calendarYear}
-                    month={month}
-                    calendarDay={calendarDay}
-                    reducedMotion={reducedMotion}
-                    onResetCalendarDate={onResetCalendarDate}
-                    onChangeCalendarDate={onChangeCalendarDate}
-                  />
-                  {onApplyAtmosphereMood && (
-                    <WeatherMoodMixer
-                      activeMoodId={activeMoodId}
+                  <Suspense fallback={<div className="h-[140px] rounded-xl shimmer-bg" />}>
+                    <LazyWeatherExpandedControls
+                      weather={weather}
+                      warnings={warnings}
+                      activeTimeHour={activeTimeHour}
+                      month={month}
+                      bestMonths={bestMonths}
+                      timeLapseActive={timeLapseActive}
                       reducedMotion={reducedMotion}
-                      onApplyMood={onApplyAtmosphereMood}
+                      calendarYear={calendarYear}
+                      calendarDay={calendarDay}
+                      activeMoodId={activeMoodId}
+                      skyEvent={skyEvent}
+                      upcomingSkyEvents={upcomingSkyEvents}
+                      weatherMoment={weatherMoment}
+                      onSelectTimePreset={onSelectTimePreset}
+                      onToggleTimeLapse={onToggleTimeLapse}
+                      onChangeMonth={onChangeMonth}
+                      onResetCalendarDate={onResetCalendarDate}
+                      onChangeCalendarDate={onChangeCalendarDate}
+                      onApplyAtmosphereMood={onApplyAtmosphereMood}
                     />
-                  )}
-
-                  <WeatherSkyEventCard skyEvent={skyEvent} reducedMotion={reducedMotion} />
-                  <WeatherMomentCard weatherMoment={weatherMoment} />
-                  <WeatherUpcoming upcomingSkyEvents={upcomingSkyEvents} />
-
-                  <div className="text-[10px] text-[#7f7d77]">
-                    {weather.live
-                      ? 'Live observation · Open-Meteo'
-                      : 'Typical conditions · climate model'}
-                  </div>
+                  </Suspense>
                 </m.div>
               </div>
             </m.div>
