@@ -238,6 +238,7 @@ import {
   setSurfaceBakeQuality,
   type SurfaceBakeJob,
 } from './surfaceBakePass';
+import { batchStaticMeshes } from './staticBatcher';
 import { auditOpenShells } from '../lib/openShellAudit';
 import {
   applyPropScaleFactors,
@@ -2612,6 +2613,9 @@ export class CitylitEngine {
         obj.receiveShadow = !this.isSoftwareGl;
       }
     });
+    if (!deferBake) {
+      group.userData.staticBatchReport = batchStaticMeshes(group);
+    }
     this.fitGroupToPlinth(group);
     if (!this.isSoftwareGl) {
       const cacheKey = meta.k;
@@ -3307,6 +3311,9 @@ export class CitylitEngine {
         } else {
           this.deferredBakeJobs.delete(cached.group);
           cached.group.userData.surfaceBake = pendingBake.finish();
+          if (!cached.group.userData.staticBatchReport) {
+            cached.group.userData.staticBatchReport = batchStaticMeshes(cached.group);
+          }
         }
       }
       for (const m of cached.glow) glowMaterials.push(m);

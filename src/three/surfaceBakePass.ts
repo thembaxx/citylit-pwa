@@ -197,7 +197,8 @@ interface OcclusionGrid {
   dimX: number;
   dimY: number;
   dimZ: number;
-  solid: Uint8Array;
+  dimXY: number;
+  solid: Uint32Array;
   reach: number;
 }
 
@@ -240,7 +241,8 @@ function rasterize(meshes: THREE.Mesh[]): OcclusionGrid | null {
   const minX = tmpGridBox.min.x - tmpGridSize.x * invDiag * cell;
   const minY = tmpGridBox.min.y - tmpGridSize.y * invDiag * cell;
   const minZ = tmpGridBox.min.z - tmpGridSize.z * invDiag * cell;
-  const solid = new Uint8Array(totalCells);
+  const solid = new Uint32Array((totalCells + 31) >>> 5);
+  const dimXY = dimX * dimY;
   const invCellSq = invCell * invCell;
 
   for (let m = 0; m < meshes.length; m++) {
@@ -327,7 +329,8 @@ function rasterize(meshes: THREE.Mesh[]): OcclusionGrid | null {
         const gy = fy | 0;
         const gz = fz | 0;
         if (gx >= dimX || gy >= dimY || gz >= dimZ) continue;
-        solid[(gz * dimY + gy) * dimX + gx] = 1;
+        const cellIdx = gz * dimXY + gy * dimX + gx;
+        solid[cellIdx >>> 5] |= 1 << (cellIdx & 31);
       }
     }
   }
@@ -341,6 +344,7 @@ function rasterize(meshes: THREE.Mesh[]): OcclusionGrid | null {
     dimX,
     dimY,
     dimZ,
+    dimXY,
     solid,
     reach: THREE.MathUtils.clamp(diagonal * 0.05, 0.22, 1.35),
   };
@@ -356,7 +360,7 @@ function occlusionAtScalar(
   nz: number,
   seed: number
 ): number {
-  const { cell, invCell, minX, minY, minZ, dimX, dimY, dimZ, solid, reach } = grid;
+  const { cell, invCell, minX, minY, minZ, dimX, dimY, dimZ, dimXY, solid, reach } = grid;
   // Tangent vector perpendicular to normal: cross(up-or-x, normal)
   let ux: number, uy: number, uz: number;
   if (Math.abs(ny) > 0.9) {
@@ -434,7 +438,8 @@ function occlusionAtScalar(
       const gy = fy | 0;
       const gz = fz | 0;
       if (gx >= dimX || gy >= dimY || gz >= dimZ) break;
-      if (solid[(gz * dimY + gy) * dimX + gx]) {
+      const cellIdx = gz * dimXY + gy * dimX + gx;
+      if ((solid[cellIdx >>> 5] & (1 << (cellIdx & 31))) !== 0) {
         // Weight closer contacts more heavily so tight seams and eaves stay crisp
         // while distant overhangs produce softer broad occlusion.
         blocked += 1 - t * invReach045;
@@ -564,13 +569,23 @@ function* bakeGroupSurfacesSteps(
   const cavityBakedGeos = new Set<THREE.BufferGeometry>();
   const canCacheCavity = Object.keys(options).length === 0;
 
+  const isAnimatedDescendant = (obj: THREE.Object3D): boolean => {
+    for (let p: THREE.Object3D | null = obj; p && p !== root; p = p.parent) {
+      if (typeof p.userData?.animate === 'function') return true;
+    }
+    return false;
+  };
+
   for (let m = 0; m < targets.length; m++) {
     const mesh = targets[m];
     const sourceGeometry = mesh.geometry;
     let geometry = sourceGeometry;
     // Never mutate shared static asset geometries across landmarks in-place;
     // unique per-diorama or single-use geometries bake directly once.
-    if (geometry.userData.sharedResource) {
+    // Animated creatures (animals, hero rigs) move continuously, so they skip
+    // per-instance cloning and world-space spawn-point occlusion, which also
+    // lets the post-build batcher collapse herds/colonies into InstancedMeshes.
+    if (geometry.userData.sharedResource && !isAnimatedDescendant(mesh)) {
       geometry = geometry.clone();
       geometry.userData = { ...sourceGeometry.userData, sharedResource: false };
       mesh.geometry = geometry;

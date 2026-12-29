@@ -173,6 +173,20 @@ const warpTable = <T extends THREE.BufferGeometry>(geo: T, cap: boolean): T => {
   return weatherVertexColors(geo, { ao: 0.28, exposure: 0.1, grain: 0.05, aoSpan: 2.4 });
 };
 
+let lumpMatCache: THREE.MeshStandardMaterial | null = null;
+const getLumpMat = (): THREE.MeshStandardMaterial => {
+  if (!lumpMatCache) {
+    lumpMatCache = new THREE.MeshStandardMaterial({
+      vertexColors: true,
+      roughness: 0.94,
+      ...surfaceDetail('stone', 0.025),
+    });
+    lumpMatCache.userData.sharedResource = true;
+    lumpMatCache.userData.naturalSurface = true;
+  }
+  return lumpMatCache;
+};
+
 const lump = (
   g: THREE.Group,
   r: number,
@@ -207,18 +221,7 @@ const lump = (
   const cb = new THREE.Color(c2);
   tint(s, (k, _X, Y) => k.copy(ca).lerp(cb, Math.min(1, Math.max(0, (Y - minY) / spanY))));
   weatherVertexColors(s, { ao: 0.24, exposure: 0.12, grain: 0.05, aoSpan: spanY });
-  return add(
-    g,
-    s,
-    new THREE.MeshStandardMaterial({
-      vertexColors: true,
-      roughness: 0.94,
-      ...surfaceDetail('stone', 0.025),
-    }),
-    x,
-    0.4,
-    z
-  );
+  return add(g, s, getLumpMat(), x, 0.4, z);
 };
 
 export function table(): THREE.Group {
@@ -4566,7 +4569,7 @@ export function boulders(): THREE.Group {
         },
       }
     )
-  ).toNonIndexed();
+  );
   const colonyFlip = loftToGeo(
     buildSculptedBlade(
       [
@@ -4576,7 +4579,7 @@ export function boulders(): THREE.Group {
       ],
       { axis: 'x', spanSegments: 5, radialSegments: 6, baseRgb: penBlk, tipRgb: penBlk }
     )
-  ).toNonIndexed();
+  );
   const flipLGeo = colonyFlip
     .clone()
     .rotateZ(-Math.PI * 0.44)

@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeometry.js';
-import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
+import { mergeGeometries, mergeVertices } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import {
   cascadeize,
   getBrushedRoughnessTexture,
@@ -826,6 +826,59 @@ export function add<T extends THREE.BufferGeometry, U extends THREE.Material>(
  * Collapse a group's plain-coloured child meshes into one mesh per material.
  * Lets builders add fine architectural detail without paying a draw call per part.
  */
+function mergeBucketGeometries(geos: THREE.BufferGeometry[]): THREE.BufferGeometry | null {
+  if (geos.length === 0) return null;
+  let allIndexed = true;
+  let totalVerts = 0;
+  let hasUint32 = false;
+  for (let i = 0; i < geos.length; i++) {
+    const geo = geos[i];
+    if (!geo.index) {
+      allIndexed = false;
+    } else if (geo.index.array instanceof Uint32Array) {
+      hasUint32 = true;
+    }
+    totalVerts += geo.attributes.position.count;
+  }
+  const normalized: THREE.BufferGeometry[] = [];
+  if (allIndexed) {
+    const promote32 = hasUint32 || totalVerts > 65535;
+    for (let i = 0; i < geos.length; i++) {
+      const geo = geos[i];
+      if (promote32 && geo.index && !(geo.index.array instanceof Uint32Array)) {
+        geo.setIndex(new THREE.BufferAttribute(new Uint32Array(geo.index.array), 1));
+      }
+      normalized.push(geo);
+    }
+  } else {
+    for (let i = 0; i < geos.length; i++) {
+      const geo = geos[i];
+      if (geo.index) {
+        const nonIdx = geo.toNonIndexed();
+        geo.dispose();
+        normalized.push(nonIdx);
+      } else {
+        normalized.push(geo);
+      }
+    }
+  }
+  const commonAttrs = new Set(Object.keys(normalized[0].attributes));
+  for (let i = 1; i < normalized.length; i++) {
+    const keys = normalized[i].attributes;
+    for (const name of [...commonAttrs]) {
+      if (!keys[name]) commonAttrs.delete(name);
+    }
+  }
+  for (const geo of normalized) {
+    for (const name of Object.keys(geo.attributes)) {
+      if (!commonAttrs.has(name)) geo.deleteAttribute(name);
+    }
+  }
+  const merged = mergeGeometries(normalized, false);
+  for (const geo of normalized) geo.dispose();
+  return merged;
+}
+
 export function mergeByMaterial(g: THREE.Group, roundedBoxSegments?: number): THREE.Group {
   g.updateMatrixWorld(true);
   const buckets = new Map<THREE.Material, THREE.Mesh[]>();
@@ -846,27 +899,36 @@ export function mergeByMaterial(g: THREE.Group, roundedBoxSegments?: number): TH
     const geos: THREE.BufferGeometry[] = [];
     for (const m of meshes) {
       const src = m.geometry;
-      const params = (
-        src as THREE.BufferGeometry & {
-          parameters?: { width?: number; height?: number; depth?: number; radius?: number };
-        }
-      ).parameters;
-      const geo =
+      const rbParams = src.userData?.roundedBoxParams as
+        | { width: number; height: number; depth: number; radius: number }
+        | undefined;
+      const params =
+        rbParams ??
+        (
+          src as THREE.BufferGeometry & {
+            parameters?: { width?: number; height?: number; depth?: number; radius?: number };
+          }
+        ).parameters;
+      let geo: THREE.BufferGeometry;
+      if (
         roundedBoxSegments !== undefined &&
-        src.type === 'RoundedBoxGeometry' &&
+        (src.type === 'RoundedBoxGeometry' || rbParams !== undefined) &&
         params?.width !== undefined &&
         params.height !== undefined &&
         params.depth !== undefined
-          ? new RoundedBoxGeometry(
-              params.width,
-              params.height,
-              params.depth,
-              roundedBoxSegments,
-              params.radius
-            )
-          : src.index
-            ? src.toNonIndexed()
-            : src.clone();
+      ) {
+        const rawRb = new RoundedBoxGeometry(
+          params.width,
+          params.height,
+          params.depth,
+          roundedBoxSegments,
+          params.radius
+        );
+        geo = mergeVertices(rawRb, 1e-4);
+        rawRb.dispose();
+      } else {
+        geo = src.clone();
+      }
       if (!geo.attributes.normal) geo.computeVertexNormals();
       if (usesMaps && !geo.attributes.uv) {
         const count = geo.attributes.position.count;
@@ -886,20 +948,7 @@ export function mergeByMaterial(g: THREE.Group, roundedBoxSegments?: number): TH
       geo.applyMatrix4(m.matrix);
       geos.push(geo);
     }
-    const commonAttrs = new Set(Object.keys(geos[0].attributes));
-    for (let i = 1; i < geos.length; i++) {
-      const keys = geos[i].attributes;
-      for (const name of [...commonAttrs]) {
-        if (!keys[name]) commonAttrs.delete(name);
-      }
-    }
-    for (const geo of geos) {
-      for (const name of Object.keys(geo.attributes)) {
-        if (!commonAttrs.has(name)) geo.deleteAttribute(name);
-      }
-    }
-    const merged = mergeGeometries(geos, false);
-    geos.forEach((geo) => geo.dispose());
+    const merged = mergeBucketGeometries(geos);
     if (!merged) return;
     meshes.forEach((m) => m.removeFromParent());
     merged.computeBoundingSphere();
@@ -937,7 +986,7 @@ export function mergeDescendantMeshesByMaterial(root: THREE.Group): THREE.Group 
     const geos: THREE.BufferGeometry[] = [];
     for (const mesh of meshes) {
       const src = mesh.geometry;
-      const geo = src.index ? src.toNonIndexed() : src.clone();
+      const geo = src.clone();
       if (!geo.attributes.normal) geo.computeVertexNormals();
       if (usesMaps && !geo.attributes.uv) {
         const count = geo.attributes.position.count;
@@ -957,20 +1006,7 @@ export function mergeDescendantMeshesByMaterial(root: THREE.Group): THREE.Group 
       geo.applyMatrix4(relMatrix);
       geos.push(geo);
     }
-    const commonAttrs = new Set(Object.keys(geos[0].attributes));
-    for (let i = 1; i < geos.length; i++) {
-      const keys = geos[i].attributes;
-      for (const name of [...commonAttrs]) {
-        if (!keys[name]) commonAttrs.delete(name);
-      }
-    }
-    for (const geo of geos) {
-      for (const name of Object.keys(geo.attributes)) {
-        if (!commonAttrs.has(name)) geo.deleteAttribute(name);
-      }
-    }
-    const merged = mergeGeometries(geos, false);
-    geos.forEach((geo) => geo.dispose());
+    const merged = mergeBucketGeometries(geos);
     if (!merged) return;
     meshes.forEach((mesh) => mesh.removeFromParent());
     merged.computeBoundingSphere();
@@ -998,7 +1034,10 @@ export function CB(w: number, h: number, d: number, r = 0.04, segs?: number): TH
   // Key on the effective count so the cache stays unique per geometry variant.
   const key = `cb_${w.toFixed(3)}_${h.toFixed(3)}_${d.toFixed(3)}_${cr.toFixed(3)}_${effective}`;
   if (geoCache[key]) return geoCache[key];
-  const geo = new RoundedBoxGeometry(w, h, d, effective, cr);
+  const raw = new RoundedBoxGeometry(w, h, d, effective, cr);
+  const geo = mergeVertices(raw, 1e-4);
+  raw.dispose();
+  geo.userData.roundedBoxParams = { width: w, height: h, depth: d, radius: cr };
   return cacheGeo(key, geo);
 }
 
@@ -1574,9 +1613,7 @@ export function grassTufts(
       blade.rotateZ(tilt);
       blade.rotateY(ry);
       blade.translate(ox, 0, ox * 0.6);
-      const nonIdx = blade.index ? blade.toNonIndexed() : blade;
-      if (nonIdx !== blade) blade.dispose();
-      const pos = nonIdx.attributes.position;
+      const pos = blade.attributes.position;
       const vCols = new Float32Array(pos.count * 3);
       for (let v = 0; v < pos.count; v++) {
         const shade = 0.68 + Math.min(1, Math.max(0, pos.getY(v) / 0.27)) * 0.42;
@@ -1584,8 +1621,8 @@ export function grassTufts(
         vCols[v * 3 + 1] = shade;
         vCols[v * 3 + 2] = shade;
       }
-      nonIdx.setAttribute('color', new THREE.BufferAttribute(vCols, 3));
-      blades.push(nonIdx);
+      blade.setAttribute('color', new THREE.BufferAttribute(vCols, 3));
+      blades.push(blade);
     }
     const merged = mergeGeometries(blades, false);
     blades.forEach((b) => b.dispose());
@@ -1660,7 +1697,7 @@ function mergeTreeParts(parts: readonly TreePart[]): THREE.BufferGeometry {
   const geos: THREE.BufferGeometry[] = [];
   for (let k = 0; k < parts.length; k++) {
     const part = parts[k];
-    const geo = part.g.index ? part.g.toNonIndexed() : part.g.clone();
+    const geo = part.g.clone();
     part.g.dispose();
     geo.deleteAttribute('uv');
     geo.deleteAttribute('uv1');
@@ -1692,8 +1729,7 @@ function mergeTreeParts(parts: readonly TreePart[]): THREE.BufferGeometry {
     geo.setAttribute('color', new THREE.BufferAttribute(arr, 3));
     geos.push(geo);
   }
-  const merged = mergeGeometries(geos, false);
-  geos.forEach((geo) => geo.dispose());
+  const merged = mergeBucketGeometries(geos);
   if (!merged) {
     throw new Error('Unable to merge tree geometry');
   }

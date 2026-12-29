@@ -11,7 +11,13 @@ import {
 } from '../../lib/animalLoft.ts';
 import { gaitPose } from '../../lib/gait.ts';
 import { taperedTube, type TubePoint } from '../../lib/tubeMath.ts';
-import { add, M, MBark, mergeByMaterial } from './primitives';
+import { add, M, MWood, mergeByMaterial } from './primitives';
+
+function naturalMat(c: string, r: number, bumpScale: number): THREE.MeshStandardMaterial {
+  const mat = MWood(c, r, bumpScale);
+  mat.userData.naturalSurface = true;
+  return mat;
+}
 
 /**
  * Pixar-craft anatomy-driven quadruped builder.
@@ -451,10 +457,10 @@ function buildHead(
   head: THREE.Group,
   coatMat: THREE.Material
 ): { earL: THREE.Group; earR: THREE.Group } {
-  const belly = MBark(profile.belly, 0.82, 0.018);
+  const belly = naturalMat(profile.belly, 0.82, 0.018);
   const accent = M(profile.accent, 0.72);
   const glint = M('#fffdf7', 0.2);
-  const hornMat = MBark(profile.markings === 'gemsbok' ? '#2c2724' : '#332e28', 0.58, 0.025);
+  const hornMat = naturalMat(profile.markings === 'gemsbok' ? '#2c2724' : '#332e28', 0.58, 0.025);
   const h = profile.head;
   const variantKey = `${species}_${coatHex}`;
 
@@ -790,6 +796,8 @@ function buildArticulatedLimb(
     { radial: 7, tubular: 3 }
   );
 
+  mergeByMaterial(knee);
+
   return { hip, knee };
 }
 
@@ -814,7 +822,7 @@ export function buildQuadruped(
 
   const coatMat = getVertexCoatMaterial(`${species}_${coatHex}`, 0.85, 0.26, 0);
   const accent = M(profile.accent, 0.74);
-  const hoof = MBark(profile.hoof, 0.48, 0.02);
+  const hoof = naturalMat(profile.hoof, 0.48, 0.02);
   const len = profile.len;
   const bulk = profile.bulk;
   const neckTop = 0.88 + 0.06 * (profile.neck - 1);

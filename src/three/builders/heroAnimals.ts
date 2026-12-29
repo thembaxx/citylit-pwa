@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import {
   buildLoftedBody,
   buildSculptedBlade,
@@ -29,21 +30,68 @@ function solidMat(
   roughness = 0.78,
   metalness = 0,
   clearcoat = 0
-): THREE.MeshPhysicalMaterial {
+): THREE.MeshStandardMaterial {
   const key = `ha_${color}_${roughness.toFixed(2)}_${metalness.toFixed(2)}_${clearcoat.toFixed(2)}`;
-  const cached = matCache.get(key) as THREE.MeshPhysicalMaterial | undefined;
+  const cached = matCache.get(key) as THREE.MeshStandardMaterial | undefined;
   if (cached) return cached;
-  const mat = new THREE.MeshPhysicalMaterial({
-    color,
-    roughness,
-    metalness,
-    clearcoat,
-    clearcoatRoughness: clearcoat > 0 ? 0.2 : 0.6,
-  });
+  const mat =
+    clearcoat > 0
+      ? new THREE.MeshPhysicalMaterial({
+          color,
+          roughness,
+          metalness,
+          clearcoat,
+          clearcoatRoughness: 0.2,
+        })
+      : new THREE.MeshStandardMaterial({
+          color,
+          roughness,
+          metalness,
+        });
   mat.userData.naturalSurface = true;
   mat.userData.sharedResource = true;
   matCache.set(key, mat);
   return mat;
+}
+
+function mergeChildrenByMaterial(g: THREE.Group): void {
+  g.updateMatrixWorld(true);
+  const buckets = new Map<THREE.Material, THREE.Mesh[]>();
+  for (const child of [...g.children]) {
+    if (!(child instanceof THREE.Mesh) || child instanceof THREE.InstancedMesh) continue;
+    const mat = child.material as THREE.Material & { vertexColors?: boolean };
+    if (mat.vertexColors) continue;
+    const list = buckets.get(mat) ?? [];
+    list.push(child);
+    buckets.set(mat, list);
+  }
+  buckets.forEach((meshes, mat) => {
+    if (meshes.length < 2) return;
+    const allIndexed = meshes.every((m) => Boolean(m.geometry.index));
+    const geos: THREE.BufferGeometry[] = [];
+    for (const m of meshes) {
+      const geo = allIndexed
+        ? m.geometry.clone()
+        : m.geometry.index
+          ? m.geometry.toNonIndexed()
+          : m.geometry.clone();
+      if (!geo.attributes.normal) geo.computeVertexNormals();
+      geo.deleteAttribute('uv');
+      geo.deleteAttribute('uv1');
+      geo.deleteAttribute('uv2');
+      m.updateMatrix();
+      geo.applyMatrix4(m.matrix);
+      geos.push(geo);
+    }
+    const merged = mergeGeometries(geos, false);
+    for (const geo of geos) geo.dispose();
+    if (!merged) return;
+    for (const m of meshes) m.removeFromParent();
+    merged.computeBoundingSphere();
+    const out = new THREE.Mesh(merged, mat);
+    out.matrixAutoUpdate = false;
+    g.add(out);
+  });
 }
 
 const heroGeoCache = new Map<string, THREE.BufferGeometry>();
@@ -547,6 +595,7 @@ export function buildHeroPenguin(
     addMesh(headGroup, glandGeo, pinkMat, s * 0.021, 0.006, 0.022).scale.set(0.7, 0.8, 1.15);
   }
   addEyePair(headGroup, 0.018, -0.002, 0.032, 0.0065, 'z');
+  mergeChildrenByMaterial(headGroup);
 
   const flipGeo = cachedHeroGeo('pg_flipper', () =>
     loftToGeo(
