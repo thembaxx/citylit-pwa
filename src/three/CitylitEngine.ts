@@ -122,6 +122,15 @@ import {
 } from './engine/engineTypes';
 export { type EngineCallbacks, type InteractiveKind, type InteractiveTarget };
 type Mutable<T> = { -readonly [K in keyof T]: T[K] };
+
+/** Minimal shape of three's WebGLProgram wrapper used for readiness checks. */
+interface ShaderProgramHandle {
+  isReady?: () => boolean;
+  getUniforms?: () => unknown;
+}
+
+/** Upper bound for waiting on a landmark's shader programs before drawing anyway. */
+const SHADER_READY_TIMEOUT_MS = 25000;
 import {
   createLazyGlobeController,
   createLazyPlacesController,
@@ -533,6 +542,12 @@ export class CitylitEngine {
     }
   >();
   private readonly prewarmInFlight = new Set<number>();
+  /** Promise that resolves once a group's WebGL programs are linked and uniforms cached. */
+  private readonly shaderWarmPromises = new WeakMap<THREE.Group, Promise<void>>();
+  /** Prewarm index for a group whose shader warmup starts after its deferred bake ends. */
+  private readonly prewarmTargetByGroup = new WeakMap<THREE.Group, number>();
+  /** Programs currently linking in the background; awaited before first draw. */
+  private readonly pendingShaderPrograms = new Set<ShaderProgramHandle>();
   /**
    * Surface bakes that the idle prewarm deferred instead of blocking the build.
    * The group still renders (un-baked) while the job drains in idle slices; see
@@ -2777,64 +2792,221 @@ export class CitylitEngine {
     this.lastGlowLit = -1;
 
     this.prewarmInFlight.add(targetIndex);
-    this.compileLandmarkSliced(targetIndex, group);
+    this.prewarmTargetByGroup.set(group, targetIndex);
+    // Shader warmup starts only after the deferred surface bake finishes: the
+    // bake swaps in material clones with vertex colours, so compiling before it
+    // would create (and stall on) a second set of stale shader programs.
+  }
+
+  /** Drain a deferred bake and collect the final static batches for a landmark. */
+  private finalizeLandmarkGroupBake(group: THREE.Group): void {
+    const pendingBake = this.deferredBakeJobs.get(group);
+    if (pendingBake) {
+      this.deferredBakeJobs.delete(group);
+      group.userData.surfaceBake = pendingBake.finish();
+    }
+    if (!group.userData.staticBatchReport) {
+      group.userData.staticBatchReport = batchStaticMeshes(group);
+    }
   }
 
   /**
-   * Compile a prewarmed landmark's programs one material per timer slice.
+   * Compile a group's materials, then wait asynchronously for their programs to
+   * finish linking before the first draw.
    *
-   * `compileAsync` polls COMPLETION_STATUS_KHR, and on ANGLE/D3D11 that poll
-   * blocks the main thread until the driver finishes linking. Handing it a whole
-   * landmark linked every program in one task: measured 13 s / 6.8 s / 5.8 s single
-   * frames in the QA capture. Slicing one material per slice is the same shape the
-   * boot warmup uses and keeps each task to one link.
+   * three's first draw calls `getProgramParameter(ACTIVE_UNIFORMS)` through
+   * `program.getUniforms()`. On ANGLE/D3D11 that query blocks the main thread
+   * until the driver finishes compiling the shader (measured 0.8-1.4 s per
+   * program, 15-20 s for a whole landmark). `KHR_parallel_shader_compile` lets us
+   * poll `isReady()` without blocking, so we wait here and warm the uniform
+   * cache in small slices instead of freezing the frame that first draws a landmark.
    */
-  private compileLandmarkSliced(targetIndex: number, group: THREE.Group): void {
-    // One representative object per (material, instancing) pair: three's compile
-    // reads the object itself for the geometry/instancing defines.
-    const seen = new Set<string>();
-    const reps: THREE.Object3D[] = [];
-    group.traverse((obj) => {
-      if (!(obj instanceof THREE.Mesh)) return;
-      const materials = Array.isArray(obj.material) ? obj.material : [obj.material];
-      const instanced = obj instanceof THREE.InstancedMesh ? 1 : 0;
-      let hasNewMaterial = false;
-      for (const material of materials) {
-        if (!material) continue;
-        const key = `${material.uuid}_${instanced}`;
-        if (seen.has(key)) continue;
-        seen.add(key);
-        hasNewMaterial = true;
-      }
-      if (hasNewMaterial) reps.push(obj);
-    });
+  private sceneWarmPromise: Promise<void> | null = null;
 
-    let cursor = 0;
-    const compileNext = (): void => {
-      if (this.disposed) {
-        this.prewarmInFlight.delete(targetIndex);
+  private warmGroupShaders(group: THREE.Group): Promise<void> {
+    if (group.userData.shadersReady) return Promise.resolve();
+    const existing = this.shaderWarmPromises.get(group);
+    if (existing) return existing;
+    const promise = this.warmObjectShaders(group).then(() => {
+      group.userData.shadersReady = true;
+    });
+    this.shaderWarmPromises.set(group, promise);
+    return promise;
+  }
+
+  /**
+   * Compile every material under `root` and wait until the GPU has linked the
+   * programs, then build their uniform caches in small slices. Waits must not
+   * block the main thread: the first draw of an unlinked program freezes for
+   * about a second per program while `getProgramParameter(ACTIVE_UNIFORMS)`
+   * waits for ANGLE/D3D11 to finish linking.
+   */
+  private warmObjectShaders(root: THREE.Object3D): Promise<void> {
+    return new Promise<void>((resolve) => {
+      const done = () => resolve();
+      if (this.disposed || this.rendererBackend !== 'webgl' || this.isSoftwareGl) {
+        try {
+          this.renderer.compile(root, this.camera, this.scene);
+        } catch {
+          // Ignore warm-up failures on constrained drivers.
+        }
+        done();
         return;
       }
-      // Stop wasting compile slices if the entry was evicted before finishing.
-      if (
-        targetIndex !== this.activeIndex &&
-        this.landmarkCache.get(targetIndex)?.group !== group
-      ) {
-        this.prewarmInFlight.delete(targetIndex);
+      const raw = this.renderer.raw as THREE.WebGLRenderer;
+      const programs = Array.isArray(raw.info?.programs)
+        ? (raw.info.programs as unknown as ShaderProgramHandle[])
+        : null;
+      if (!programs) {
+        try {
+          this.renderer.compile(root, this.camera, this.scene);
+        } catch {
+          // Ignore warm-up failures on constrained drivers.
+        }
+        done();
         return;
       }
-      if (cursor >= reps.length) {
-        this.prewarmInFlight.delete(targetIndex);
-        return;
-      }
+      const before = new Set(programs);
+      // The hero composer draws into its linear HalfFloat buffer, not the
+      // screen: output colour space and tone mapping are part of three's
+      // program cache key. Compile against that target so we create the same
+      // programs the first composer frame will use, not screen variants.
+      const prevTarget = raw.getRenderTarget();
+      let switchedTarget = false;
       try {
-        this.renderer.compile(reps[cursor++], this.camera, this.scene);
+        const composerTarget = this.composer?.readBuffer ?? null;
+        if (composerTarget && prevTarget !== composerTarget) {
+          raw.setRenderTarget(composerTarget);
+          switchedTarget = true;
+        }
+        this.renderer.compile(root, this.camera, this.scene);
       } catch {
-        // Ignore warm-up failures on constrained drivers.
+        if (switchedTarget) raw.setRenderTarget(prevTarget);
+        done();
+        return;
       }
-      this.scheduleWarmupSlice(compileNext);
-    };
-    this.scheduleWarmupSlice(compileNext);
+      if (switchedTarget) raw.setRenderTarget(prevTarget);
+      const targets = new Set<ShaderProgramHandle>();
+      for (const program of programs) if (!before.has(program)) targets.add(program);
+      for (const program of this.pendingShaderPrograms) targets.add(program);
+      for (const program of targets) this.pendingShaderPrograms.add(program);
+      const warmed = new Set<ShaderProgramHandle>();
+      const startedAt = performance.now();
+      const poll = (): void => {
+        if (this.disposed) {
+          for (const program of targets) this.pendingShaderPrograms.delete(program);
+          resolve();
+          return;
+        }
+        let pending = false;
+        let warmedThisSlice = 0;
+        for (const program of targets) {
+          let ready = true;
+          try {
+            ready = typeof program.isReady === 'function' ? program.isReady() : true;
+          } catch {
+            ready = true;
+          }
+          if (!ready) {
+            pending = true;
+            continue;
+          }
+          if (warmed.has(program)) {
+            this.pendingShaderPrograms.delete(program);
+            continue;
+          }
+          if (warmedThisSlice >= 2) {
+            pending = true;
+            continue;
+          }
+          warmed.add(program);
+          warmedThisSlice++;
+          this.pendingShaderPrograms.delete(program);
+          try {
+            program.getUniforms?.();
+          } catch {
+            // Ignore diagnostics failures on constrained drivers.
+          }
+        }
+        if (!pending || performance.now() - startedAt > SHADER_READY_TIMEOUT_MS) {
+          for (const program of targets) {
+            warmed.add(program);
+            this.pendingShaderPrograms.delete(program);
+          }
+          done();
+          return;
+        }
+        window.setTimeout(poll, 8);
+      };
+      poll();
+    });
+  }
+
+  /**
+   * Warm the shared hero scene objects (sky, weather, markers, particles,
+   * plinth). Skip the hero root (warmed per landmark) and the global globe /
+   * places groups, whose hidden materials would compile unused programs.
+   */
+  private warmSceneShaders(): Promise<void> {
+    if (!this.sceneWarmPromise) {
+      const skip = new Set<THREE.Object3D>([
+        this.heroRoot,
+        this.globe.group,
+        this.places.group,
+      ]);
+      const roots = this.scene.children.filter((child) => !skip.has(child));
+      this.sceneWarmPromise = (async () => {
+        for (const root of roots) await this.warmObjectShaders(root);
+      })();
+    }
+    return this.sceneWarmPromise;
+  }
+
+  private startGroupShaderWarmup(group: THREE.Group): Promise<void> {
+    const warm = this.warmGroupShaders(group);
+    const index = this.prewarmTargetByGroup.get(group);
+    if (index !== undefined) {
+      this.prewarmTargetByGroup.delete(group);
+      void warm.finally(() => this.prewarmInFlight.delete(index));
+    }
+    return warm;
+  }
+
+  /**
+   * Resolve once the active hero landmark's shader programs are ready to draw.
+   * Boot waits on this behind the splash so the first frame does not freeze.
+   */
+  private initialShaderWarmPromise: Promise<void> | null = null;
+  private initialShaderWarmComplete = false;
+
+  async waitForActiveShaders(): Promise<void> {
+    if (this.initialShaderWarmPromise) return this.initialShaderWarmPromise;
+    this.initialShaderWarmPromise = (async () => {
+      if (this.currentGroup) {
+        await this.startGroupShaderWarmup(this.currentGroup);
+      } else {
+        await new Promise<void>((resolve) => {
+          const started = performance.now();
+          const check = (): void => {
+            if (this.disposed || performance.now() - started > SHADER_READY_TIMEOUT_MS) {
+              resolve();
+              return;
+            }
+            if (this.currentGroup) {
+              this.startGroupShaderWarmup(this.currentGroup).then(resolve, resolve);
+              return;
+            }
+            window.setTimeout(check, 32);
+          };
+          check();
+        });
+      }
+      // The first hero frame also draws shared scene objects (sky, weather,
+      // markers, particles): warm them too so no program links on that frame.
+      await this.warmSceneShaders();
+      this.initialShaderWarmComplete = true;
+    })();
+    return this.initialShaderWarmPromise;
   }
 
   private getMaxLandmarkCacheSize(): number {
@@ -2860,6 +3032,11 @@ export class CitylitEngine {
       this.landmarkCache.delete(oldestKey);
       if (evicted) {
         this.deferredBakeJobs.delete(evicted.group);
+        const prewarmIndex = this.prewarmTargetByGroup.get(evicted.group);
+        if (prewarmIndex !== undefined) {
+          this.prewarmTargetByGroup.delete(evicted.group);
+          this.prewarmInFlight.delete(prewarmIndex);
+        }
         this.disposeTransientResources(evicted.group);
         evictedAny = true;
       }
@@ -2886,8 +3063,8 @@ export class CitylitEngine {
       const [group, job] = this.deferredBakeJobs.entries().next().value ?? [];
       if (!group || !job) return;
       if (job.step(BUILD_BAKE_SLICE_MS)) {
-        this.deferredBakeJobs.delete(group);
-        group.userData.surfaceBake = job.finish();
+        this.finalizeLandmarkGroupBake(group);
+        void this.startGroupShaderWarmup(group);
       }
       this.scheduleBakeSlice();
     }, 1);
@@ -3302,20 +3479,9 @@ export class CitylitEngine {
     if (cached) {
       this.landmarkCache.delete(index);
       this.currentGroup = cached.group;
-      // During dissolve-in (preserveTransition), let the deferred bake drain in
-      // short slices while the diorama rises instead of stalling the swap frame.
-      const pendingBake = this.deferredBakeJobs.get(cached.group);
-      if (pendingBake) {
-        if (preserveTransition && !this.isSoftwareGl) {
-          this.scheduleBakeSlice();
-        } else {
-          this.deferredBakeJobs.delete(cached.group);
-          cached.group.userData.surfaceBake = pendingBake.finish();
-          if (!cached.group.userData.staticBatchReport) {
-            cached.group.userData.staticBatchReport = batchStaticMeshes(cached.group);
-          }
-        }
-      }
+      // A landmark shown before its idle bake finished is drained now so the
+      // material clones it creates are final before shader warmup starts.
+      this.finalizeLandmarkGroupBake(cached.group);
       for (const m of cached.glow) glowMaterials.push(m);
       for (const s of cached.sway) swayItems.push(s);
       for (const w of cached.wet) wetMaterials.push(w);
@@ -3467,6 +3633,7 @@ export class CitylitEngine {
 
     this.fitGroupToPlinth(this.currentGroup);
     this.heroRoot.add(this.currentGroup);
+    void this.startGroupShaderWarmup(this.currentGroup);
     this.refreshPropScaleTargets();
     this.rebuildDebugBounds();
     const initTick = this.currentGroup.userData.tick as
@@ -5475,14 +5642,22 @@ export class CitylitEngine {
       showLandmarkImmediate: (idx) => this.showLandmarkImmediate(idx),
       setShadowMapSize: (size) => this.setShadowMapSize(size),
       renderCurrentPass: () => this.renderCurrentPass(),
+      canRunBackgroundWork: () =>
+        !document.hidden &&
+        this.dissolvePhase === 0 &&
+        this.elapsed - this.lastInteractAt > 18 &&
+        this.pendingShaderPrograms.size === 0 &&
+        this.deferredBakeJobs.size === 0,
+      warmGroupShaders: (group) => this.startGroupShaderWarmup(group),
     };
   }
 
   generateThumbnailsAsync(
     onBatch: (batch: Record<number, string>) => void,
-    onDone?: () => void
+    onDone?: () => void,
+    opts?: { background?: boolean }
   ): () => void {
-    return runThumbnailsAsync(this.captureHost(), onBatch, onDone);
+    return runThumbnailsAsync(this.captureHost(), onBatch, onDone, opts);
   }
 
   generateThumbnails(): Record<number, string> {
@@ -6328,6 +6503,27 @@ export class CitylitEngine {
       this.wakeStrengthTarget = Math.max(0, this.wakeStrengthTarget - dt * 1.4);
       WU.wakeStrength.value +=
         (this.wakeStrengthTarget - WU.wakeStrength.value) * Math.min(1, dt * 8);
+
+      // Skip hero frames until the active landmark's shader programs are linked.
+      // three's first draw queries ACTIVE_UNIFORMS synchronously, which stalls
+      // the main thread for seconds per program while ANGLE/D3D11 compiles it.
+      if (
+        this.rendererBackend === 'webgl' &&
+        !this.isSoftwareGl &&
+        this.currentGroup &&
+        !this.globe.isOpen &&
+        !this.places.isOpen &&
+        (!this.initialShaderWarmComplete || !this.currentGroup.userData.shadersReady)
+      ) {
+        if (!this.initialShaderWarmComplete) {
+          void this.waitForActiveShaders();
+        } else {
+          void this.warmGroupShaders(this.currentGroup);
+        }
+        this.lastTick = now;
+        this.scheduleNextFrame();
+        return;
+      }
 
       // One dissolve driver for every camera mode: a landmark switch armed while
       // another stage is open still completes instead of stranding the cut plane.

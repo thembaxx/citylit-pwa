@@ -633,6 +633,10 @@ export function App() {
             });
         } else {
           instance.showLandmarkImmediate(initialIdx);
+          // Wait behind the splash while the first landmark's shader programs link
+          // instead of freezing the first rendered frame for seconds.
+          await instance.waitForActiveShaders();
+          if (unmounted) return;
           if (INITIAL_GLOBE.open) {
             instance.openGlobe(visitedRef.current);
             instance.globe.setActiveProvince(INITIAL_GLOBE.province);
@@ -660,6 +664,7 @@ export function App() {
           }
           thumbTimer = window.setTimeout(() => {
             if (unmounted) return;
+            // Fill missing thumbnails only after a long idle spell, sliced and shader-gated.
             cancelThumbs = instance.generateThumbnailsAsync(
               (batch) => {
                 Object.assign(accumulated, batch);
@@ -669,7 +674,8 @@ export function App() {
                 if (!unmounted) {
                   void saveCachedThumbnails(initialTheme, accumulated);
                 }
-              }
+              },
+              { background: true }
             );
           }, 2200);
         });

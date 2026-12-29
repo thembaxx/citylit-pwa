@@ -63,6 +63,15 @@ export interface CaptureHost {
   showLandmarkImmediate: (index: number) => void;
   setShadowMapSize: (size: number) => void;
   renderCurrentPass: () => void;
+  /** Live engine hook: true only when the user has been idle and nothing else is compiling. */
+  canRunBackgroundWork?: () => boolean;
+  /** Await shader readiness for a group before drawing it (avoids first-draw link stalls). */
+  warmGroupShaders?: (group: THREE.Group) => Promise<void>;
+}
+
+export interface ThumbnailCaptureOptions {
+  /** Live app background fill: idle-only, sliced bake, gentle pace, shader-gated draws. */
+  background?: boolean;
 }
 
 function flipRgbaToDataUrl(
@@ -137,11 +146,16 @@ function restoreSceneVisibility(
  * (measured ~9 s per landmark, ~8 min for the 55-landmark contact sheet).
  */
 const THUMBNAIL_BAKE_DRAIN_BUDGET_MS = 60_000;
+/** Live-app background drain slice: keeps each idle tick short while filling thumbnails. */
+const THUMBNAIL_BACKGROUND_BAKE_BUDGET_MS = 12;
+const THUMBNAIL_BACKGROUND_STEP_MS = 80;
+const THUMBNAIL_BACKGROUND_POLL_MS = 500;
 
 export function generateThumbnailsAsync(
   host: CaptureHost,
   onBatch: (batch: Record<number, string>) => void,
-  onDone?: () => void
+  onDone?: () => void,
+  opts?: ThumbnailCaptureOptions
 ): () => void {
   if (
     host.isSoftwareGl ||
@@ -202,14 +216,18 @@ export function generateThumbnailsAsync(
     disposeTarget();
   };
 
-  const schedule = (fn: () => void) => {
+  const schedule = (fn: () => void, delay = 24) => {
     if (cancelled || host.getDisposed()) return;
     // Timer-scheduled, not requestIdleCallback: idle callbacks starve while the
     // render loop keeps the thread busy (measured), which stalled thumbnail
     // generation to a handful of steps per minute.
     usingIdle = false;
-    handle = window.setTimeout(fn, 24);
+    handle = window.setTimeout(fn, delay);
   };
+  const background = opts?.background === true;
+  const backgroundPaused = () =>
+    background && host.canRunBackgroundWork !== undefined && !host.canRunBackgroundWork();
+  const stepDelay = () => (background ? THUMBNAIL_BACKGROUND_STEP_MS : 24);
 
   const step = async () => {
     if (cancelled || host.getDisposed()) {
@@ -218,6 +236,10 @@ export function generateThumbnailsAsync(
     }
     if (host.getContextLost() || host.getDissolvePhase() > 0) {
       schedule(step);
+      return;
+    }
+    if (backgroundPaused()) {
+      schedule(step, THUMBNAIL_BACKGROUND_POLL_MS);
       return;
     }
 
@@ -257,7 +279,12 @@ export function generateThumbnailsAsync(
     // 55-landmark contact sheet past its 180 s status timeout.
     if (pendingThumb) {
       const done = host.stepDeferredBake
-        ? host.stepDeferredBake(pendingThumb.group, THUMBNAIL_BAKE_DRAIN_BUDGET_MS)
+        ? host.stepDeferredBake(
+            pendingThumb.group,
+            background
+              ? THUMBNAIL_BACKGROUND_BAKE_BUDGET_MS
+              : THUMBNAIL_BAKE_DRAIN_BUDGET_MS
+          )
         : true;
       if (!done) {
         restoreSceneVisibility(host, savedVis);
@@ -306,6 +333,10 @@ export function generateThumbnailsAsync(
         captureGroup = grp;
         host.forceLodLevel0(grp);
         host.heroRoot.add(grp);
+        if (host.warmGroupShaders) {
+          await host.warmGroupShaders(grp);
+          if (cancelled || host.getDisposed() || backgroundPaused()) break;
+        }
         host.renderer.render(host.scene, thumbCam);
         if (useAsync) {
           readbackIndex = cursor;
@@ -354,7 +385,7 @@ export function generateThumbnailsAsync(
 
     if (cancelled || host.getDisposed()) return;
     if (Object.keys(batch).length > 0) onBatch(batch);
-    if (cursor < LANDMARKS.length) schedule(step);
+    if (cursor < LANDMARKS.length) schedule(step, stepDelay());
     else {
       cleanup();
       onDone?.();
