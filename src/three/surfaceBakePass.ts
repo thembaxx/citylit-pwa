@@ -388,35 +388,36 @@ function occlusionAtScalar(
   let blocked = 0;
   const rays = bakeRayCount;
   const hemi = hemiTable(rays);
+  const hx = hemi.x;
+  const hy = hemi.y;
+  const hz = hemi.z;
 
-  // Cell-space march: convert the origin once and advance by a per-ray deltas
+  // Cell-space march: convert the origin once and advance by per-ray deltas
   // instead of re-deriving (p + d*t - min) * invCell for every step. The inner
-  // loop runs ~30M times per landmark, so the saved multiplies and the
-  // hypot->sqrt swap are the bulk of the bake win.
+  // loop runs ~30M times per landmark, so avoiding redundant sqrts/divides on
+  // the already-orthonormal (u, w, n) basis is the bulk of the bake win.
   const stepX = step * invCell;
   const originX = (px - minX) * invCell + 0.5;
   const originY = (py - minY) * invCell + 0.5;
   const originZ = (pz - minZ) * invCell + 0.5;
   const startT = tStart * invCell;
   const seedBase = Math.imul(seed, 2654435761);
+  const invReach045 = 0.45 / reach;
 
   for (let r = 0; r < rays; r++) {
-    const rx = hemi.x[r];
-    const ry = hemi.y[r];
-    const rz = hemi.z[r];
+    const rx = hx[r];
+    const ry = hy[r];
+    const rz = hz[r];
     const lutIdx =
       ((hash01Int(seedBase + Math.imul(r, 2246822519)) * TRIG_LUT_SIZE) | 0) & TRIG_LUT_MASK;
     const cs = COS_LUT[lutIdx];
     const sn = SIN_LUT[lutIdx];
     const a = rx * cs - ry * sn;
     const b = rx * sn + ry * cs;
-    let dx = ux * a + wx * b + nx * rz;
-    let dy = uy * a + wy * b + ny * rz;
-    let dz = uz * a + wz * b + nz * rz;
-    const dLen = Math.sqrt(dx * dx + dy * dy + dz * dz) || 1;
-    dx /= dLen;
-    dy /= dLen;
-    dz /= dLen;
+    // (u, w, n) is orthonormal and (a, b, rz) is unit-length, so d is already unit-length.
+    const dx = ux * a + wx * b + nx * rz;
+    const dy = uy * a + wy * b + ny * rz;
+    const dz = uz * a + wz * b + nz * rz;
 
     // Cell-space start and stride for this ray. World t is tracked alongside so the
     // contact weight keeps its original world-unit expression.
@@ -436,7 +437,7 @@ function occlusionAtScalar(
       if (solid[(gz * dimY + gy) * dimX + gx]) {
         // Weight closer contacts more heavily so tight seams and eaves stay crisp
         // while distant overhangs produce softer broad occlusion.
-        blocked += 1 - 0.45 * (t / reach);
+        blocked += 1 - t * invReach045;
         break;
       }
       fx += mx;

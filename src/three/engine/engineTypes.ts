@@ -86,10 +86,14 @@ export const LAMP_IGNITE_FLICKER_SECONDS = 0.1;
 /** Default night sky. Shared by the background, fog and particles so they stay in sync. */
 export const SKY_COLOR = new THREE.Color('#0e0f13');
 
-function hasNoGroundHit(object: THREE.Object3D, root: THREE.Object3D): boolean {
+function isIgnoredOrNoGroundHit(
+  object: THREE.Object3D,
+  root: THREE.Object3D,
+  ignored: Set<THREE.Object3D>
+): boolean {
   let cur: THREE.Object3D | null = object;
   while (cur) {
-    if (cur.userData?.noGroundHit) return true;
+    if (ignored.has(cur) || cur.userData?.noGroundHit) return true;
     if (cur === root) break;
     cur = cur.parent;
   }
@@ -101,20 +105,65 @@ export function makeGroundProbe(
   ignore: Iterable<THREE.Object3D>
 ): GroundProbe {
   const ignored = new Set<THREE.Object3D>(ignore);
-  const targets: THREE.Object3D[] = [];
+  const candidates: {
+    obj: THREE.Object3D;
+    minX: number;
+    maxX: number;
+    minY: number;
+    maxY: number;
+    minZ: number;
+    maxZ: number;
+  }[] = [];
+  const box = new THREE.Box3();
   group.traverse((object) => {
-    if (!(object as THREE.Mesh).isMesh) return;
-    if (ignored.has(object) || hasNoGroundHit(object, group)) return;
-    targets.push(object);
+    const mesh = object as THREE.Mesh;
+    if (!mesh.isMesh) return;
+    if (isIgnoredOrNoGroundHit(mesh, group, ignored)) return;
+    const geo = mesh.geometry;
+    if (!geo) return;
+    if (!geo.boundingBox) geo.computeBoundingBox();
+    if (!geo.boundingBox) return;
+    if ((mesh as THREE.InstancedMesh).isInstancedMesh) {
+      box.setFromObject(mesh);
+    } else {
+      box.copy(geo.boundingBox).applyMatrix4(mesh.matrixWorld);
+    }
+    candidates.push({
+      obj: mesh,
+      minX: box.min.x,
+      maxX: box.max.x,
+      minY: box.min.y,
+      maxY: box.max.y,
+      minZ: box.min.z,
+      maxZ: box.max.z,
+    });
   });
   const raycaster = new THREE.Raycaster();
   raycaster.far = 12;
   const down = new THREE.Vector3(0, -1, 0);
   const origin = new THREE.Vector3();
+  const hitTargets: THREE.Object3D[] = [];
   return (x: number, z: number, fromY: number): number | null => {
-    origin.set(x, fromY + 0.4, z);
+    const startY = fromY + 0.4;
+    const minHitY = startY - 12;
+    hitTargets.length = 0;
+    for (let i = 0; i < candidates.length; i++) {
+      const c = candidates[i];
+      if (
+        x >= c.minX &&
+        x <= c.maxX &&
+        z >= c.minZ &&
+        z <= c.maxZ &&
+        c.maxY >= minHitY &&
+        c.minY <= startY
+      ) {
+        hitTargets.push(c.obj);
+      }
+    }
+    if (hitTargets.length === 0) return null;
+    origin.set(x, startY, z);
     raycaster.set(origin, down);
-    const hits = raycaster.intersectObjects(targets, false);
+    const hits = raycaster.intersectObjects(hitTargets, false);
     return hits.length > 0 ? hits[0].point.y : null;
   };
 }

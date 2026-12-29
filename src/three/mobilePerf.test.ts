@@ -183,7 +183,8 @@ test('detailPass and CitylitEngine wire mobile fast paths without GPU pixel read
   assert.ok(detailSrc.includes('0.62 * s.a + 0.38 * s.b'));
 
   const bakeSrc = readFileSync(new URL('./surfaceBakePass.ts', import.meta.url), 'utf8');
-  assert.ok(bakeSrc.includes('1 - 0.45 * (t / reach)'));
+  assert.ok(bakeSrc.includes('const invReach045 = 0.45 / reach'));
+  assert.ok(bakeSrc.includes('1 - t * invReach045'));
   assert.ok(bakeSrc.includes('cool * 0.55'));
   assert.ok(bakeSrc.includes('1 + wny * 0.05'));
 

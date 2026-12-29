@@ -37,7 +37,6 @@ import {
   milkwood,
   protea,
   mergeByMaterial,
-  MGlass,
   MSteel,
   litWindowMaterial,
   MStone,
@@ -2402,9 +2401,9 @@ export function facadeWindow(g: THREE.Group, spec: FacadeWindowSpec): THREE.Grou
       ) * 997
     ) % PANE_VARIANTS;
   const glass = windowPaneMaterial(paneVariant, spec.glass ?? '#10242f');
-  // Seal band behind the glass, slightly larger and darker than the glass so
-  // the panel-to-glass transition reads as a glass frame (a recessed rim).
-  const seal = MGlass(spec.glass ?? '#10242f', 0.55, 0.07);
+  // Opaque recessed gasket rim behind the glass so the panel-to-glass
+  // transition reads cleanly without triggering glass transparency or overdraw.
+  const seal = M(spec.glass ?? '#10242f', 0.36, 0.15);
   const bar = 0.045;
   add(grp, CB(w * 0.86 + 0.006, h * 0.88 + 0.006, 0.012, 0.012), seal, 0, 0, -d * 0.5 + 0.004);
   add(grp, CB(w * 0.86, h * 0.88, 0.012, 0.012), glass, 0, 0, -d * 0.5);

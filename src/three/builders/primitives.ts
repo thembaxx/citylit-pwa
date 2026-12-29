@@ -330,24 +330,25 @@ export function MGlass(
   const colHex = tmpColor.set(c).getHexString();
   const key = `glass_${colHex}_${opacity.toFixed(2)}_${r.toFixed(2)}_${m.toFixed(2)}`;
   if (matCache[key]) return matCache[key] as THREE.MeshPhysicalMaterial;
-  const refractive = opacity < 1;
+  const isTranslucent = opacity < 0.99;
   // Tint the body darker than the emissive/lit layers so glass reads as a
   // shaded void rather than a pale sheet in the miniature lighting.
   const bodyColor = new THREE.Color(c).multiplyScalar(0.72);
+  // Keep architectural glass free of `transmission > 0`: even a single tiny
+  // transmissive mesh forces Three.js to re-render the entire opaque scene into
+  // a full-resolution mipmapped target every frame, doubling draw calls and
+  // triangles on 14+ landmarks. Crisp clearcoat + Fresnel reflectivity keeps
+  // the miniature glazing look sharper at half the GPU cost.
   const mat = new THREE.MeshPhysicalMaterial({
     color: bodyColor,
     roughness: Math.min(r, 0.08),
     metalness: m,
     envMapIntensity: 1.85,
-    // Transmission handles the see-through look; plain alpha blending would
-    // sort badly against the miniature plinth and the rain/dissolve layers.
-    transparent: !refractive,
-    opacity: refractive ? 1 : opacity,
-    depthWrite: true,
-    transmission: refractive ? THREE.MathUtils.clamp(0.55 + (1 - opacity) * 0.5, 0, 0.95) : 0,
+    transparent: isTranslucent,
+    opacity: isTranslucent ? opacity : 1,
+    depthWrite: !isTranslucent,
     ior: 1.52,
     reflectivity: 0.95,
-    thickness: 0.18,
     clearcoat: 1.0,
     clearcoatRoughness: 0.03,
   });

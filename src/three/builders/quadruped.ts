@@ -11,7 +11,7 @@ import {
 } from '../../lib/animalLoft.ts';
 import { gaitPose } from '../../lib/gait.ts';
 import { taperedTube, type TubePoint } from '../../lib/tubeMath.ts';
-import { add, M, MBark } from './primitives';
+import { add, M, MBark, mergeByMaterial } from './primitives';
 
 /**
  * Pixar-craft anatomy-driven quadruped builder.
@@ -617,6 +617,8 @@ function buildHead(
   }
 
   buildHorns(head, species, profile.horns, profile.hornLen * h, hornMat);
+  // Collapse symmetric non-vertex-colored parts (eyes, glints, horns) into one draw call per material.
+  mergeByMaterial(head);
   return { earL, earR };
 }
 
@@ -990,6 +992,7 @@ export function buildQuadruped(
     sy: 1.35,
     sz: 0.68,
   });
+  mergeByMaterial(tail);
 
   const headRestX = head.rotation.x;
   const tailRestX = tail.rotation.x;

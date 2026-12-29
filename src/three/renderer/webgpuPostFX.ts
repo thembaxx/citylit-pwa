@@ -35,6 +35,7 @@ export class WebGPUPostFX {
   private camera: THREE.Camera | null = null;
   private qualityIndex = 1;
   private readonly u: Uniforms;
+  private activePasses: { dispose(): void }[] = [];
 
   constructor(
     webgpu: WebGPUModule,
@@ -88,7 +89,15 @@ export class WebGPUPostFX {
   }
 
   dispose(): void {
+    this.disposeActivePasses();
     this.pipeline.dispose();
+  }
+
+  private disposeActivePasses(): void {
+    for (let i = 0; i < this.activePasses.length; i++) {
+      this.activePasses[i].dispose();
+    }
+    this.activePasses.length = 0;
   }
 
   private rebuild(
@@ -96,6 +105,7 @@ export class WebGPUPostFX {
     camera: THREE.Camera | null = this.camera
   ): void {
     if (!scene || !camera) return;
+    this.disposeActivePasses();
     this.scene = scene;
     this.camera = camera;
     const tsl = this.tsl;
@@ -105,6 +115,7 @@ export class WebGPUPostFX {
       type: THREE.HalfFloatType,
       samples: highFx ? 4 : 0,
     });
+    this.activePasses.push(scenePass);
     const color = scenePass.getTextureNode('output');
     let rgb = color.rgb;
 
@@ -123,7 +134,10 @@ export class WebGPUPostFX {
     if (highFx && this.ssaoModule) {
       const depth = scenePass.getTextureNode('depth');
       const normalPass = tsl.pass(scene, camera, { type: THREE.HalfFloatType });
+      // Transparent water/particles/clouds should not overwrite solid surface normals.
+      normalPass.transparent = false;
       normalPass.setMRT(tsl.mrt({ output: tsl.vec4(tsl.normalView, 1) }));
+      this.activePasses.push(normalPass);
       const normal = normalPass.getTextureNode('output');
       const ao = this.ssaoModule.ssao(depth, normal, camera);
       const aoValue = ao.getTextureNode().sample(tsl.screenUV).r;
