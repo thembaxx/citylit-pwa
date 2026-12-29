@@ -125,6 +125,7 @@ type Mutable<T> = { -readonly [K in keyof T]: T[K] };
 
 /** Minimal shape of three's WebGLProgram wrapper used for readiness checks. */
 interface ShaderProgramHandle {
+  program?: unknown;
   isReady?: () => boolean;
   getUniforms?: () => unknown;
 }
@@ -2716,7 +2717,7 @@ export class CitylitEngine {
       this.isSoftwareGl ||
       this.globe.isOpen ||
       this.places.isOpen ||
-      targetIndex === this.activeIndex ||
+      (targetIndex === this.activeIndex && this.pendingIndex !== targetIndex) ||
       this.landmarkCache.has(targetIndex) ||
       this.prewarmInFlight.has(targetIndex)
     ) {
@@ -2735,7 +2736,7 @@ export class CitylitEngine {
             !this.disposed &&
             !this.globe.isOpen &&
             !this.places.isOpen &&
-            targetIndex !== this.activeIndex
+            (targetIndex !== this.activeIndex || this.pendingIndex === targetIndex)
           ) {
             this.prewarmLandmarkIndex(targetIndex);
           }
@@ -2888,7 +2889,6 @@ export class CitylitEngine {
       if (switchedTarget) raw.setRenderTarget(prevTarget);
       const targets = new Set<ShaderProgramHandle>();
       for (const program of programs) if (!before.has(program)) targets.add(program);
-      for (const program of this.pendingShaderPrograms) targets.add(program);
       for (const program of targets) this.pendingShaderPrograms.add(program);
       const warmed = new Set<ShaderProgramHandle>();
       const startedAt = performance.now();
@@ -2901,6 +2901,13 @@ export class CitylitEngine {
         let pending = false;
         let warmedThisSlice = 0;
         for (const program of targets) {
+          // A program released while another group is warming has no GL handle
+          // left; treat it as done so its counter cannot stall later warms.
+          if (!program.program) {
+            warmed.add(program);
+            this.pendingShaderPrograms.delete(program);
+            continue;
+          }
           let ready = true;
           try {
             ready = typeof program.isReady === 'function' ? program.isReady() : true;
@@ -2949,11 +2956,7 @@ export class CitylitEngine {
    */
   private warmSceneShaders(): Promise<void> {
     if (!this.sceneWarmPromise) {
-      const skip = new Set<THREE.Object3D>([
-        this.heroRoot,
-        this.globe.group,
-        this.places.group,
-      ]);
+      const skip = new Set<THREE.Object3D>([this.heroRoot, this.globe.group, this.places.group]);
       const roots = this.scene.children.filter((child) => !skip.has(child));
       this.sceneWarmPromise = (async () => {
         for (const root of roots) await this.warmObjectShaders(root);
@@ -3064,6 +3067,7 @@ export class CitylitEngine {
       if (!group || !job) return;
       if (job.step(BUILD_BAKE_SLICE_MS)) {
         this.finalizeLandmarkGroupBake(group);
+        this.cutaway.clipGroup(group);
         void this.startGroupShaderWarmup(group);
       }
       this.scheduleBakeSlice();
@@ -3479,9 +3483,15 @@ export class CitylitEngine {
     if (cached) {
       this.landmarkCache.delete(index);
       this.currentGroup = cached.group;
-      // A landmark shown before its idle bake finished is drained now so the
-      // material clones it creates are final before shader warmup starts.
-      this.finalizeLandmarkGroupBake(cached.group);
+      // A landmark shown before its idle bake finished keeps draining in
+      // slices during a transition; shader warmup waits for the bake's final
+      // material clones (see scheduleBakeSlice). Otherwise drain it now.
+      if (preserveTransition && !this.isSoftwareGl) {
+        this.scheduleBakeSlice();
+      }
+      if (!this.deferredBakeJobs.has(cached.group)) {
+        this.finalizeLandmarkGroupBake(cached.group);
+      }
       for (const m of cached.glow) glowMaterials.push(m);
       for (const s of cached.sway) swayItems.push(s);
       for (const w of cached.wet) wetMaterials.push(w);
@@ -3633,7 +3643,17 @@ export class CitylitEngine {
 
     this.fitGroupToPlinth(this.currentGroup);
     this.heroRoot.add(this.currentGroup);
-    void this.startGroupShaderWarmup(this.currentGroup);
+    // Cutaway sets material.clippingPlanes, which is part of the shader program
+    // key: attach the clip plane before warm-up so it compiles the clipped
+    // variants the first draw uses.
+    this.computeCutawayEntries(this.currentGroup);
+    if (this.cutawayActive) {
+      this.cutawayAmount = this.motionScale === 0 ? 1 : 0;
+      this.applyCutawayAmount(this.cutawayAmount);
+    }
+    if (!this.deferredBakeJobs.has(this.currentGroup)) {
+      void this.startGroupShaderWarmup(this.currentGroup);
+    }
     this.refreshPropScaleTargets();
     this.rebuildDebugBounds();
     const initTick = this.currentGroup.userData.tick as
@@ -3648,11 +3668,6 @@ export class CitylitEngine {
     if (!preserveTransition) {
       this.heroRoot.rotation.y = 0;
       this.heroRoot.scale.setScalar(1);
-    }
-    this.computeCutawayEntries(this.currentGroup);
-    if (this.cutawayActive) {
-      this.cutawayAmount = this.motionScale === 0 ? 1 : 0;
-      this.applyCutawayAmount(this.cutawayAmount);
     }
     this.switchSettle = 0;
     this.rebuildMarkers(index);
@@ -6517,7 +6532,7 @@ export class CitylitEngine {
       ) {
         if (!this.initialShaderWarmComplete) {
           void this.waitForActiveShaders();
-        } else {
+        } else if (!this.deferredBakeJobs.has(this.currentGroup)) {
           void this.warmGroupShaders(this.currentGroup);
         }
         this.lastTick = now;

@@ -194,6 +194,30 @@ export class CutawayController {
     material.needsUpdate = true;
   }
 
+  /**
+   * Attach the cutaway clip plane to a group's materials before its shaders are
+   * warmed, so warm-up compiles the clipped program variants that the first
+   * draw will use. Safe to call for a cached/prewarmed group.
+   */
+  clipGroup(group: THREE.Group): void {
+    group.traverse((node) => {
+      const anyNode = node as THREE.Object3D & {
+        isMesh?: boolean;
+        isPoints?: boolean;
+        isLine?: boolean;
+        material?: THREE.Material | THREE.Material[];
+      };
+      if (!anyNode.isMesh && !anyNode.isPoints && !anyNode.isLine) return;
+      const mat = anyNode.material;
+      if (!mat) return;
+      if (Array.isArray(mat)) {
+        for (let i = 0; i < mat.length; i++) this.clipMaterial(mat[i]);
+      } else {
+        this.clipMaterial(mat);
+      }
+    });
+  }
+
   applyAmount(amount: number, heroVisible: boolean): void {
     this.amount = amount;
     this.plane.constant = THREE.MathUtils.lerp(this.frontZ, this.sectionZ, amount);

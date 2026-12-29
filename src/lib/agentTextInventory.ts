@@ -323,6 +323,19 @@ export const AGENT_TEXT_SURFACE: readonly AgentTextFile[] = [
     ],
   },
   {
+    path: 'docs/adr/0005-async-shader-warmup.md',
+    kind: 'adr',
+    budgetBytes: 3200,
+    claimUnit: 'section',
+    claims: [
+      {
+        section: '## Decision',
+        classification: 'judgment',
+        note: 'async shader warmup against the composer target with cutaway clipping and idle-only thumbnail fill',
+      },
+    ],
+  },
+  {
     path: 'scripts/README.md',
     kind: 'tooling-doc',
     budgetBytes: 900,

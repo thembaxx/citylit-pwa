@@ -281,9 +281,7 @@ export function generateThumbnailsAsync(
       const done = host.stepDeferredBake
         ? host.stepDeferredBake(
             pendingThumb.group,
-            background
-              ? THUMBNAIL_BACKGROUND_BAKE_BUDGET_MS
-              : THUMBNAIL_BAKE_DRAIN_BUDGET_MS
+            background ? THUMBNAIL_BACKGROUND_BAKE_BUDGET_MS : THUMBNAIL_BAKE_DRAIN_BUDGET_MS
           )
         : true;
       if (!done) {

@@ -114,8 +114,13 @@ test('waterize declares river flow uniforms and avoids illegal GLSL const unifor
 
 test('CitylitEngine prewarms all multi-material entries and never blanks or dissolves into unloaded lazy builders', () => {
   const engine = read('./CitylitEngine.ts');
-  assert.match(engine, /let hasNewMaterial = false;/);
-  assert.match(engine, /if \(hasNewMaterial\) reps\.push\(obj\);/);
+  assert.match(engine, /private warmObjectShaders\(root: THREE\.Object3D\): Promise<void>/);
+  assert.match(
+    engine,
+    /for \(const program of programs\) if \(!before\.has\(program\)\) targets\.add\(program\);/
+  );
+  assert.match(engine, /await this\.warmSceneShaders\(\);/);
+  assert.match(engine, /this\.cutaway\.clipGroup\(group\);/);
   assert.match(
     engine,
     /if \(!this\.landmarkCache\.has\(nextIdx\) && !isLandmarkBuilderLoaded\(nextKey\)\)/
