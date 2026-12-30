@@ -1,3 +1,4 @@
+import { collectMaterialTextures } from './textureUpload.ts';
 import * as THREE from 'three';
 import type { QualityIndex } from '../types/citylit';
 
@@ -256,4 +257,34 @@ export function disposeObjectResources(
   });
 
   return stats;
+}
+
+// Estimate inactive WebGL allocations. Shared library assets outlive eviction.
+export function estimateResidentBytes(root: THREE.Object3D): number {
+  const seen = new Set<ArrayBufferLike>();
+  let bytes = 0;
+  function count(array: ArrayBufferView) {
+    if (seen.has(array.buffer)) return;
+    seen.add(array.buffer);
+    bytes += array.buffer.byteLength;
+  }
+  root.traverse((node) => {
+    if (node instanceof THREE.InstancedMesh) {
+      count(node.instanceMatrix.array);
+      if (node.instanceColor) count(node.instanceColor.array);
+    }
+    if (!(node instanceof THREE.Mesh || node instanceof THREE.Line || node instanceof THREE.Points))
+      return;
+    const geometry: THREE.BufferGeometry = node.geometry;
+    if (geometry.userData.sharedResource) return;
+    if (geometry.index) count(geometry.index.array);
+    for (const attr of Object.values(geometry.attributes)) count(attr.array);
+  });
+  for (const texture of collectMaterialTextures(root)) {
+    if (texture.userData.sharedResource) continue;
+    const image = texture.image as { width?: number; height?: number } | null;
+    if (image?.width && image.height)
+      bytes += image.width * image.height * 4 * (texture.generateMipmaps ? 4 / 3 : 1);
+  }
+  return Math.ceil(bytes);
 }

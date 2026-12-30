@@ -213,7 +213,8 @@ test('asset loading, lazy splitting, and model-switch transitions avoid blocking
 
   const engine = read('./CitylitEngine.ts');
   assert.match(engine, /Promise\.race\(\[/);
-  assert.match(engine, /persistGroupGeometriesSliced\(/);
+  assert.match(engine, /this\.batchLandmark\(group\)/);
+  assert.match(engine, /preloadLandmark\(landmarkKey\(/);
   assert.match(
     engine,
     /if \(preserveTransition && !this\.isSoftwareGl\) \{\s*this\.scheduleBakeSlice\(\);/

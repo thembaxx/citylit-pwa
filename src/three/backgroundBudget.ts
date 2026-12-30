@@ -1,0 +1,25 @@
+// Use the observed cadence so an intentional frame cap isn't treated as a stall.
+export class BackgroundBudget {
+  remaining = 0;
+  private cadence = 16.67;
+  private lastDraw = 0;
+  private steadySince = 0;
+  // A burst of callbacks between expensive draws doesn't mean the GPU is free.
+  rendered(now: number, active: boolean) {
+    const gap = now - this.lastDraw;
+    this.lastDraw = now;
+    if (active || gap > 38 || gap <= 0) this.steadySince = now;
+  }
+  // Avoid speculative offscreen draws on already saturated renderers.
+  get canStageNeighbor() {
+    return this.cadence < 28 && this.lastDraw - this.steadySince >= 1800;
+  }
+  begin(frameMs: number, idle: boolean) {
+    const stalled = frameMs > this.cadence * 1.6;
+    this.cadence += 0.12 * (Math.min(100, frameMs) - this.cadence);
+    this.remaining = stalled ? 0 : frameMs > 35 ? 1 : idle ? 3 : 1.5;
+  }
+  charge(start: number, end: number) {
+    this.remaining = Math.max(0, this.remaining - (end - start));
+  }
+}

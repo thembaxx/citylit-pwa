@@ -60,6 +60,14 @@ export interface SerializedGeometry {
   readonly surfaceBaked?: boolean;
 }
 
+export interface LandmarkSnapshot {
+  input: string;
+  colors: (Float32Array | null)[];
+  instances: (Float32Array | null)[];
+  meshes: number;
+  vertices: number;
+  batches: { key: string; data: SerializedGeometry }[];
+}
 interface StoredGeometryRecord {
   readonly signature: string;
   readonly key: string;
@@ -100,7 +108,9 @@ export interface RestoreGroupResult {
   readonly restoredBakedMeshes: THREE.Mesh[];
 }
 
-const memoryCache = new Map<string, StoredGeometryRecord>();
+type LandmarkRecord = Omit<StoredGeometryRecord, 'data'> & { landmark: LandmarkSnapshot };
+type CacheRecord = StoredGeometryRecord | LandmarkRecord;
+const memoryCache = new Map<string, CacheRecord>();
 let memoryBytes = 0;
 
 const inFlightLoads = new Map<string, Promise<THREE.BufferGeometry>>();
@@ -352,7 +362,7 @@ export function deserializeBufferGeometry(
   return geo;
 }
 
-function setMemoryEntry(record: StoredGeometryRecord): void {
+function setMemoryEntry(record: CacheRecord): void {
   const existing = memoryCache.get(record.key);
   if (existing) {
     memoryBytes -= existing.byteLength;
@@ -370,7 +380,7 @@ function setMemoryEntry(record: StoredGeometryRecord): void {
   memoryBytes += record.byteLength;
 }
 
-function touchMemoryEntry(record: StoredGeometryRecord): void {
+function touchMemoryEntry(record: CacheRecord): void {
   record.lastUsedAt = Date.now();
   memoryCache.delete(record.key);
   memoryCache.set(record.key, record);
@@ -434,11 +444,95 @@ function isValidRecord(val: unknown, expectedKey?: string): val is StoredGeometr
   return typeof rec.byteLength === 'number' && rec.byteLength > 0;
 }
 
+function isValidEntry(val: unknown, key: string): val is CacheRecord {
+  if (isValidRecord(val, key)) return true;
+  const row = val as Partial<LandmarkRecord> | undefined;
+  return (
+    !!row &&
+    row.key === key &&
+    row.signature === makeSignature(key) &&
+    !!row.landmark &&
+    typeof row.landmark.input === 'string' &&
+    Array.isArray(row.landmark.colors) &&
+    Array.isArray(row.landmark.instances) &&
+    Array.isArray(row.landmark.batches) &&
+    typeof row.byteLength === 'number' &&
+    row.byteLength > 0
+  );
+}
+
+// The entire bake and all static batches are replaced in one transaction.
+// A single key read avoids walking a cursor for every mesh on the critical path.
+const loadingLandmarks = new Map<string, Promise<void>>();
+export function preloadLandmark(key: string): Promise<void> {
+  if (memoryMaxBytes <= 0 || memoryCache.has(key)) return Promise.resolve();
+  const pending = loadingLandmarks.get(key);
+  if (pending) return pending;
+  const task = openGeometryDb()
+    .then((db) => {
+      if (!db) return;
+      return new Promise<void>((resolve) => {
+        try {
+          const req = db.transaction(STORE_NAME, 'readonly').objectStore(STORE_NAME).get(key);
+          req.onsuccess = () => {
+            const row = req.result;
+            if (!memoryCache.has(key) && isValidEntry(row, key) && 'landmark' in row)
+              setMemoryEntry(row);
+            resolve();
+          };
+          req.onerror = () => resolve();
+        } catch {
+          resolve();
+        }
+      });
+    })
+    .finally(() => loadingLandmarks.delete(key));
+  loadingLandmarks.set(key, task);
+  return task;
+}
+
+export function cachedLandmark(key: string) {
+  const row = memoryCache.get(key);
+  if (!row || !('landmark' in row)) return;
+  touchMemoryEntry(row);
+  return row.landmark;
+}
+
+export function storeLandmark(key: string, groupKey: string, landmark: LandmarkSnapshot) {
+  let byteLength = landmark.input.length * 2;
+  for (const data of [...landmark.colors, ...landmark.instances])
+    byteLength += data?.byteLength ?? 0;
+  if (byteLength > memoryMaxBytes) return;
+  // Keep the full bake even if optional pre-merged buffers exceed the device budget.
+  const batches = landmark.batches.filter((batch) => {
+    const size = batch.data.byteLength + batch.key.length * 2;
+    if (byteLength + size > memoryMaxBytes) return false;
+    byteLength += size;
+    return true;
+  });
+  const record: LandmarkRecord = {
+    key,
+    groupKey,
+    signature: makeSignature(key),
+    lastUsedAt: Date.now(),
+    byteLength,
+    landmark: { ...landmark, batches },
+  };
+  setMemoryEntry(record);
+  enqueueWrite(async () => {
+    // IndexedDB clones the entire record synchronously at put(). Yield the
+    // reveal frame before submitting multi-megabyte landmark snapshots.
+    if (typeof requestIdleCallback === 'function')
+      await new Promise<void>((resolve) => requestIdleCallback(() => resolve(), { timeout: 600 }));
+    return persistRecord(record);
+  });
+}
+
 function enqueueWrite(task: () => Promise<void>): void {
   writeQueue = writeQueue.then(task, task);
 }
 
-async function persistRecord(record: StoredGeometryRecord): Promise<void> {
+async function persistRecord(record: CacheRecord): Promise<void> {
   const db = await openGeometryDb();
   if (!db) return;
   try {
@@ -481,7 +575,7 @@ async function touchRecordInDb(key: string, lastUsedAt: number): Promise<void> {
 /** Synchronous lookup for an individual geometry already hydrated in memory. */
 export function getCachedGeometry(key: string): THREE.BufferGeometry | null {
   const rec = memoryCache.get(key);
-  if (!rec) return null;
+  if (!rec || !('data' in rec)) return null;
   touchMemoryEntry(rec);
   return deserializeBufferGeometry(rec.data, true);
 }
@@ -489,7 +583,7 @@ export function getCachedGeometry(key: string): THREE.BufferGeometry | null {
 /** Read a single geometry from memory or IndexedDB, returning a fresh `BufferGeometry` on hit. */
 export async function loadCachedGeometry(key: string): Promise<THREE.BufferGeometry | null> {
   const memHit = memoryCache.get(key);
-  if (memHit) {
+  if (memHit && 'data' in memHit) {
     touchMemoryEntry(memHit);
     return deserializeBufferGeometry(memHit.data, true);
   }
@@ -811,7 +905,7 @@ export function restoreGroupGeometries(groupKey: string, root: THREE.Object3D): 
   for (let i = 0; i < entries.length; i++) {
     const { mesh, key } = entries[i];
     const rec = memoryCache.get(key);
-    if (!rec) continue;
+    if (!rec || !('data' in rec)) continue;
     const current = mesh.geometry;
     if (current.userData?.sharedResource || current.userData?.surfaceBaked) continue;
     if (!canRestoreIntoGeometry(rec.data, current)) continue;
@@ -876,7 +970,7 @@ export async function inspectGeometryCache(): Promise<GeometryCacheStats> {
         storedCount++;
         const keyStr = String(cursor.key);
         const val = cursor.value as StoredGeometryRecord | undefined;
-        if (!isValidRecord(val, keyStr)) {
+        if (!isValidEntry(val, keyStr)) {
           staleCount++;
         } else {
           estimatedBytes += val.byteLength;
@@ -942,7 +1036,7 @@ export async function pruneGeometryCache(
           const keyStr = String(cursor.key);
           const rawVal = cursor.value as Partial<StoredGeometryRecord> | undefined;
           const rawBytes = typeof rawVal?.byteLength === 'number' ? rawVal.byteLength : 0;
-          const validEntry = isValidRecord(rawVal, keyStr);
+          const validEntry = isValidEntry(rawVal, keyStr);
           const bytes = validEntry ? rawVal.byteLength : rawBytes;
           if (options.clearAll || !validEntry) {
             cursor.delete();

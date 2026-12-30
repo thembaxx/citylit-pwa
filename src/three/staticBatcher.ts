@@ -1,3 +1,4 @@
+import type { LandmarkGeometry } from './landmarkGeometry.ts';
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { applyMicroDetail, microDetailEnabled, type MicroDetailOptions } from './detailPass';
@@ -478,7 +479,7 @@ function prepareMergedGeometry(
 const MEGA_VERT_PARS = 'attribute vec4 aMegaPbr;\nvarying vec4 vMegaPbr;';
 const MEGA_FRAG_PARS = 'varying vec4 vMegaPbr;';
 
-function createMegaPbrMaterial(
+export function createMegaPbrMaterial(
   template: THREE.MeshStandardMaterial,
   hasMicroDetail: boolean,
   microOptions: MicroDetailOptions | undefined
@@ -646,7 +647,7 @@ interface MegaBucket {
  *      and color-only InstancedMesh collapsing (e.g. 8 differently colored cars
  *      sharing one clearcoat MeshPhysicalMaterial with per-instance color).
  */
-export function batchStaticMeshes(root: THREE.Group): StaticBatchReport {
+export function batchStaticMeshes(root: THREE.Group, cache?: LandmarkGeometry): StaticBatchReport {
   root.updateMatrixWorld(true);
   const { dynamic, materialSwaps: dynamicMaterialSwaps } = collectAnimatedObjects(root);
   const inverseRoot = root.matrixWorld.clone().invert();
@@ -770,6 +771,20 @@ export function batchStaticMeshes(root: THREE.Group): StaticBatchReport {
   walk(root, false);
 
   const relMatrix = new THREE.Matrix4();
+  const mergeBucket = (
+    meshes: THREE.Mesh[],
+    inverse: THREE.Matrix4,
+    maps: boolean,
+    pbr: boolean
+  ) => {
+    const build = () => {
+      const geos = prepareMergedGeometry(meshes, inverse, maps, relMatrix, pbr);
+      const merged = mergeGeometries(geos, false);
+      for (const geo of geos) geo.dispose();
+      return merged;
+    };
+    return cache ? cache.merge(meshes, inverse, maps, pbr, build) : build();
+  };
   let sourceMeshes = 0;
   let mergedBuckets = 0;
   let megaBatchedDrawCalls = 0;
@@ -787,9 +802,7 @@ export function batchStaticMeshes(root: THREE.Group): StaticBatchReport {
       stdMat.map || stdMat.bumpMap || stdMat.roughnessMap || stdMat.normalMap || stdMat.emissiveMap
     );
 
-    const geos = prepareMergedGeometry(meshes, inverseRoot, usesMaps, relMatrix, false);
-    const merged = mergeGeometries(geos, false);
-    for (let i = 0; i < geos.length; i++) geos[i].dispose();
+    const merged = mergeBucket(meshes, inverseRoot, usesMaps, false);
     if (!merged) return;
 
     merged.computeBoundingBox();
@@ -823,9 +836,7 @@ export function batchStaticMeshes(root: THREE.Group): StaticBatchReport {
 
     const singleMat = bucket.matUuids.size === 1;
     const usesMaps = Boolean(bucket.template.bumpMap || bucket.template.roughnessMap);
-    const geos = prepareMergedGeometry(meshes, inverseRoot, usesMaps, relMatrix, !singleMat);
-    const merged = mergeGeometries(geos, false);
-    for (let i = 0; i < geos.length; i++) geos[i].dispose();
+    const merged = mergeBucket(meshes, inverseRoot, usesMaps, !singleMat);
     if (!merged) return;
 
     merged.computeBoundingBox();
@@ -959,9 +970,7 @@ export function batchStaticMeshes(root: THREE.Group): StaticBatchReport {
         if (bucket.meshes.length < 2) return;
         const singleMat = bucket.matUuids.size === 1;
         const usesMaps = Boolean(bucket.template.bumpMap || bucket.template.roughnessMap);
-        const geos = prepareMergedGeometry(bucket.meshes, invProp, usesMaps, relMatrix, !singleMat);
-        const merged = mergeGeometries(geos, false);
-        for (let i = 0; i < geos.length; i++) geos[i].dispose();
+        const merged = mergeBucket(bucket.meshes, invProp, usesMaps, !singleMat);
         if (!merged) return;
         merged.computeBoundingBox();
         merged.computeBoundingSphere();

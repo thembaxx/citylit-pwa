@@ -9,6 +9,7 @@
  * pre-populates a canvas map they consult before falling back to generation.
  */
 
+import { unpackSurface } from './surfaceCodec.ts';
 import * as THREE from 'three';
 
 const DB_NAME = 'citylit-textures-v1';
@@ -203,7 +204,7 @@ function readStoredRecords(
     }
   }
 
-  const batchPromise =
+  const storedBatch =
     uniqueKeys.length === 0
       ? Promise.resolve([] as Array<{ key: string; record: StoredRecord }>)
       : (async () => {
@@ -242,6 +243,19 @@ function readStoredRecords(
           });
         })();
 
+  const batchPromise = storedBatch.then(async (hits) => {
+    const decoded = await Promise.all(
+      hits.map(async (hit) => {
+        const { record } = hit;
+        if (!isStoredBlob(record) || record.blob.type !== 'application/gzip') return hit;
+        const data = await unpackSurface(record.blob, record.width * record.height * 4);
+        if (!data) return null;
+        const { width, height, signature } = record;
+        return { key: hit.key, record: { width, height, signature, data } };
+      })
+    );
+    return decoded.filter((item) => item !== null);
+  });
   for (const key of uniqueKeys) {
     const perKey = batchPromise.then(
       (hits) => hits.find((h) => h.key === key)?.record ?? null,
@@ -393,23 +407,65 @@ export async function warmProceduralTextures(
 }
 
 /** Remember a generated canvas for this session and persist it in the background. */
-export function storeGeneratedCanvas(key: string, canvas: HTMLCanvasElement): void {
+export function storeGeneratedCanvas(
+  key: string,
+  canvas: HTMLCanvasElement,
+  image: ImageData
+): void {
   canvasCache.set(key, canvas);
-  writeQueue = writeQueue.then(() => persistCanvas(key, canvas));
+  writeQueue = writeQueue.then(() => persistCanvas(key, image));
 }
 
-async function persistCanvas(key: string, canvas: HTMLCanvasElement): Promise<void> {
+// The write queue serializes requests, so one short-lived worker serves the batch.
+let encoder: Worker | undefined;
+let idleTimer: ReturnType<typeof setTimeout> | undefined;
+function stopEncoder() {
+  encoder?.terminate();
+  encoder = undefined;
+}
+async function compressSurface(image: ImageData): Promise<Blob | null> {
+  if (
+    image.data.byteLength < 65536 ||
+    typeof Worker === 'undefined' ||
+    typeof CompressionStream === 'undefined' ||
+    typeof DecompressionStream === 'undefined'
+  )
+    return null;
+  clearTimeout(idleTimer);
+  return new Promise((resolve) => {
+    const failed = () => {
+      clearTimeout(timeout);
+      stopEncoder();
+      resolve(null);
+    };
+    const timeout = setTimeout(failed, 3000);
+    try {
+      encoder ??= new Worker(new URL('../workers/surface.worker.ts', import.meta.url), {
+        type: 'module',
+      });
+      encoder.onerror = failed;
+      encoder.onmessageerror = failed;
+      encoder.onmessage = ({ data }: MessageEvent<Blob | null>) => {
+        clearTimeout(timeout);
+        idleTimer = setTimeout(stopEncoder, 1500);
+        resolve(data);
+      };
+      encoder.postMessage(new Blob([image.data]));
+    } catch {
+      failed();
+    }
+  });
+}
+async function persistCanvas(key: string, image: ImageData): Promise<void> {
   const db = await openTextureDb();
   if (!db) return;
   try {
-    const ctx = canvas.getContext('2d');
-    if (!ctx || canvas.width < 1 || canvas.height < 1) return;
-    const image = ctx.getImageData(0, 0, canvas.width, canvas.height);
-    const entry: StoredCanvas = {
+    const blob = await compressSurface(image);
+    const entry: StoredRecord = {
       signature: `${CACHE_VERSION}:${key}`,
-      width: canvas.width,
-      height: canvas.height,
-      data: image.data,
+      width: image.width,
+      height: image.height,
+      ...(blob ? { blob } : { data: image.data }),
     };
     await new Promise<void>((resolve) => {
       const tx = db.transaction(STORE_NAME, 'readwrite');
@@ -462,9 +518,14 @@ export async function inspectProceduralTextureCache(): Promise<TextureCacheStats
         }
         storedCount++;
         const key = String(cursor.key);
-        const val = cursor.value as StoredCanvas | undefined;
-        if (!isStoredCanvas(val) || val.signature !== `${CACHE_VERSION}:${key}`) staleCount++;
+        const val = cursor.value as StoredRecord | undefined;
+        if (
+          (!isStoredCanvas(val) && !isStoredBlob(val)) ||
+          val.signature !== `${CACHE_VERSION}:${key}`
+        )
+          staleCount++;
         if (isStoredCanvas(val)) estimatedBytes += val.data.byteLength;
+        else if (isStoredBlob(val)) estimatedBytes += val.blob.size;
         cursor.continue();
       };
       req.onerror = () =>
@@ -520,9 +581,15 @@ export async function pruneProceduralTextureCache(
         const cursor = req.result;
         if (cursor) {
           const keyStr = String(cursor.key);
-          const val = cursor.value as StoredCanvas | undefined;
-          const bytes = isStoredCanvas(val) ? val.data.byteLength : 0;
-          const stale = !isStoredCanvas(val) || val.signature !== `${CACHE_VERSION}:${keyStr}`;
+          const val = cursor.value as StoredRecord | undefined;
+          const bytes = isStoredCanvas(val)
+            ? val.data.byteLength
+            : isStoredBlob(val)
+              ? val.blob.size
+              : 0;
+          const stale =
+            (!isStoredCanvas(val) && !isStoredBlob(val)) ||
+            val.signature !== `${CACHE_VERSION}:${keyStr}`;
           if (options.clearAll || stale) {
             cursor.delete();
             removedCount++;

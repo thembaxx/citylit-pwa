@@ -1,3 +1,4 @@
+import { getCachedGeometry, storeCachedGeometry } from '../geometryCache.ts';
 import { drainSteps } from './buildSteps.ts';
 import { groundHits } from '../groundRaycast.ts';
 import * as THREE from 'three';
@@ -1699,8 +1700,8 @@ function mergeTreeParts(parts: readonly TreePart[]): THREE.BufferGeometry {
   const geos: THREE.BufferGeometry[] = [];
   for (let k = 0; k < parts.length; k++) {
     const part = parts[k];
-    const geo = part.g.clone();
-    part.g.dispose();
+    // Tree parts are freshly allocated and owned by this merge.
+    const geo = part.g;
     geo.deleteAttribute('uv');
     geo.deleteAttribute('uv1');
     geo.deleteAttribute('uv2');
@@ -1737,7 +1738,6 @@ function mergeTreeParts(parts: readonly TreePart[]): THREE.BufferGeometry {
   }
   merged.computeVertexNormals();
   merged.computeBoundingSphere();
-  merged.userData.sharedResource = true;
   return merged;
 }
 
@@ -2013,22 +2013,32 @@ function buildTreeLodGeometry(k: number, level: 1 | 2): THREE.BufferGeometry {
   return mergeTreeParts(parts);
 }
 
+// Restore before allocating the many parts that make up each instanced tree.
+// Bump the recipe when topology, vertex shading or generation inputs change.
+function treeTemplate(key: string, generate: () => THREE.BufferGeometry) {
+  const id = 'trees:v1:' + key;
+  let geo = getCachedGeometry(id);
+  if (!geo) {
+    geo = generate();
+    storeCachedGeometry(id, geo, 'trees:v1');
+  }
+  geo.userData.sharedResource = true;
+  treeGeoCache[key] = geo;
+  return geo;
+}
+
 function treeGeometry(k: number, variant: number): THREE.BufferGeometry {
   const key = `tree_${k}_${variant}`;
   const cached = treeGeoCache[key];
   if (cached) return cached;
-  const geo = buildTreeGeometry(k, variant);
-  treeGeoCache[key] = geo;
-  return geo;
+  return treeTemplate(key, () => buildTreeGeometry(k, variant));
 }
 
 function treeLodGeometry(k: number, level: 1 | 2): THREE.BufferGeometry {
   const key = `tree_${k}_lod${level}`;
   const cached = treeGeoCache[key];
   if (cached) return cached;
-  const geo = buildTreeLodGeometry(k, level);
-  treeGeoCache[key] = geo;
-  return geo;
+  return treeTemplate(key, () => buildTreeLodGeometry(k, level));
 }
 
 export function finalizeTreeBatch(g: THREE.Object3D): void {

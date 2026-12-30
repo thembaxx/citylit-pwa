@@ -1,4 +1,6 @@
 import { FrameHandoff } from './renderer/frameHandoff';
+import { LandmarkGeometry, landmarkKey } from './landmarkGeometry';
+import { BackgroundBudget } from './backgroundBudget';
 import { ResidentScene, advanceUploads } from './renderer/residentScene';
 import { ShaderVariants } from './shaderVariants';
 import { drainSteps } from './builders/buildSteps';
@@ -93,14 +95,14 @@ import {
 } from './builders/lazyLandmarkBuilders';
 import {
   collectProtectedResources,
+  estimateResidentBytes,
   computeMaxLandmarkCacheSize,
   choosePrewarmTarget,
   disposeObjectResources,
 } from './disposeUtils';
 import {
-  persistGroupGeometriesSliced,
+  preloadLandmark,
   preloadGroupGeometries,
-  restoreGroupGeometries,
   setGeometryMemoryBudgetBytes,
 } from './geometryCache';
 import { tierFromQualityIndex } from './creatures/budget';
@@ -258,14 +260,13 @@ import { createWebGLRendererSelection, selectRenderer } from './renderer/createR
 import { createSceneRenderer } from './renderer/SceneRenderer';
 import { applyMicroDetail, setMicroDetailEnabled, setMicroDetailQuality } from './detailPass';
 import {
-  applyOccludedMaterial,
   bakeGroupSurfaces,
   BUILD_BAKE_SLICE_MS,
   createSurfaceBakeJob,
   setSurfaceBakeQuality,
   type SurfaceBakeJob,
 } from './surfaceBakePass';
-import { batchStaticMeshes, setMegaBatchEnabled } from './staticBatcher';
+import { batchStaticMeshes, createMegaPbrMaterial, setMegaBatchEnabled } from './staticBatcher';
 import { auditOpenShells } from '../lib/openShellAudit';
 import {
   applyPropScaleFactors,
@@ -570,6 +571,7 @@ export class CitylitEngine {
   private contextLost = false;
   private usingSkyHdr = false;
   private shadowFrameCounter = 0;
+  private refreshAfterOrbit = false;
   private animalLodFrameCounter = 0;
   private sunGlowZero = false;
   private hasAnimatedShadowScene = false;
@@ -614,6 +616,8 @@ export class CitylitEngine {
   private readonly handoff = new FrameHandoff();
   private readonly residentScene = new ResidentScene();
   private predictedIndex = -1;
+  private intentIndex = -1;
+  private readonly backgroundBudget = new BackgroundBudget();
   private readonly stagingGroups = new WeakSet<THREE.Group>();
   private readonly prewarmInFlight = new Set<number>();
   private switchAbortController: AbortController | null = null;
@@ -816,7 +820,8 @@ export class CitylitEngine {
     // mobile storage never stalls first paint; hydration finishes in background.
     const hydration = Promise.all([
       preloadProceduralTextures(isLowMemory),
-      preloadGroupGeometries(initialKey),
+      preloadLandmark(landmarkKey(initialKey, false)),
+      preloadGroupGeometries('trees:v1'),
     ]).catch(() => {});
     const hydrateBounded = Promise.race([
       hydration,
@@ -2760,7 +2765,20 @@ export class CitylitEngine {
     return drainSteps(this.landmarkBuildSteps(index, deferBake));
   }
 
-  private *landmarkBuildSteps(index: number, deferBake: boolean): Generator<void, THREE.Group> {
+  private readonly readingLandmarks = new WeakSet<THREE.Group>();
+  private readonly pendingSnapshots = new WeakMap<THREE.Group, LandmarkGeometry>();
+  private batchLandmark(group: THREE.Group) {
+    const cache = this.pendingSnapshots.get(group);
+    group.userData.staticBatchReport = batchStaticMeshes(group, cache);
+    cache?.commit();
+    this.pendingSnapshots.delete(group);
+  }
+
+  private *landmarkBuildSteps(
+    index: number,
+    deferBake: boolean,
+    thumbnail = false
+  ): Generator<void, THREE.Group> {
     const meta = LANDMARKS[index];
     const builder = getLoadedLandmarkBuilder(meta.k);
     const group = builder?.steps ? yield* builder.steps() : builder ? builder() : new THREE.Group();
@@ -2774,24 +2792,18 @@ export class CitylitEngine {
     // so no hand-typed Y can leave a car standing in the air.
     settleVehicles(group);
     yield;
-    // Restore any individual geometries already hydrated from IndexedDB (including
-    // baked vertex colours and bounds) before running the surface bake pass.
-    const restoredGeo = restoreGroupGeometries(meta.k, group);
-    if (restoredGeo.restoredBakedMeshes.length > 0) {
-      for (let i = 0; i < restoredGeo.restoredBakedMeshes.length; i++) {
-        applyOccludedMaterial(restoredGeo.restoredBakedMeshes[i]);
-      }
-    }
-    yield;
+    const cache =
+      this.isSoftwareGl || thumbnail ? undefined : new LandmarkGeometry(meta.k, deferBake);
+    if (cache) this.pendingSnapshots.set(group, cache);
     // Depth cue: bake pocket occlusion + sky exposure into the vertex colours.
     // The idle prewarm defers this: the bake is the single most expensive part
     // of a build, and a deferred group renders un-baked for a moment while the
     // job drains in idle slices (drained early if the landmark is shown first).
     if (deferBake) {
-      this.deferredBakeJobs.set(group, createSurfaceBakeJob(group));
+      this.deferredBakeJobs.set(group, createSurfaceBakeJob(group, {}, undefined, cache));
       this.scheduleBakeSlice();
     } else {
-      group.userData.surfaceBake = bakeGroupSurfaces(group);
+      group.userData.surfaceBake = bakeGroupSurfaces(group, {}, cache);
     }
     // Contact pooling: every prop that has just been placed drops a soft dark
     // patch at its footprint. At diorama scale this is the cheap trick that
@@ -2834,37 +2846,9 @@ export class CitylitEngine {
       }
     });
     if (!deferBake) {
-      group.userData.staticBatchReport = batchStaticMeshes(group);
+      this.batchLandmark(group);
     }
     this.fitGroupToPlinth(group);
-    if (!this.isSoftwareGl) {
-      const cacheKey = meta.k;
-      const persistTask = () => {
-        if (this.disposed) return;
-        // Keep IndexedDB serialization and geometry copies out of camera
-        // gestures and landmark swaps, including when the idle timeout fires.
-        if (this.isUserOrbiting || this.dissolvePhase !== 0) {
-          window.setTimeout(persistTask, 350);
-          return;
-        }
-        if (this.currentGroup !== group && !this.landmarkCache.has(index)) return;
-        persistGroupGeometriesSliced(cacheKey, group, {
-          budgetMs: this.mobileProfile.isMobileGpu ? 1.5 : 2.5,
-          shouldContinue: () =>
-            !this.disposed && (this.currentGroup === group || this.landmarkCache.has(index)),
-        });
-      };
-      const ric = (
-        window as Window & {
-          requestIdleCallback?: (cb: () => void, opts?: { timeout: number }) => number;
-        }
-      ).requestIdleCallback;
-      if (typeof ric === 'function') {
-        ric(persistTask, { timeout: 1500 });
-      } else {
-        window.setTimeout(persistTask, 250);
-      }
-    }
     if (this.geometryAuditEnabled) {
       const audit = auditLandmarkGeometry(group);
       group.userData.geometryAudit = audit;
@@ -2952,13 +2936,19 @@ export class CitylitEngine {
     }
 
     const meta = LANDMARKS[targetIndex];
+    const source = this.activeIndex;
+    const obsolete = () =>
+      targetIndex !== this.pendingIndex &&
+      targetIndex !== this.predictedIndex &&
+      source !== this.activeIndex;
     if (!isLandmarkBuilderLoaded(meta.k)) {
       if (!shouldPrefetchBuilders()) return;
       this.prewarmInFlight.add(targetIndex);
-      void preloadGroupGeometries(meta.k).catch(() => {});
+
       void loadLandmarkBuilder(meta.k)
         .then(() => {
           this.prewarmInFlight.delete(targetIndex);
+          if (obsolete()) return;
           if (
             !this.disposed &&
             !this.globe.isOpen &&
@@ -2974,18 +2964,27 @@ export class CitylitEngine {
       return;
     }
 
+    // Start one indexed read alongside the builder. Don't count time spent
+    // in foreground build slices against the storage fallback deadline.
+    const hydration = preloadLandmark(landmarkKey(meta.k, true));
     const steps = this.landmarkBuildSteps(targetIndex, true);
     const glow: THREE.MeshStandardMaterial[] = [],
       sway: SwayItem[] = [],
       wet: WetMaterialEntry[] = [];
     this.prewarmInFlight.add(targetIndex);
     const slice = () => {
-      if (this.disposed) {
+      if (this.disposed || obsolete()) {
         this.prewarmInFlight.delete(targetIndex);
         return;
       }
-      if (this.deferSpeculation(targetIndex)) {
-        window.setTimeout(slice, 80);
+      if (
+        this.deferSpeculation(targetIndex) ||
+        (targetIndex !== this.pendingIndex &&
+          (this.paused ||
+            document.hidden ||
+            (targetIndex !== this.intentIndex && this.backgroundBudget.remaining <= 0)))
+      ) {
+        window.setTimeout(slice, this.paused || document.hidden ? 200 : 12);
         return;
       }
       const g = glowMaterials.length,
@@ -3041,16 +3040,27 @@ export class CitylitEngine {
       this.lastGlowLit = -1;
 
       this.prewarmTargetByGroup.set(group, targetIndex);
+      this.readingLandmarks.add(group);
+      const timer = window.setTimeout(() => this.readingLandmarks.delete(group), 150);
+      void hydration.finally(() => {
+        window.clearTimeout(timer);
+        this.readingLandmarks.delete(group);
+      });
+      this.trimLandmarkCache(maxCache);
     };
     slice();
   }
 
-  private runBuildSlice(_index: number, steps: Generator<void, THREE.Group>) {
-    const deadline = performance.now() + 4;
+  private runBuildSlice(index: number, steps: Generator<void, THREE.Group>) {
+    const start = performance.now();
+    const background = index !== this.pendingIndex && index !== this.intentIndex;
+    const deadline =
+      start + (background ? this.backgroundBudget.remaining : this.pendingIndex === index ? 6 : 4);
     let step;
     do {
       step = steps.next();
     } while (!step.done && performance.now() < deadline);
+    if (background) this.backgroundBudget.charge(start, performance.now());
     return step;
   }
 
@@ -3062,7 +3072,8 @@ export class CitylitEngine {
       group.userData.surfaceBake = pendingBake.finish();
     }
     if (!group.userData.staticBatchReport) {
-      group.userData.staticBatchReport = batchStaticMeshes(group);
+      this.batchLandmark(group);
+      this.residentBytes.delete(group);
     }
   }
 
@@ -3119,12 +3130,8 @@ export class CitylitEngine {
     const promise = Promise.all([
       this.earlyShaderWarms.get(group),
       this.warmObjectShaders(group),
+      this.uploadGroupTextures(group, signal),
     ]).then(async () => {
-      if (this.disposed || signal?.aborted) {
-        this.shaderWarmPromises.delete(group);
-        return;
-      }
-      await this.uploadGroupTextures(group, signal);
       if (this.disposed || signal?.aborted) {
         this.shaderWarmPromises.delete(group);
         return;
@@ -3154,13 +3161,19 @@ export class CitylitEngine {
 
   /**
    * Upload each uninitialized landmark texture across consecutive animation frames
-   * (1 texture per frame) before shadersReady reveals the group.
+   * using spare time before shadersReady reveals the group.
    */
   private async uploadGroupTextures(group: THREE.Group, signal?: AbortSignal): Promise<void> {
     if (this.rendererBackend !== 'webgl' || this.isSoftwareGl || this.disposed) return;
     const textures = collectUninitializedTextures(group, this.renderer);
     if (textures.length === 0) return;
     await uploadUninitializedTexturesPerFrame(textures, this.renderer, {
+      batchBudgetMs: () =>
+        this.isUserOrbiting
+          ? 0
+          : this.dissolvePhase !== 0
+            ? 2
+            : Math.min(1, this.backgroundBudget.remaining),
       signal,
       isAborted: () => this.disposed,
     });
@@ -3419,15 +3432,18 @@ export class CitylitEngine {
       }
       if (
         !this.deferSpeculation() &&
+        (this.intentIndex === index || this.backgroundBudget.remaining > 0) &&
         !this.paused &&
         !document.hidden &&
         !this.places.isOpen &&
         !this.globe.isOpen
       ) {
         try {
-          const step = draws.next();
-          if (step.done) {
-            group.userData.stagedMeshes = step.value;
+          const started = performance.now();
+          const uploaded = this.intentIndex === index ? advanceUploads(draws) : draws.next().value;
+          this.backgroundBudget.charge(started, performance.now());
+          if (typeof uploaded === 'number') {
+            group.userData.stagedMeshes = uploaded;
             group.userData.uploadReady = true;
             this.stagingGroups.delete(group);
             return;
@@ -3578,6 +3594,8 @@ export class CitylitEngine {
     });
   }
 
+  private memoryLimitedAt = -1;
+  private readonly residentBytes = new WeakMap<THREE.Group, number>();
   private trimLandmarkCache(maxKeep: number): void {
     const pinned = new Set<THREE.Object3D>();
     if (this.currentGroup) pinned.add(this.currentGroup);
@@ -3587,7 +3605,19 @@ export class CitylitEngine {
     if (pendingGroup) pinned.add(pendingGroup);
 
     let evictedAny = false;
-    while (this.landmarkCache.size > maxKeep) {
+    // Keep the most recent entry even if a single large landmark exceeds its share.
+    const limit =
+      (this.mobileProfile.isMobileGpu || this.getMaxLandmarkCacheSize() <= 1 ? 32 : 128) *
+      1024 *
+      1024;
+    let total = 0;
+    for (const { group } of this.landmarkCache.values()) {
+      const bytes = this.residentBytes.get(group) ?? estimateResidentBytes(group);
+      this.residentBytes.set(group, bytes);
+      total += bytes;
+    }
+    if (total > limit) this.memoryLimitedAt = this.activeIndex;
+    while (this.landmarkCache.size > maxKeep || (total > limit && this.landmarkCache.size > 1)) {
       let oldestKey: number | undefined;
       for (const [key, entry] of this.landmarkCache) {
         if (!pinned.has(entry.group)) {
@@ -3600,6 +3630,7 @@ export class CitylitEngine {
       this.landmarkCache.delete(oldestKey);
       if (evicted) {
         this.deferredBakeJobs.delete(evicted.group);
+        total -= this.residentBytes.get(evicted.group) ?? 0;
         const prewarmIndex = this.prewarmTargetByGroup.get(evicted.group);
         if (prewarmIndex !== undefined) {
           this.prewarmTargetByGroup.delete(evicted.group);
@@ -3639,14 +3670,31 @@ export class CitylitEngine {
       if (!group) return;
       const job = this.deferredBakeJobs.get(group);
       if (!job) return;
-      if (
-        group !== this.currentGroup &&
-        this.deferSpeculation(this.prewarmTargetByGroup.get(group))
-      ) {
+      const target = this.prewarmTargetByGroup.get(group);
+      if (this.readingLandmarks.has(group)) {
+        this.scheduleBakeSlice(4);
+        return;
+      }
+      if (group !== this.currentGroup && this.deferSpeculation(target)) {
         this.scheduleBakeSlice(50);
         return;
       }
-      if (job.step(BUILD_BAKE_SLICE_MS)) {
+      const background =
+        group !== this.currentGroup &&
+        group !== incoming &&
+        this.prewarmTargetByGroup.get(group) !== this.intentIndex;
+      if (background && (this.paused || document.hidden || this.backgroundBudget.remaining <= 0)) {
+        this.scheduleBakeSlice(this.paused || document.hidden ? 200 : 12);
+        return;
+      }
+      const start = performance.now();
+      const finished = job.step(
+        background
+          ? Math.min(BUILD_BAKE_SLICE_MS, this.backgroundBudget.remaining)
+          : BUILD_BAKE_SLICE_MS
+      );
+      if (background) this.backgroundBudget.charge(start, performance.now());
+      if (finished) {
         this.finalizeLandmarkGroupBake(group);
         this.cutaway.clipGroup(group);
         void this.startGroupShaderWarmup(group);
@@ -3732,20 +3780,48 @@ export class CitylitEngine {
       }
       return;
     }
-    const candidate = choosePrewarmTarget(maxCache, next, prev, this.landmarkCache);
-    if (
-      candidate < 0 ||
-      this.prewarmInFlight.has(candidate) ||
-      this.prewarmIdleQueuedFor === candidate
-    ) {
+    // Protect recently visited groups and prioritize explicit preparation.
+    // With slow frames, warm the adjacent modules but leave construction
+    // to explicit intent. Avoid forcing a full scene through a busy GPU.
+    if (!this.backgroundBudget.canStageNeighbor) {
+      if (this.prefetchedNeighborsFor !== this.activeIndex && shouldPrefetchBuilders()) {
+        this.prefetchedNeighborsFor = this.activeIndex;
+        warmNeighbors();
+      }
       return;
     }
+    if (
+      this.memoryLimitedAt === this.activeIndex ||
+      this.landmarkCache.size >= maxCache ||
+      this.prewarmInFlight.size ||
+      this.prewarmIdleQueuedFor >= 0
+    )
+      return;
+    const forward = this.switchDir === 1 ? next : prev;
+    const back = this.switchDir === 1 ? prev : next;
+    const candidate = choosePrewarmTarget(maxCache, forward, back, this.landmarkCache);
+    if (candidate < 0) return;
+    const source = this.activeIndex;
     this.prewarmIdleQueuedFor = candidate;
     const run = () => {
       this.prewarmIdleId = null;
       const target = this.prewarmIdleQueuedFor;
       this.prewarmIdleQueuedFor = -1;
-      if (this.disposed || this.deferSpeculation() || target < 0) return;
+      if (
+        this.disposed ||
+        this.deferSpeculation() ||
+        target < 0 ||
+        source !== this.activeIndex ||
+        this.prewarmInFlight.size ||
+        this.landmarkCache.size >= maxCache
+      )
+        return;
+      if (!this.backgroundBudget.canStageNeighbor) return;
+      if (this.predictedIndex < 0) this.predictedIndex = target;
+      if (maxCache > 2 && shouldPrefetchBuilders()) {
+        const ahead = (source + 2 * this.switchDir + LANDMARKS.length) % LANDMARKS.length;
+        prefetchLandmarkBuilder(LANDMARKS[ahead].k);
+      }
       warmNeighbors();
       this.prewarmLandmarkIndex(target);
     };
@@ -4141,7 +4217,7 @@ export class CitylitEngine {
       // delaying first paint of the builder.
       this.activeIndex = index;
       this.lastSwitchWallAt = performance.now();
-      void preloadGroupGeometries(requestedName).catch(() => {});
+      void preloadLandmark(landmarkKey(requestedName, false)).catch(() => {});
       void loadLandmarkBuilder(requestedName)
         .then(() => {
           if (this.disposed || this.activeIndex !== index) return;
@@ -4430,6 +4506,7 @@ export class CitylitEngine {
     )
       return;
     this.predictedIndex = index;
+    this.intentIndex = index;
     const cached = this.landmarkCache.get(index);
     if (cached) {
       this.landmarkCache.delete(index);
@@ -4455,6 +4532,7 @@ export class CitylitEngine {
   transitionToLandmark(index: number): void {
     this.resetSwitchAbort();
     this.predictedIndex = -1;
+    this.intentIndex = -1;
     this.handoff.cancel();
     // Restart the render loop if it was stopped by an earlier unhandled error.
     if (!this.paused && !this.disposed && !this.contextLost && this.rafId === 0) {
@@ -4471,6 +4549,7 @@ export class CitylitEngine {
     if (prevIdx === count - 1 && index === 0) dir = 1;
     else if (prevIdx === 0 && index === count - 1) dir = -1;
     this.switchDir = dir;
+    this.memoryLimitedAt = -1;
 
     this.activeIndex = index;
     if (this.outgoingGroup) {
@@ -4508,11 +4587,12 @@ export class CitylitEngine {
     WU.dissolveColor.value.copy(this.dissolveOutColor);
     this.lastSwitchWallAt = performance.now();
     const lm = LANDMARKS[index];
+
     prefetchLandmarkBuilder(lm.k);
-    // Yield the input event and the first transition frame before a cold
-    // procedural build. Ignore work superseded by another selection.
+    // Start after the input event. Don't wait a whole display interval
+    // before overlapping construction with the outgoing sweep and disk read.
     if (!this.isSoftwareGl && !this.landmarkCache.has(index)) {
-      requestAnimationFrame(() => {
+      this.resumeBuild(() => {
         if (!this.disposed && this.pendingIndex === index) this.prewarmLandmarkIndex(index);
       });
     }
@@ -6413,7 +6493,7 @@ export class CitylitEngine {
       buildLandmarkGroup: (idx) => this.buildLandmarkGroup(idx),
       buildLandmarkGroupDeferred: (idx) => {
         // Keep thumbnail bakes out of the live scene's clipping/compile queue.
-        const group = this.buildLandmarkGroup(idx, true);
+        const group = drainSteps(this.landmarkBuildSteps(idx, true, true));
         const job = this.deferredBakeJobs.get(group);
         if (job) {
           this.deferredBakeJobs.delete(group);
@@ -6465,6 +6545,7 @@ export class CitylitEngine {
         !this.isUserOrbiting &&
         this.dissolvePhase === 0 &&
         this.elapsed - this.lastInteractAt > 18 &&
+        this.backgroundBudget.remaining > 0 &&
         this.pendingShaderPrograms.size === 0 &&
         this.deferredBakeJobs.size === 0,
       warmGroupShaders: (group, target) => {
@@ -6670,6 +6751,7 @@ export class CitylitEngine {
 
     const onControlEnd = () => {
       this.isUserOrbiting = false;
+      this.refreshAfterOrbit = true;
       // Snapshot the flick velocity so a preset applied right after release
       // continues the gesture instead of starting from a dead stop.
       this.camHandoffVelX = this.camOrbitVelX;
@@ -7095,11 +7177,11 @@ export class CitylitEngine {
       owned(G('#ffe1a0', 0.85)),
     ];
     const meshes: THREE.Mesh[] = [];
-    const add = (mat: THREE.Material, instances = false) => {
+    const add = (mat: THREE.Material, instances = false, tinted = true) => {
       this.retainedWarmMaterials.push(mat);
       if (instances) {
         const mesh = new THREE.InstancedMesh(geo, mat, 1);
-        mesh.setColorAt(0, new THREE.Color());
+        if (tinted) mesh.setColorAt(0, new THREE.Color());
         meshes.push(mesh);
       } else meshes.push(new THREE.Mesh(geo, mat));
     };
@@ -7112,6 +7194,32 @@ export class CitylitEngine {
         applyMicroDetail(m);
         add(m, instanced);
       };
+      // Buildings, signs, traffic and vegetation share these permutations.
+      // The absence of instanceColor changes the linked program, even when
+      // the source material and textures are identical.
+      add(new THREE.MeshStandardMaterial(), true, false);
+      add(new THREE.MeshStandardMaterial(relief), true, false);
+      add(
+        new THREE.MeshPhysicalMaterial({ normalMap: map, roughnessMap: map, anisotropy: 1 }),
+        true,
+        false
+      );
+      detail(new THREE.MeshStandardMaterial());
+      detail(new THREE.MeshStandardMaterial({ side: THREE.DoubleSide }));
+      add(createMegaPbrMaterial(new THREE.MeshStandardMaterial(), false, undefined));
+      add(
+        new THREE.MeshStandardMaterial({
+          transparent: true,
+          side: THREE.DoubleSide,
+          vertexColors: true,
+        })
+      );
+      add(new THREE.MeshStandardMaterial());
+      detail(new THREE.MeshPhysicalMaterial({ clearcoat: 1 }));
+      const fleet = new THREE.MeshPhysicalMaterial({ clearcoat: 1 });
+      applyMicroDetail(fleet);
+      add(fleet, true, false);
+      add(new THREE.MeshPhysicalMaterial({ clearcoat: 1 }), true);
       detail(new THREE.MeshPhysicalMaterial({ ...relief, map, clearcoat: 1, vertexColors: true }));
       detail(new THREE.MeshStandardMaterial({ vertexColors: true }), true);
       detail(new THREE.MeshStandardMaterial(relief), true);
@@ -7411,6 +7519,7 @@ export class CitylitEngine {
     if (this.disposed || this.contextLost || this.paused) return;
     try {
       const rawFrameMs = now - this.lastTick;
+      this.backgroundBudget.begin(rawFrameMs, this.elapsed - this.lastInteractAt > 2);
       const dt = Math.max(0, Math.min(0.05, rawFrameMs / 1000));
       this.lastTick = Math.max(this.lastTick, now);
       this.elapsed += dt;
@@ -8247,12 +8356,16 @@ export class CitylitEngine {
             });
             const keyMoved =
               this.keyLight.position.distanceToSquared(this.lastShadowKeyPos) > 0.002;
-            const forceShadow = this.dissolvePhase > 0 || keyMoved;
+            // A moving camera doesn't change the light-space depth map. On slow
+            // frames defer animated refreshes, then refresh on release.
+            const forceShadow = this.dissolvePhase > 0 || keyMoved || this.refreshAfterOrbit;
+            this.refreshAfterOrbit = false;
+            const stride = this.isUserOrbiting && rawFrameMs > 33 ? shadowStride * 2 : shadowStride;
             const animateShadows =
               !forceShadow &&
               this.hasAnimatedShadowScene &&
               this.motionScale > 0 &&
-              this.shadowFrameCounter++ % shadowStride === 0;
+              this.shadowFrameCounter++ % stride === 0;
             if (forceShadow || animateShadows) {
               this.renderer.shadowMap.needsUpdate = true;
               this.lastShadowKeyPos.copy(this.keyLight.position);
@@ -8270,6 +8383,7 @@ export class CitylitEngine {
             if (!this.handoff.active && this.dissolvePhase === 2) this.cancelHeroDissolve();
           }
           if (renderStart > 0) this.renderer.endGpuTiming();
+          this.backgroundBudget.rendered(performance.now(), heroActive);
           const renderMs = renderStart > 0 ? performance.now() - renderStart : 0;
           this.lastRenderMs = renderMs;
           const gpuMs =

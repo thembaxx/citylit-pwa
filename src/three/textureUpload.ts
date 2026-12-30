@@ -83,6 +83,7 @@ export function markTextureInitialized(renderer: object, texture: THREE.Texture)
 
 export interface FrameTextureUploadOptions {
   readonly signal?: AbortSignal;
+  readonly batchBudgetMs?: () => number;
   readonly isAborted?: () => boolean;
   readonly scheduleFrame?: (cb: () => void) => void;
   readonly onTextureUploaded?: (texture: THREE.Texture) => void;
@@ -90,7 +91,7 @@ export interface FrameTextureUploadOptions {
 
 /**
  * Upload uninitialized textures via `renderer.initTexture(texture)` spread across
- * consecutive animation frames (1 texture per frame) to prevent single-frame spikes.
+ * consecutive frames. Default to one texture unless the caller supplies a budget.
  */
 export async function uploadUninitializedTexturesPerFrame(
   textures: readonly THREE.Texture[],
@@ -111,6 +112,7 @@ export async function uploadUninitializedTexturesPerFrame(
       }
     });
 
+  let batchStart = performance.now();
   let uploaded = 0;
   for (let i = 0; i < queue.length; i++) {
     if (options.signal?.aborted || options.isAborted?.()) break;
@@ -125,7 +127,10 @@ export async function uploadUninitializedTexturesPerFrame(
         // Leave unmarked so a later visible draw can retry uploading.
       }
     }
-    if (i + 1 < queue.length) {
+    if (
+      i + 1 < queue.length &&
+      performance.now() - batchStart >= (options.batchBudgetMs?.() ?? 0)
+    ) {
       await new Promise<void>((resolve) => {
         if (options.signal?.aborted || options.isAborted?.()) {
           resolve();
@@ -133,6 +138,7 @@ export async function uploadUninitializedTexturesPerFrame(
         }
         scheduleFrame(resolve);
       });
+      batchStart = performance.now();
     }
   }
   return uploaded;

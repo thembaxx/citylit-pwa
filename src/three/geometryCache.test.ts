@@ -1,8 +1,12 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
+import { LandmarkGeometry, landmarkKey } from './landmarkGeometry.ts';
+import { bakeGroupSurfaces, setSurfaceBakeQuality } from './surfaceBakePass.ts';
 import * as THREE from 'three';
 import {
   buildGeometryCacheKey,
+  preloadLandmark,
+  cachedLandmark,
   deserializeBufferGeometry,
   fetchAndCacheGeometry,
   flushGeometryCacheWrites,
@@ -452,4 +456,79 @@ test('setGeometryMemoryBudgetBytes enforces LRU ceiling and missing indexedDB de
   const cleared = await pruneGeometryCache({ clearAll: true });
   assert.equal(cleared.removedCount, 1);
   assert.equal(getCachedGeometry('geom:m2:0'), null);
+});
+
+test('a landmark restores its complete bake and static batches atomically after reload', async (t) => {
+  installFakeIdb(t);
+  await resetGeometryCacheForTests();
+  const key = landmarkKey('plaza', false);
+  function build() {
+    const root = new THREE.Group();
+    const material = new THREE.MeshStandardMaterial();
+    const geo = new THREE.BoxGeometry(1, 1, 1);
+    geo.userData.sharedResource = true;
+    for (let i = 0; i < 68; i++) {
+      const m = new THREE.Mesh(geo, material);
+      m.position.set(i % 9, 0, Math.floor(i / 9));
+      root.add(m);
+    }
+    const tree = new THREE.InstancedMesh(geo, material, 2);
+    tree.setMatrixAt(1, new THREE.Matrix4().makeTranslation(3, 2, 0));
+    root.add(tree);
+    const car = new THREE.Mesh(geo, material);
+    car.userData.isVehicle = true;
+    root.add(car);
+    return { root, tree, car, geo };
+  }
+  const a = build();
+  const cache = new LandmarkGeometry('plaza', false);
+  const report = bakeGroupSurfaces(a.root, {}, cache);
+  const meshes = a.root.children.slice(0, 2) as THREE.Mesh[];
+  const result = cache.merge(meshes, new THREE.Matrix4(), false, false, () =>
+    makeRichGeometry(128, true)
+  );
+  cache.commit();
+  await flushGeometryCacheWrites();
+  assert.equal((await inspectGeometryCache()).storedCount, 1);
+  await resetGeometryCacheForTests();
+  await Promise.all([preloadLandmark(key), preloadLandmark(key)]);
+  assert.ok(cachedLandmark(key));
+  const b = build();
+  const replay = new LandmarkGeometry('plaza', false);
+  const restored = bakeGroupSurfaces(b.root, {}, replay);
+  assert.equal(b.root.userData.landmarkCacheHit, true);
+  assert.equal(restored.vertices, report.vertices);
+  assert.equal(restored.occlusionMs, 0);
+  assert.equal(b.car.geometry, b.geo);
+  assert.equal(b.geo.attributes.color, undefined);
+  assert.deepEqual(b.tree.instanceColor!.array, a.tree.instanceColor!.array);
+  for (let i = 0; i < 68; i++) {
+    const left = (a.root.children[i] as THREE.Mesh).geometry;
+    const right = (b.root.children[i] as THREE.Mesh).geometry;
+    assert.deepEqual(left.attributes.color.array, right.attributes.color.array);
+    assert.notEqual(left.attributes.color.array, right.attributes.color.array);
+  }
+  const merged = replay.merge(
+    b.root.children.slice(0, 2) as THREE.Mesh[],
+    new THREE.Matrix4(),
+    false,
+    false,
+    () => assert.fail('batch was rebuilt')
+  );
+  assert.deepEqual(merged!.attributes.position.array, result!.attributes.position.array);
+  for (const change of ['transform', 'position', 'instance', 'quality']) {
+    const c = build();
+    if (change === 'transform') c.car.position.x += 0.01;
+    if (change === 'position') c.geo.attributes.position.setX(0, 0.27);
+    if (change === 'instance') c.tree.setMatrixAt(0, new THREE.Matrix4().makeTranslation(0, 2, 0));
+    if (change === 'quality') setSurfaceBakeQuality(2);
+    try {
+      bakeGroupSurfaces(c.root, {}, new LandmarkGeometry('plaza', false));
+      assert.equal(c.root.userData.landmarkCacheHit, undefined, change);
+    } finally {
+      setSurfaceBakeQuality(0);
+    }
+  }
+  await pruneGeometryCache({ clearAll: true });
+  assert.equal(cachedLandmark(key), undefined);
 });

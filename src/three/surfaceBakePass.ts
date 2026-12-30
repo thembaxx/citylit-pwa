@@ -1,3 +1,4 @@
+import { animated, type LandmarkGeometry } from './landmarkGeometry.ts';
 import { canDispatchBake, dispatchBake, type BakeDispatch } from '../lib/occlusionWorker.ts';
 import * as THREE from 'three';
 
@@ -562,7 +563,8 @@ interface BakeState {
 function* bakeGroupSurfacesSteps(
   root: THREE.Object3D,
   options: SurfaceBakeOptions = {},
-  state?: BakeState
+  state?: BakeState,
+  cache?: LandmarkGeometry
 ): Generator<void, SurfaceBakeReport, void> {
   if (!readFlag('bake')) return { meshes: 0, vertices: 0, ms: 0, cavityMs: 0, occlusionMs: 0 };
   const nowFn = typeof performance !== 'undefined' ? () => performance.now() : () => 0;
@@ -602,13 +604,35 @@ function* bakeGroupSurfacesSteps(
   const cavityBakedGeos = new Set<THREE.BufferGeometry>();
   const canCacheCavity = Object.keys(options).length === 0;
 
-  const isAnimatedDescendant = (obj: THREE.Object3D): boolean => {
-    for (let p: THREE.Object3D | null = obj; p && p !== root; p = p.parent) {
-      const ud = p.userData;
-      if (typeof ud?.animate === 'function' || ud?.isVehicle || ud?.animatedProp) return true;
+  const isAnimatedDescendant = (mesh: THREE.Object3D) => animated(mesh, root);
+  const saved = canCacheCavity
+    ? cache?.begin(root, targets, instancedTargets, bakeRayCount)
+    : undefined;
+  if (saved) {
+    for (let i = 0; i < targets.length; i++) {
+      const mesh = targets[i];
+      const colors = saved.colors[i];
+      if (!colors) {
+        mesh.material = instancedDetailMaterial(mesh.material as THREE.Material);
+        continue;
+      }
+      if (mesh.geometry.userData.sharedResource) {
+        const src = mesh.geometry;
+        mesh.geometry = new THREE.BufferGeometry().copy(src);
+        mesh.geometry.userData = { ...src.userData, sharedResource: false };
+      }
+      mesh.geometry.setAttribute('color', new THREE.BufferAttribute(colors.slice(), 3));
+      mesh.geometry.userData.surfaceBaked = true;
+      applyOccludedMaterial(mesh);
     }
-    return false;
-  };
+    for (let i = 0; i < instancedTargets.length; i++) {
+      const mesh = instancedTargets[i];
+      mesh.instanceColor = new THREE.InstancedBufferAttribute(saved.instances[i]!.slice(), 3);
+      mesh.userData.instanceAoBaked = true;
+      mesh.material = instancedDetailMaterial(mesh.material as THREE.Material);
+    }
+    return { ...report, meshes: saved.meshes, vertices: saved.vertices, ms: nowFn() - started };
+  }
 
   const bakedAnimatedSkip = new Set<THREE.BufferGeometry>();
   for (let m = 0; m < targets.length; m++) {
@@ -863,6 +887,7 @@ function* bakeGroupSurfacesSteps(
     const geo = targets[m].geometry;
     if (!bakedAnimatedSkip.has(geo)) geo.userData.surfaceBaked = true;
   }
+  cache?.capture(targets, instancedTargets, report, bakeRayCount);
   report.ms = nowFn() - started;
   return report;
 }
@@ -873,9 +898,10 @@ function* bakeGroupSurfacesSteps(
  */
 export function bakeGroupSurfaces(
   root: THREE.Object3D,
-  options: SurfaceBakeOptions = {}
+  options: SurfaceBakeOptions = {},
+  cache?: LandmarkGeometry
 ): SurfaceBakeReport {
-  const steps = bakeGroupSurfacesSteps(root, options);
+  const steps = bakeGroupSurfacesSteps(root, options, undefined, cache);
   for (;;) {
     const step = steps.next();
     if (step.done) return step.value;
@@ -898,10 +924,11 @@ export interface SurfaceBakeJob {
 export function createSurfaceBakeJob(
   root: THREE.Object3D,
   options: SurfaceBakeOptions = {},
-  dispatch: BakeDispatch | undefined = canDispatchBake() ? dispatchBake : undefined
+  dispatch: BakeDispatch | undefined = canDispatchBake() ? dispatchBake : undefined,
+  cache?: LandmarkGeometry
 ): SurfaceBakeJob {
   const state = dispatch ? { dispatch, pending: false } : undefined;
-  const steps = bakeGroupSurfacesSteps(root, options, state);
+  const steps = bakeGroupSurfacesSteps(root, options, state, cache);
   let report: SurfaceBakeReport | null = null;
   /** Advance one generator step; returns true when the bake has finished. */
   const advance = (): boolean => {

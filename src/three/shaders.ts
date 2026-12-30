@@ -7,7 +7,6 @@ import {
   preloadProceduralCanvases,
   registerProceduralTexture,
   storeGeneratedCanvas,
-  warmProceduralTextures,
 } from './textureCache';
 import { SEASON_MORPH_GLSL, SEASON_UNIFORMS_GLSL } from './shaders/season.glsl';
 
@@ -526,7 +525,7 @@ export async function preloadProceduralTextures(halfRes = false): Promise<void> 
           heightPixelCache.set(key, pixels);
         }
       }
-      void warmProceduralTextures(keys).catch(() => {});
+      // Material factories wrap the hydrated canvases with their own sampling settings.
     })
     .catch((err) => {
       preloadByTier.delete(halfRes);
@@ -558,11 +557,11 @@ function getOrCreateCanvas(
     const img = ctx.createImageData(width, height);
     fill(img.data);
     ctx.putImageData(img, 0, 0);
+    storeGeneratedCanvas(key, canvas, img);
     if (key.startsWith('height:')) {
       heightPixelCache.set(key, { w: width, h: height, data: img.data });
     }
   }
-  storeGeneratedCanvas(key, canvas);
   return canvas;
 }
 
