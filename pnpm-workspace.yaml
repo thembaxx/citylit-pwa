@@ -7,13 +7,14 @@ allowBuilds:
 # and depends on the patched minimatch@11.
 # Puppeteer's postinstall fetches the Chrome build it drives.
 minimumReleaseAgeExclude:
-  - minimatch@11.0.13
+  - minimatch@11.0.25
 
 overrides:
   "workbox-build>glob": "^14.0.6"
-  # glob 14.0.6 resolved minimatch 11.0.9, advisory fixed in 11.0.10+;
-  # pin the v11 line forward (range selector matches glob's ^11 request).
-  "minimatch@11": ^11.0.13
+  # glob 14.0.6 resolved minimatch 11.0.9, advisories fixed in 11.0.10+
+  # and GHSA-p9q2-3w37-w9wr fixed in 11.0.25; pin the v11 line forward
+  # (range selector matches glob's ^11 request).
+  "minimatch@11": ^11.0.25
   # Keep a single Three.js instance across the app and its peers (n8ao,
   # postprocessing). Both declare wide peer ranges, so pinning here prevents a
   # future install from resolving a second copy and breaking WebGL with
