@@ -10,7 +10,7 @@ fn rotation(seed: u32, ray: u32) -> usize {
     ((h ^ (h >> 16)) >> 24) as usize
 }
 
-fn bake(params: &[f64], solid: &[u32], vertices: &mut [f64]) -> bool {
+fn bake(params: &[f64], solid: &[u32], vertices: &mut [f64], first: u32) -> bool {
     let (cell, reach) = (params[0], params[1]);
     let (sx, sy, sz) = (params[5] as usize, params[6] as usize, params[7] as usize);
     let rays = params[8] as usize;
@@ -54,7 +54,7 @@ fn bake(params: &[f64], solid: &[u32], vertices: &mut [f64]) -> bool {
         ];
         let mut blocked = 0.0;
         for r in 0..rays {
-            let j = rotation(i as u32 + 2, r as u32);
+            let j = rotation(first + i as u32 + 2, r as u32);
             let (cs, sn) = (params[9 + j], params[265 + j]);
             let (rx, ry, rz) = (params[521 + r], params[531 + r], params[541 + r]);
             let (a, b) = (rx * cs - ry * sn, rx * sn + ry * cs);
@@ -106,7 +106,23 @@ pub unsafe extern "C" fn bake_occlusion(
     points: *mut f64,
     count: usize,
 ) -> bool {
-    if params.is_null()
+    bake_occlusion_range(params, words, word_count, points, count, 0)
+}
+
+/// # Safety
+/// Same disjoint slices as bake_occlusion. first is the vertex ordinal
+/// in the complete scene, so each partition uses the original ray pattern.
+#[no_mangle]
+pub unsafe extern "C" fn bake_occlusion_range(
+    params: *const f64,
+    words: *const u32,
+    word_count: usize,
+    points: *mut f64,
+    count: usize,
+    first: u32,
+) -> bool {
+    if first > 1_000_000
+        || params.is_null()
         || words.is_null()
         || points.is_null()
         || count > 1_000_000
@@ -118,6 +134,7 @@ pub unsafe extern "C" fn bake_occlusion(
         std::slice::from_raw_parts(params, 551),
         std::slice::from_raw_parts(words, word_count),
         std::slice::from_raw_parts_mut(points, count * 6),
+        first,
     )
 }
 
@@ -130,10 +147,10 @@ mod tests {
         params[..9].copy_from_slice(&[1., 3., 0., 0., 0., 4., 4., 4., 1.]);
         params[541] = 1.;
         let mut p = [0., 0., 0., 0., 1., 0.];
-        assert!(bake(&params, &[1 << 8, 0], &mut p));
+        assert!(bake(&params, &[1 << 8, 0], &mut p, 0));
         assert_eq!(p[0], 1. - 0.72 * (1. - 1.6 * (0.45 / 3.)));
-        assert!(bake(&params, &[0, 0], &mut p));
+        assert!(bake(&params, &[0, 0], &mut p, 0));
         assert_eq!(p[0], 1.);
-        assert!(!bake(&params, &[], &mut p));
+        assert!(!bake(&params, &[], &mut p, 0));
     }
 }

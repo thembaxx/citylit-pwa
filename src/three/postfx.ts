@@ -160,19 +160,21 @@ const MiniatureShader = {
       // the loop off entirely on Balanced/Low.
       if (uMobileFast < 0.5 && uGodRayStrength > 0.001 && uSunVisibility > 0.001) {
         vec2 toSun = uSunUv - vUv;
-        vec2 stepUv = toSun * (0.20 / 12.0);
-        float rayJitter = fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715))));
-        vec2 rayUv = vUv + stepUv * rayJitter;
-        float shafts = 0.0;
-        for (int i = 0; i < 12; i++) {
-          rayUv += stepUv;
-          vec3 sampleCol = texture2D(tDiffuse, clamp(rayUv, 0.001, 0.999)).rgb;
-          float l = dot(sampleCol, vec3(0.2126, 0.7152, 0.0722));
-          shafts += smoothstep(0.85, 2.5, l);
-        }
-        shafts /= 12.0;
         float nearSun = 1.0 - smoothstep(0.05, 0.80, length(toSun));
-        base.rgb += uRayTint * shafts * nearSun * uSunVisibility * uGodRayStrength;
+        if (nearSun > 0.0) {
+          vec2 stepUv = toSun * (0.20 / 12.0);
+          float rayJitter = fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715))));
+          vec2 rayUv = vUv + stepUv * rayJitter;
+          float shafts = 0.0;
+          for (int i = 0; i < 12; i++) {
+            rayUv += stepUv;
+            vec3 sampleCol = texture2D(tDiffuse, clamp(rayUv, 0.001, 0.999)).rgb;
+            float l = dot(sampleCol, vec3(0.2126, 0.7152, 0.0722));
+            shafts += smoothstep(0.85, 2.5, l);
+          }
+          shafts /= 12.0;
+          base.rgb += uRayTint * shafts * nearSun * uSunVisibility * uGodRayStrength;
+        }
       }
 
       // The expensive golden-angle blur now runs once at half resolution in a

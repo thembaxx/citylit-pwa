@@ -59,6 +59,7 @@ test('AO masks preserve depth copies, visibility and alpha mode even after a fai
         opaque: [{ object: opaque }],
       }),
     },
+    autoClear: true,
     autoClearDepth: true,
     getClearColor() {},
     getClearAlpha() {
@@ -68,6 +69,7 @@ test('AO masks preserve depth copies, visibility and alpha mode even after a fai
     setRenderTarget() {},
     clear() {},
     render(queue: THREE.Scene) {
+      assert.equal(renderer.autoClear, false);
       assert.equal(queue.children.includes(opaque) || queue.children.includes(hidden), false);
       assert.equal(horizon.parent, scene);
       assert.equal(queue.children.includes(nested), queue.children.includes(horizon));
@@ -87,6 +89,7 @@ test('AO masks preserve depth copies, visibility and alpha mode even after a fai
   assert.deepEqual(draws, ['horizon', 'horizon', 'water']);
   assert.equal(scene.background, background);
   assert.equal(horizon.children[0], nested);
+  assert.equal(renderer.autoClear, true);
   assert.equal(renderer.autoClearDepth, true);
   assert.equal(mask.value, false);
   assert.equal(renderingMask.value, false);

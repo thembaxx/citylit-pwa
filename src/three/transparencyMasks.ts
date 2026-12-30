@@ -88,7 +88,7 @@ export function installTransparencyMasks(ao: N8AOPass) {
     )
       return original.call(pass, renderer);
     const alpha = renderer.getClearAlpha(),
-      depth = renderer.autoClearDepth;
+      autoClear = renderer.autoClear;
     renderer.getClearColor(clear);
     occupied = 0;
     let replay = false;
@@ -102,7 +102,8 @@ export function installTransparencyMasks(ao: N8AOPass) {
       for (const mask of masks) mask.value = true;
       renderingMask.value = true;
 
-      renderer.autoClearDepth = false;
+      // Each layer is explicitly cleared once. The depth copy writes transparent black.
+      renderer.autoClear = false;
       renderer.setClearColor(0, 0);
       uniforms.depthTexture.value = pass.beautyRenderTarget.depthTexture;
       uniforms.reverseDepthBuffer.value = pass.configuration.depthBufferType === 3;
@@ -131,7 +132,7 @@ export function installTransparencyMasks(ao: N8AOPass) {
       masks.length = 0;
       if (replay) {
         renderer.setClearColor(clear, alpha);
-        renderer.autoClearDepth = depth;
+        renderer.autoClear = autoClear;
       }
     }
   };

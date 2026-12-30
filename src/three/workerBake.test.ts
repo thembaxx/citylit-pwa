@@ -1,3 +1,4 @@
+import { partitionBake } from '../lib/occlusionWorker.ts';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import test from 'node:test';
@@ -33,13 +34,15 @@ test('worker Wasm and failed worker fallback exactly reproduce the synchronous v
     setSurfaceBakeQuality(tier);
     const reference = scene();
     const expected = bakeGroupSurfaces(reference);
-    for (const fallback of [false, true]) {
+    for (const lanes of [0, 1, 2, 3]) {
       const group = scene();
       const job = createSurfaceBakeJob(group, {}, async (input) =>
-        fallback ? null : runOcclusion(instance.exports, input)
+        !lanes
+          ? null
+          : partitionBake(input, lanes, async (part) => runOcclusion(instance.exports, part))
       );
       while (!job.step(1)) await new Promise((resolve) => setImmediate(resolve));
-      assert.equal(job.finish().workerVertices, fallback ? 0 : expected.vertices);
+      assert.equal(job.finish().workerVertices, !lanes ? 0 : expected.vertices);
       assert.deepEqual(colours(group), colours(reference));
     }
   }

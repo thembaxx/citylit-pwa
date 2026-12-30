@@ -3,7 +3,7 @@ import { ResidentScene } from './renderer/residentScene';
 import { ShaderVariants } from './shaderVariants';
 import { drainSteps } from './builders/buildSteps';
 import { installTransparencyMasks } from './transparencyMasks';
-import { stopBakeWorker } from '../lib/occlusionWorker';
+import { stopBakeWorker, warmBakeWorkers } from '../lib/occlusionWorker';
 import * as THREE from 'three';
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
 import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js';
@@ -249,7 +249,7 @@ import {
 import { detectSoftwareGl as detectSoftwareGlBackend } from './renderer/detectSoftwareGl';
 import { createWebGLRendererSelection, selectRenderer } from './renderer/createRenderer';
 import { createSceneRenderer } from './renderer/SceneRenderer';
-import { setMicroDetailEnabled, setMicroDetailQuality } from './detailPass';
+import { applyMicroDetail, setMicroDetailEnabled, setMicroDetailQuality } from './detailPass';
 import {
   applyOccludedMaterial,
   bakeGroupSurfaces,
@@ -603,6 +603,7 @@ export class CitylitEngine {
       hoverSphere: THREE.Sphere;
     }
   >();
+  private handoffAttempted = false;
   private readonly handoff = new FrameHandoff();
   private readonly residentScene = new ResidentScene();
   private predictedIndex = -1;
@@ -3148,6 +3149,21 @@ export class CitylitEngine {
       if (switchedTarget) raw.setRenderTarget(prevTarget);
       const targets = new Set<ShaderProgramHandle>();
       for (const program of programs) if (!before.has(program)) targets.add(program);
+      // A prior prelink may own the same program. Include only the pending
+      // programs actually referenced by this batch before declaring it ready.
+      if (this.pendingShaderPrograms.size) {
+        const include = (material: THREE.Material) => {
+          const data = raw.properties.get(material) as { currentProgram?: ShaderProgramHandle };
+          if (data.currentProgram && this.pendingShaderPrograms.has(data.currentProgram))
+            targets.add(data.currentProgram);
+        };
+        for (const root of roots)
+          root.traverse((obj) => {
+            const material = (obj as THREE.Mesh).material;
+            if (Array.isArray(material)) material.forEach(include);
+            else if (material) include(material);
+          });
+      }
       for (const program of targets) this.pendingShaderPrograms.add(program);
       const warmed = new Set<ShaderProgramHandle>();
       const startedAt = performance.now();
@@ -3676,6 +3692,14 @@ export class CitylitEngine {
         }
         this.pendingIndex = null;
         this.handoff.begin();
+        // The snapshot already contains the outgoing sweep. Its cut plane,
+        // particles and rotation must not clip the incoming landmark.
+        WU.dy.value = 100;
+        this.switchYawOffset = 0;
+        this.switchScale = 1;
+        this.ringTransitionBoost = 0;
+        this.dust.hide();
+        this.gpuParticles?.setTransitionState(false, 2, 1, this.dissolveInColor, 0);
         this.showLandmarkImmediate(index, { smoothCamera: true, preserveTransition: true });
         this.dissolvePhase = 2;
         if (this.currentGroup) setContactShadowFade(this.currentGroup, 1);
@@ -3689,6 +3713,19 @@ export class CitylitEngine {
         incoming !== null &&
         (this.prewarmInFlight.has(incoming) ||
           (!this.landmarkCache.has(incoming) && !isLandmarkBuilderLoaded(LANDMARKS[incoming].k)));
+      if (
+        !this.handoffAttempted &&
+        incoming !== null &&
+        !waiting &&
+        this.dissolveT <= 0.31 &&
+        this.canBlendGroup(incoming)
+      ) {
+        // A cold build just became resident. Capture this frame and hand
+        // off on the next draw instead of finishing two serial sweeps.
+        this.handoffAttempted = true;
+        this.handoff.arm();
+        return;
+      }
       this.dissolveT = advanceSweep(
         this.dissolveT,
         dt / Math.max(0.18, this.dissolveOutDuration),
@@ -4146,6 +4183,18 @@ export class CitylitEngine {
     if (this.prewarmInFlight.size < 3) this.prewarmLandmarkIndex(index);
   }
 
+  private canBlendGroup(index: number): boolean {
+    return (
+      this.rendererBackend === 'webgl' &&
+      !this.isSoftwareGl &&
+      !this.globe.isOpen &&
+      !this.places.isOpen &&
+      !this.cutawayActive &&
+      this.visualReview.mode === 'none' &&
+      Boolean(this.landmarkCache.get(index)?.group.userData.shadersReady)
+    );
+  }
+
   transitionToLandmark(index: number): void {
     this.predictedIndex = -1;
     this.handoff.cancel();
@@ -4179,16 +4228,8 @@ export class CitylitEngine {
     this.sampleSiteTransitionColor(prevIdx, this.dissolveOutColor);
     this.sampleSiteTransitionColor(index, this.dissolveInColor);
     const prevPhase = this.dissolvePhase;
-    const prepared =
-      prevPhase === 0 &&
-      this.rendererBackend === 'webgl' &&
-      !this.isSoftwareGl &&
-      !this.globe.isOpen &&
-      !this.places.isOpen &&
-      !this.cutawayActive &&
-      this.visualReview.mode === 'none' &&
-      this.landmarkCache.get(index)?.group.userData.shadersReady;
-    if (prepared) this.handoff.arm();
+    this.handoffAttempted = prevPhase === 0 && this.canBlendGroup(index);
+    if (this.handoffAttempted) this.handoff.arm();
     const outBox = this.computeDioramaBounds(this.currentGroup, false, false);
     if (!outBox.isEmpty()) {
       const sweep = computeDissolveSweepBounds(outBox.min.y, outBox.max.y);
@@ -6754,10 +6795,10 @@ export class CitylitEngine {
   prewarmShaders(): void {
     if (this.warmupDone || this.disposed || this.isSoftwareGl) return;
     this.warmupDone = true;
+    if (!this.mobileProfile.isMobileGpu) warmBakeWorkers();
 
     const geo = new THREE.BoxGeometry(0.1, 0.1, 0.1);
-    const warmupGroup = new THREE.Group();
-    warmupGroup.position.set(0, -50, 0);
+
     const treeWarmMat = windy(
       new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.88, metalness: 0.02 }),
       'wind_tree_vc',
@@ -6778,17 +6819,68 @@ export class CitylitEngine {
         metalness: 0.02,
       })
     );
-    // Keep the two owned programs alive across LRU evictions. Three releases
-    // a program when the last material using it is disposed.
-    this.retainedWarmMaterials.push(treeWarmMat, grassWarmMat);
-    const mats = [
-      MWater('#1a7598', 0.1, 0.25),
-      MCascade('#d9f4ff', 0.88),
-      G('#ffe1a0', 0.85),
-      Mc('#4f9146'),
+    // A clipping plane, map presence, vertex colours and instancing are all
+    // program-key inputs. Never patch the shared builder materials themselves.
+    const owned = (source: THREE.Material) => {
+      const copy = source.clone();
+      copy.onBeforeCompile = source.onBeforeCompile;
+      copy.customProgramCacheKey = source.customProgramCacheKey;
+      return copy;
+    };
+    const templates: THREE.Material[] = [
+      owned(MCascade('#d9f4ff', 0.88)),
+      owned(Mc('#4f9146')),
       treeWarmMat,
       grassWarmMat,
+      owned(MWater('#1a7598', 0.1, 0.25)),
+      owned(G('#ffe1a0', 0.85)),
     ];
+    const meshes: THREE.Mesh[] = [];
+    const add = (mat: THREE.Material, instances = false) => {
+      this.retainedWarmMaterials.push(mat);
+      if (instances) {
+        const mesh = new THREE.InstancedMesh(geo, mat, 1);
+        mesh.setColorAt(0, new THREE.Color());
+        meshes.push(mesh);
+      } else meshes.push(new THREE.Mesh(geo, mat));
+    };
+    if (this.rendererBackend === 'webgl' && !this.mobileProfile.isMobileGpu) {
+      // Compile-only placeholders select the mapped building, glazed facade
+      // and emissive sign permutations. They never enter a draw or upload.
+      const map = new THREE.Texture();
+      const relief = { bumpMap: map, normalMap: map, roughnessMap: map };
+      const detail = (m: THREE.MeshStandardMaterial, instanced = false) => {
+        applyMicroDetail(m);
+        add(m, instanced);
+      };
+      detail(new THREE.MeshPhysicalMaterial({ ...relief, map, clearcoat: 1, vertexColors: true }));
+      detail(new THREE.MeshStandardMaterial({ vertexColors: true }), true);
+      detail(new THREE.MeshStandardMaterial(relief), true);
+      detail(
+        new THREE.MeshStandardMaterial({
+          map,
+          emissiveMap: map,
+          vertexColors: true,
+          side: THREE.DoubleSide,
+        })
+      );
+      detail(
+        new THREE.MeshStandardMaterial({
+          ...relief,
+          map,
+          emissiveMap: map,
+          vertexColors: true,
+          side: THREE.DoubleSide,
+        })
+      );
+      detail(new THREE.MeshPhysicalMaterial({ clearcoat: 1, vertexColors: true }));
+      detail(new THREE.MeshStandardMaterial({ vertexColors: true, side: THREE.DoubleSide }));
+      add(new THREE.MeshStandardMaterial({ transparent: true }));
+      add(new THREE.MeshBasicMaterial({ transparent: true, side: THREE.DoubleSide }));
+    }
+    for (const mat of templates) add(mat);
+    add(owned(treeWarmMat), true);
+    add(owned(templates[1]), true);
 
     const scheduleStagePrewarm = () => {
       if (this.secondaryStagesPrewarmed || this.disposed || this.isSoftwareGl) return;
@@ -6797,42 +6889,25 @@ export class CitylitEngine {
       // at startup (lazyControllers loads & builds them on demand when opened).
     };
 
-    const finish = () => {
-      this.scene.remove(warmupGroup);
-      geo.dispose();
-
-      scheduleStagePrewarm();
-      this.prewarmHiddenSceneShaders();
-    };
-    // Compile one warmup material per idle slice. On ANGLE/D3D11 the
-    // COMPLETION_STATUS_KHR poll blocks the main thread until a program links,
-    // so compiling all six variants in one call was measured as ~2.3 s + 4.4 s
-    // long tasks at boot. One material per slice keeps each task short.
+    // Submit small batches without waiting for a previous batch to link.
+    // The detached group avoids drawing warmup proxies in the live scene.
     let index = 0;
     const compileNext = () => {
       if (this.disposed) return;
-      if (index >= mats.length) {
-        finish();
+      if (index >= meshes.length) {
+        geo.dispose();
+        scheduleStagePrewarm();
+        this.prewarmHiddenSceneShaders();
         return;
       }
-      const mat = mats[index++];
-      const one = new THREE.Mesh(geo, mat);
-      warmupGroup.add(one);
-      const done = () => {
-        warmupGroup.remove(one);
-        this.scheduleWarmupSlice(compileNext);
-      };
-      const pending = this.compileObjectForComposer(one, true);
-      if (pending) {
-        void pending.then(done, () => {
-          this.compileObjectForComposer(one, false);
-          done();
-        });
-      } else {
-        done();
-      }
+      const batch = new THREE.Group();
+      batch.add(...meshes.slice(index, index + 2));
+      index += 2;
+      this.cutaway.clipGroup(batch);
+      void this.warmRootsShaders([batch]);
+      this.scheduleWarmupSlice(compileNext);
     };
-    this.scene.add(warmupGroup);
+
     this.scheduleWarmupSlice(compileNext);
   }
 

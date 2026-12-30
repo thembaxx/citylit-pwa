@@ -4,23 +4,27 @@ type BakeModule = {
   memory: WebAssembly.Memory;
   alloc: (bytes: number) => number;
   dealloc: (ptr: number, bytes: number) => void;
-  bake_occlusion: (
+  bake_occlusion_range: (
     params: number,
     words: number,
     length: number,
     points: number,
-    count: number
+    count: number,
+    first: number
   ) => number;
 };
 
-export function runOcclusion(exports: WebAssembly.Exports, { params, solid, vertices }: BakeInput) {
+export function runOcclusion(
+  exports: WebAssembly.Exports,
+  { params, solid, vertices, first = 0 }: BakeInput
+) {
   const wasm = exports as unknown as BakeModule;
   const count = vertices.length / 6;
   if (
     params.length !== 551 ||
     !Number.isInteger(count) ||
     count > 1_000_000 ||
-    !wasm.bake_occlusion
+    !wasm.bake_occlusion_range
   )
     return null;
   const size = params.byteLength + vertices.byteLength + solid.byteLength;
@@ -34,7 +38,7 @@ export function runOcclusion(exports: WebAssembly.Exports, { params, solid, vert
     const coords = new Float64Array(buffer, points, vertices.length);
     coords.set(vertices);
     new Uint32Array(buffer, words, solid.length).set(solid);
-    if (!wasm.bake_occlusion(ptr, words, solid.length, points, count)) return null;
+    if (!wasm.bake_occlusion_range(ptr, words, solid.length, points, count, first)) return null;
     const out = new Float64Array(count);
     for (let i = 0; i < count; i++) out[i] = coords[i * 6];
     return out;
