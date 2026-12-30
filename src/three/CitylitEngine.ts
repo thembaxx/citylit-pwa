@@ -300,6 +300,54 @@ const audioForward = new THREE.Vector3();
 const compassOffset = new THREE.Vector3();
 const compassDir = new THREE.Vector3();
 
+/**
+ * Build a proxy object that keeps the renderable traits three uses in its
+ * shader program key (geometry attributes, material maps, instancing, skinning)
+ * without touching or drawing the real object.
+ */
+function createCompileProxy(object: THREE.Object3D): THREE.Object3D | null {
+  const mesh = object as THREE.Mesh;
+  const isMesh = mesh.isMesh === true;
+  const isPoints = (object as THREE.Points).isPoints === true;
+  const isLine = (object as THREE.Line).isLine === true;
+  const isSprite = (object as THREE.Sprite).isSprite === true;
+  if (!isMesh && !isPoints && !isLine && !isSprite) return null;
+  if ((object as { isBatchedMesh?: boolean }).isBatchedMesh === true) return null;
+  const rawMaterial = mesh.material;
+  if (!rawMaterial) return null;
+  let material: THREE.Material | THREE.Material[];
+  if (Array.isArray(rawMaterial)) {
+    const visible = rawMaterial.filter((mat) => mat && mat.visible !== false);
+    if (!visible.length) return null;
+    material = visible;
+  } else {
+    if (rawMaterial.visible === false) return null;
+    material = rawMaterial;
+  }
+  const geometry = mesh.geometry;
+  if (!geometry) return null;
+  let proxy: THREE.Object3D;
+  if ((object as THREE.SkinnedMesh).isSkinnedMesh === true) {
+    proxy = new THREE.SkinnedMesh(geometry, material);
+  } else if ((object as THREE.InstancedMesh).isInstancedMesh === true) {
+    const instanced = object as THREE.InstancedMesh;
+    const instanceProxy = new THREE.InstancedMesh(geometry, material, 1);
+    if (instanced.instanceColor) instanceProxy.instanceColor = instanced.instanceColor;
+    if (instanced.morphTexture) instanceProxy.morphTexture = instanced.morphTexture;
+    proxy = instanceProxy;
+  } else if (isPoints) {
+    proxy = new THREE.Points(geometry, material);
+  } else if (isLine) {
+    proxy = new THREE.Line(geometry, material);
+  } else if (isSprite) {
+    const spriteMaterial = Array.isArray(material) ? material[0] : material;
+    proxy = new THREE.Sprite(spriteMaterial as THREE.SpriteMaterial);
+  } else {
+    proxy = new THREE.Mesh(geometry, material);
+  }
+  return proxy;
+}
+
 export class CitylitEngine {
   readonly container: HTMLElement;
   readonly renderer: SceneRenderer;
@@ -324,8 +372,8 @@ export class CitylitEngine {
   };
 
   private readonly pmrem: PMREMGeneratorLike;
-  private envTex: THREE.Texture;
-  private dayEnvTex: THREE.Texture;
+  private envTex!: THREE.Texture;
+  private dayEnvTex!: THREE.Texture;
   private goldenEnvTex: THREE.Texture | null = null;
   private nightEnvTex: THREE.Texture | null = null;
   private readonly composer: EffectComposer;
@@ -477,6 +525,7 @@ export class CitylitEngine {
   private disposed = false;
   private paused = false;
   private warmupDone = false;
+  private hiddenSceneWarmStarted = false;
   /** Pending timer for the sliced shader warmup (see prewarmShaders). */
   private warmupSliceId: number | null = null;
   private afterDrawTimer = 0;
@@ -752,7 +801,13 @@ export class CitylitEngine {
     const [selection] = await Promise.all([selectRenderer(softwareGl), hydrateBounded]);
     if (import.meta.env.DEV)
       console.info('[citylit] renderer:', selection.backend, selection.reason);
-    const instance = new CitylitEngine(container, callbacks, selection);
+    const instance = new CitylitEngine(container, callbacks, selection, { deferEnv: true });
+    if (selection.backend === 'webgl' && !instance.isSoftwareGl) {
+      await instance.prepareEnvironmentAsync();
+    } else {
+      instance.initEnvironment();
+      instance.setPaused(false);
+    }
     if (new URLSearchParams(window.location.search).get('overdraw') === '1') {
       instance.setOverdrawDebug(true);
     }
@@ -762,10 +817,12 @@ export class CitylitEngine {
   constructor(
     container: HTMLElement,
     callbacks: EngineCallbacks = {},
-    selection?: RendererSelection
+    selection?: RendererSelection,
+    options?: { deferEnv?: boolean }
   ) {
     this.container = container;
     this.callbacks = callbacks;
+    const deferEnv = options?.deferEnv === true;
     installDissolveShader();
     installGI();
     // Handle for browser evals and perf measurements.
@@ -831,88 +888,11 @@ export class CitylitEngine {
     this.controls.autoRotateSpeed = 0.3;
 
     this.pmrem = this.renderer.createPMREM();
-    this.dayEnvTex = this.createProceduralSkyEnv(
-      '#5c95d6',
-      '#cce2f2',
-      '#fff3d6',
-      '#545044',
-      [10, 14, 8],
-      1.15
-    );
-    // Golden, night, and studio PMREM cubemaps are generated on first use so
-    // mobile boots perform 1 cubemap convolution instead of 4.
-    this.envTex = this.dayEnvTex;
-    this.scene.environment = this.envTex;
-    this.scene.environmentIntensity = 0.6;
-
-    new HDRLoader().load(
-      '/assets/env/sky.hdr',
-      (hdrTex) => {
-        if (this.disposed) {
-          hdrTex.dispose();
-          return;
-        }
-        // Physical sky HDRIs contain extreme >60k-nit sun spikes that clip diffuse PBR albedo under PMREM.
-        // Compress luminance > 2.0 with a smooth log knee so specular reflections stay crisp while diffuse fill stays natural.
-        attachEquirect(hdrTex);
-        const raw = hdrTex.image?.data as unknown as Uint16Array | Float32Array | undefined;
-        if (raw) {
-          const isFloat32 = raw instanceof Float32Array;
-          // IEEE-754 half-float representation of 3.0 is 0x4200. For non-negative
-          // sky colors where every channel is <= 3.0, luminance is guaranteed <= 3.0,
-          // skipping ~1.5M fromHalfFloat calls on the main thread during startup.
-          for (let i = 0; i < raw.length; i += 4) {
-            if (!isFloat32) {
-              const hr = raw[i];
-              const hg = raw[i + 1];
-              const hb = raw[i + 2];
-              if (
-                (hr === 0 || (hr < 0x8000 && hr <= 0x4200)) &&
-                (hg === 0 || (hg < 0x8000 && hg <= 0x4200)) &&
-                (hb === 0 || (hb < 0x8000 && hb <= 0x4200))
-              ) {
-                continue;
-              }
-            } else if (raw[i] <= 3.0 && raw[i + 1] <= 3.0 && raw[i + 2] <= 3.0) {
-              continue;
-            }
-            const r = isFloat32 ? raw[i] : THREE.DataUtils.fromHalfFloat(raw[i]);
-            const g = isFloat32 ? raw[i + 1] : THREE.DataUtils.fromHalfFloat(raw[i + 1]);
-            const b = isFloat32 ? raw[i + 2] : THREE.DataUtils.fromHalfFloat(raw[i + 2]);
-            const lum = 0.2126 * r + 0.7152 * g + 0.0722 * b;
-            if (lum > 3.0) {
-              const s = (3.0 + Math.log1p(lum - 3.0) * 0.92) / lum;
-              if (isFloat32) {
-                raw[i] = r * s;
-                raw[i + 1] = g * s;
-                raw[i + 2] = b * s;
-              } else {
-                raw[i] = THREE.DataUtils.toHalfFloat(r * s);
-                raw[i + 1] = THREE.DataUtils.toHalfFloat(g * s);
-                raw[i + 2] = THREE.DataUtils.toHalfFloat(b * s);
-              }
-            }
-          }
-          hdrTex.needsUpdate = true;
-        }
-        const prevDay = this.dayEnvTex;
-        const pmremOut = this.pmrem.fromEquirectangular(hdrTex);
-        hdrTex.dispose();
-        this.dayEnvTex = pmremOut.texture;
-        this.usingSkyHdr = true;
-        if (this.envTex === prevDay) {
-          this.envTex = this.dayEnvTex;
-          if (!this.isStudio()) this.scene.environment = this.envTex;
-        }
-        if (prevDay && prevDay !== this.dayEnvTex && prevDay !== this.roomEnvTex) {
-          prevDay.dispose();
-        }
-      },
-      undefined,
-      () => {
-        // Keep procedural sky PMREM fallback when offline or unavailable
-      }
-    );
+    // The async factory prewarms the sky and PMREM shaders before building the
+    // environment; direct constructor callers build it now. Golden, night and
+    // studio PMREM cubemaps are generated on first use so mobile boots perform
+    // 1 cubemap convolution instead of 4.
+    if (!deferEnv) this.initEnvironment();
 
     this.hemiLight = new THREE.HemisphereLight('#d9e7ff', '#3a2d20', 0.7);
     this.scene.add(this.hemiLight);
@@ -1276,7 +1256,185 @@ export class CitylitEngine {
     this.initialiseQuality();
     this.bindEvents(canvas);
     this.lastTick = performance.now();
+    if (deferEnv) this.paused = true;
     this.scheduleNextFrame();
+  }
+
+  /**
+   * Boot path for desktop WebGL: link the sky dome and three's internal PMREM
+   * filter materials together before rendering the environment map. Rendering
+   * them one at a time used to stall the constructor for each link.
+   */
+  private async prepareEnvironmentAsync(): Promise<void> {
+    const domeMat = this.createSkyDomeMaterial(
+      '#5c95d6',
+      '#cce2f2',
+      '#fff3d6',
+      '#545044',
+      [10, 14, 8],
+      1.15
+    );
+    await this.prewarmEnvironmentShaders(domeMat);
+    if (!this.disposed) {
+      this.initEnvironment(domeMat);
+      this.setPaused(false);
+    } else {
+      domeMat.dispose();
+    }
+  }
+
+  private async prewarmEnvironmentShaders(domeMat: THREE.ShaderMaterial): Promise<void> {
+    if (this.rendererBackend !== 'webgl' || this.isSoftwareGl) return;
+    // Three's PMREM helper materials are created lazily on the first bake.
+    // Create them without rendering, then link the sky dome and all three
+    // helper programs in one parallel warm batch instead of on demand.
+    const internals = this.pmrem as unknown as Record<string, unknown>;
+    const cube = internals['_cubeMapGenerator'] as
+      | { render: (...args: unknown[]) => void }
+      | undefined;
+    const setSize = internals['_setSize'] as ((size: number) => void) | undefined;
+    const getSourceTarget = internals['_getSourceTarget'] as
+      | ((depthBuffer?: boolean) => THREE.WebGLRenderTarget)
+      | undefined;
+    const allocateTarget = internals['_allocateTarget'] as
+      | (() => THREE.WebGLRenderTarget)
+      | undefined;
+    const blur = internals['_blur'] as ((target: unknown, sigma: number) => void) | undefined;
+    const applyPMREM = internals['_applyPMREM'] as ((target: unknown) => void) | undefined;
+    if (
+      !cube ||
+      typeof cube.render !== 'function' ||
+      typeof setSize !== 'function' ||
+      typeof getSourceTarget !== 'function' ||
+      typeof allocateTarget !== 'function' ||
+      typeof blur !== 'function' ||
+      typeof applyPMREM !== 'function'
+    ) {
+      return;
+    }
+    const warmScene = new THREE.Scene();
+    const domeGeo = new THREE.SphereGeometry(12, 24, 16);
+    warmScene.add(new THREE.Mesh(domeGeo, domeMat));
+    const boxGeo = new THREE.BoxGeometry(5, 5, 5);
+    const pmremTarget = this.pmrem;
+    let target: THREE.WebGLRenderTarget | null = null;
+    try {
+      const originalRender = cube.render;
+      cube.render = () => {};
+      try {
+        setSize.call(pmremTarget, 256);
+        getSourceTarget.call(pmremTarget, true);
+        target = allocateTarget.call(pmremTarget);
+        blur.call(pmremTarget, target, 0.035);
+        applyPMREM.call(pmremTarget, target);
+      } finally {
+        cube.render = originalRender;
+      }
+      const mats = [
+        internals['_blurMaterial'],
+        internals['_ggxMaterial'],
+        internals['_integrationMaterial'],
+      ] as (THREE.Material | null | undefined)[];
+      let added = 0;
+      for (const mat of mats) {
+        if (!mat) continue;
+        warmScene.add(new THREE.Mesh(boxGeo, mat));
+        added++;
+      }
+      if (added === 0) return;
+      await this.warmRootsShaders([warmScene], warmScene);
+    } catch {
+      // A changed PMREM layout falls back to the normal environment build.
+    } finally {
+      target?.dispose();
+      domeGeo.dispose();
+      boxGeo.dispose();
+    }
+  }
+
+  /** Build the daylight environment map and start loading the sky HDRI. */
+  private initEnvironment(domeMaterial?: THREE.ShaderMaterial): void {
+    this.dayEnvTex = this.createProceduralSkyEnv(
+      '#5c95d6',
+      '#cce2f2',
+      '#fff3d6',
+      '#545044',
+      [10, 14, 8],
+      1.15,
+      domeMaterial
+    );
+    this.envTex = this.dayEnvTex;
+    this.scene.environment = this.envTex;
+    this.scene.environmentIntensity = 0.6;
+
+    new HDRLoader().load(
+      '/assets/env/sky.hdr',
+      (hdrTex) => {
+        if (this.disposed) {
+          hdrTex.dispose();
+          return;
+        }
+        // Physical sky HDRIs contain extreme >60k-nit sun spikes that clip diffuse PBR albedo under PMREM.
+        // Compress luminance > 2.0 with a smooth log knee so specular reflections stay crisp while diffuse fill stays natural.
+        attachEquirect(hdrTex);
+        const raw = hdrTex.image?.data as unknown as Uint16Array | Float32Array | undefined;
+        if (raw) {
+          const isFloat32 = raw instanceof Float32Array;
+          // IEEE-754 half-float representation of 3.0 is 0x4200. For non-negative
+          // sky colors where every channel is <= 3.0, luminance is guaranteed <= 3.0,
+          // skipping ~1.5M fromHalfFloat calls on the main thread during startup.
+          for (let i = 0; i < raw.length; i += 4) {
+            if (!isFloat32) {
+              const hr = raw[i];
+              const hg = raw[i + 1];
+              const hb = raw[i + 2];
+              if (
+                (hr === 0 || (hr < 0x8000 && hr <= 0x4200)) &&
+                (hg === 0 || (hg < 0x8000 && hg <= 0x4200)) &&
+                (hb === 0 || (hb < 0x8000 && hb <= 0x4200))
+              ) {
+                continue;
+              }
+            } else if (raw[i] <= 3.0 && raw[i + 1] <= 3.0 && raw[i + 2] <= 3.0) {
+              continue;
+            }
+            const r = isFloat32 ? raw[i] : THREE.DataUtils.fromHalfFloat(raw[i]);
+            const g = isFloat32 ? raw[i + 1] : THREE.DataUtils.fromHalfFloat(raw[i + 1]);
+            const b = isFloat32 ? raw[i + 2] : THREE.DataUtils.fromHalfFloat(raw[i + 2]);
+            const lum = 0.2126 * r + 0.7152 * g + 0.0722 * b;
+            if (lum > 3.0) {
+              const s = (3.0 + Math.log1p(lum - 3.0) * 0.92) / lum;
+              if (isFloat32) {
+                raw[i] = r * s;
+                raw[i + 1] = g * s;
+                raw[i + 2] = b * s;
+              } else {
+                raw[i] = THREE.DataUtils.toHalfFloat(r * s);
+                raw[i + 1] = THREE.DataUtils.toHalfFloat(g * s);
+                raw[i + 2] = THREE.DataUtils.toHalfFloat(b * s);
+              }
+            }
+          }
+          hdrTex.needsUpdate = true;
+        }
+        const prevDay = this.dayEnvTex;
+        const pmremOut = this.pmrem.fromEquirectangular(hdrTex);
+        hdrTex.dispose();
+        this.dayEnvTex = pmremOut.texture;
+        this.usingSkyHdr = true;
+        if (this.envTex === prevDay) {
+          this.envTex = this.dayEnvTex;
+          if (!this.isStudio()) this.scene.environment = this.envTex;
+        }
+        if (prevDay && prevDay !== this.dayEnvTex && prevDay !== this.roomEnvTex) {
+          prevDay.dispose();
+        }
+      },
+      undefined,
+      () => {
+        // Keep procedural sky PMREM fallback when offline or unavailable
+      }
+    );
   }
 
   private createMarkerTexture(): THREE.CanvasTexture {
@@ -2843,11 +3001,25 @@ export class CitylitEngine {
    * waits for ANGLE/D3D11 to finish linking.
    */
   private warmObjectShaders(root: THREE.Object3D): Promise<void> {
+    return this.warmRootsShaders([root]);
+  }
+
+  /**
+   * Compile several roots in one batch so the driver can link all of their
+   * programs in parallel, then poll and warm them together.
+   */
+  private warmRootsShaders(
+    roots: THREE.Object3D[],
+    targetScene: THREE.Scene = this.scene
+  ): Promise<void> {
     return new Promise<void>((resolve) => {
       const done = () => resolve();
+      const compileAll = () => {
+        for (const root of roots) this.renderer.compile(root, this.camera, targetScene);
+      };
       if (this.disposed || this.rendererBackend !== 'webgl' || this.isSoftwareGl) {
         try {
-          this.renderer.compile(root, this.camera, this.scene);
+          compileAll();
         } catch {
           // Ignore warm-up failures on constrained drivers.
         }
@@ -2860,7 +3032,7 @@ export class CitylitEngine {
         : null;
       if (!programs) {
         try {
-          this.renderer.compile(root, this.camera, this.scene);
+          compileAll();
         } catch {
           // Ignore warm-up failures on constrained drivers.
         }
@@ -2880,7 +3052,7 @@ export class CitylitEngine {
           raw.setRenderTarget(composerTarget);
           switchedTarget = true;
         }
-        this.renderer.compile(root, this.camera, this.scene);
+        compileAll();
       } catch {
         if (switchedTarget) raw.setRenderTarget(prevTarget);
         done();
@@ -2952,17 +3124,54 @@ export class CitylitEngine {
   /**
    * Warm the shared hero scene objects (sky, weather, markers, particles,
    * plinth). Skip the hero root (warmed per landmark) and the global globe /
-   * places groups, whose hidden materials would compile unused programs.
+   * places groups, whose hidden materials would compile unused programs. The
+   * scene keeps weather, night and atmosphere effects hidden until they are
+   * used; compiling them at boot would link many unused programs behind the
+   * splash, so boot compiles only the objects that are visible now and the
+   * hidden ones warm after the first frame.
    */
+  private sceneWarmRoots(): THREE.Object3D[] {
+    const skip = new Set<THREE.Object3D>([this.heroRoot, this.globe.group, this.places.group]);
+    return this.scene.children.filter((child) => !skip.has(child));
+  }
+
   private warmSceneShaders(): Promise<void> {
     if (!this.sceneWarmPromise) {
-      const skip = new Set<THREE.Object3D>([this.heroRoot, this.globe.group, this.places.group]);
-      const roots = this.scene.children.filter((child) => !skip.has(child));
-      this.sceneWarmPromise = (async () => {
-        for (const root of roots) await this.warmObjectShaders(root);
-      })();
+      const roots = this.sceneWarmRoots();
+      const visible = new THREE.Group();
+      for (const root of roots) {
+        this.collectCompileProxies(root, visible, true);
+      }
+      this.sceneWarmPromise = this.warmRootsShaders(visible.children.length ? [visible] : roots);
     }
     return this.sceneWarmPromise;
+  }
+
+  /** True when the object and all of its ancestors are visible. */
+  private isEffectivelyVisible(object: THREE.Object3D): boolean {
+    for (let node: THREE.Object3D | null = object; node; node = node.parent) {
+      if (!node.visible) return false;
+    }
+    return true;
+  }
+
+  /**
+   * Add lightweight proxies for the renderable objects under `root` that match
+   * the requested visibility to `target`. Proxies share geometry and materials
+   * so three's shader program key matches a real draw without moving or drawing
+   * the original objects. `renderer.compile()` walks all objects regardless of
+   * `visible`, so this is the only way to compile visible-only variants.
+   */
+  private collectCompileProxies(
+    root: THREE.Object3D,
+    target: THREE.Group,
+    wantVisible: boolean
+  ): void {
+    root.traverse((object) => {
+      if (this.isEffectivelyVisible(object) !== wantVisible) return;
+      const proxy = createCompileProxy(object);
+      if (proxy) target.add(proxy);
+    });
   }
 
   private startGroupShaderWarmup(group: THREE.Group): Promise<void> {
@@ -2985,28 +3194,28 @@ export class CitylitEngine {
   async waitForActiveShaders(): Promise<void> {
     if (this.initialShaderWarmPromise) return this.initialShaderWarmPromise;
     this.initialShaderWarmPromise = (async () => {
-      if (this.currentGroup) {
-        await this.startGroupShaderWarmup(this.currentGroup);
-      } else {
-        await new Promise<void>((resolve) => {
-          const started = performance.now();
-          const check = (): void => {
-            if (this.disposed || performance.now() - started > SHADER_READY_TIMEOUT_MS) {
-              resolve();
-              return;
-            }
-            if (this.currentGroup) {
-              this.startGroupShaderWarmup(this.currentGroup).then(resolve, resolve);
-              return;
-            }
-            window.setTimeout(check, 32);
-          };
-          check();
-        });
-      }
+      const groupWarm = this.currentGroup
+        ? this.startGroupShaderWarmup(this.currentGroup)
+        : new Promise<void>((resolve) => {
+            const started = performance.now();
+            const check = (): void => {
+              if (this.disposed || performance.now() - started > SHADER_READY_TIMEOUT_MS) {
+                resolve();
+                return;
+              }
+              if (this.currentGroup) {
+                this.startGroupShaderWarmup(this.currentGroup).then(resolve, resolve);
+                return;
+              }
+              window.setTimeout(check, 32);
+            };
+            check();
+          });
       // The first hero frame also draws shared scene objects (sky, weather,
-      // markers, particles): warm them too so no program links on that frame.
-      await this.warmSceneShaders();
+      // markers, particles): compile their programs in parallel with the
+      // active landmark's programs, then wait for both batches together.
+      const sceneWarm = this.warmSceneShaders();
+      await Promise.all([groupWarm, sceneWarm]);
       this.initialShaderWarmComplete = true;
     })();
     return this.initialShaderWarmPromise;
@@ -4306,18 +4515,16 @@ export class CitylitEngine {
     this.miniaturePass.enabled = this.dofEnabled && !active;
   }
 
-  private createProceduralSkyEnv(
+  private createSkyDomeMaterial(
     zenithHex: string,
     horizonHex: string,
     sunGlowHex: string,
     groundHex: string,
     sunPos: [number, number, number],
     sunStrength: number
-  ): THREE.Texture {
-    const tmpScene = new THREE.Scene();
-    const domeGeo = new THREE.SphereGeometry(12, 24, 16);
+  ): THREE.ShaderMaterial {
     const sunDir = new THREE.Vector3(sunPos[0], sunPos[1], sunPos[2]).normalize();
-    const domeMat = new THREE.ShaderMaterial({
+    return new THREE.ShaderMaterial({
       side: THREE.BackSide,
       uniforms: {
         uZenith: { value: new THREE.Color(zenithHex) },
@@ -4386,6 +4593,22 @@ export class CitylitEngine {
         }
       `,
     });
+  }
+
+  private createProceduralSkyEnv(
+    zenithHex: string,
+    horizonHex: string,
+    sunGlowHex: string,
+    groundHex: string,
+    sunPos: [number, number, number],
+    sunStrength: number,
+    domeMaterial?: THREE.ShaderMaterial
+  ): THREE.Texture {
+    const tmpScene = new THREE.Scene();
+    const domeGeo = new THREE.SphereGeometry(12, 24, 16);
+    const domeMat =
+      domeMaterial ??
+      this.createSkyDomeMaterial(zenithHex, horizonHex, sunGlowHex, groundHex, sunPos, sunStrength);
     const dome = new THREE.Mesh(domeGeo, domeMat);
     tmpScene.add(dome);
     // WebGPU cannot compile this GLSL dome; the compat adapter replaces it
@@ -6264,6 +6487,7 @@ export class CitylitEngine {
       treeWarmMat.dispose();
       grassWarmMat.dispose();
       scheduleStagePrewarm();
+      this.prewarmHiddenSceneShaders();
     };
     // Compile one warmup material per idle slice. On ANGLE/D3D11 the
     // COMPLETION_STATUS_KHR poll blocks the main thread until a program links,
@@ -6283,26 +6507,76 @@ export class CitylitEngine {
         warmupGroup.remove(one);
         this.scheduleWarmupSlice(compileNext);
       };
-      if (typeof this.renderer.compileAsync === 'function') {
-        void this.renderer.compileAsync(one, this.camera, this.scene).then(done, () => {
-          try {
-            this.renderer.compile(one, this.camera, this.scene);
-          } catch {
-            // Ignore warmup failures on constrained drivers
-          }
+      const pending = this.compileObjectForComposer(one, true);
+      if (pending) {
+        void pending.then(done, () => {
+          this.compileObjectForComposer(one, false);
           done();
         });
       } else {
-        try {
-          this.renderer.compile(one, this.camera, this.scene);
-        } catch {
-          // Ignore warmup failures on constrained drivers
-        }
         done();
       }
     };
     this.scene.add(warmupGroup);
     this.scheduleWarmupSlice(compileNext);
+  }
+
+  /**
+   * Warm scene objects that were hidden at boot one proxy per timer slice,
+   * after the first frame is on screen. This keeps the boot batch small while
+   * still linking the weather, night and atmosphere variants before the user
+   * can make them visible.
+   */
+  private prewarmHiddenSceneShaders(): void {
+    if (this.hiddenSceneWarmStarted || this.disposed) return;
+    if (this.rendererBackend !== 'webgl' || this.isSoftwareGl) return;
+    this.hiddenSceneWarmStarted = true;
+    const group = new THREE.Group();
+    for (const root of this.sceneWarmRoots()) {
+      this.collectCompileProxies(root, group, false);
+    }
+    if (!group.children.length) return;
+    const proxies = [...group.children];
+    let index = 0;
+    const compileNext = () => {
+      if (this.disposed || index >= proxies.length) return;
+      const proxy = proxies[index++];
+      const done = () => this.scheduleWarmupSlice(compileNext);
+      const pending = this.compileObjectForComposer(proxy, true);
+      if (pending) {
+        void pending.then(done, () => {
+          this.compileObjectForComposer(proxy, false);
+          done();
+        });
+      } else {
+        done();
+      }
+    };
+    this.scheduleWarmupSlice(compileNext);
+  }
+
+  /**
+   * Compile one object against the composer's linear buffer, matching the
+   * target the hero frame draws to. Returns the compile promise when async
+   * compilation is available, or null after a synchronous compile.
+   */
+  private compileObjectForComposer(root: THREE.Object3D, async: boolean): Promise<void> | null {
+    const raw = this.renderer.raw as THREE.WebGLRenderer;
+    const previous = raw.getRenderTarget();
+    const target = this.composer?.readBuffer ?? null;
+    const switched = Boolean(target && previous !== target);
+    if (switched && target) raw.setRenderTarget(target);
+    try {
+      if (async && typeof this.renderer.compileAsync === 'function') {
+        return this.renderer.compileAsync(root, this.camera, this.scene);
+      }
+      this.renderer.compile(root, this.camera, this.scene);
+      return null;
+    } catch {
+      return null;
+    } finally {
+      if (switched) raw.setRenderTarget(previous);
+    }
   }
 
   /**

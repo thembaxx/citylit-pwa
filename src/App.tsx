@@ -517,6 +517,7 @@ export function App() {
     let engine: CitylitEngine | null = null;
     let cancelThumbs: (() => void) | null = null;
     let thumbTimer = 0;
+    let prewarmTimer = 0;
 
     const onVisibility = () => {
       setDocHidden(document.hidden);
@@ -651,7 +652,11 @@ export function App() {
         );
         if (unmounted) return;
         setBooted(true);
-        instance.prewarmShaders();
+        // Let the splash fade out before starting the optional landmark
+        // prewarm; each compiled material can block a task on slow drivers.
+        prewarmTimer = window.setTimeout(() => {
+          if (!unmounted) instance.prewarmShaders();
+        }, 700);
 
         void loadCachedThumbnails(initialTheme).then((cached) => {
           if (unmounted) return;
@@ -691,6 +696,7 @@ export function App() {
     return () => {
       unmounted = true;
       window.clearTimeout(thumbTimer);
+      window.clearTimeout(prewarmTimer);
       cancelThumbs?.();
       document.removeEventListener('visibilitychange', onVisibility);
       engine?.dispose();

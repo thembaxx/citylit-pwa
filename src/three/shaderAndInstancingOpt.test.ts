@@ -119,7 +119,11 @@ test('CitylitEngine prewarms all multi-material entries and never blanks or diss
     engine,
     /for \(const program of programs\) if \(!before\.has\(program\)\) targets\.add\(program\);/
   );
-  assert.match(engine, /await this\.warmSceneShaders\(\);/);
+  assert.match(engine, /await Promise\.all\(\[groupWarm, sceneWarm\]\);/);
+  assert.match(engine, /private collectCompileProxies\(/);
+  assert.match(engine, /this\.prewarmHiddenSceneShaders\(\);/);
+  assert.match(engine, /private async prewarmEnvironmentShaders\(/);
+  assert.match(engine, /private compileObjectForComposer\(/);
   assert.match(engine, /this\.cutaway\.clipGroup\(group\);/);
   assert.match(
     engine,
