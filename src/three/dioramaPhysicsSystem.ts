@@ -118,7 +118,15 @@ export class DioramaPhysicsController {
         continue;
       }
       this.rayHits.length = 0;
-      intersectGround(this.raycaster, cand.mesh, this.rayHits);
+      // On an upright stand the nearest downward hit is the highest
+      // support. Keep all hits for tilted groups and custom raycasters.
+      const upright = this.parentInvTmp.elements[5] > 0;
+      const distance = intersectGround(this.raycaster, cand.mesh, this.rayHits, upright);
+      if (distance !== undefined && Number.isFinite(distance)) {
+        this.raycaster.ray.at(distance, this.localPosTmp).applyMatrix4(this.parentInvTmp);
+        const hitY = this.localPosTmp.y;
+        if (hitY <= fromY + 0.04 && (bestGroupY === null || hitY > bestGroupY)) bestGroupY = hitY;
+      }
       for (let h = 0; h < this.rayHits.length; h++) {
         this.localPosTmp.copy(this.rayHits[h].point).applyMatrix4(this.parentInvTmp);
         const hitY = this.localPosTmp.y;

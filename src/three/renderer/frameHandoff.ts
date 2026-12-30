@@ -19,6 +19,22 @@ export class FrameHandoff {
   private readonly quad = new FullScreenQuad(this.material);
   private state: 'off' | 'capture' | 'ready' | 'blend' = 'off';
 
+  // Compile the display variant with no lights or fog during startup.
+  warm(compile: (scene: THREE.Scene) => Promise<void>) {
+    const scene = new THREE.Scene();
+    // Three includes hasPositionAttribute in the program key, even for a
+    // compile-only mesh. Match FullScreenQuad's position and UV layout.
+    const geometry = new THREE.BufferGeometry();
+    geometry.setAttribute(
+      'position',
+      new THREE.Float32BufferAttribute([-1, 3, 0, -1, -1, 0, 3, -1, 0], 3)
+    );
+    geometry.setAttribute('uv', new THREE.Float32BufferAttribute([0, 2, 0, 0, 2, 0], 2));
+    const mesh = new THREE.Mesh(geometry, this.material);
+    scene.add(mesh);
+    return compile(scene).finally(() => mesh.geometry.dispose());
+  }
+
   arm() {
     this.state = 'capture';
     this.start = null;

@@ -1,3 +1,4 @@
+import { drainSteps } from './buildSteps.ts';
 import { groundHits } from '../groundRaycast.ts';
 import * as THREE from 'three';
 import { roundedTemplate } from './roundedTemplate';
@@ -881,6 +882,10 @@ function mergeBucketGeometries(geos: THREE.BufferGeometry[]): THREE.BufferGeomet
 }
 
 export function mergeByMaterial(g: THREE.Group, roundedBoxSegments?: number): THREE.Group {
+  return drainSteps(mergeByMaterialSteps(g, roundedBoxSegments));
+}
+
+export function* mergeByMaterialSteps(g: THREE.Group, roundedBoxSegments?: number) {
   g.updateMatrixWorld(true);
   const buckets = new Map<THREE.Material, THREE.Mesh[]>();
   for (const child of [...g.children]) {
@@ -891,8 +896,8 @@ export function mergeByMaterial(g: THREE.Group, roundedBoxSegments?: number): TH
     list.push(child);
     buckets.set(mat, list);
   }
-  buckets.forEach((meshes, mat) => {
-    if (meshes.length < 2) return;
+  for (const [mat, meshes] of buckets) {
+    if (meshes.length < 2) continue;
     const stdMat = mat as THREE.MeshStandardMaterial;
     const usesMaps = Boolean(
       stdMat.map || stdMat.bumpMap || stdMat.roughnessMap || stdMat.normalMap || stdMat.emissiveMap
@@ -944,15 +949,17 @@ export function mergeByMaterial(g: THREE.Group, roundedBoxSegments?: number): TH
       m.updateMatrix();
       geo.applyMatrix4(m.matrix);
       geos.push(geo);
+      if ((geos.length & 15) === 0) yield;
     }
     const merged = mergeBucketGeometries(geos);
-    if (!merged) return;
+    if (!merged) continue;
     meshes.forEach((m) => m.removeFromParent());
     merged.computeBoundingSphere();
     const mergedMesh = new THREE.Mesh(merged, mat);
     mergedMesh.matrixAutoUpdate = false;
     g.add(mergedMesh);
-  });
+    yield;
+  }
   return g;
 }
 

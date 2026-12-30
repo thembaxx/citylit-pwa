@@ -2825,6 +2825,12 @@ export class CitylitEngine {
       const cacheKey = meta.k;
       const persistTask = () => {
         if (this.disposed) return;
+        // Keep IndexedDB serialization and geometry copies out of camera
+        // gestures and landmark swaps, including when the idle timeout fires.
+        if (this.isUserOrbiting || this.dissolvePhase !== 0) {
+          window.setTimeout(persistTask, 350);
+          return;
+        }
         if (this.currentGroup !== group && !this.landmarkCache.has(index)) return;
         persistGroupGeometriesSliced(cacheKey, group, {
           budgetMs: this.mobileProfile.isMobileGpu ? 1.5 : 2.5,
@@ -3098,7 +3104,7 @@ export class CitylitEngine {
   private warmRootsShaders(
     roots: THREE.Object3D[],
     targetScene: THREE.Scene = this.scene,
-    renderTarget = this.composer?.readBuffer ?? null
+    renderTarget: THREE.WebGLRenderTarget | null = this.composer?.readBuffer ?? null
   ): Promise<void> {
     return new Promise<void>((resolve) => {
       const done = () => resolve();
@@ -3136,7 +3142,7 @@ export class CitylitEngine {
       let switchedTarget = false;
       try {
         const composerTarget = renderTarget;
-        if (composerTarget && prevTarget !== composerTarget) {
+        if (prevTarget !== composerTarget) {
           raw.setRenderTarget(composerTarget);
           switchedTarget = true;
         }
@@ -3238,12 +3244,32 @@ export class CitylitEngine {
     return this.scene.children.filter((child) => !skip.has(child));
   }
 
+  private warmShadowCaster(): Promise<void> {
+    if (this.rendererBackend !== 'webgl' || this.isSoftwareGl || !this.renderer.shadowMap.enabled)
+      return Promise.resolve();
+    // WebGLShadowMap renders double-sided casters with the scene light
+    // counts but no fog, environment or local clipping planes.
+    const scene = new THREE.Scene();
+    this.scene.traverseVisible((obj) => {
+      if ((obj as THREE.Light).isLight) scene.children.push(obj);
+    });
+    const depth = new THREE.MeshDepthMaterial({ side: THREE.DoubleSide });
+    this.retainedWarmMaterials.push(depth);
+    const caster = new THREE.Mesh(new THREE.BoxGeometry(), depth);
+    return this.warmRootsShaders([caster], scene).finally(() => caster.geometry.dispose());
+  }
+
   private warmSceneShaders(): Promise<void> {
     if (!this.sceneWarmPromise) {
       const roots = this.sceneWarmRoots();
       const visible = new THREE.Group();
       for (const root of roots) {
         this.collectCompileProxies(root, visible, true);
+      }
+
+      // Hidden until the first outgoing sweep, but needed on its first frame.
+      if (this.rendererBackend === 'webgl' && !this.isSoftwareGl) {
+        this.collectCompileProxies(this.dust.points, visible, false);
       }
       this.sceneWarmPromise = this.warmRootsShaders(visible.children.length ? [visible] : roots);
     }
@@ -3374,7 +3400,12 @@ export class CitylitEngine {
       // markers, particles): compile their programs in parallel with the
       // active landmark's programs, then wait for both batches together.
       const sceneWarm = this.warmSceneShaders();
-      await Promise.all([groupWarm, sceneWarm]);
+      const fadeWarm =
+        this.rendererBackend === 'webgl' && !this.isSoftwareGl
+          ? this.handoff.warm((scene) => this.warmRootsShaders([scene], scene, null))
+          : undefined;
+      const shadowWarm = this.warmShadowCaster();
+      await Promise.all([groupWarm, sceneWarm, fadeWarm, shadowWarm]);
       this.initialShaderWarmComplete = true;
     })();
     return this.initialShaderWarmPromise;

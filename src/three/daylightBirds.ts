@@ -124,7 +124,21 @@ export function collectBirdPerchPoints(group: THREE.Object3D | null): THREE.Vect
   const normalMat = new THREE.Matrix3();
   const hits: THREE.Vector3[] = [];
   const goldenAngle = 2.399963229728653;
-
+  // The stand is stationary throughout this spiral. Reject off-ray meshes
+  // before Three has to test all their instances or transform a local ray.
+  const bounds = candidates.map((obj) => {
+    const mesh = obj as THREE.Mesh;
+    if (
+      mesh.morphTargetInfluences ||
+      (mesh.raycast !== THREE.Mesh.prototype.raycast &&
+        mesh.raycast !== THREE.InstancedMesh.prototype.raycast)
+    )
+      return null;
+    const source = mesh instanceof THREE.InstancedMesh ? mesh : mesh.geometry;
+    if (!source.boundingBox) source.computeBoundingBox();
+    return source.boundingBox?.clone().applyMatrix4(mesh.matrixWorld).expandByScalar(1e-6);
+  });
+  const nearby: THREE.Object3D[] = [];
   for (let i = 0; i < RAYCAST_SPIRAL_COUNT && hits.length < MAX_PERCHES; i++) {
     const t = (i + 0.5) / RAYCAST_SPIRAL_COUNT;
     const r = 0.75 + Math.sqrt(t) * 4.05;
@@ -133,7 +147,19 @@ export function collectBirdPerchPoints(group: THREE.Object3D | null): THREE.Vect
     raycaster.set(origin, down);
     raycaster.far = 14.5;
 
-    const intersections = groundHits(raycaster, candidates);
+    nearby.length = 0;
+    for (let j = 0; j < candidates.length; j++) {
+      const box = bounds[j];
+      if (
+        !box ||
+        (origin.x >= box.min.x &&
+          origin.x <= box.max.x &&
+          origin.z >= box.min.z &&
+          origin.z <= box.max.z)
+      )
+        nearby.push(candidates[j]);
+    }
+    const intersections = groundHits(raycaster, nearby);
     if (intersections.length === 0) continue;
 
     const hit = intersections[0];

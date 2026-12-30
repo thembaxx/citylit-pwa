@@ -215,7 +215,7 @@ const tmpInstHalf = new THREE.Vector3();
 const tmpInstSample = new THREE.Vector3();
 const tmpInstDir = new THREE.Vector3();
 
-function rasterize(meshes: THREE.Mesh[]): OcclusionGrid | null {
+function* rasterize(meshes: THREE.Mesh[]): Generator<void, OcclusionGrid | null> {
   tmpGridBox.makeEmpty();
   for (let i = 0; i < meshes.length; i++) {
     const mesh = meshes[i];
@@ -245,99 +245,7 @@ function rasterize(meshes: THREE.Mesh[]): OcclusionGrid | null {
   const minZ = tmpGridBox.min.z - tmpGridSize.z * invDiag * cell;
   const solid = new Uint32Array((totalCells + 31) >>> 5);
   const dimXY = dimX * dimY;
-  const invCellSq = invCell * invCell;
-
-  for (let m = 0; m < meshes.length; m++) {
-    const mesh = meshes[m];
-    const geometry = mesh.geometry;
-    const position = geometry.attributes.position;
-    const positionIndex = geometry.index;
-    const count = positionIndex ? positionIndex.count : position.count;
-    const e = mesh.matrixWorld.elements;
-    const m0 = e[0],
-      m1 = e[1],
-      m2 = e[2],
-      m4 = e[4],
-      m5 = e[5],
-      m6 = e[6],
-      m8 = e[8],
-      m9 = e[9],
-      m10 = e[10],
-      m12 = e[12],
-      m13 = e[13],
-      m14 = e[14];
-    // Direct typed-array reads per triangle instead of BufferAttribute accessors.
-    const posArr = position.array as Float32Array;
-    const indexArr = positionIndex ? (positionIndex.array as ArrayLike<number>) : null;
-    const fastPos = !(position as { isInterleavedBufferAttribute?: boolean })
-      .isInterleavedBufferAttribute;
-
-    for (let t = 0; t + 2 < count; t += 3) {
-      const ia = indexArr ? indexArr[t] : t;
-      const ib = indexArr ? indexArr[t + 1] : t + 1;
-      const ic = indexArr ? indexArr[t + 2] : t + 2;
-
-      const a3 = ia * 3;
-      const axl = fastPos ? posArr[a3] : position.getX(ia);
-      const ayl = fastPos ? posArr[a3 + 1] : position.getY(ia);
-      const azl = fastPos ? posArr[a3 + 2] : position.getZ(ia);
-      const ax = m0 * axl + m4 * ayl + m8 * azl + m12;
-      const ay = m1 * axl + m5 * ayl + m9 * azl + m13;
-      const az = m2 * axl + m6 * ayl + m10 * azl + m14;
-
-      const b3 = ib * 3;
-      const bxl = fastPos ? posArr[b3] : position.getX(ib);
-      const byl = fastPos ? posArr[b3 + 1] : position.getY(ib);
-      const bzl = fastPos ? posArr[b3 + 2] : position.getZ(ib);
-      const bx = m0 * bxl + m4 * byl + m8 * bzl + m12;
-      const by = m1 * bxl + m5 * byl + m9 * bzl + m13;
-      const bz = m2 * bxl + m6 * byl + m10 * bzl + m14;
-
-      const c3 = ic * 3;
-      const cxl = fastPos ? posArr[c3] : position.getX(ic);
-      const cyl = fastPos ? posArr[c3 + 1] : position.getY(ic);
-      const czl = fastPos ? posArr[c3 + 2] : position.getZ(ic);
-      const cx = m0 * cxl + m4 * cyl + m8 * czl + m12;
-      const cy = m1 * cxl + m5 * cyl + m9 * czl + m13;
-      const cz = m2 * cxl + m6 * cyl + m10 * czl + m14;
-
-      const abx = bx - ax,
-        aby = by - ay,
-        abz = bz - az;
-      const acx = cx - ax,
-        acy = cy - ay,
-        acz = cz - az;
-      const crx = aby * acz - abz * acy;
-      const cry = abz * acx - abx * acz;
-      const crz = abx * acy - aby * acx;
-      const area = Math.sqrt(crx * crx + cry * cry + crz * crz) * 0.5;
-      const samples = THREE.MathUtils.clamp(Math.ceil(area * invCellSq), 1, 32);
-
-      for (let s = 0; s < samples; s++) {
-        const u = hash01Int(Math.imul(t, 73856093) + Math.imul(s, 19349663));
-        const v = hash01Int(Math.imul(t, 83492791) + Math.imul(s, 297121507));
-        const r1 = Math.sqrt(u);
-        const wa = 1 - r1;
-        const wb = r1 * (1 - v);
-        const wc = r1 * v;
-        const sx = ax * wa + bx * wb + cx * wc;
-        const sy = ay * wa + by * wb + cy * wc;
-        const sz = az * wa + bz * wb + cz * wc;
-        const fx = (sx - minX) * invCell + 0.5;
-        const fy = (sy - minY) * invCell + 0.5;
-        const fz = (sz - minZ) * invCell + 0.5;
-        if (fx < 0 || fy < 0 || fz < 0) continue;
-        const gx = fx | 0;
-        const gy = fy | 0;
-        const gz = fz | 0;
-        if (gx >= dimX || gy >= dimY || gz >= dimZ) continue;
-        const cellIdx = gz * dimXY + gy * dimX + gx;
-        solid[cellIdx >>> 5] |= 1 << (cellIdx & 31);
-      }
-    }
-  }
-
-  return {
+  const grid = {
     cell,
     invCell,
     minX,
@@ -350,6 +258,113 @@ function rasterize(meshes: THREE.Mesh[]): OcclusionGrid | null {
     solid,
     reach: THREE.MathUtils.clamp(diagonal * 0.05, 0.22, 1.35),
   };
+  // Keep the numeric kernel outside the generator so the JIT can optimize
+  // the inner loop. The per-mesh triangle offset also seeds the sample pattern.
+  let remaining = 4096 * 3;
+  for (const mesh of meshes) {
+    const vertices = mesh.geometry.index?.count ?? mesh.geometry.attributes.position.count;
+    const count = vertices - (vertices % 3);
+    for (let first = 0; first < count;) {
+      const last = Math.min(first + remaining, count);
+      rasterizeRange(mesh, grid, first, last);
+      remaining -= last - first;
+      first = last;
+      if (remaining === 0) {
+        remaining = 4096 * 3;
+        yield;
+      }
+    }
+  }
+  return grid;
+}
+
+function rasterizeRange(mesh: THREE.Mesh, grid: OcclusionGrid, first: number, count: number) {
+  const { invCell, minX, minY, minZ, dimX, dimY, dimZ, dimXY, solid } = grid;
+  const invCellSq = invCell * invCell;
+  const position = mesh.geometry.attributes.position;
+  const positionIndex = mesh.geometry.index;
+  const e = mesh.matrixWorld.elements;
+  const m0 = e[0],
+    m1 = e[1],
+    m2 = e[2],
+    m4 = e[4],
+    m5 = e[5],
+    m6 = e[6],
+    m8 = e[8],
+    m9 = e[9],
+    m10 = e[10],
+    m12 = e[12],
+    m13 = e[13],
+    m14 = e[14];
+  // Direct typed-array reads per triangle instead of BufferAttribute accessors.
+  const posArr = position.array as Float32Array;
+  const indexArr = positionIndex ? (positionIndex.array as ArrayLike<number>) : null;
+  const fastPos = !(position as { isInterleavedBufferAttribute?: boolean })
+    .isInterleavedBufferAttribute;
+
+  for (let t = first; t + 2 < count; t += 3) {
+    const ia = indexArr ? indexArr[t] : t;
+    const ib = indexArr ? indexArr[t + 1] : t + 1;
+    const ic = indexArr ? indexArr[t + 2] : t + 2;
+
+    const a3 = ia * 3;
+    const axl = fastPos ? posArr[a3] : position.getX(ia);
+    const ayl = fastPos ? posArr[a3 + 1] : position.getY(ia);
+    const azl = fastPos ? posArr[a3 + 2] : position.getZ(ia);
+    const ax = m0 * axl + m4 * ayl + m8 * azl + m12;
+    const ay = m1 * axl + m5 * ayl + m9 * azl + m13;
+    const az = m2 * axl + m6 * ayl + m10 * azl + m14;
+
+    const b3 = ib * 3;
+    const bxl = fastPos ? posArr[b3] : position.getX(ib);
+    const byl = fastPos ? posArr[b3 + 1] : position.getY(ib);
+    const bzl = fastPos ? posArr[b3 + 2] : position.getZ(ib);
+    const bx = m0 * bxl + m4 * byl + m8 * bzl + m12;
+    const by = m1 * bxl + m5 * byl + m9 * bzl + m13;
+    const bz = m2 * bxl + m6 * byl + m10 * bzl + m14;
+
+    const c3 = ic * 3;
+    const cxl = fastPos ? posArr[c3] : position.getX(ic);
+    const cyl = fastPos ? posArr[c3 + 1] : position.getY(ic);
+    const czl = fastPos ? posArr[c3 + 2] : position.getZ(ic);
+    const cx = m0 * cxl + m4 * cyl + m8 * czl + m12;
+    const cy = m1 * cxl + m5 * cyl + m9 * czl + m13;
+    const cz = m2 * cxl + m6 * cyl + m10 * czl + m14;
+
+    const abx = bx - ax,
+      aby = by - ay,
+      abz = bz - az;
+    const acx = cx - ax,
+      acy = cy - ay,
+      acz = cz - az;
+    const crx = aby * acz - abz * acy;
+    const cry = abz * acx - abx * acz;
+    const crz = abx * acy - aby * acx;
+    const area = Math.sqrt(crx * crx + cry * cry + crz * crz) * 0.5;
+    const samples = THREE.MathUtils.clamp(Math.ceil(area * invCellSq), 1, 32);
+
+    for (let s = 0; s < samples; s++) {
+      const u = hash01Int(Math.imul(t, 73856093) + Math.imul(s, 19349663));
+      const v = hash01Int(Math.imul(t, 83492791) + Math.imul(s, 297121507));
+      const r1 = Math.sqrt(u);
+      const wa = 1 - r1;
+      const wb = r1 * (1 - v);
+      const wc = r1 * v;
+      const sx = ax * wa + bx * wb + cx * wc;
+      const sy = ay * wa + by * wb + cy * wc;
+      const sz = az * wa + bz * wb + cz * wc;
+      const fx = (sx - minX) * invCell + 0.5;
+      const fy = (sy - minY) * invCell + 0.5;
+      const fz = (sz - minZ) * invCell + 0.5;
+      if (fx < 0 || fy < 0 || fz < 0) continue;
+      const gx = fx | 0;
+      const gy = fy | 0;
+      const gz = fz | 0;
+      if (gx >= dimX || gy >= dimY || gz >= dimZ) continue;
+      const cellIdx = gz * dimXY + gy * dimX + gx;
+      solid[cellIdx >>> 5] |= 1 << (cellIdx & 31);
+    }
+  }
 }
 
 function occlusionAtScalar(
@@ -657,7 +672,7 @@ function* bakeGroupSurfacesSteps(
   report.cavityMs = nowFn() - cavityStart;
 
   const occlusionStart = nowFn();
-  const grid = targets.length > 0 ? rasterize(targets) : null;
+  const grid = targets.length > 0 ? yield* rasterize(targets) : null;
   if (grid) {
     // Stage transformed samples once, in the same mesh/vertex order as the
     // scalar path. Small jobs avoid worker messaging and scratch storage.

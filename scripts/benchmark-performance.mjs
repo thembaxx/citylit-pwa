@@ -127,6 +127,16 @@ try {
         }
       }
     };
+    // The crossfade is drawn after the composer, outside renderCurrentPass.
+    // Measure it separately to catch synchronous first-use shader links.
+    if (engine.handoff) {
+      const present = engine.handoff.present.bind(engine.handoff);
+      engine.handoff.present = (...args) => {
+        const start = performance.now();
+        try { return present(...args); }
+        finally { stats.maxHandoffMs = Math.max(stats.maxHandoffMs ?? 0, performance.now() - start); }
+      };
+    }
     const originalBuild = engine.buildLandmarkGroup.bind(engine);
     engine.buildLandmarkGroup = (index, ...args) => {
       const start = performance.now();
@@ -269,6 +279,7 @@ try {
       const buildStart = stats.buildEvents.length;
       stats.starts.length = 0;
       stats.renderMs.length = 0;
+      stats.maxHandoffMs = 0;
       const requestedAt = performance.now();
       stats.starts.push(requestedAt);
       const mountedAt = await new Promise((resolve, reject) => {
@@ -298,6 +309,7 @@ try {
         shaderPrograms: engine.renderer.raw.info.programs?.length,
         ...stats.frameStats(),
         selectionToFirstDrawMs: +(stats.firstDraw - requestedAt).toFixed(2),
+        maxHandoffMs: +stats.maxHandoffMs.toFixed(2),
         maxRenderCpuMs: stats.renderMs.length ? +Math.max(...stats.renderMs).toFixed(2) : null,
         selectionToMountedMs: +(mountedAt - requestedAt).toFixed(2),
         syncBuildMs: builds.length ? +builds.reduce((sum,b)=>sum+b.syncBuildMs,0).toFixed(2) : null,

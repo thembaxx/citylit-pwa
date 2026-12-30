@@ -3,8 +3,15 @@ import test from 'node:test';
 import * as THREE from 'three';
 import { FrameHandoff } from './frameHandoff.ts';
 
-test('prepared transitions capture once and fade after the incoming frame without clearing it', () => {
+test('prepared transitions capture once and fade after the incoming frame without clearing it', async () => {
   const handoff = new FrameHandoff();
+  let compiled: THREE.Material | undefined;
+  await handoff.warm(async (scene) => {
+    assert.equal(scene.children.length, 1);
+    assert.equal((scene.children[0] as THREE.Mesh).geometry.getAttribute('position').count, 3);
+    compiled = (scene.children[0] as THREE.Mesh).material as THREE.Material;
+  });
+  assert.equal(handoff.active, false);
   let copies = 0;
   const weights: number[] = [];
   const renderer = {
@@ -17,6 +24,7 @@ test('prepared transitions capture once and fade after the incoming frame withou
     },
     render(mesh: THREE.Mesh<THREE.BufferGeometry, THREE.ShaderMaterial>) {
       assert.equal(this.autoClear, false);
+      assert.equal(mesh.material, compiled);
       weights.push(mesh.material.uniforms.weight.value);
     },
   };

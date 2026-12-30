@@ -28,6 +28,7 @@ import {
   Mc,
   MCascade,
   mergeByMaterial,
+  mergeByMaterialSteps,
   mergeDescendantMeshesByMaterial,
   MGlass,
   MPlaster,
@@ -2545,7 +2546,8 @@ bokaap.steps = function* () {
     -2.05
   );
   add(bokaapArch, C(0.012, 0.018, 0.22, 6), brass, 6.65, 3.08, -2.05);
-  g.add(mergeByMaterial(bokaapArch));
+  yield;
+  g.add(yield* mergeByMaterialSteps(bokaapArch));
 
   yield;
   for (let i = 0; i < 5; i++) tree(g, -4 + i * 2, 4.1, 0.8, 1);
@@ -4145,6 +4147,7 @@ ponte.steps = function* () {
   // Exposed raw quartzite bedrock visible down inside the truly hollow core floor!
   add(ponteArch, C(0.84, 0.88, 0.42, 24), MStone('#685c4a', 0.96), 0, 0.42, 0);
 
+  yield;
   const wm = litWindowMaterial({
     wall: '#8a8172',
     lit: '#e8ca86',
@@ -4326,7 +4329,7 @@ ponte.steps = function* () {
     add(ponteArch, CB(0.92, h, 0.92, 0.04), wm, bx, 0.2 + h / 2, bz);
   }
   yield;
-  g.add(mergeByMaterial(ponteArch));
+  g.add(yield* mergeByMaterialSteps(ponteArch));
   const ponteLamps: StreetLampSpec[] = [];
   for (let i = 0; i < 12; i++) {
     const a = (i / 12) * Math.PI * 2 + 0.14;

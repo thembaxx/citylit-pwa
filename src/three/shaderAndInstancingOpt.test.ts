@@ -132,7 +132,7 @@ test('CitylitEngine prewarms all multi-material entries and never blanks or diss
     engine,
     /for \(const program of programs\) if \(!before\.has\(program\)\) targets\.add\(program\);/
   );
-  assert.match(engine, /await Promise\.all\(\[groupWarm, sceneWarm\]\);/);
+  assert.match(engine, /await Promise\.all\(\[groupWarm, sceneWarm, fadeWarm, shadowWarm\]\);/);
   assert.match(engine, /private collectCompileProxies\(/);
   assert.match(engine, /this\.prewarmHiddenSceneShaders\(\);/);
   assert.match(engine, /private async prewarmEnvironmentShaders\(/);
@@ -164,9 +164,9 @@ test('high draw-call landmarks merge static architecture and instance repeated p
   assert.match(a, /g\.add\(mergeByMaterial\(vtArch\)\);/);
   assert.match(a, /g\.add\(mergeByMaterial\(roofCap\)\);/);
   assert.match(a, /g\.add\(mergeByMaterial\(capeArch\)\);/);
-  assert.match(a, /g\.add\(mergeByMaterial\(bokaapArch\)\);/);
+  assert.match(a, /g\.add\(yield\* mergeByMaterialSteps\(bokaapArch\)\);/);
   assert.match(a, /g\.add\(mergeByMaterial\(castleArch\)\);/);
-  assert.match(a, /g\.add\(mergeByMaterial\(ponteArch\)\);/);
+  assert.match(a, /g\.add\(yield\* mergeByMaterialSteps\(ponteArch\)\);/);
   assert.match(
     a,
     /instancedMeshes\(g, CB\(0\.7, 0\.45, 0\.55, 0\.02\), MPlaster\('#ffffff', 0\.78\), houseBodyT, houseCols\);/
