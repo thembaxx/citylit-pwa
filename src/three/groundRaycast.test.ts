@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import * as THREE from 'three';
-import { groundHits } from './groundRaycast.ts';
+import { groundHits, nearestGroundY } from './groundRaycast.ts';
 
 test('ground probes preserve sorted faces across transformed indexed and unindexed surfaces', () => {
   const plane = new THREE.PlaneGeometry(10, 10, 41, 41).rotateX(-Math.PI / 2);
@@ -16,6 +16,10 @@ test('ground probes preserve sorted faces across transformed indexed and unindex
   const compare = () => {
     const expected = ray.intersectObjects(targets, false);
     assert.deepEqual(groundHits(ray, targets), expected);
+    const height = nearestGroundY(ray, targets);
+    if (expected.length)
+      assert.ok(height !== null && Math.abs(height - expected[0].point.y) < 1e-10);
+    else assert.equal(height, null);
     for (const obj of targets)
       assert.deepEqual(obj.geometry.drawRange, { start: 0, count: Infinity });
   };

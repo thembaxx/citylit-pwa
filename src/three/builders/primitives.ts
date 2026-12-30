@@ -2845,7 +2845,7 @@ export function settleVehicles(root: THREE.Object3D, maxSnap = 1.2): number {
     const delta = support - worldPos.y;
     if (Math.abs(delta) < 1e-4) continue;
     const parent = v.parent ?? root;
-    parent.updateMatrixWorld(true);
+    parent.updateWorldMatrix(true, false);
     parentScale.setFromMatrixScale(parent.matrixWorld);
     const sy = parentScale.y > 1e-6 ? parentScale.y : 1;
     v.position.y += delta / sy;

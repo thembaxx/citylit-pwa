@@ -1,3 +1,5 @@
+import { ShaderVariants } from './shaderVariants';
+import { drainSteps } from './builders/buildSteps';
 import { installTransparencyMasks } from './transparencyMasks';
 import { stopBakeWorker } from '../lib/occlusionWorker';
 import * as THREE from 'three';
@@ -532,6 +534,7 @@ export class CitylitEngine {
   private disposed = false;
   private paused = false;
   private warmupDone = false;
+  private readonly retainedWarmMaterials: THREE.Material[] = [];
   private hiddenSceneWarmStarted = false;
   /** Pending timer for the sliced shader warmup (see prewarmShaders). */
   private warmupSliceId: number | null = null;
@@ -600,6 +603,7 @@ export class CitylitEngine {
   >();
   private readonly prewarmInFlight = new Set<number>();
   /** Promise that resolves once a group's WebGL programs are linked and uniforms cached. */
+  private readonly shaderVariants = new WeakMap<THREE.Object3D, ShaderVariants>();
   private readonly earlyShaderWarms = new WeakMap<THREE.Group, Promise<void>>();
   private readonly shaderWarmPromises = new WeakMap<THREE.Group, Promise<void>>();
   /** Prewarm index for a group whose shader warmup starts after its deferred bake ends. */
@@ -678,8 +682,6 @@ export class CitylitEngine {
   private readonly fitCenterTmp = new THREE.Vector3();
   private readonly settleWorldTmp = new THREE.Vector3();
   private readonly settleScaleTmp = new THREE.Vector3();
-  private readonly settleDeltasTmp: number[] = [];
-  private readonly settleAnchoredTmp: THREE.Object3D[] = [];
 
   private tiltEnabled = false;
   private tiltOffsetX = 0;
@@ -2691,8 +2693,8 @@ export class CitylitEngine {
    * foot over a kerb does not drag the whole figure under the road. Returns the
    * number of props moved, which the diagnostics report and the audit both read.
    */
-  private settleGroundedProps(group: THREE.Object3D, maxSnap = 2): number {
-    const anchored = this.settleAnchoredTmp;
+  private *settleGroundedProps(group: THREE.Object3D, maxSnap = 2): Generator<void, number> {
+    const anchored: THREE.Object3D[] = [];
     anchored.length = 0;
     group.traverse((object) => {
       if (object.userData.groundAnchor) anchored.push(object);
@@ -2702,11 +2704,12 @@ export class CitylitEngine {
     // Exclude the props themselves, not every object: excluding the whole group
     // leaves the probe with no targets and nothing would ever be measured.
     const probe = makeGroundProbe(group, anchored);
-    const deltas = this.settleDeltasTmp;
+    const deltas: number[] = [];
     const world = this.settleWorldTmp;
     const scale = this.settleScaleTmp;
     const pending: { object: THREE.Object3D; delta: number }[] = [];
     for (const object of anchored) {
+      yield;
       const anchor = object.userData.groundAnchor as GroundAnchor;
       deltas.length = 0;
       for (const point of anchor.points) {
@@ -2731,16 +2734,23 @@ export class CitylitEngine {
     return pending.length;
   }
   private buildLandmarkGroup(index: number, deferBake = false): THREE.Group {
+    return drainSteps(this.landmarkBuildSteps(index, deferBake));
+  }
+
+  private *landmarkBuildSteps(index: number, deferBake: boolean): Generator<void, THREE.Group> {
     const meta = LANDMARKS[index];
     const builder = getLoadedLandmarkBuilder(meta.k);
-    const group = builder ? builder() : new THREE.Group();
+    const group = builder?.steps ? yield* builder.steps() : builder ? builder() : new THREE.Group();
+    yield;
     // Contact first, then everything else. A tyre, a foot or a bench leg that
     // floats is dropped onto the surface under it before the audit and the
     // light bake read the layout: settlement is a build gate, not an afterthought.
-    group.userData.groundedProps = this.settleGroundedProps(group);
+    group.userData.groundedProps = yield* this.settleGroundedProps(group);
+    yield;
     // Vehicles that never declared contact points still get the wider sweep,
     // so no hand-typed Y can leave a car standing in the air.
     settleVehicles(group);
+    yield;
     // Restore any individual geometries already hydrated from IndexedDB (including
     // baked vertex colours and bounds) before running the surface bake pass.
     const restoredGeo = restoreGroupGeometries(meta.k, group);
@@ -2749,6 +2759,7 @@ export class CitylitEngine {
         applyOccludedMaterial(restoredGeo.restoredBakedMeshes[i]);
       }
     }
+    yield;
     // Depth cue: bake pocket occlusion + sky exposure into the vertex colours.
     // The idle prewarm defers this: the bake is the single most expensive part
     // of a build, and a deferred group renders un-baked for a moment while the
@@ -2877,6 +2888,22 @@ export class CitylitEngine {
     return { meshes, sphere };
   }
 
+  private deferSpeculation(index?: number): boolean {
+    return (
+      (this.isUserOrbiting || this.dissolvePhase !== 0) &&
+      (index === undefined || index !== this.pendingIndex)
+    );
+  }
+
+  // A nested setTimeout(0) pays the browser's timer clamp on every slice.
+  // Yield to rendering and input, then resume an explicit selection promptly.
+  private resumeBuild(run: () => void) {
+    const scheduler = (window as Window & { scheduler?: { yield?: () => Promise<void> } })
+      .scheduler;
+    if (scheduler?.yield) void scheduler.yield().then(run, run);
+    else window.setTimeout(run, 0);
+  }
+
   /**
    * Build and compile a single upcoming/previous landmark while idle and hold up
    * to 4 entries in an LRU pool so switches cost neither a rebuild nor a shader link.
@@ -2918,56 +2945,84 @@ export class CitylitEngine {
       return;
     }
 
-    const savedGlow = glowMaterials.slice();
-    const savedSway = swayItems.slice();
-    const savedWet = wetMaterials.slice();
-    let group: THREE.Group;
-    let entry: {
-      group: THREE.Group;
-      glow: THREE.MeshStandardMaterial[];
-      sway: SwayItem[];
-      wet: WetMaterialEntry[];
-      nightEmissives: NightEmissiveSet;
-      hoverMeshes: THREE.Object3D[];
-      hoverSphere: THREE.Sphere;
-    };
-    try {
-      group = this.buildLandmarkGroup(targetIndex, true);
-      const hoverData = this.collectHoverTargetData(group);
-      entry = {
-        group,
-        glow: glowMaterials.slice(savedGlow.length),
-        sway: swayItems.slice(savedSway.length),
-        wet: wetMaterials.slice(savedWet.length),
-        nightEmissives: collectNightEmissives(group, this.ringMat),
-        hoverMeshes: hoverData.meshes,
-        hoverSphere: hoverData.sphere,
-      };
-    } catch {
-      return;
-    } finally {
-      glowMaterials.length = 0;
-      for (const m of savedGlow) glowMaterials.push(m);
-      swayItems.length = 0;
-      for (const s of savedSway) swayItems.push(s);
-      wetMaterials.length = 0;
-      for (const w of savedWet) wetMaterials.push(w);
-    }
-
-    const maxCache = this.getMaxLandmarkCacheSize();
-    if (maxCache === 0) {
-      this.disposeTransientResources(entry.group);
-      return;
-    }
-    this.trimLandmarkCache(maxCache - 1);
-    this.landmarkCache.set(targetIndex, entry);
-    this.lastGlowLit = -1;
-
+    const steps = this.landmarkBuildSteps(targetIndex, true);
+    const glow: THREE.MeshStandardMaterial[] = [],
+      sway: SwayItem[] = [],
+      wet: WetMaterialEntry[] = [];
     this.prewarmInFlight.add(targetIndex);
-    this.prewarmTargetByGroup.set(group, targetIndex);
-    // Shader warmup starts only after the deferred surface bake finishes: the
-    // bake swaps in material clones with vertex colours, so compiling before it
-    // would create (and stall on) a second set of stale shader programs.
+    const slice = () => {
+      if (this.disposed) {
+        this.prewarmInFlight.delete(targetIndex);
+        return;
+      }
+      if (this.deferSpeculation(targetIndex)) {
+        window.setTimeout(slice, 80);
+        return;
+      }
+      const g = glowMaterials.length,
+        s = swayItems.length,
+        w = wetMaterials.length;
+      let step: IteratorResult<void, THREE.Group>;
+      try {
+        step = this.runBuildSlice(targetIndex, steps);
+      } catch {
+        this.prewarmInFlight.delete(targetIndex);
+        return;
+      } finally {
+        // Each slice owns only its additions. The visible landmark can change
+        // while this builder is suspended, so never restore an old snapshot.
+        glow.push(...glowMaterials.splice(g));
+        sway.push(...swayItems.splice(s));
+        wet.push(...wetMaterials.splice(w));
+      }
+      if (!step.done) {
+        if (this.pendingIndex === targetIndex) this.resumeBuild(slice);
+        else window.setTimeout(slice, 0);
+        return;
+      }
+      const group = step.value;
+      // activeIndex changes on selection. Only discard a late result after
+      // the mount has consumed pendingIndex, or if a cache entry won the race.
+      if (
+        (this.activeIndex === targetIndex && this.pendingIndex !== targetIndex) ||
+        this.landmarkCache.has(targetIndex)
+      ) {
+        this.prewarmInFlight.delete(targetIndex);
+        this.disposeTransientResources(group);
+        return;
+      }
+      const hover = this.collectHoverTargetData(group);
+      const entry = {
+        group,
+        glow,
+        sway,
+        wet,
+        nightEmissives: collectNightEmissives(group, this.ringMat),
+        hoverMeshes: hover.meshes,
+        hoverSphere: hover.sphere,
+      };
+      const maxCache = this.getMaxLandmarkCacheSize();
+      if (maxCache === 0) {
+        this.prewarmInFlight.delete(targetIndex);
+        this.disposeTransientResources(entry.group);
+        return;
+      }
+      this.trimLandmarkCache(maxCache - 1);
+      this.landmarkCache.set(targetIndex, entry);
+      this.lastGlowLit = -1;
+
+      this.prewarmTargetByGroup.set(group, targetIndex);
+    };
+    slice();
+  }
+
+  private runBuildSlice(_index: number, steps: Generator<void, THREE.Group>) {
+    const deadline = performance.now() + 4;
+    let step;
+    do {
+      step = steps.next();
+    } while (!step.done && performance.now() < deadline);
+    return step;
   }
 
   /** Drain a deferred bake and collect the final static batches for a landmark. */
@@ -3003,6 +3058,7 @@ export class CitylitEngine {
       this.earlyShaderWarms.get(group),
       this.warmObjectShaders(group),
     ]).then(() => {
+      this.shaderVariants.delete(group);
       group.userData.shadersReady = true;
     });
     this.shaderWarmPromises.set(group, promise);
@@ -3017,7 +3073,15 @@ export class CitylitEngine {
    * waits for ANGLE/D3D11 to finish linking.
    */
   private warmObjectShaders(root: THREE.Object3D): Promise<void> {
-    return this.warmRootsShaders([root]);
+    if (this.rendererBackend !== 'webgl' || !root.children.length)
+      return this.warmRootsShaders([root]);
+    let variants = this.shaderVariants.get(root);
+    if (!variants) {
+      variants = new ShaderVariants();
+      this.shaderVariants.set(root, variants);
+    }
+    const target = variants.collect(root);
+    return target ? this.warmRootsShaders([target]) : Promise.resolve();
   }
 
   /**
@@ -3286,11 +3350,27 @@ export class CitylitEngine {
     if (this.bakeSliceIdleId !== null || this.disposed || this.deferredBakeJobs.size === 0) {
       return;
     }
-    this.bakeSliceIdleId = window.setTimeout(() => {
+    const tick = () => {
       this.bakeSliceIdleId = null;
       if (this.disposed) return;
-      const [group, job] = this.deferredBakeJobs.entries().next().value ?? [];
-      if (!group || !job) return;
+      const incoming =
+        this.pendingIndex === null ? undefined : this.landmarkCache.get(this.pendingIndex)?.group;
+      const group =
+        this.currentGroup && this.deferredBakeJobs.has(this.currentGroup)
+          ? this.currentGroup
+          : incoming && this.deferredBakeJobs.has(incoming)
+            ? incoming
+            : this.deferredBakeJobs.keys().next().value;
+      if (!group) return;
+      const job = this.deferredBakeJobs.get(group);
+      if (!job) return;
+      if (
+        group !== this.currentGroup &&
+        this.deferSpeculation(this.prewarmTargetByGroup.get(group))
+      ) {
+        this.scheduleBakeSlice(50);
+        return;
+      }
       if (job.step(BUILD_BAKE_SLICE_MS)) {
         this.finalizeLandmarkGroupBake(group);
         this.cutaway.clipGroup(group);
@@ -3306,7 +3386,11 @@ export class CitylitEngine {
         this.earlyShaderWarms.set(group, this.warmObjectShaders(group));
       }
       this.scheduleBakeSlice(job.waiting ? 8 : 1);
-    }, delay);
+    };
+    if (delay === 1 && this.pendingIndex !== null) {
+      this.bakeSliceIdleId = -1;
+      this.resumeBuild(tick);
+    } else this.bakeSliceIdleId = window.setTimeout(tick, delay);
   }
 
   private disposeBeaconMesh(): void {
@@ -3370,7 +3454,7 @@ export class CitylitEngine {
       this.prewarmIdleId = null;
       const target = this.prewarmIdleQueuedFor;
       this.prewarmIdleQueuedFor = -1;
-      if (this.disposed || this.dissolvePhase > 0 || target < 0) return;
+      if (this.disposed || this.deferSpeculation() || target < 0) return;
       prefetchAdjacentLandmarks([nextKey, prevKey]);
       this.prewarmLandmarkIndex(target);
     };
@@ -5963,6 +6047,7 @@ export class CitylitEngine {
       renderCurrentPass: () => this.renderCurrentPass(),
       canRunBackgroundWork: () =>
         !document.hidden &&
+        !this.isUserOrbiting &&
         this.dissolvePhase === 0 &&
         this.elapsed - this.lastInteractAt > 18 &&
         this.pendingShaderPrograms.size === 0 &&
@@ -6578,6 +6663,9 @@ export class CitylitEngine {
         metalness: 0.02,
       })
     );
+    // Keep the two owned programs alive across LRU evictions. Three releases
+    // a program when the last material using it is disposed.
+    this.retainedWarmMaterials.push(treeWarmMat, grassWarmMat);
     const mats = [
       MWater('#1a7598', 0.1, 0.25),
       MCascade('#d9f4ff', 0.88),
@@ -6597,8 +6685,7 @@ export class CitylitEngine {
     const finish = () => {
       this.scene.remove(warmupGroup);
       geo.dispose();
-      treeWarmMat.dispose();
-      grassWarmMat.dispose();
+
       scheduleStagePrewarm();
       this.prewarmHiddenSceneShaders();
     };
@@ -6698,10 +6785,14 @@ export class CitylitEngine {
    */
   private scheduleWarmupSlice(run: () => void): void {
     if (this.disposed) return;
-    this.warmupSliceId = window.setTimeout(() => {
-      this.warmupSliceId = null;
-      run();
-    }, 1);
+    this.warmupSliceId = window.setTimeout(
+      () => {
+        this.warmupSliceId = null;
+        if (this.deferSpeculation()) this.scheduleWarmupSlice(run);
+        else run();
+      },
+      this.deferSpeculation() ? 100 : 1
+    );
   }
 
   private scheduleNextFrame(): void {
@@ -6768,6 +6859,8 @@ export class CitylitEngine {
       reducedStaticIdle: this.motionScale === 0 && reducedQuiet && reducedExtraQuiet,
       batterySoftIdle: (this.isSoftwareGl || this.mobileProfile.isMobileGpu) && quiet,
       quietIdle: quiet,
+      desktop60:
+        this.fpsCapMs === 1000 / 60 && !this.isSoftwareGl && !this.mobileProfile.isMobileGpu,
     });
   }
 
@@ -7219,6 +7312,7 @@ export class CitylitEngine {
         if (
           !this.isSoftwareGl &&
           this.dissolvePhase === 0 &&
+          !this.isUserOrbiting &&
           performance.now() - this.lastSwitchWallAt > 2500
         ) {
           this.prewarmNextLandmark();
@@ -7766,6 +7860,8 @@ export class CitylitEngine {
   dispose(): void {
     this.disposed = true;
     stopBakeWorker();
+    for (const material of this.retainedWarmMaterials) material.dispose();
+    this.retainedWarmMaterials.length = 0;
     this.visualReview.dispose();
     this.debugBoundsLayer?.dispose();
     this.debugBoundsLayer = null;
@@ -7781,7 +7877,7 @@ export class CitylitEngine {
       this.prewarmIdleId = null;
     }
     if (this.bakeSliceIdleId !== null) {
-      window.clearTimeout(this.bakeSliceIdleId);
+      if (this.bakeSliceIdleId !== -1) window.clearTimeout(this.bakeSliceIdleId);
       this.bakeSliceIdleId = null;
     }
     if (this.warmupSliceId !== null) {

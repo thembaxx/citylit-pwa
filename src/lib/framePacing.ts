@@ -24,6 +24,8 @@ export interface FramePacingInput {
   batterySoftIdle: boolean;
   /** Ordinary hardware-GL settled idle. */
   quietIdle: boolean;
+  /** Explicit 60 Hz desktop mode keeps ambient animation at the selected cadence. */
+  desktop60?: boolean;
 }
 
 /**
@@ -37,7 +39,9 @@ export function frameThrottleMs(input: FramePacingInput): number {
     : input.batterySoftIdle
       ? IDLE_SOFTWARE_MS
       : input.quietIdle
-        ? IDLE_QUIET_MS
+        ? input.desktop60
+          ? IDLE_QUIET_DESKTOP_MS
+          : IDLE_QUIET_MS
         : 0;
   return Math.max(input.fpsCapMs, idleMs);
 }

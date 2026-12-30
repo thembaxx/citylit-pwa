@@ -14,19 +14,24 @@ const blocks = new WeakMap<
   }
 >();
 const point = new THREE.Vector3();
+const a = new THREE.Vector3(),
+  b = new THREE.Vector3(),
+  c = new THREE.Vector3(),
+  hitPoint = new THREE.Vector3();
 const inverse = new THREE.Matrix4();
 const localRay = new THREE.Ray();
 
 export function groundHits(raycaster: THREE.Raycaster, objects: THREE.Object3D[]) {
   const hits: THREE.Intersection[] = [];
   for (const obj of objects) intersectGround(raycaster, obj, hits);
-  return hits.sort((a, b) => a.distance - b.distance);
+  return hits.sort((left, right) => left.distance - right.distance);
 }
 
 export function intersectGround(
   raycaster: THREE.Raycaster,
   obj: THREE.Object3D,
-  hits: THREE.Intersection[]
+  hits: THREE.Intersection[],
+  heightOnly = false
 ) {
   if (!obj.layers.test(raycaster.layers)) return;
   if (
@@ -84,6 +89,31 @@ export function intersectGround(
     };
     blocks.set(geo, entry);
   }
+  if (heightOnly) {
+    // Ground settlement consumes only the closest world height. Reuse the
+    // local ray and avoid per-block matrix inversions, normals, UVs and sorting.
+    const side = obj.material.side;
+    let nearest = Infinity;
+    for (let i = 0; i < entry.boxes.length; i++) {
+      if (!localRay.intersectsBox(entry.boxes[i])) continue;
+      const end = Math.min(count, (i + 1) * BLOCK);
+      for (let j = i * BLOCK; j < end; j += 3) {
+        a.fromBufferAttribute(position, index ? index.getX(j) : j);
+        b.fromBufferAttribute(position, index ? index.getX(j + 1) : j + 1);
+        c.fromBufferAttribute(position, index ? index.getX(j + 2) : j + 2);
+        const hit =
+          side === THREE.BackSide
+            ? localRay.intersectTriangle(c, b, a, true, hitPoint)
+            : localRay.intersectTriangle(a, b, c, side !== THREE.DoubleSide, hitPoint);
+        if (!hit) continue;
+        hit.applyMatrix4(obj.matrixWorld);
+        const distance = raycaster.ray.origin.distanceTo(hit);
+        if (distance >= raycaster.near && distance <= raycaster.far && distance < nearest)
+          nearest = distance;
+      }
+    }
+    return nearest;
+  }
   // Only the synchronous built-in Mesh raycast runs with a restricted range.
   // It preserves material sidedness, face indices, normals and world distances.
   const originalCount = range.count;
@@ -96,4 +126,16 @@ export function intersectGround(
   } finally {
     geo.setDrawRange(0, originalCount);
   }
+}
+
+/** Downward unit rays only, as used by makeGroundProbe. */
+export function nearestGroundY(ray: THREE.Raycaster, targets: THREE.Object3D[]): number | null {
+  const hits: THREE.Intersection[] = [];
+  let distance = Infinity;
+  for (const obj of targets) {
+    const d = intersectGround(ray, obj, hits, true);
+    if (d !== undefined && d < distance) distance = d;
+  }
+  for (const hit of hits) if (hit.distance < distance) distance = hit.distance;
+  return distance === Infinity ? null : ray.ray.origin.y - distance;
 }

@@ -133,6 +133,14 @@ try {
         stats.buildEvents.push({ index, syncBuildMs: performance.now() - start });
       }
     };
+    if(engine.runBuildSlice){
+      const slice=engine.runBuildSlice.bind(engine);
+      engine.runBuildSlice=(index,steps)=>{
+        const start=performance.now();
+        try{return slice(index,steps)}
+        finally{stats.buildEvents.push({index,syncBuildMs:performance.now()-start})}
+      };
+    }
     const originalMounted = engine.callbacks.onLandmarkMounted;
     engine.callbacks.onLandmarkMounted = (index) => {
       originalMounted?.(index);
@@ -280,7 +288,9 @@ try {
         selectionToFirstDrawMs: +(stats.firstDraw - requestedAt).toFixed(2),
         maxRenderCpuMs: stats.renderMs.length ? +Math.max(...stats.renderMs).toFixed(2) : null,
         selectionToMountedMs: +(mountedAt - requestedAt).toFixed(2),
-        syncBuildMs: builds.length ? +builds.at(-1).syncBuildMs.toFixed(2) : null,
+        syncBuildMs: builds.length ? +builds.reduce((sum,b)=>sum+b.syncBuildMs,0).toFixed(2) : null,
+        longestBuildSliceMs: builds.length ? +Math.max(...builds.map(b=>b.syncBuildMs)).toFixed(2) : null,
+        buildSlices: builds.length,
       });
     }
     const summarize = (samples) => {

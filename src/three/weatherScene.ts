@@ -272,6 +272,8 @@ export function createWeatherScene(scene: THREE.Scene): WeatherSceneController {
   });
 
   const skyDome = new THREE.Mesh(new THREE.SphereGeometry(75, 32, 24), skyMat);
+  // Opaque terrain writes depth first so hidden sky fragments can be rejected.
+  skyDome.renderOrder = 1;
   skyDome.frustumCulled = false;
   root.add(skyDome);
 

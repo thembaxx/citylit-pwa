@@ -77,6 +77,11 @@ test('a user fps cap is a ceiling, not an override of idle pacing', () => {
   assert.equal(frameThrottleMs(active), 1000 / 60);
   const idle = { ...active, quietIdle: true };
   assert.equal(frameThrottleMs(idle), IDLE_QUIET_MS);
+  assert.equal(frameThrottleMs({ ...idle, desktop60: true }), 1000 / 60);
+  assert.equal(
+    frameThrottleMs({ ...idle, desktop60: true, reducedStaticIdle: true }),
+    IDLE_REDUCED_MS
+  );
   const slowCap = { ...active, fpsCapMs: 100 };
   assert.equal(frameThrottleMs(slowCap), 100);
   assert.equal(frameThrottleMs({ ...slowCap, quietIdle: true }), 100);

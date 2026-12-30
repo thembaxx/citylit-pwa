@@ -1,3 +1,4 @@
+import { drainSteps } from './buildSteps';
 import * as THREE from 'three';
 import { orlandoGroundHeight } from '../../lib/plinthProfiles';
 import { computeRoadBasis } from '../../lib/roadKinematics';
@@ -107,7 +108,7 @@ import { attachVehicleLights } from './vehicleLightKit';
 import {
   addLighthouseSweep,
   addStreetLampSet,
-  finalizeLandmarkGroup,
+  finalizedBuilder,
   corniceBand,
   doorSurround,
   facadeWindow,
@@ -115,6 +116,9 @@ import {
 } from './dioramaKit';
 
 export function augrabies(): THREE.Group {
+  return drainSteps(augrabies.steps());
+}
+augrabies.steps = function* () {
   const g = new THREE.Group();
   const wm = MCascade('#eef4f6', 0.88);
   const cm = MT('#edf2f6', 0.54, 0.98, 0, false);
@@ -139,6 +143,7 @@ export function augrabies(): THREE.Group {
   rock(g, 1.9, 2.7, 3.3, 3.9, 1.8, gneissBase, gneissTop, 0.16);
   rock(g, 2.6, 3.4, 4.6, 0.1, -5.6, gneissBase, gneissTop, 0.15);
 
+  yield;
   // Exfoliated smooth Moon Rock granite whaleback domes on the dry Northern Cape rim
   for (const [dx, dz, sx, sy] of [
     [-5.2, -4.1, 1.5, 0.65],
@@ -157,6 +162,7 @@ export function augrabies(): THREE.Group {
     dome.scale.set(sx, sy, 1.25);
   }
 
+  yield;
   // Broad multi-braided Orange River chute plunging into the sheer granite canyon slot
   add(g, CB(1.42, 4.9, 0.16, 0.03), wm, 0.1, 2.7, -3.95);
   add(g, CB(0.28, 3.4, 0.09, 0.02), wm, -0.88, 1.95, -3.75);
@@ -175,6 +181,7 @@ export function augrabies(): THREE.Group {
     add(g, C(wr, wr * 1.12, 0.05, 28), wetRock, wx, 0.245, wz).scale.z = 0.72;
   });
 
+  yield;
   // Winding silt-khaki Orange River flowing down the deep slot gorge
   const riverPts = [
     new THREE.Vector3(0.1, 0, -3.1),
@@ -241,6 +248,7 @@ export function augrabies(): THREE.Group {
     0.7
   );
 
+  yield;
   // Dichotomous Northern Cape Quiver Trees on the dry gorge rim
   (
     [
@@ -253,6 +261,7 @@ export function augrabies(): THREE.Group {
     ] as const
   ).forEach(([x, y, z, s], i) => quiverTree(g, x, y, z, s, i * 1.7));
 
+  yield;
   // Cantilevered wooden gorge rim viewing deck + volumetric 3D steel-rail footbridges (ZERO lines()!)
   const plank = MWood('#9b7a54', 0.9);
   const railMat = M('#4a5058', 0.45, 0.65);
@@ -284,6 +293,7 @@ export function augrabies(): THREE.Group {
     0.022,
     railMat
   );
+  yield;
   (
     [
       [0.35, 0.8, 0],
@@ -346,7 +356,7 @@ export function augrabies(): THREE.Group {
     });
   };
   return g;
-}
+};
 
 export function salt(): THREE.Group {
   const g = new THREE.Group();
@@ -5015,5 +5025,5 @@ const RAW_BUILDERS: Record<string, () => THREE.Group> = {
 export const LANDMARK_BUILDERS: Record<string, () => THREE.Group> = {};
 for (const key of Object.keys(RAW_BUILDERS)) {
   const build = RAW_BUILDERS[key];
-  LANDMARK_BUILDERS[key] = () => finalizeLandmarkGroup(key, build());
+  LANDMARK_BUILDERS[key] = finalizedBuilder(key, build);
 }

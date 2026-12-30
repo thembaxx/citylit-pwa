@@ -1,3 +1,4 @@
+import { stagedBuilder, drainSteps, type GroupBuilder } from './buildSteps';
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { EASTER_EGGS } from '../../data/easterEggs';
@@ -4252,16 +4253,29 @@ export function applyDioramaUpgrade(key: string, group: THREE.Group): THREE.Grou
   return group;
 }
 
+export function finalizedBuilder(key: string, build: GroupBuilder): GroupBuilder {
+  return stagedBuilder(function* () {
+    const group = build.steps ? yield* build.steps() : build();
+    yield;
+    return yield* finalizeSteps(key, group);
+  });
+}
+
 export function finalizeLandmarkGroup(key: string, group: THREE.Group): THREE.Group {
+  return drainSteps(finalizeSteps(key, group));
+}
+
+function* finalizeSteps(key: string, group: THREE.Group) {
   finalizeTreeBatch(group);
   stampContactShadowsFromMeshes(group);
   finalizeContactShadows(group);
-
+  yield;
   const profileKey = normalizeProfileKey(key);
   const profile = getSiteProfile(profileKey);
   const angle = keyAngle(profileKey) + 0.6;
 
   applyStandContinuity(group, profile, angle, true);
+  yield;
   const creatures = addCreatureLife(group, key, profile.biome);
   attachGroupMeta(group, profileKey, profile, angle, creatures, false);
   return group;

@@ -1,3 +1,4 @@
+import { drainSteps } from './buildSteps';
 import * as THREE from 'three';
 import { registerBeacons } from '../beacons';
 import {
@@ -492,6 +493,9 @@ export function table(): THREE.Group {
 }
 
 export function union(): THREE.Group {
+  return drainSteps(union.steps());
+}
+union.steps = function* () {
   const g = new THREE.Group();
   const st = MStone('#b9a484', 0.85, 0.022);
   const dk = MStone('#6a635b', 0.88, 0.025, 0.02, THREE.DoubleSide);
@@ -503,6 +507,7 @@ export function union(): THREE.Group {
   const wn = G('#ffd58e', 1.1);
 
   const unionArch = new THREE.Group();
+  yield;
   // Meintjieskop hillside & stepped dark-granite terraced lawns
   add(unionArch, CB(12.6, 0.8, 5.4, 0.06), dk, 0, 0.4, -2.5);
   (
@@ -527,6 +532,7 @@ export function union(): THREE.Group {
   for (let i = -6; i <= 6; i++) copingT.push({ x: i * 0.85, y: 0.16, z: 2.45 });
   instancedMeshes(g, CB(0.12, 0.22, 0.12, 0.02), st, copingT);
 
+  yield;
   // Deeper semicircular Baker colonnade & vaulted loggia
   add(unionArch, C(4.2, 4.2, 1.85, 48, 1, true, Math.PI / 2, Math.PI), dk, 0, 1.725, -1.2);
   const sh = new THREE.Shape();
@@ -547,6 +553,7 @@ export function union(): THREE.Group {
     2.65,
     -1.2
   );
+  yield;
   // Batched colonnade columns & illuminated arched windows
   const colTransforms: InstanceTransform[] = [];
   const winTransforms: InstanceTransform[] = [];
@@ -578,6 +585,7 @@ export function union(): THREE.Group {
   instancedMeshes(g, C(0.06, 0.075, 1.85, 10), st, innerColT);
   instancedMeshes(g, CB(0.22, 0.06, 0.22, 0.015), dk, capitalT);
 
+  yield;
   // Central hall linking the two wings
   add(unionArch, CB(2.8, 1.7, 1.4, 0.04), st, 0, 1.65, -3.8);
   add(unionArch, CB(3.0, 0.12, 1.6, 0.03), dk, 0, 2.56, -3.8);
@@ -692,6 +700,7 @@ export function union(): THREE.Group {
   instancedMeshes(g, CB(0.18, 0.3, 0.05, 0.012), wn, wingWinT);
   instancedMeshes(g, CB(0.09, 0.18, 0.04, 0.01), wn, domeWinT);
 
+  yield;
   // Recessed sandstone window reveals and string courses
   const unionFacade = new THREE.Group();
   [-1, 1].forEach((s) => {
@@ -914,7 +923,7 @@ export function union(): THREE.Group {
   };
   g.scale.setScalar(0.78);
   return g;
-}
+};
 
 let stadiumSeatTexCache: THREE.CanvasTexture | null = null;
 function getStadiumSeatTexture(): THREE.CanvasTexture {
@@ -1424,6 +1433,9 @@ export function bridge(): THREE.Group {
 }
 
 export function hole(): THREE.Group {
+  return drainSteps(hole.steps());
+}
+hole.steps = function* () {
   const g = new THREE.Group();
   // Broad flat rim, then steep benched kimberlite walls down to a dark pool.
   const pts = [
@@ -1452,6 +1464,7 @@ export function hole(): THREE.Group {
       p.setXYZ(i, x * f * 1.03, yy, z * f * 0.9);
     }
   }
+  yield;
   // Real Kimberley pipe stratigraphy: red soil -> pale dolerite sill -> dark Ventersdorp shale
   const topSoil = new THREE.Color('#a68b61');
   const dolerite = new THREE.Color('#8a8577'); // grey rock faces below the ochre benches
@@ -1493,6 +1506,7 @@ export function hole(): THREE.Group {
     0
   ).scale.set(1.03, 1, 0.9);
 
+  yield;
   // Authentic 4-leg structural steel Kimberley headgear frame + twin sheave wheels + volumetric cable
   const rs = M('#8d4e38', 0.45, 0.65);
   const legSegs: Array<readonly [[number, number, number], [number, number, number]]> = [];
@@ -1556,6 +1570,7 @@ export function hole(): THREE.Group {
   }
   add(wl, new THREE.SphereGeometry(0.055, 8, 6), G('#ffb55c', 1.65), 0, 0.44, 0);
 
+  yield;
   // Cantilevered rim viewing platform & glass balustrade
   add(g, CB(1.85, 0.12, 2.2, 0.02), M('#525862', 0.45, 0.6), 0, 0.1, 5.65);
   add(g, CB(1.85, 0.9, 0.05, 0.01), MT('#b8e6f0', 0.34, 0.08, 0.2, true), 0, 0.58, 4.6);
@@ -1577,6 +1592,7 @@ export function hole(): THREE.Group {
   const hoistCable = add(g, C(0.022, 0.022, 1, 6), M('#2a2e34', 0.4, 0.8), 4.25, 0.8, -1.0);
   const bk = add(g, CB(0.3, 0.25, 0.3, 0.03), rs, 2.2, -2.0, -0.6);
 
+  yield;
   // Batched Karoo scrub bushes & tailings spoil heaps
   const scrubT: InstanceTransform[] = [];
   for (let i = 0; i < 34; i++) {
@@ -1606,6 +1622,7 @@ export function hole(): THREE.Group {
   ).forEach(([x, z, c]) =>
     add(g, new THREE.ConeGeometry(0.8, 0.55, 16), MStone(c, 0.94), x, 0.27, z)
   );
+  yield;
   const tentGeo = new THREE.ConeGeometry(0.28, 0.5, 4);
   const tentLightT: InstanceTransform[] = [];
   const tentTanT: InstanceTransform[] = [];
@@ -1749,7 +1766,7 @@ export function hole(): THREE.Group {
     });
   };
   return w;
-}
+};
 
 export function voortrekker(): THREE.Group {
   const g = new THREE.Group();
@@ -2381,6 +2398,9 @@ export function capePoint(): THREE.Group {
 }
 
 export function bokaap(): THREE.Group {
+  return drainSteps(bokaap.steps());
+}
+bokaap.steps = function* () {
   const g = new THREE.Group();
   const wh = MPlaster('#ded9ce', 0.72);
   const cobble = MWet('#7f756a', 0.86, 0.16, 0.04, 'stone');
@@ -2396,6 +2416,7 @@ export function bokaap(): THREE.Group {
     '#b56275',
   ];
   const roofs = ['#3d434c', '#7a4534', '#4d5b54', '#5c493e'];
+  yield;
   rock(g, 2.6, 3.9, 3.6, 0, -6.4, '#637544', '#988c66', 0.11);
 
   const benchT: InstanceTransform[] = [];
@@ -2412,6 +2433,7 @@ export function bokaap(): THREE.Group {
   const curbMat = MStone('#8d8374', 0.92);
   const corniceMat = MPlaster('#ddd5c4', 0.8);
   for (let r = 0; r < 4; r++) {
+    yield;
     const z = 2.6 - r * 1.55;
     const b0 = 0.3 + r * 0.75;
     add(bokaapArch, CB(10.3, b0, 1.65, 0.04), cobble, 0, b0 / 2, z);
@@ -2420,6 +2442,7 @@ export function bokaap(): THREE.Group {
     benchT.push({ x: -4.7, y: b0 + 0.1, z: z + 0.55 });
     benchT.push({ x: 4.7, y: b0 + 0.1, z: z + 0.55 });
     for (let j = 0; j < 6; j++) {
+      yield;
       const x = -4.1 + j * 1.65;
       const h = 0.95 + ((j * 3 + r * 5) % 3) * 0.24;
       const wall = pal[(j * 5 + r * 3) % 8];
@@ -2474,12 +2497,15 @@ export function bokaap(): THREE.Group {
       ]);
     }
   }
+  yield;
   mergeDescendantMeshesByMaterial(houseRows);
   g.add(houseRows);
+  yield;
   instancedMeshes(g, CB(1.68, 0.06, 0.34, 0.02), curbMat, stoepT);
   instancedMeshes(g, CB(1.68, 0.09, 0.14, 0.02), corniceMat, corniceT);
   instancedMeshes(g, CB(0.4, 0.07, 0.16, 0.02), MWood('#6a4a32', 0.86), benchT);
 
+  yield;
   // Lane life (#10): stoep silhouettes, washing lines in side courtyards, wheelie bins.
   person(g, -2.55, 0.38, 3.44, 0.9, 0.6);
   person(g, 1.4, 1.15, 1.81, 0.86, 2.5);
@@ -2488,6 +2514,7 @@ export function bokaap(): THREE.Group {
   bin(g, -3.9, 0.38, 3.44, 0.24);
   bin(g, 3.9, 1.15, 1.81, 0.24);
 
+  yield;
   // Authentic flat-parapet Auwal Mosque (NO dome!) + arched green doors + 3-tier sage/white square minaret
   const sage = MPlaster('#6f8572', 0.78);
   const darkGreen = MWood('#24523a', 0.75);
@@ -2499,6 +2526,7 @@ export function bokaap(): THREE.Group {
   for (const dx of [-0.28, 0.28]) {
     add(bokaapArch, CB(0.24, 0.68, 0.06, 0.02), darkGreen, 5.9 + dx, 0.68, -0.45);
   }
+  yield;
   addStreetLampSet(g, [
     { x: 5.35, y: 0.3, z: -0.34, kind: 'lantern', scale: 0.92, color: '#ffe094' },
     { x: 6.45, y: 0.3, z: -0.34, kind: 'lantern', scale: 0.92, color: '#ffe094' },
@@ -2519,10 +2547,11 @@ export function bokaap(): THREE.Group {
   add(bokaapArch, C(0.012, 0.018, 0.22, 6), brass, 6.65, 3.08, -2.05);
   g.add(mergeByMaterial(bokaapArch));
 
+  yield;
   for (let i = 0; i < 5; i++) tree(g, -4 + i * 2, 4.1, 0.8, 1);
   g.userData.tick = birds(g, 6, 3, 6);
   return g;
-}
+};
 
 export function soccer(): THREE.Group {
   const g = new THREE.Group();
@@ -4103,6 +4132,9 @@ export function kruger(): THREE.Group {
 }
 
 export function ponte(): THREE.Group {
+  return drainSteps(ponte.steps());
+}
+ponte.steps = function* () {
   const g = new THREE.Group();
   const ponteArch = new THREE.Group();
   const roadMat = MWet('#41474b', 0.84, 0.16, 0.06, 'plaster');
@@ -4137,6 +4169,7 @@ export function ponte(): THREE.Group {
     0
   );
 
+  yield;
   // Ground-floor shopfront strip facing the Berea street frontage
   shopfrontBand(g, {
     x: 0,
@@ -4149,6 +4182,7 @@ export function ponte(): THREE.Group {
     chance: 0.75,
   });
 
+  yield;
   // 24 structural vertical exterior concrete ribs
   const ribT: InstanceTransform[] = [];
   for (let i = 0; i < 24; i++) {
@@ -4178,6 +4212,7 @@ export function ponte(): THREE.Group {
     innerBandT
   );
 
+  yield;
   // Sky-ring parapet + red PONTE crown + radial catwalk trusses lift cleanly on Cutaway Peek
   const crownLift = new THREE.Group();
   crownLift.userData.explodePart = { dy: 1.7 };
@@ -4215,6 +4250,7 @@ export function ponte(): THREE.Group {
     side: THREE.DoubleSide,
   });
   add(crownLift, C(1.56, 1.56, 0.48, 48, 1, true), crownMat, 0, baseY + towerH + 0.42, 0);
+  yield;
   // Radial sky-ring steel catwalk trusses spanning the open hollow core + crown lattice frame
   const trussSegs: Array<readonly [[number, number, number], [number, number, number]]> = [];
   for (let i = 0; i < 12; i++) {
@@ -4249,6 +4285,7 @@ export function ponte(): THREE.Group {
     })
   );
 
+  yield;
   // Circular Berea avenue tarmac ring & kerbs clear of the surrounding tower blocks
   add(
     ponteArch,
@@ -4278,6 +4315,7 @@ export function ponte(): THREE.Group {
 
   const ponteBuildingCoords: Array<[number, number]> = [];
   for (let i = 0; i < 14; i++) {
+    yield;
     const a = i * 0.9;
     // Keep surrounding Berea blocks strictly inside or outside the 4.76..5.74 avenue ring
     const r = i % 2 === 0 ? 3.25 + R(i) * 0.85 : 6.2 + R(i) * 0.5;
@@ -4287,6 +4325,7 @@ export function ponte(): THREE.Group {
     ponteBuildingCoords.push([bx, bz]);
     add(ponteArch, CB(0.92, h, 0.92, 0.04), wm, bx, 0.2 + h / 2, bz);
   }
+  yield;
   g.add(mergeByMaterial(ponteArch));
   const ponteLamps: StreetLampSpec[] = [];
   for (let i = 0; i < 12; i++) {
@@ -4307,9 +4346,13 @@ export function ponte(): THREE.Group {
       });
     }
   }
+  yield;
   addStreetLampSet(g, ponteLamps);
+  yield;
   const ponteKinds = ['sedan', 'minibus', 'suv', 'bakkie'] as const;
-  const cs = Array.from({ length: 8 }, (_, i) => {
+  const cs: ReturnType<typeof createDetailedVehicle>[] = [];
+  for (let i = 0; i < 8; i++) {
+    yield;
     const c = createDetailedVehicle(
       ponteKinds[i % 4],
       ['#c33', '#f4f1e8', '#36c', '#fc3', '#2a9d8f', '#f2efe6', '#e76f51', '#ddd'][i],
@@ -4317,8 +4360,8 @@ export function ponte(): THREE.Group {
       false
     );
     g.add(c);
-    return c;
-  });
+    cs.push(c);
+  }
   const csLights = attachVehicleLights(g, cs);
   g.userData.tick = (t: number, dt = 0.016) => {
     cs.forEach((c, i) => {
@@ -4335,7 +4378,7 @@ export function ponte(): THREE.Group {
     csLights.sync();
   };
   return g;
-}
+};
 
 export function boulders(): THREE.Group {
   const g = new THREE.Group();

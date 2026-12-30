@@ -18,10 +18,12 @@ test('unshadowed light loop keeps all contributions and follows the live light a
   assert.ok(shader.fragmentShader.includes('getPointShadow('));
   assert.ok(ShaderChunk.lights_fragment_begin.includes('NUM_POINT_LIGHTS'));
   const active = shader.uniforms.uPointCount;
-  assert.equal(active.value, 4);
+  assert.equal(active.value, 2);
   lights.value[3] = dim;
   assert.equal(active.value, 4);
   lights.value = [off, off];
+  assert.equal(active.value, 0);
+  off.color.r = 1e-12;
   assert.equal(active.value, 2);
   lights.value = [];
   assert.equal(active.value, 0);

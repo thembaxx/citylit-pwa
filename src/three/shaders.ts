@@ -1,3 +1,4 @@
+import { renderingMask } from './transparencyMasks';
 import { applyPooledLights } from './pooledLights.ts';
 import * as THREE from 'three';
 import { getCachedCanvas, preloadProceduralCanvases, storeGeneratedCanvas } from './textureCache';
@@ -183,6 +184,21 @@ export function installDissolveShader(): void {
       return;
     }
     applyDissolveToShader(shader, this);
+    // Stock transparent PBR materials have their final coverage after the
+    // discard stages. N8AO reads no RGB, so skip normal maps and lighting.
+    if (
+      this.transparent &&
+      (this as THREE.MeshStandardMaterial).isMeshStandardMaterial &&
+      shader.fragmentShader.includes('#include <alphahash_fragment>')
+    ) {
+      shader.uniforms.uCitylitCoverage = renderingMask;
+      shader.fragmentShader =
+        'uniform bool uCitylitCoverage;\n' +
+        shader.fragmentShader.replace(
+          '#include <alphahash_fragment>',
+          '#include <alphahash_fragment>\n#ifndef USE_TRANSMISSION\nif(uCitylitCoverage){gl_FragColor=vec4(0.,0.,0.,diffuseColor.a);return;}\n#endif'
+        );
+    }
   };
 }
 

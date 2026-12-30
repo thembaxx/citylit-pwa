@@ -1,6 +1,7 @@
+import type { GroupBuilder } from './buildSteps';
 import type * as THREE from 'three';
 
-export type LandmarkBuilderFn = () => THREE.Group;
+export type LandmarkBuilderFn = GroupBuilder;
 
 /**
  * Landmarks whose geometry lives exclusively in `landmarksA.ts` (no dependency
@@ -48,7 +49,7 @@ function loadGroupA(): Promise<void> {
         if (loadedBuilders.has(name)) continue;
         const build = exportsA[fnName];
         if (typeof build === 'function') {
-          loadedBuilders.set(name, () => kit.finalizeLandmarkGroup(name, build()));
+          loadedBuilders.set(name, kit.finalizedBuilder(name, build));
         }
       }
     },

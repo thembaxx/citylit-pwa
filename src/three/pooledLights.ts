@@ -22,7 +22,16 @@ export function applyPooledLights(shader: WebGLProgramParametersWithUniforms): v
   if (!lights || !shader.fragmentShader.includes('#include <lights_fragment_begin>')) return;
   shader.uniforms.uPointCount = {
     get value() {
-      return lights.value.length;
+      // Keep the light array and program key stable. Only omit the suffix
+      // whose uploaded radiance is exactly zero, including between transitions.
+      const pool = lights.value;
+      let count = pool.length;
+      while (count > 0) {
+        const c = pool[count - 1].color;
+        if (c.r !== 0 || c.g !== 0 || c.b !== 0) break;
+        count--;
+      }
+      return count;
     },
   };
   shader.fragmentShader =

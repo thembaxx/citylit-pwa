@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import * as THREE from 'three';
 import type { N8AOPass } from 'n8ao';
-import { installTransparencyMasks } from './transparencyMasks.ts';
+import { installTransparencyMasks, renderingMask } from './transparencyMasks.ts';
 
 test('AO masks preserve depth copies, visibility and alpha mode even after a failed draw', () => {
   const scene = new THREE.Scene();
@@ -58,6 +58,7 @@ test('AO masks preserve depth copies, visibility and alpha mode even after a fai
     render() {
       assert.equal(opaque.visible || hidden.visible, false);
       assert.equal(mask.value, true);
+      assert.equal(renderingMask.value, true);
       draws.push(horizon.visible ? 'horizon' : 'water');
       if (water.visible) throw Error('interrupted');
     },
@@ -71,6 +72,7 @@ test('AO masks preserve depth copies, visibility and alpha mode even after a fai
   assert.equal(scene.background, background);
   assert.equal(renderer.autoClearDepth, true);
   assert.equal(mask.value, false);
+  assert.equal(renderingMask.value, false);
   assert.deepEqual(
     scene.children.map((o) => o.visible),
     [true, false, true, true]

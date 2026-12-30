@@ -1,6 +1,8 @@
 import * as THREE from 'three';
 import type { N8AOPass } from 'n8ao';
 
+export const renderingMask = { value: false };
+
 // N8AO samples only alpha from both transparency targets and depth from
 // the second. Keep both clears and depth copies even for an empty layer.
 interface MaskPass extends N8AOPass {
@@ -54,6 +56,7 @@ export function installTransparencyMasks(ao: N8AOPass) {
           mask.value = true;
         }
       });
+      renderingMask.value = true;
       scene.background = null;
       renderer.autoClearDepth = false;
       renderer.setClearColor(0, 0);
@@ -70,6 +73,7 @@ export function installTransparencyMasks(ao: N8AOPass) {
         renderer.render(scene, camera);
       }
     } finally {
+      renderingMask.value = false;
       for (const obj of objects) obj.visible = true;
       for (const mask of masks) mask.value = false;
       objects.length = layers.length = masks.length = 0;
