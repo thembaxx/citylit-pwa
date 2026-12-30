@@ -11,11 +11,14 @@
 
 const DB_NAME = 'citylit-textures-v1';
 const STORE_NAME = 'proceduralTextures';
-const CACHE_VERSION = 'v1';
+const CACHE_VERSION = 'v2';
 
 interface StoredCanvas {
   signature: string;
-  dataUrl: string;
+  width: number;
+  height: number;
+  /** Raw RGBA pixels (structured-cloned), avoiding synchronous PNG codecs. */
+  data: Uint8ClampedArray;
 }
 
 const canvasCache = new Map<string, HTMLCanvasElement>();
@@ -58,17 +61,40 @@ function openTextureDb(): Promise<IDBDatabase | null> {
   return dbPromise;
 }
 
+function isStoredCanvas(value: unknown): value is StoredCanvas {
+  if (!value || typeof value !== 'object') return false;
+  const record = value as Partial<StoredCanvas>;
+  return (
+    typeof record.signature === 'string' &&
+    typeof record.width === 'number' &&
+    typeof record.height === 'number' &&
+    record.data instanceof Uint8ClampedArray &&
+    record.data.length === record.width * record.height * 4
+  );
+}
+
+function canvasFromStored(record: StoredCanvas): HTMLCanvasElement | null {
+  const canvas = document.createElement('canvas');
+  canvas.width = record.width;
+  canvas.height = record.height;
+  const ctx = canvas.getContext('2d');
+  if (!ctx) return null;
+  const pixels = new Uint8ClampedArray(record.data);
+  ctx.putImageData(new ImageData(pixels, record.width, record.height), 0, 0);
+  return canvas;
+}
+
 /** Fill the in-memory canvas map from any cached entries before builders run. */
 export async function preloadProceduralCanvases(keys: readonly string[]): Promise<void> {
   const missing = keys.filter((k) => !canvasCache.has(k));
   if (missing.length === 0) return;
   const db = await openTextureDb();
   if (!db) return;
-  const entries = await new Promise<Array<{ key: string; dataUrl: string }>>((resolve) => {
+  const entries = await new Promise<Array<{ key: string; record: StoredCanvas }>>((resolve) => {
     try {
       const tx = db.transaction(STORE_NAME, 'readonly');
       const store = tx.objectStore(STORE_NAME);
-      const hits: Array<{ key: string; dataUrl: string }> = [];
+      const hits: Array<{ key: string; record: StoredCanvas }> = [];
       let pending = missing.length;
       const done = () => {
         pending--;
@@ -78,9 +104,9 @@ export async function preloadProceduralCanvases(keys: readonly string[]): Promis
         const key = missing[i];
         const req = store.get(key);
         req.onsuccess = () => {
-          const val = req.result as StoredCanvas | undefined;
-          if (val && val.signature === `${CACHE_VERSION}:${key}`) {
-            hits.push({ key, dataUrl: val.dataUrl });
+          const val = req.result as unknown;
+          if (isStoredCanvas(val) && val.signature === `${CACHE_VERSION}:${key}`) {
+            hits.push({ key, record: val });
           }
           done();
         };
@@ -92,24 +118,10 @@ export async function preloadProceduralCanvases(keys: readonly string[]): Promis
       resolve([]);
     }
   });
-  await Promise.all(
-    entries.map(
-      ({ key, dataUrl }) =>
-        new Promise<void>((resolve) => {
-          const img = new Image();
-          img.onload = () => {
-            const canvas = document.createElement('canvas');
-            canvas.width = img.naturalWidth;
-            canvas.height = img.naturalHeight;
-            canvas.getContext('2d')?.drawImage(img, 0, 0);
-            canvasCache.set(key, canvas);
-            resolve();
-          };
-          img.onerror = () => resolve();
-          img.src = dataUrl;
-        })
-    )
-  );
+  for (const { key, record } of entries) {
+    const canvas = canvasFromStored(record);
+    if (canvas) canvasCache.set(key, canvas);
+  }
 }
 
 export function getCachedCanvas(key: string): HTMLCanvasElement | undefined {
@@ -126,9 +138,14 @@ async function persistCanvas(key: string, canvas: HTMLCanvasElement): Promise<vo
   const db = await openTextureDb();
   if (!db) return;
   try {
+    const ctx = canvas.getContext('2d');
+    if (!ctx || canvas.width < 1 || canvas.height < 1) return;
+    const image = ctx.getImageData(0, 0, canvas.width, canvas.height);
     const entry: StoredCanvas = {
       signature: `${CACHE_VERSION}:${key}`,
-      dataUrl: canvas.toDataURL('image/png'),
+      width: canvas.width,
+      height: canvas.height,
+      data: image.data,
     };
     await new Promise<void>((resolve) => {
       const tx = db.transaction(STORE_NAME, 'readwrite');
@@ -182,8 +199,8 @@ export async function inspectProceduralTextureCache(): Promise<TextureCacheStats
         storedCount++;
         const key = String(cursor.key);
         const val = cursor.value as StoredCanvas | undefined;
-        if (!val || val.signature !== `${CACHE_VERSION}:${key}`) staleCount++;
-        if (typeof val?.dataUrl === 'string') estimatedBytes += val.dataUrl.length;
+        if (!isStoredCanvas(val) || val.signature !== `${CACHE_VERSION}:${key}`) staleCount++;
+        if (isStoredCanvas(val)) estimatedBytes += val.data.byteLength;
         cursor.continue();
       };
       req.onerror = () =>
@@ -225,8 +242,8 @@ export async function pruneProceduralTextureCache(
         if (cursor) {
           const keyStr = String(cursor.key);
           const val = cursor.value as StoredCanvas | undefined;
-          const bytes = typeof val?.dataUrl === 'string' ? val.dataUrl.length : 0;
-          const stale = !val || val.signature !== `${CACHE_VERSION}:${keyStr}`;
+          const bytes = isStoredCanvas(val) ? val.data.byteLength : 0;
+          const stale = !isStoredCanvas(val) || val.signature !== `${CACHE_VERSION}:${keyStr}`;
           if (options.clearAll || stale) {
             cursor.delete();
             removedCount++;

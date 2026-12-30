@@ -95,6 +95,8 @@ export interface SceneRenderer {
     camera: THREE.Camera,
     targetScene?: THREE.Scene
   ): Promise<void>;
+  /** Upload a texture's pixels now so the first visible draw does not stall. No-op on WebGPU. */
+  initTexture(texture: THREE.Texture): void;
   readRenderTargetPixels(
     target: THREE.RenderTarget,
     x: number,

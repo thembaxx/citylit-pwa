@@ -138,6 +138,9 @@ class WebGLSceneRenderer implements SceneRenderer {
   compileAsync(scene: THREE.Object3D, camera: THREE.Camera, targetScene?: THREE.Scene) {
     return this.raw.compileAsync(scene, camera, targetScene).then(() => undefined);
   }
+  initTexture(texture: THREE.Texture) {
+    this.raw.initTexture(texture);
+  }
   readRenderTargetPixels(
     target: THREE.RenderTarget,
     x: number,
@@ -297,6 +300,9 @@ class WebGPUSceneRenderer implements SceneRenderer {
     const raw = this.raw;
     let shadowEnabled = false;
     let shadowType: THREE.ShadowMapType = THREE.PCFShadowMap;
+    // three's WebGPU ShadowMapConfig only exposes `enabled` and `type`; there is
+    // no autoUpdate/needsUpdate control, so WebGPU shadows refresh every frame.
+    // Static-shadow freezing below applies to the WebGL2 backend only.
     this.shadowMap = {
       get enabled() {
         return shadowEnabled;
@@ -388,6 +394,10 @@ class WebGPUSceneRenderer implements SceneRenderer {
   compileAsync(scene: THREE.Object3D, camera: THREE.Camera, targetScene?: THREE.Scene) {
     this.compat.adaptScene(scene);
     return this.raw.compileAsync(scene, camera, targetScene);
+  }
+  initTexture(_texture: THREE.Texture) {
+    // WebGPU uploads textures as part of command encoding; there is no explicit
+    // pre-upload entry point, so the first draw handles them.
   }
   readRenderTargetPixels() {
     if (!this.warnedReadback) {

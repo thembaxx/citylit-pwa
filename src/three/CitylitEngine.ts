@@ -7,7 +7,6 @@ import { stopBakeWorker, warmBakeWorkers } from '../lib/occlusionWorker';
 import * as THREE from 'three';
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
 import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js';
-import { HDRLoader } from 'three/examples/jsm/loaders/HDRLoader.js';
 import { EffectComposer } from 'three/examples/jsm/postprocessing/EffectComposer.js';
 import { RenderPass } from 'three/examples/jsm/postprocessing/RenderPass.js';
 import type { SMAAPass } from 'three/examples/jsm/postprocessing/SMAAPass.js';
@@ -21,8 +20,11 @@ import { createAutoScaleState, evaluateAutoScale } from '../lib/autoScale';
 import { getEraMorphStage } from '../lib/atmosphereMoods';
 import { advanceSweep, frameThrottleMs, nextFrameStamp, stageQuiet } from '../lib/framePacing';
 import { detectMobileProfile, type MobileRenderProfile } from '../lib/mobileProfile';
+import { loadSkyHdr } from '../lib/skyHdrLoader';
 import { SLICE_HALF } from '../data/placeSliceSpecs';
 import { prefetchFbm2Grid } from '../lib/terrainWorkerClient';
+import skyHdrUrl from '../assets/env/sky.hdr?url';
+import { collectMaterialTextures } from './textureUpload';
 import { computeDeterministicExposure } from './engine/exposure';
 import { resolveQualityPassPolicy } from './engine/qualityPolicy';
 import type { OsmPlaceData } from '../services/osmService';
@@ -1389,74 +1391,51 @@ export class CitylitEngine {
     this.scene.environment = this.envTex;
     this.scene.environmentIntensity = 0.6;
 
-    new HDRLoader().load(
-      '/assets/env/sky.hdr',
-      (hdrTex) => {
-        if (this.disposed) {
-          hdrTex.dispose();
-          return;
-        }
-        // Physical sky HDRIs contain extreme >60k-nit sun spikes that clip diffuse PBR albedo under PMREM.
-        // Compress luminance > 2.0 with a smooth log knee so specular reflections stay crisp while diffuse fill stays natural.
-        attachEquirect(hdrTex);
-        const raw = hdrTex.image?.data as unknown as Uint16Array | Float32Array | undefined;
-        if (raw) {
-          const isFloat32 = raw instanceof Float32Array;
-          // IEEE-754 half-float representation of 3.0 is 0x4200. For non-negative
-          // sky colors where every channel is <= 3.0, luminance is guaranteed <= 3.0,
-          // skipping ~1.5M fromHalfFloat calls on the main thread during startup.
-          for (let i = 0; i < raw.length; i += 4) {
-            if (!isFloat32) {
-              const hr = raw[i];
-              const hg = raw[i + 1];
-              const hb = raw[i + 2];
-              if (
-                (hr === 0 || (hr < 0x8000 && hr <= 0x4200)) &&
-                (hg === 0 || (hg < 0x8000 && hg <= 0x4200)) &&
-                (hb === 0 || (hb < 0x8000 && hb <= 0x4200))
-              ) {
-                continue;
-              }
-            } else if (raw[i] <= 3.0 && raw[i + 1] <= 3.0 && raw[i + 2] <= 3.0) {
-              continue;
-            }
-            const r = isFloat32 ? raw[i] : THREE.DataUtils.fromHalfFloat(raw[i]);
-            const g = isFloat32 ? raw[i + 1] : THREE.DataUtils.fromHalfFloat(raw[i + 1]);
-            const b = isFloat32 ? raw[i + 2] : THREE.DataUtils.fromHalfFloat(raw[i + 2]);
-            const lum = 0.2126 * r + 0.7152 * g + 0.0722 * b;
-            if (lum > 3.0) {
-              const s = (3.0 + Math.log1p(lum - 3.0) * 0.92) / lum;
-              if (isFloat32) {
-                raw[i] = r * s;
-                raw[i + 1] = g * s;
-                raw[i + 2] = b * s;
-              } else {
-                raw[i] = THREE.DataUtils.toHalfFloat(r * s);
-                raw[i + 1] = THREE.DataUtils.toHalfFloat(g * s);
-                raw[i + 2] = THREE.DataUtils.toHalfFloat(b * s);
-              }
-            }
-          }
+    // RGBE parse + >3.0 luminance knee run in a worker (main-thread fallback);
+    // PMREM is deferred to a later macrotask so it never stacks on the parse task.
+    void loadSkyHdr(skyHdrUrl)
+      .then((decoded) => {
+        if (this.disposed) return;
+        window.setTimeout(() => {
+          if (this.disposed) return;
+          const hdrTex = new THREE.DataTexture(
+            decoded.data,
+            decoded.width,
+            decoded.height,
+            THREE.RGBAFormat,
+            THREE.HalfFloatType
+          );
+          hdrTex.colorSpace = THREE.LinearSRGBColorSpace;
+          hdrTex.minFilter = THREE.LinearFilter;
+          hdrTex.magFilter = THREE.LinearFilter;
+          hdrTex.wrapS = THREE.ClampToEdgeWrapping;
+          hdrTex.wrapT = THREE.ClampToEdgeWrapping;
+          hdrTex.generateMipmaps = false;
+          hdrTex.flipY = true;
           hdrTex.needsUpdate = true;
-        }
-        const prevDay = this.dayEnvTex;
-        const pmremOut = this.pmrem.fromEquirectangular(hdrTex);
-        hdrTex.dispose();
-        this.dayEnvTex = pmremOut.texture;
-        this.usingSkyHdr = true;
-        if (this.envTex === prevDay) {
-          this.envTex = this.dayEnvTex;
-          if (!this.isStudio()) this.scene.environment = this.envTex;
-        }
-        if (prevDay && prevDay !== this.dayEnvTex && prevDay !== this.roomEnvTex) {
-          prevDay.dispose();
-        }
-      },
-      undefined,
-      () => {
+          attachEquirect(hdrTex);
+          const prevDay = this.dayEnvTex;
+          try {
+            const pmremOut = this.pmrem.fromEquirectangular(hdrTex);
+            this.dayEnvTex = pmremOut.texture;
+            this.usingSkyHdr = true;
+            if (this.envTex === prevDay) {
+              this.envTex = this.dayEnvTex;
+              if (!this.isStudio()) this.scene.environment = this.envTex;
+            }
+            if (prevDay && prevDay !== this.dayEnvTex && prevDay !== this.roomEnvTex) {
+              prevDay.dispose();
+            }
+          } catch {
+            // Keep procedural sky PMREM fallback on constrained drivers.
+          } finally {
+            hdrTex.dispose();
+          }
+        }, 0);
+      })
+      .catch(() => {
         // Keep procedural sky PMREM fallback when offline or unavailable
-      }
-    );
+      });
   }
 
   private createMarkerTexture(): THREE.CanvasTexture {
@@ -3102,12 +3081,36 @@ export class CitylitEngine {
     const promise = Promise.all([
       this.earlyShaderWarms.get(group),
       this.warmObjectShaders(group),
-    ]).then(() => {
+    ]).then(async () => {
+      await this.uploadGroupTextures(group);
       this.shaderVariants.delete(group);
       group.userData.shadersReady = true;
     });
     this.shaderWarmPromises.set(group, promise);
     return promise;
+  }
+
+  /**
+   * Upload each landmark texture in its own task before shadersReady lets the
+   * hero frame draw the group. Keeps texture decode/upload off the reveal frame.
+   */
+  private async uploadGroupTextures(group: THREE.Group): Promise<void> {
+    if (this.rendererBackend !== 'webgl' || this.isSoftwareGl || this.disposed) return;
+    const textures = collectMaterialTextures(group);
+    let sliceStart = performance.now();
+    for (let i = 0; i < textures.length; i++) {
+      if (this.disposed) return;
+      try {
+        this.renderer.initTexture(textures[i]);
+      } catch {
+        // The first visible draw can upload anything missed here.
+      }
+      if (i + 1 < textures.length && performance.now() - sliceStart >= 6) {
+        await new Promise<void>((resolve) => window.setTimeout(resolve, 0));
+        if (this.disposed) return;
+        sliceStart = performance.now();
+      }
+    }
   }
 
   /**

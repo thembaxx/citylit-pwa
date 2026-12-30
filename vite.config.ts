@@ -200,7 +200,6 @@ export default defineConfig(({ command, mode }) => {
       'three',
       'three/examples/jsm/controls/OrbitControls.js',
       'three/examples/jsm/environments/RoomEnvironment.js',
-      'three/examples/jsm/loaders/HDRLoader.js',
       'three/examples/jsm/postprocessing/EffectComposer.js',
       'three/examples/jsm/postprocessing/Pass.js',
       'three/examples/jsm/postprocessing/RenderPass.js',

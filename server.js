@@ -36,6 +36,8 @@ app.use(
       ) {
         res.setHeader('Cache-Control', 'no-cache, must-revalidate');
       } else if (normalized.includes('/assets/')) {
+        // Every file under dist/assets is emitted by Vite with a content hash
+        // (chunks and imported binaries such as the sky HDR).
         res.setHeader('Cache-Control', 'public, max-age=31536000, immutable');
       } else if (normalized.includes('/fonts/')) {
         res.setHeader('Cache-Control', 'public, max-age=604800');

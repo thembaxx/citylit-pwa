@@ -336,6 +336,19 @@ export const AGENT_TEXT_SURFACE: readonly AgentTextFile[] = [
     ],
   },
   {
+    path: 'docs/adr/0006-env-hdr-and-texture-uploads.md',
+    kind: 'adr',
+    budgetBytes: 3200,
+    claimUnit: 'section',
+    claims: [
+      {
+        section: '## Decision',
+        classification: 'judgment',
+        note: 'hashed downsampled sky HDR decoded in a worker, pre-uploaded textures, raw RGBA cache, WebGPU shadow caveat',
+      },
+    ],
+  },
+  {
     path: 'scripts/README.md',
     kind: 'tooling-doc',
     budgetBytes: 900,
