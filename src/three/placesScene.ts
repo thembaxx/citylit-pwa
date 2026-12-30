@@ -14,6 +14,7 @@ import {
   createSliceSharedAssets,
   type BuiltPlaceSlice,
 } from './placesSliceBuilders';
+import { PLACES_PEDESTAL_BOTTOM_Y } from './placesPedestal';
 import { getBrushedNormalTexture, getBrushedRoughnessTexture, getSoftTexture, WU } from './shaders';
 import { createDissolveDustRig } from './engine/dissolveDust';
 import {
@@ -101,8 +102,8 @@ export interface PlacesController {
   dispose: () => void;
 }
 
-const HERO_TARGET = new THREE.Vector3(0, 0.72, 0);
-const HERO_CAM = new THREE.Vector3(4.9, 3.6, 5.5);
+const HERO_TARGET = new THREE.Vector3(0, 0.62, 0);
+const HERO_CAM = new THREE.Vector3(4.85, 3.35, 5.55);
 
 /** Slices that keep a light ambient snowfall even in clear weather. */
 const ALPINE_SNOW_SLICES = new Set([
@@ -144,9 +145,9 @@ export function createPlacesScene(
   const cloudMat = createSliceCloudMaterial(env);
   const shared = createSliceSharedAssets(env, terrainMat, cloudMat);
 
-  // Compact single-slice cartographic stage base (soft ground contact + compass bezel)
+  // Compact single-slice cartographic stage base seated flush beneath the pedestal isolation feet
   const cartoGroup = new THREE.Group();
-  cartoGroup.position.set(0, -0.06, 0);
+  cartoGroup.position.set(0, PLACES_PEDESTAL_BOTTOM_Y - 0.002, 0);
   group.add(cartoGroup);
 
   const shadowDiscGeo = new THREE.PlaneGeometry(5.6, 5.6);
@@ -155,11 +156,11 @@ export function createPlacesScene(
     map: getSoftTexture(),
     color: '#0b1422',
     transparent: true,
-    opacity: 0.2,
+    opacity: 0.36,
     depthWrite: false,
   });
   const shadowDisc = new THREE.Mesh(shadowDiscGeo, shadowDiscMat);
-  shadowDisc.position.y = -0.02;
+  shadowDisc.position.y = -0.008;
   shadowDisc.renderOrder = 0;
   shadowDisc.userData.noShadow = true;
   shadowDisc.userData.cannotReceiveAO = true;
@@ -217,13 +218,13 @@ export function createPlacesScene(
   northChevron.translate(0, 0.001, -2.29);
   compassParts.push(northChevron.toNonIndexed());
 
-  // Raised 3D museum specimen scale bar & graduated brass ticks
+  // Raised 3D museum specimen scale bar & graduated brass ticks positioned cleanly ahead of the nameplate
   const scaleRail = new THREE.BoxGeometry(3.0, 0.006, 0.014);
-  scaleRail.translate(0, 0.003, 1.72);
+  scaleRail.translate(0, 0.003, 1.8);
   compassParts.push(scaleRail.toNonIndexed());
   for (let s = -3; s <= 3; s++) {
     const sTick = new THREE.BoxGeometry(0.015, 0.008, s === 0 ? 0.08 : 0.05);
-    sTick.translate(s * 0.5, 0.004, 1.72);
+    sTick.translate(s * 0.5, 0.004, 1.8);
     compassParts.push(sTick.toNonIndexed());
   }
   const compassGeo = mergeGeometries(compassParts, false);
@@ -356,14 +357,15 @@ export function createPlacesScene(
     built.root.traverse((obj) => {
       if (obj instanceof THREE.Mesh && obj !== built.hitBox && obj !== built.ringMesh) {
         const mat = Array.isArray(obj.material) ? obj.material[0] : obj.material;
-        if (mat && 'dispose' in mat) mat.dispose();
+        if (mat && !mat.userData?.sharedResource && 'dispose' in mat) mat.dispose();
       }
     });
     built.dispose();
   };
 
-  // Non-intersecting lower base mist halo + GPU localized/stage weather particles
+  // Non-intersecting lower base mist halo sitting cleanly beneath the pedestal isolation feet
   const volumetricFogLayer = createPlacesVolumetricFogLayer(env);
+  volumetricFogLayer.mesh.position.y = PLACES_PEDESTAL_BOTTOM_Y - 0.035;
   group.add(volumetricFogLayer.mesh);
 
   const weatherParticles = createPlacesWeatherParticles(PLACE_SLICE_SPECS, env);
@@ -879,8 +881,8 @@ export function createPlacesScene(
     if (active) {
       sliceTourActive = false;
       onTourStateChange?.({ highlightIndex: activeHighlightIndex, active: false });
-      flyGoalTargetVec.set(0, 0.72, 0);
-      flyGoalCamVec.set(0.6, 1.15, 5.3);
+      flyGoalTargetVec.set(0, 0.62, 0);
+      flyGoalCamVec.set(0.45, 0.92, 5.15);
       hasFlyGoal = true;
     } else {
       resetOverview();

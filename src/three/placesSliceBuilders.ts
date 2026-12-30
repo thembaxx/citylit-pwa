@@ -15,6 +15,8 @@ import {
   buildHeroPenguin,
   buildHeroWhale,
 } from './builders/heroAnimals';
+import { LANDMARKS } from '../data/landmarks';
+import { buildPlacesPedestal } from './placesPedestal';
 import { createCloudPuffMesh } from './placesClouds';
 import {
   buildAnimatedCascade,
@@ -6164,11 +6166,22 @@ export function buildPlaceSlice(
   cloudGroup.name = 'slice-cloud-empty';
   root.add(cloudGroup);
 
-  // Brass/gold hollow square focus rim sitting flush beneath the cutaway block
-  const ringFrameGeo = new THREE.RingGeometry(1.56, 1.66, 4);
-  ringFrameGeo.rotateZ(Math.PI * 0.25);
-  ringFrameGeo.rotateX(-Math.PI * 0.5);
-  localGeometries.push(ringFrameGeo);
+  // Museum-grade chamfered pedestal, brushed-brass moldings, lectern nameplate & isolation feet
+  const landmarkMeta = spec.landmarkIndex >= 0 ? LANDMARKS[spec.landmarkIndex] : undefined;
+  const pedestal = buildPlacesPedestal({
+    half: SLICE_HALF,
+    baseY: terrainCfg.baseY ?? 0,
+    title: spec.landmarkName,
+    subtitle: spec.subtitle,
+    strataTopColor: terrainCfg.strataTopColor,
+    strataBottomColor: terrainCfg.strataBottomColor,
+    landmarkMeta,
+    landmarkName: spec.landmarkName,
+  });
+  root.add(pedestal.group);
+  for (const m of pedestal.materials) localMaterials.push(m);
+
+  // Thin glowing focus trim hugging the exact seam between the strata block and museum pedestal
   const ringMat = trackMat(
     new THREE.MeshStandardMaterial({
       color: '#e8b04a',
@@ -6179,13 +6192,19 @@ export function buildPlaceSlice(
       depthWrite: false,
       side: THREE.DoubleSide,
       roughness: 0.35,
+      polygonOffset: true,
+      polygonOffsetFactor: -1,
+      polygonOffsetUnits: -1,
     })
   );
   ringMat.userData.noMicroDetail = true;
-  const ringMesh = new THREE.Mesh(ringFrameGeo, ringMat);
-  ringMesh.position.y = -0.02;
+  const ringMesh = new THREE.Mesh(pedestal.focusTrimGeo, ringMat);
+  ringMesh.position.y = pedestal.focusTrimY;
   ringMesh.renderOrder = 1;
   ringMesh.visible = false;
+  ringMesh.userData.noShadow = true;
+  ringMesh.userData.cannotReceiveAO = true;
+  ringMesh.userData.standGeometry = true;
   root.add(ringMesh);
 
   for (let i = 0; i < localMaterials.length; i++) {
@@ -6231,11 +6250,11 @@ export function buildPlaceSlice(
   }
 
   // Invisible bounding hit-box for fast, crisp raycast picking across all 24 islands
-  const hitGeo = new THREE.BoxGeometry(3.15, 2.55, 3.15);
+  const hitGeo = new THREE.BoxGeometry(3.15, 2.75, 3.32);
   localGeometries.push(hitGeo);
   const hitMat = trackMat(new THREE.MeshBasicMaterial({ visible: false }));
   const hitBox = new THREE.Mesh(hitGeo, hitMat);
-  hitBox.position.y = 1.15;
+  hitBox.position.set(0, 1.12, 0.06);
   hitBox.userData.landmarkIndex = spec.landmarkIndex;
   hitBox.userData.sliceIndex = seed;
   hitBox.userData.noGroundHit = true;
@@ -6279,6 +6298,7 @@ export function buildPlaceSlice(
     dispose: () => {
       localGeometries.forEach((g) => g.dispose());
       localMaterials.forEach((m) => m.dispose());
+      pedestal.disposables.forEach((d) => d.dispose());
     },
   };
 }

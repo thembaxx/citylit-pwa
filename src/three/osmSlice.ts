@@ -9,6 +9,9 @@ import {
   type PlaceSliceSpec,
   type SliceSharedAssets,
 } from './placesSliceBuilders';
+import { formatDmsCoords } from '../lib/plinthProfiles';
+import { buildPlacesPedestal } from './placesPedestal';
+import { patchPlacesVolumetricFog } from './placesShaders';
 
 /**
  * Turns an on-demand OSM patch into a stylised isometric diorama slice.
@@ -316,14 +319,23 @@ export function createOsmSlice(
   localMaterials.push(terrainMat);
   root.add(new THREE.Mesh(terrainGeo, terrainMat));
 
-  // Cutaway base so the patch reads as a physical slice, like the other places.
-  const baseGeo = new THREE.BoxGeometry(SLICE_HALF * 2, 0.16, SLICE_HALF * 2);
-  const baseMat = new THREE.MeshStandardMaterial({ color: '#4a3f36', roughness: 1 });
-  localGeometries.push(baseGeo);
-  localMaterials.push(baseMat);
-  const base = new THREE.Mesh(baseGeo, baseMat);
-  base.position.y = -0.1;
-  root.add(base);
+  // Museum-grade pedestal base matching the curated Places & landmark plinths
+  const explorerSubtitle = `${formatDmsCoords(data.center.lat, data.center.lon)}   ·   ${data.source === 'osm' ? 'OpenStreetMap' : 'offline fallback'}`;
+  const pedestal = buildPlacesPedestal({
+    half: SLICE_HALF,
+    baseY: 0,
+    title: 'Coordinate Explorer',
+    subtitle: explorerSubtitle,
+    strataTopColor: '#7f725b',
+    strataBottomColor: '#423a32',
+  });
+  for (const m of pedestal.materials) {
+    if (m instanceof THREE.MeshStandardMaterial) {
+      patchPlacesVolumetricFog(m, shared.env);
+    }
+    localMaterials.push(m);
+  }
+  root.add(pedestal.group);
 
   // Water and green polygons sit just above the sampled terrain.
   const addArea = (area: OsmArea, color: string, lift: number) => {
@@ -593,21 +605,7 @@ export function createOsmSlice(
     disposables.push({ dispose: () => trees.dispose() });
   }
 
-  // Square selection frame (kept as a Standard material — placesScene tweaks its emissive).
-  const ringShape = new THREE.Shape();
-  ringShape.moveTo(-2.47, -2.47);
-  ringShape.lineTo(2.47, -2.47);
-  ringShape.lineTo(2.47, 2.47);
-  ringShape.lineTo(-2.47, 2.47);
-  ringShape.closePath();
-  const ringHole = new THREE.Path();
-  ringHole.moveTo(-2.42, -2.42);
-  ringHole.lineTo(-2.42, 2.42);
-  ringHole.lineTo(2.42, 2.42);
-  ringHole.lineTo(2.42, -2.42);
-  ringHole.closePath();
-  ringShape.holes.push(ringHole);
-  const ringGeo = new THREE.ShapeGeometry(ringShape).rotateX(-Math.PI / 2);
+  // Perimeter focus trim matching the pedestal top seam (placesScene tweaks its emissive).
   const ringMat = new THREE.MeshStandardMaterial({
     color: '#e8b04a',
     emissive: '#e8b04a',
@@ -616,21 +614,24 @@ export function createOsmSlice(
     opacity: 0.55,
     side: THREE.DoubleSide,
     depthWrite: false,
+    polygonOffset: true,
+    polygonOffsetFactor: -1,
+    polygonOffsetUnits: -1,
   });
-  localGeometries.push(ringGeo);
   localMaterials.push(ringMat);
-  const ringMesh = new THREE.Mesh(ringGeo, ringMat);
-  ringMesh.position.y = 0.01;
+  const ringMesh = new THREE.Mesh(pedestal.focusTrimGeo, ringMat);
+  ringMesh.position.y = pedestal.focusTrimY;
   ringMesh.renderOrder = 1;
   ringMesh.userData.noShadow = true;
   ringMesh.userData.cannotReceiveAO = true;
+  ringMesh.userData.standGeometry = true;
   root.add(ringMesh);
 
   const hitBox = new THREE.Mesh(
-    new THREE.BoxGeometry(3.2, 1.8, 3.2),
+    new THREE.BoxGeometry(3.2, 2.05, 3.34),
     new THREE.MeshBasicMaterial({ visible: false })
   );
-  hitBox.position.y = 0.45;
+  hitBox.position.set(0, 0.45, 0.06);
   hitBox.userData.landmarkIndex = -1;
   hitBox.userData.sliceIndex = seed;
   localGeometries.push(hitBox.geometry);
@@ -658,6 +659,7 @@ export function createOsmSlice(
     dispose: () => {
       localGeometries.forEach((g) => g.dispose());
       localMaterials.forEach((m) => m.dispose());
+      pedestal.disposables.forEach((d) => d.dispose());
       disposables.forEach((d) => d.dispose());
     },
   };
