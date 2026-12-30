@@ -94,7 +94,7 @@ test('all animated landmark vehicles and place slice vehicles remain grounded an
     createServer({
       configFile: false,
       optimizeDeps: { noDiscovery: true, entries: [] },
-      server: { middlewareMode: true, hmr: false },
+      server: { middlewareMode: true, hmr: false, ws: false },
       appType: 'custom',
       logLevel: 'error',
     })

@@ -105,7 +105,7 @@ export function createLazyGlobeController(
         })
         .catch((err) => {
           loadPromise = null;
-          if (!globeLoadSilent || desiredOpen) {
+          if (!disposed && (!globeLoadSilent || desiredOpen)) {
             console.error('[citylit] failed to load globe stage', err);
           }
           return null;
@@ -384,7 +384,7 @@ export function createLazyPlacesController(
         })
         .catch((err) => {
           loadPromise = null;
-          if (!placesLoadSilent || desiredOpen) {
+          if (!disposed && (!placesLoadSilent || desiredOpen)) {
             console.error('[citylit] failed to load places stage', err);
           }
           return null;

@@ -5,9 +5,11 @@ import { createServer } from 'vite';
 
 test('places museum pedestal builds landmark-grade sub-assemblies, grounds flush, and frames focus trim outside the slice', async () => {
   const vite = await createServer({
-    logLevel: 'error',
-    server: { middlewareMode: true },
+    configFile: false,
+    optimizeDeps: { noDiscovery: true, entries: [] },
+    server: { middlewareMode: true, hmr: false, ws: false },
     appType: 'custom',
+    logLevel: 'error',
   });
   try {
     const mod = (await vite.ssrLoadModule('/src/three/placesPedestal.ts')) as {

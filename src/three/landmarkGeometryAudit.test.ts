@@ -133,7 +133,7 @@ test('all curated landmark builders produce geometry without audit issues', asyn
     createServer({
       configFile: false,
       optimizeDeps: { noDiscovery: true, entries: [] },
-      server: { middlewareMode: true, hmr: false },
+      server: { middlewareMode: true, hmr: false, ws: false },
       appType: 'custom',
       logLevel: 'error',
     })

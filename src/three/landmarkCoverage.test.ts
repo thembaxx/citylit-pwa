@@ -17,7 +17,7 @@ test('every curated landmark has a bespoke model, context profile and valid site
   const vite = await createServer({
     configFile: 'vite.config.ts',
     optimizeDeps: { noDiscovery: true, include: [], entries: [] },
-    server: { middlewareMode: true, hmr: false },
+    server: { middlewareMode: true, hmr: false, ws: false },
     appType: 'custom',
     logLevel: 'error',
   });

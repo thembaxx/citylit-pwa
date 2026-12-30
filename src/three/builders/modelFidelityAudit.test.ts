@@ -86,7 +86,7 @@ test('upgraded props, creatures, vehicles, tunnels, and places architecture buil
     createServer({
       configFile: false,
       optimizeDeps: { noDiscovery: true, entries: [] },
-      server: { middlewareMode: true, hmr: false },
+      server: { middlewareMode: true, hmr: false, ws: false },
       appType: 'custom',
       logLevel: 'error',
     })
