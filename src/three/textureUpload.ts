@@ -56,3 +56,84 @@ export function collectMaterialTextures(root: THREE.Object3D): THREE.Texture[] {
   });
   return out;
 }
+
+const initializedByRenderer = new WeakMap<object, WeakSet<THREE.Texture>>();
+
+function getInitializedSet(renderer: object): WeakSet<THREE.Texture> {
+  let set = initializedByRenderer.get(renderer);
+  if (!set) {
+    set = new WeakSet<THREE.Texture>();
+    initializedByRenderer.set(renderer, set);
+  }
+  return set;
+}
+
+/** Return unique textures on `root` that have not yet been uploaded to `renderer`. */
+export function collectUninitializedTextures(
+  root: THREE.Object3D,
+  renderer: object
+): THREE.Texture[] {
+  const initialized = getInitializedSet(renderer);
+  return collectMaterialTextures(root).filter((texture) => !initialized.has(texture));
+}
+
+export function markTextureInitialized(renderer: object, texture: THREE.Texture): void {
+  getInitializedSet(renderer).add(texture);
+}
+
+export interface FrameTextureUploadOptions {
+  readonly signal?: AbortSignal;
+  readonly isAborted?: () => boolean;
+  readonly scheduleFrame?: (cb: () => void) => void;
+  readonly onTextureUploaded?: (texture: THREE.Texture) => void;
+}
+
+/**
+ * Upload uninitialized textures via `renderer.initTexture(texture)` spread across
+ * consecutive animation frames (1 texture per frame) to prevent single-frame spikes.
+ */
+export async function uploadUninitializedTexturesPerFrame(
+  textures: readonly THREE.Texture[],
+  renderer: { initTexture(texture: THREE.Texture): void },
+  options: FrameTextureUploadOptions = {}
+): Promise<number> {
+  const initialized = getInitializedSet(renderer);
+  const queue = textures.filter((tex) => !initialized.has(tex));
+  if (queue.length === 0) return 0;
+
+  const scheduleFrame =
+    options.scheduleFrame ??
+    ((cb: () => void) => {
+      if (typeof requestAnimationFrame === 'function') {
+        requestAnimationFrame(() => cb());
+      } else {
+        setTimeout(cb, 0);
+      }
+    });
+
+  let uploaded = 0;
+  for (let i = 0; i < queue.length; i++) {
+    if (options.signal?.aborted || options.isAborted?.()) break;
+    const texture = queue[i];
+    if (!initialized.has(texture)) {
+      try {
+        renderer.initTexture(texture);
+        initialized.add(texture);
+        uploaded++;
+        options.onTextureUploaded?.(texture);
+      } catch {
+        // Leave unmarked so a later visible draw can retry uploading.
+      }
+    }
+    if (i + 1 < queue.length) {
+      await new Promise<void>((resolve) => {
+        if (options.signal?.aborted || options.isAborted?.()) {
+          resolve();
+          return;
+        }
+        scheduleFrame(resolve);
+      });
+    }
+  }
+  return uploaded;
+}

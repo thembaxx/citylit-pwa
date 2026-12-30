@@ -24,10 +24,10 @@ import { loadSkyHdr } from '../lib/skyHdrLoader';
 import { SLICE_HALF } from '../data/placeSliceSpecs';
 import { prefetchFbm2Grid } from '../lib/terrainWorkerClient';
 import skyHdrUrl from '../assets/env/sky.hdr?url';
-import { collectMaterialTextures } from './textureUpload';
+import { collectUninitializedTextures, uploadUninitializedTexturesPerFrame } from './textureUpload';
 import { computeDeterministicExposure } from './engine/exposure';
 import { resolveQualityPassPolicy } from './engine/qualityPolicy';
-import type { OsmPlaceData } from '../services/osmService';
+import { prefetchCachedOsmPlace, type OsmPlaceData } from '../services/osmService';
 import type {
   AmbientSiteProfile,
   CameraPreset,
@@ -92,6 +92,7 @@ import {
   shouldPrefetchBuilders,
 } from './builders/lazyLandmarkBuilders';
 import {
+  collectProtectedResources,
   computeMaxLandmarkCacheSize,
   choosePrewarmTarget,
   disposeObjectResources,
@@ -615,6 +616,7 @@ export class CitylitEngine {
   private predictedIndex = -1;
   private readonly stagingGroups = new WeakSet<THREE.Group>();
   private readonly prewarmInFlight = new Set<number>();
+  private switchAbortController: AbortController | null = null;
   /** Promise that resolves once a group's WebGL programs are linked and uniforms cached. */
   private readonly shaderVariants = new WeakMap<THREE.Object3D, ShaderVariants>();
   private readonly earlyShaderWarms = new WeakMap<THREE.Group, Promise<void>>();
@@ -1253,7 +1255,10 @@ export class CitylitEngine {
     this.places = createLazyPlacesController(
       canvas,
       window.innerWidth / window.innerHeight,
-      this.isSoftwareGl
+      this.isSoftwareGl,
+      (root, reveal) => {
+        void this.stagePlaceSliceForReveal(root, reveal);
+      }
     );
     this.scene.add(this.places.group);
 
@@ -3074,7 +3079,40 @@ export class CitylitEngine {
    */
   private sceneWarmPromise: Promise<void> | null = null;
 
-  private warmGroupShaders(group: THREE.Group): Promise<void> {
+  private resetSwitchAbort(): AbortSignal {
+    this.switchAbortController?.abort();
+    const controller = new AbortController();
+    this.switchAbortController = controller;
+    return controller.signal;
+  }
+
+  private async stagePlaceSliceForReveal(root: THREE.Group, reveal: () => void): Promise<void> {
+    if (this.disposed) return;
+    if (this.rendererBackend !== 'webgl' || this.isSoftwareGl) {
+      reveal();
+      return;
+    }
+    const signal = this.switchAbortController?.signal;
+    const uninitialized = collectUninitializedTextures(root, this.renderer);
+    if (uninitialized.length > 0) {
+      await uploadUninitializedTexturesPerFrame(uninitialized, this.renderer, {
+        signal,
+        isAborted: () => this.disposed || !root.parent,
+      });
+    }
+    if (this.disposed || signal?.aborted || !root.parent) return;
+    if (typeof this.renderer.compileAsync === 'function') {
+      try {
+        await this.renderer.compileAsync(this.scene, this.camera);
+      } catch {
+        // Fallback to ordinary draw-time compilation if the driver rejects compileAsync.
+      }
+    }
+    if (this.disposed || signal?.aborted || !root.parent) return;
+    reveal();
+  }
+
+  private warmGroupShaders(group: THREE.Group, signal?: AbortSignal): Promise<void> {
     if (group.userData.shadersReady) return Promise.resolve();
     const existing = this.shaderWarmPromises.get(group);
     if (existing) return existing;
@@ -3082,7 +3120,31 @@ export class CitylitEngine {
       this.earlyShaderWarms.get(group),
       this.warmObjectShaders(group),
     ]).then(async () => {
-      await this.uploadGroupTextures(group);
+      if (this.disposed || signal?.aborted) {
+        this.shaderWarmPromises.delete(group);
+        return;
+      }
+      await this.uploadGroupTextures(group, signal);
+      if (this.disposed || signal?.aborted) {
+        this.shaderWarmPromises.delete(group);
+        return;
+      }
+      if (
+        group.parent &&
+        this.rendererBackend === 'webgl' &&
+        !this.isSoftwareGl &&
+        typeof this.renderer.compileAsync === 'function'
+      ) {
+        try {
+          await this.renderer.compileAsync(this.scene, this.camera);
+        } catch {
+          // Ignore compileAsync errors on constrained drivers; draw-time compile remains active.
+        }
+      }
+      if (this.disposed || signal?.aborted) {
+        this.shaderWarmPromises.delete(group);
+        return;
+      }
       this.shaderVariants.delete(group);
       group.userData.shadersReady = true;
     });
@@ -3091,26 +3153,17 @@ export class CitylitEngine {
   }
 
   /**
-   * Upload each landmark texture in its own task before shadersReady lets the
-   * hero frame draw the group. Keeps texture decode/upload off the reveal frame.
+   * Upload each uninitialized landmark texture across consecutive animation frames
+   * (1 texture per frame) before shadersReady reveals the group.
    */
-  private async uploadGroupTextures(group: THREE.Group): Promise<void> {
+  private async uploadGroupTextures(group: THREE.Group, signal?: AbortSignal): Promise<void> {
     if (this.rendererBackend !== 'webgl' || this.isSoftwareGl || this.disposed) return;
-    const textures = collectMaterialTextures(group);
-    let sliceStart = performance.now();
-    for (let i = 0; i < textures.length; i++) {
-      if (this.disposed) return;
-      try {
-        this.renderer.initTexture(textures[i]);
-      } catch {
-        // The first visible draw can upload anything missed here.
-      }
-      if (i + 1 < textures.length && performance.now() - sliceStart >= 6) {
-        await new Promise<void>((resolve) => window.setTimeout(resolve, 0));
-        if (this.disposed) return;
-        sliceStart = performance.now();
-      }
-    }
+    const textures = collectUninitializedTextures(group, this.renderer);
+    if (textures.length === 0) return;
+    await uploadUninitializedTexturesPerFrame(textures, this.renderer, {
+      signal,
+      isAborted: () => this.disposed,
+    });
   }
 
   /**
@@ -3452,13 +3505,14 @@ export class CitylitEngine {
     }
   }
 
-  private startGroupShaderWarmup(group: THREE.Group): Promise<void> {
-    const warm = this.warmGroupShaders(group);
+  private startGroupShaderWarmup(group: THREE.Group, signal?: AbortSignal): Promise<void> {
+    const warm = this.warmGroupShaders(group, signal);
     const index = this.prewarmTargetByGroup.get(group);
     if (index !== undefined) {
       this.prewarmTargetByGroup.delete(group);
       void warm
         .then(() => {
+          if (signal?.aborted) return;
           if (this.pendingIndex === index && !this.earlyShaderWarms.has(group))
             return this.stageIncoming(index, group);
           if (this.landmarkCache.get(index)?.group === group) this.stageCachedGroup(index, group);
@@ -3525,9 +3579,22 @@ export class CitylitEngine {
   }
 
   private trimLandmarkCache(maxKeep: number): void {
+    const pinned = new Set<THREE.Object3D>();
+    if (this.currentGroup) pinned.add(this.currentGroup);
+    if (this.outgoingGroup) pinned.add(this.outgoingGroup);
+    const pendingGroup =
+      this.pendingIndex === null ? undefined : this.landmarkCache.get(this.pendingIndex)?.group;
+    if (pendingGroup) pinned.add(pendingGroup);
+
     let evictedAny = false;
     while (this.landmarkCache.size > maxKeep) {
-      const oldestKey = this.landmarkCache.keys().next().value;
+      let oldestKey: number | undefined;
+      for (const [key, entry] of this.landmarkCache) {
+        if (!pinned.has(entry.group)) {
+          oldestKey = key;
+          break;
+        }
+      }
       if (oldestKey === undefined) break;
       const evicted = this.landmarkCache.get(oldestKey);
       this.landmarkCache.delete(oldestKey);
@@ -3631,10 +3698,18 @@ export class CitylitEngine {
     const prev = (this.activeIndex - 1 + LANDMARKS.length) % LANDMARKS.length;
     const nextKey = LANDMARKS[next].k;
     const prevKey = LANDMARKS[prev].k;
+    const nextLm = LANDMARKS[next];
+    const prevLm = LANDMARKS[prev];
+    const warmNeighbors = () => {
+      prefetchAdjacentLandmarks([nextKey, prevKey]);
+      void preloadProceduralTextures(this.qualityIndex >= 2).catch(() => {});
+      prefetchCachedOsmPlace({ lat: nextLm.coords[0], lon: nextLm.coords[1] });
+      prefetchCachedOsmPlace({ lat: prevLm.coords[0], lon: prevLm.coords[1] });
+    };
     const maxCache = this.getMaxLandmarkCacheSize();
     if (maxCache === 0) {
-      // Zero GPU LRU budget (e.g. <=2GB mobile): still warm the tiny JS chunk
-      // during idle time so taps switch instantly without consuming extra VRAM.
+      // Zero GPU LRU budget (e.g. <=2GB mobile): still warm the tiny JS chunk,
+      // procedural textures, and cached OSM payloads during idle time.
       if (
         !this.isSoftwareGl &&
         this.prefetchedNeighborsFor !== this.activeIndex &&
@@ -3647,7 +3722,7 @@ export class CitylitEngine {
         };
         const prefetchOnly = () => {
           if (this.disposed || this.dissolvePhase > 0 || this.activeIndex !== source) return;
-          prefetchAdjacentLandmarks([nextKey, prevKey]);
+          warmNeighbors();
         };
         if (typeof win.requestIdleCallback === 'function') {
           win.requestIdleCallback(prefetchOnly, { timeout: 900 });
@@ -3671,7 +3746,7 @@ export class CitylitEngine {
       const target = this.prewarmIdleQueuedFor;
       this.prewarmIdleQueuedFor = -1;
       if (this.disposed || this.deferSpeculation() || target < 0) return;
-      prefetchAdjacentLandmarks([nextKey, prevKey]);
+      warmNeighbors();
       this.prewarmLandmarkIndex(target);
     };
     const win = window as Window & {
@@ -3724,7 +3799,14 @@ export class CitylitEngine {
     if (trimGeo && this.plinthRing.geometry === trimGeo) {
       this.plinthRing.geometry = this.defaultPlinthRingGeo;
     }
-    disposeObjectResources(root);
+    const activeRoots: THREE.Object3D[] = [];
+    if (this.currentGroup && this.currentGroup !== root) activeRoots.push(this.currentGroup);
+    if (this.outgoingGroup && this.outgoingGroup !== root) activeRoots.push(this.outgoingGroup);
+    for (const entry of this.landmarkCache.values()) {
+      if (entry.group !== root) activeRoots.push(entry.group);
+    }
+    const protectedResources = collectProtectedResources(activeRoots);
+    disposeObjectResources(root, { protectedResources });
   }
 
   private updateLods(cam: THREE.Camera, force = false): void {
@@ -3920,6 +4002,24 @@ export class CitylitEngine {
             }
             return;
           }
+          const cachedNext = this.landmarkCache.get(nextIdx);
+          if (
+            cachedNext &&
+            !this.isSoftwareGl &&
+            this.rendererBackend === 'webgl' &&
+            !cachedNext.group.userData.shadersReady
+          ) {
+            this.dissolveT = 1;
+            if (this.deferredBakeJobs.has(cachedNext.group)) {
+              this.scheduleBakeSlice();
+            } else {
+              void this.startGroupShaderWarmup(
+                cachedNext.group,
+                this.switchAbortController?.signal
+              );
+            }
+            return;
+          }
           this.pendingIndex = null;
           this.showLandmarkImmediate(nextIdx, {
             smoothCamera: true,
@@ -4020,7 +4120,10 @@ export class CitylitEngine {
   ): void {
     const smoothCamera = options?.smoothCamera === true;
     const preserveTransition = options?.preserveTransition === true;
-    if (!preserveTransition) this.handoff.cancel();
+    if (!preserveTransition) {
+      this.resetSwitchAbort();
+      this.handoff.cancel();
+    }
     // Restart the render loop if it was stopped by an earlier unhandled error.
     if (!this.paused && !this.disposed && !this.contextLost && this.rafId === 0) {
       this.lastTick = performance.now();
@@ -4238,6 +4341,11 @@ export class CitylitEngine {
     this.applyPostGrade();
 
     this.fitGroupToPlinth(this.currentGroup);
+    const shouldStageHidden =
+      !this.isSoftwareGl &&
+      this.rendererBackend === 'webgl' &&
+      !this.currentGroup.userData.shadersReady;
+    this.currentGroup.visible = !shouldStageHidden;
     this.heroRoot.add(this.currentGroup);
     // Cutaway sets material.clippingPlanes, which is part of the shader program
     // key: attach the clip plane before warm-up so it compiles the clipped
@@ -4247,8 +4355,19 @@ export class CitylitEngine {
       this.cutawayAmount = this.motionScale === 0 ? 1 : 0;
       this.applyCutawayAmount(this.cutawayAmount);
     }
-    if (!this.deferredBakeJobs.has(this.currentGroup)) {
-      void this.startGroupShaderWarmup(this.currentGroup);
+    const mountedGroup = this.currentGroup;
+    const switchSignal = this.switchAbortController?.signal;
+    if (!this.deferredBakeJobs.has(mountedGroup)) {
+      const warmPromise = this.startGroupShaderWarmup(mountedGroup, switchSignal);
+      if (shouldStageHidden) {
+        void warmPromise.then(() => {
+          if (this.disposed || switchSignal?.aborted || this.currentGroup !== mountedGroup) return;
+          mountedGroup.visible = true;
+          this.lastRenderAt = 0;
+        });
+      }
+    } else if (shouldStageHidden) {
+      mountedGroup.visible = true;
     }
     this.refreshPropScaleTargets();
     this.rebuildDebugBounds();
@@ -4334,6 +4453,7 @@ export class CitylitEngine {
   }
 
   transitionToLandmark(index: number): void {
+    this.resetSwitchAbort();
     this.predictedIndex = -1;
     this.handoff.cancel();
     // Restart the render loop if it was stopped by an earlier unhandled error.
@@ -8192,6 +8312,8 @@ export class CitylitEngine {
 
   dispose(): void {
     this.disposed = true;
+    this.switchAbortController?.abort();
+    this.switchAbortController = null;
     stopBakeWorker();
     this.handoff.dispose();
     this.residentScene.dispose();
@@ -8222,8 +8344,15 @@ export class CitylitEngine {
     this.deferredBakeJobs.clear();
     this.unbindListeners();
     this.cutaway.dispose();
-    if (this.currentGroup) this.disposeTransientResources(this.currentGroup);
-    if (this.outgoingGroup) this.disposeTransientResources(this.outgoingGroup);
+    if (this.currentGroup) {
+      this.disposeTransientResources(this.currentGroup);
+      this.currentGroup = null;
+    }
+    if (this.outgoingGroup) {
+      this.disposeTransientResources(this.outgoingGroup);
+      this.outgoingGroup = null;
+    }
+    this.pendingIndex = null;
     this.disposeBeaconMesh();
     this.trimLandmarkCache(0);
     this.activeVehiclesClear();

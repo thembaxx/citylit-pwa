@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { loadOsmPlace } from './osmService.ts';
+import { loadOsmPlace, prefetchCachedOsmPlace } from './osmService.ts';
 
 function createStorage(initial: Array<[string, string]> = []): Storage {
   const entries = new Map(initial);
@@ -88,4 +88,69 @@ test('OSM cache evicts old entries and expires persistent records', async (t) =>
   assert.equal(requests, callsBeforeExpiredRead + 2, 'expired entries are fetched again');
   const refreshed = JSON.parse(storage.getItem(expiredKey) ?? '{}') as { t?: number };
   assert.ok(typeof refreshed.t === 'number' && Date.now() - refreshed.t < 1000);
+});
+
+test('OSM abort signal skips mirror failover, elevation fetch, and caching', async (t) => {
+  const oldFetch = globalThis.fetch;
+  const oldStorage = Object.getOwnPropertyDescriptor(globalThis, 'localStorage');
+  const storage = createStorage();
+  Object.defineProperty(globalThis, 'localStorage', { configurable: true, value: storage });
+
+  let requests = 0;
+  const controller = new AbortController();
+  globalThis.fetch = async () => {
+    requests += 1;
+    controller.abort();
+    throw new DOMException('Aborted', 'AbortError');
+  };
+  t.after(() => {
+    globalThis.fetch = oldFetch;
+    if (oldStorage) Object.defineProperty(globalThis, 'localStorage', oldStorage);
+    else Reflect.deleteProperty(globalThis, 'localStorage');
+  });
+
+  const result = await loadOsmPlace({ lat: 48.85, lon: 2.35 }, 400, controller.signal);
+  assert.equal(result.source, 'fallback');
+  assert.equal(requests, 1, 'aborted fetch must not retry mirror or fetch elevation');
+  assert.equal(storage.length, 0, 'aborted fetch must not populate cache');
+});
+
+test('prefetchCachedOsmPlace warms cached localStorage entry without hitting fetch', async (t) => {
+  const oldFetch = globalThis.fetch;
+  const oldStorage = Object.getOwnPropertyDescriptor(globalThis, 'localStorage');
+  const center = { lat: 35.6762, lon: 139.6503 };
+  const key = 'cl-osm-35.67620,139.65030,400';
+  const payload = {
+    center,
+    radiusM: 400,
+    elevationM: 10,
+    relief: [],
+    bounds: { minLat: 35.67, maxLat: 35.68, minLon: 139.64, maxLon: 139.66 },
+    buildings: [],
+    roads: [],
+    water: [],
+    green: [],
+    source: 'live',
+    fetchedAt: Date.now(),
+  };
+  const storage = createStorage([[key, JSON.stringify({ t: Date.now(), v: payload })]]);
+  Object.defineProperty(globalThis, 'localStorage', { configurable: true, value: storage });
+
+  let requests = 0;
+  globalThis.fetch = async () => {
+    requests += 1;
+    throw new Error('fetch should not be called');
+  };
+  t.after(() => {
+    globalThis.fetch = oldFetch;
+    if (oldStorage) Object.defineProperty(globalThis, 'localStorage', oldStorage);
+    else Reflect.deleteProperty(globalThis, 'localStorage');
+  });
+
+  const prefetched = prefetchCachedOsmPlace(center, 400);
+  assert.equal(prefetched?.source, 'live');
+  assert.equal(requests, 0);
+  const loaded = await loadOsmPlace(center, 400);
+  assert.equal(loaded.source, 'live');
+  assert.equal(requests, 0);
 });

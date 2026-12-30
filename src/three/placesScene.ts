@@ -26,6 +26,7 @@ import { LANDMARKS } from '../data/landmarks';
 import { getSiteVisualProfile } from './siteVisuals';
 import { getSliceHighlightFocus, HIGHLIGHT_COLORS, HIGHLIGHT_FOCUS } from '../lib/placeEditorial';
 import type { OsmPlaceData } from '../services/osmService';
+import { collectProtectedResources, disposeObjectResources } from './disposeUtils';
 import { createOsmSlice } from './osmSlice';
 
 export type PlacesWeatherMode = 'auto' | 'rain' | 'snow' | 'fog';
@@ -112,11 +113,14 @@ const ALPINE_SNOW_SLICES = new Set([
   'Golden Gate Highlands',
 ]);
 
+export type SliceStageCallback = (root: THREE.Group, reveal: () => void) => void;
+
 export function createPlacesScene(
   rendererDom: HTMLElement,
   initialAspect: number,
   isSoftwareGl: boolean,
-  maxCachedSlices = 4
+  maxCachedSlices = 4,
+  onSliceStage?: SliceStageCallback
 ): PlacesController {
   const camera = new THREE.PerspectiveCamera(38, initialAspect, 0.25, 95);
   camera.position.copy(HERO_CAM);
@@ -352,15 +356,51 @@ export function createPlacesScene(
     });
   };
 
+  const MAX_CACHED_OSM_SLICES = 3;
+  const osmCacheKey = (data: OsmPlaceData): string =>
+    `${data.center.lat.toFixed(5)},${data.center.lon.toFixed(5)},${data.radiusM}`;
+  interface OsmCacheEntry {
+    key: string;
+    built: BuiltPlaceSlice;
+    lastUsed: number;
+  }
+  const osmSliceCache = new Map<string, OsmCacheEntry>();
+  let activeOsmKey: string | null = null;
+
   const disposeBuiltSlice = (built: BuiltPlaceSlice) => {
     group.remove(built.root);
-    built.root.traverse((obj) => {
-      if (obj instanceof THREE.Mesh && obj !== built.hitBox && obj !== built.ringMesh) {
-        const mat = Array.isArray(obj.material) ? obj.material[0] : obj.material;
-        if (mat && !mat.userData?.sharedResource && 'dispose' in mat) mat.dispose();
-      }
-    });
+    const activeRoots: THREE.Object3D[] = [];
+    for (let i = 0; i < sliceSlots.length; i++) {
+      const slotBuilt = sliceSlots[i].built;
+      if (slotBuilt && slotBuilt !== built) activeRoots.push(slotBuilt.root);
+    }
+    for (const entry of osmSliceCache.values()) {
+      if (entry.built !== built) activeRoots.push(entry.built.root);
+    }
+    const protectedResources = collectProtectedResources(activeRoots);
+    disposeObjectResources(built.root, { protectedResources });
     built.dispose();
+  };
+
+  const evictOverflowOsmSlices = () => {
+    while (osmSliceCache.size > MAX_CACHED_OSM_SLICES) {
+      let oldestKey: string | null = null;
+      let oldestUse = Infinity;
+      for (const [key, entry] of osmSliceCache) {
+        if (key === activeOsmKey) continue;
+        if (entry.built === sliceSlots[selectedSliceIndex]?.built) continue;
+        if (entry.built === sliceSlots[visibleSliceIndex]?.built) continue;
+        if (entry.built === sliceSlots[pendingSliceIndex ?? -1]?.built) continue;
+        if (entry.lastUsed < oldestUse) {
+          oldestUse = entry.lastUsed;
+          oldestKey = key;
+        }
+      }
+      if (!oldestKey) break;
+      const evicted = osmSliceCache.get(oldestKey);
+      osmSliceCache.delete(oldestKey);
+      if (evicted) disposeBuiltSlice(evicted.built);
+    }
   };
 
   // Non-intersecting lower base mist halo sitting cleanly beneath the pedestal isolation feet
@@ -695,20 +735,45 @@ export function createPlacesScene(
   const removeOsmSlice = () => {
     if (osmSliceIndex === null) return;
     const removed = sliceSlots.splice(osmSliceIndex, 1)[0];
-    if (removed?.built) disposeBuiltSlice(removed.built);
+    // Keep recently visited OSM slices warm in the bounded LRU pool instead of destroying them immediately.
+    if (removed?.built) {
+      const inCache =
+        activeOsmKey !== null && osmSliceCache.get(activeOsmKey)?.built === removed.built;
+      if (inCache) {
+        removed.built.root.visible = false;
+      } else {
+        disposeBuiltSlice(removed.built);
+      }
+    }
     if (selectedSliceIndex >= sliceSlots.length) selectedSliceIndex = sliceSlots.length - 1;
     if (visibleSliceIndex >= sliceSlots.length) visibleSliceIndex = sliceSlots.length - 1;
     if (pendingSliceIndex !== null && pendingSliceIndex >= sliceSlots.length) {
       pendingSliceIndex = sliceSlots.length - 1;
     }
     osmSliceIndex = null;
+    activeOsmKey = null;
   };
 
   const addOsmSlice = (data: OsmPlaceData): PlacesSelectionInfo => {
+    const key = osmCacheKey(data);
+    const cached = osmSliceCache.get(key);
     removeOsmSlice();
-    const { built } = createOsmSlice(shared, data, sliceSlots.length);
-    configureSliceShadows(built);
-    group.add(built.root);
+    let built: BuiltPlaceSlice;
+    let isFresh = false;
+    if (cached) {
+      cached.lastUsed = ++lruClock;
+      osmSliceCache.delete(key);
+      osmSliceCache.set(key, cached);
+      built = cached.built;
+    } else {
+      const created = createOsmSlice(shared, data, sliceSlots.length);
+      built = created.built;
+      configureSliceShadows(built);
+      group.add(built.root);
+      osmSliceCache.set(key, { key, built, lastUsed: ++lruClock });
+      isFresh = true;
+    }
+    activeOsmKey = key;
     sliceSlots.push({
       spec: built.spec,
       built,
@@ -716,6 +781,27 @@ export function createPlacesScene(
       isOsm: true,
     });
     osmSliceIndex = sliceSlots.length - 1;
+    evictOverflowOsmSlices();
+    if (isFresh && onSliceStage && !isSoftwareGl) {
+      // Stage newly built osmSlice hidden in the scene while textures upload (1/frame)
+      // and shaders compile asynchronously before revealing.
+      const stagedIndex = osmSliceIndex;
+      selectedSliceIndex = stagedIndex;
+      visibleSliceIndex = stagedIndex;
+      built.root.visible = false;
+      onSliceStage(built.root, () => {
+        if (sliceSlots[stagedIndex]?.built !== built) return;
+        syncMarkersForLandmark(built.spec.landmarkIndex);
+        for (let i = 0; i < sliceSlots.length; i++) {
+          const s = sliceSlots[i].built;
+          if (!s) continue;
+          s.root.visible = i === stagedIndex;
+        }
+        built.root.position.set(0, 0, 0);
+        built.root.scale.setScalar(1.0);
+      });
+      return getSelectedInfo();
+    }
     selectSlice(osmSliceIndex, false);
     return getSelectedInfo();
   };
@@ -1176,10 +1262,21 @@ export function createPlacesScene(
   const dispose = () => {
     controls.removeEventListener('start', onControlsStart);
     controls.dispose();
+    const disposedRoots = new Set<BuiltPlaceSlice>();
     sliceSlots.forEach((slot) => {
-      if (slot.built) disposeBuiltSlice(slot.built);
+      if (slot.built && !disposedRoots.has(slot.built)) {
+        disposedRoots.add(slot.built);
+        disposeBuiltSlice(slot.built);
+      }
       slot.built = null;
     });
+    for (const entry of osmSliceCache.values()) {
+      if (!disposedRoots.has(entry.built)) {
+        disposedRoots.add(entry.built);
+        disposeBuiltSlice(entry.built);
+      }
+    }
+    osmSliceCache.clear();
     volumetricFogLayer.dispose();
     weatherParticles.dispose();
     shared.dispose();

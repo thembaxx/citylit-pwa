@@ -1,4 +1,5 @@
 import { useLandmarkIntent } from './search/useLandmarkIntent';
+import { usePlaceGeocode } from './search/usePlaceGeocode';
 import { Clock, DotsThree, GearSix, MapPin, Ruler, Stamp, X } from '@phosphor-icons/react';
 import { useEffect, useRef, useState } from 'react';
 import { AnimatePresence, m } from 'motion/react';
@@ -8,7 +9,7 @@ import { usePWAInstall } from '../hooks/usePWAInstall';
 import { countLandmarksByTag, filterLandmarks, parseSearch } from '../lib/landmarkSearch';
 import { PRESS_SCALE, SPRING, swapTransition } from '../lib/motion';
 import { useSideDrawerLayout } from '../lib/useMediaQuery';
-import { geocodePlace, parseCoordinateInput, type LatLon } from '../services/osmService';
+import type { LatLon } from '../services/osmService';
 import type { LandmarkTag } from '../types/citylit';
 import { EraResults } from './EraResults';
 import { SearchFiltersBar, SearchInstallBanner } from './search/SearchFiltersBar';
@@ -58,8 +59,6 @@ export function SearchSheet({
   onInstalledToast,
 }: SearchSheetProps) {
   const [query, setQuery] = useState('');
-  const [locating, setLocating] = useState(false);
-  const [locationHint, setLocationHint] = useState('');
   const [province, setProvince] = useState('All');
   const [selectedTag, setSelectedTag] = useState<LandmarkTag | 'All'>('All');
   const [view, setView] = useState<'grid' | 'eras'>('grid');
@@ -71,6 +70,12 @@ export function SearchSheet({
     }
   });
   const inputRef = useRef<HTMLInputElement>(null);
+  const { locating, locationHint, setLocationHint, exploreQuery } = usePlaceGeocode({
+    open,
+    query,
+    exploring,
+    onExploreCoordinates,
+  });
   const sideDrawer = useSideDrawerLayout(1024);
   const { isInstallable, isInstalled, isIOS, install } = usePWAInstall();
 
@@ -113,28 +118,6 @@ export function SearchSheet({
     onSelectLandmark(i);
     if (parsed.hour !== undefined) onSelectTime(parsed.hour);
     onClose();
-  };
-
-  const exploreQuery = async () => {
-    const text = query.trim();
-    if (!text || locating || exploring) return;
-    const coords = parseCoordinateInput(text);
-    if (coords) {
-      setLocationHint('');
-      onExploreCoordinates(coords);
-      return;
-    }
-    setLocating(true);
-    setLocationHint('');
-    try {
-      const found = await geocodePlace(text);
-      if (found) onExploreCoordinates(found);
-      else setLocationHint('No place found. Try “latitude, longitude”.');
-    } catch {
-      setLocationHint('Map search unavailable offline. Try coordinates.');
-    } finally {
-      setLocating(false);
-    }
   };
 
   const handleInstallClick = async () => {

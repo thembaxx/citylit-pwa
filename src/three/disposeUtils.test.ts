@@ -4,6 +4,7 @@ import * as THREE from 'three';
 import {
   computeMaxLandmarkCacheSize,
   choosePrewarmTarget,
+  collectProtectedResources,
   disposeObjectResources,
 } from './disposeUtils.ts';
 
@@ -169,4 +170,68 @@ test('idle neighbor builds converge even with a single cache slot', () => {
   assert.equal(choosePrewarmTarget(2, 1, 9, cache), 9);
   cache.set(9, true);
   assert.equal(choosePrewarmTarget(2, 1, 9, cache), -1);
+});
+
+test('disposeObjectResources preserves geometries, materials, and textures referenced by active roots', () => {
+  const counts = {
+    sharedGeo: 0,
+    uniqueGeo: 0,
+    sharedMat: 0,
+    uniqueMat: 0,
+    sharedTex: 0,
+    uniqueTex: 0,
+  };
+
+  const sharedGeo = new THREE.BoxGeometry(1, 1, 1);
+  sharedGeo.dispose = () => {
+    counts.sharedGeo += 1;
+  };
+  const uniqueGeo = new THREE.BoxGeometry(1, 1, 1);
+  uniqueGeo.dispose = () => {
+    counts.uniqueGeo += 1;
+  };
+
+  const sharedTex = new THREE.DataTexture(new Uint8Array(4), 1, 1);
+  sharedTex.userData.ownedByGroup = true;
+  sharedTex.dispose = () => {
+    counts.sharedTex += 1;
+  };
+  const uniqueTex = new THREE.DataTexture(new Uint8Array(4), 1, 1);
+  uniqueTex.userData.ownedByGroup = true;
+  uniqueTex.dispose = () => {
+    counts.uniqueTex += 1;
+  };
+
+  const sharedMat = new THREE.MeshStandardMaterial({ map: sharedTex });
+  sharedMat.dispose = () => {
+    counts.sharedMat += 1;
+  };
+  const uniqueMat = new THREE.MeshStandardMaterial({ map: uniqueTex, roughnessMap: sharedTex });
+  uniqueMat.dispose = () => {
+    counts.uniqueMat += 1;
+  };
+
+  const activeRoot = new THREE.Group();
+  activeRoot.add(new THREE.Mesh(sharedGeo, sharedMat));
+
+  const evictedRoot = new THREE.Group();
+  evictedRoot.add(new THREE.Mesh(sharedGeo, sharedMat));
+  evictedRoot.add(new THREE.Mesh(uniqueGeo, uniqueMat));
+
+  const protectedResources = collectProtectedResources([activeRoot]);
+  const stats = disposeObjectResources(evictedRoot, { protectedResources });
+
+  assert.equal(counts.sharedGeo, 0);
+  assert.equal(counts.sharedMat, 0);
+  assert.equal(counts.sharedTex, 0);
+  assert.equal(counts.uniqueGeo, 1);
+  assert.equal(counts.uniqueMat, 1);
+  assert.equal(counts.uniqueTex, 1);
+  assert.deepEqual(stats, {
+    geometries: 1,
+    materials: 1,
+    textures: 1,
+    instancedMeshes: 0,
+    customHandles: 0,
+  });
 });

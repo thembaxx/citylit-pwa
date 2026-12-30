@@ -1,7 +1,14 @@
 import { renderingMask } from './transparencyMasks';
 import { applyPooledLights } from './pooledLights.ts';
 import * as THREE from 'three';
-import { getCachedCanvas, preloadProceduralCanvases, storeGeneratedCanvas } from './textureCache';
+import {
+  getCachedCanvas,
+  getCachedPixels,
+  preloadProceduralCanvases,
+  registerProceduralTexture,
+  storeGeneratedCanvas,
+  warmProceduralTextures,
+} from './textureCache';
 import { SEASON_MORPH_GLSL, SEASON_UNIFORMS_GLSL } from './shaders/season.glsl';
 
 export const WU = {
@@ -298,6 +305,11 @@ function readHeightPixels(
   if (cacheKey) {
     const cached = heightPixelCache.get(cacheKey);
     if (cached) return cached;
+    const hydrated = getCachedPixels(cacheKey);
+    if (hydrated) {
+      heightPixelCache.set(cacheKey, hydrated);
+      return hydrated;
+    }
   }
   const src = heightTex.image as HTMLCanvasElement | undefined;
   const sctx = src?.getContext('2d', { willReadFrequently: true });
@@ -498,9 +510,30 @@ function proceduralCanvasKeys(halfRes: boolean): readonly string[] {
   ];
 }
 
-/** Preload cached procedural maps for the target resolution tier. */
+const preloadByTier = new Map<boolean, Promise<void>>();
+
+/** Preload cached procedural maps for the target resolution tier (deduplicated per session). */
 export async function preloadProceduralTextures(halfRes = false): Promise<void> {
-  await preloadProceduralCanvases(proceduralCanvasKeys(halfRes));
+  const existing = preloadByTier.get(halfRes);
+  if (existing) return existing;
+  const keys = proceduralCanvasKeys(halfRes);
+  const promise = preloadProceduralCanvases(keys)
+    .then(() => {
+      for (let i = 0; i < keys.length; i++) {
+        const key = keys[i];
+        const pixels = getCachedPixels(key);
+        if (key.startsWith('height:') && pixels && !heightPixelCache.has(key)) {
+          heightPixelCache.set(key, pixels);
+        }
+      }
+      void warmProceduralTextures(keys).catch(() => {});
+    })
+    .catch((err) => {
+      preloadByTier.delete(halfRes);
+      throw err;
+    });
+  preloadByTier.set(halfRes, promise);
+  return promise;
 }
 
 function getOrCreateCanvas(
@@ -510,7 +543,13 @@ function getOrCreateCanvas(
   fill: (data: Uint8ClampedArray) => void
 ): HTMLCanvasElement {
   const hit = getCachedCanvas(key);
-  if (hit) return hit;
+  if (hit) {
+    const pixels = getCachedPixels(key);
+    if (key.startsWith('height:') && pixels && !heightPixelCache.has(key)) {
+      heightPixelCache.set(key, pixels);
+    }
+    return hit;
+  }
   const canvas = document.createElement('canvas');
   canvas.width = width;
   canvas.height = height;
@@ -586,6 +625,8 @@ export function getStoneBumpTexture(): THREE.CanvasTexture {
   tex.wrapT = THREE.RepeatWrapping;
   tex.repeat.set(3, 2);
   prepareCanvasTexture(tex, { colorSpace: THREE.NoColorSpace });
+  tex.userData.sharedResource = true;
+  registerProceduralTexture(HEIGHT_KEYS.stone, tex);
   stoneBumpCache = tex;
   return tex;
 }
@@ -616,6 +657,8 @@ export function getPlasterBumpTexture(): THREE.CanvasTexture {
   tex.wrapT = THREE.RepeatWrapping;
   tex.repeat.set(2, 2);
   prepareCanvasTexture(tex, { colorSpace: THREE.NoColorSpace });
+  tex.userData.sharedResource = true;
+  registerProceduralTexture(HEIGHT_KEYS.plaster, tex);
   plasterBumpCache = tex;
   return tex;
 }
@@ -650,6 +693,8 @@ export function getRoofBumpTexture(): THREE.CanvasTexture {
   tex.wrapT = THREE.RepeatWrapping;
   tex.repeat.set(3, 3);
   prepareCanvasTexture(tex, { colorSpace: THREE.NoColorSpace });
+  tex.userData.sharedResource = true;
+  registerProceduralTexture(HEIGHT_KEYS.roof, tex);
   roofBumpCache = tex;
   return tex;
 }
@@ -678,6 +723,8 @@ export function getCanvasBumpTexture(): THREE.CanvasTexture {
   tex.wrapT = THREE.RepeatWrapping;
   tex.repeat.set(2, 2);
   prepareCanvasTexture(tex, { colorSpace: THREE.NoColorSpace });
+  tex.userData.sharedResource = true;
+  registerProceduralTexture(HEIGHT_KEYS.canvas, tex);
   canvasBumpCache = tex;
   return tex;
 }
@@ -708,6 +755,8 @@ export function getBrushedRoughnessTexture(): THREE.CanvasTexture {
   tex.wrapT = THREE.RepeatWrapping;
   tex.repeat.set(4, 1);
   prepareCanvasTexture(tex, { colorSpace: THREE.NoColorSpace });
+  tex.userData.sharedResource = true;
+  registerProceduralTexture(HEIGHT_KEYS.brushed, tex);
   brushedRoughCache = tex;
   return tex;
 }
@@ -739,6 +788,8 @@ export function getWoodBumpTexture(): THREE.CanvasTexture {
   tex.wrapT = THREE.RepeatWrapping;
   tex.repeat.set(2, 2);
   prepareCanvasTexture(tex, { colorSpace: THREE.NoColorSpace });
+  tex.userData.sharedResource = true;
+  registerProceduralTexture(HEIGHT_KEYS.wood, tex);
   woodBumpCache = tex;
   return tex;
 }

@@ -311,6 +311,43 @@ function prunePersistentCache(key: string, incomingChars: number): boolean {
   return true;
 }
 
+function isAbortError(err: unknown, signal?: AbortSignal): boolean {
+  if (signal?.aborted) return true;
+  if (err && typeof err === 'object' && 'name' in err) {
+    return (err as { name?: unknown }).name === 'AbortError';
+  }
+  return false;
+}
+
+/**
+ * Warm an already-cached localStorage OSM entry into MEMORY_CACHE without
+ * issuing any network requests (safe for idle prefetching).
+ */
+export function prefetchCachedOsmPlace(center: LatLon, radiusM = 400): OsmPlaceData | null {
+  const key = cacheKey(center, radiusM);
+  const cached = MEMORY_CACHE.get(key);
+  if (cached && Date.now() - cached.fetchedAt >= 0 && Date.now() - cached.fetchedAt < CACHE_TTL) {
+    rememberOsmPlace(key, cached, MEMORY_CACHE_SIZES.get(key));
+    return cached;
+  }
+  if (typeof localStorage === 'undefined') return null;
+  try {
+    const storageKey = OSM_STORAGE_PREFIX + key;
+    const stored = localStorage.getItem(storageKey);
+    if (!stored) return null;
+    const parsed = JSON.parse(stored) as { t: number; v: OsmPlaceData };
+    const age = Date.now() - parsed.t;
+    if (Number.isFinite(age) && age >= 0 && age < CACHE_TTL && parsed.v) {
+      rememberOsmPlace(key, parsed.v, stored.length);
+      return parsed.v;
+    }
+    localStorage.removeItem(storageKey);
+  } catch {
+    // Ignore storage read errors during opportunistic idle prefetch.
+  }
+  return null;
+}
+
 /**
  * Fetch a real patch of OSM geometry around a coordinate. All network errors
  * are swallowed and returned as a tagged fallback so callers can keep working.
@@ -347,6 +384,10 @@ export async function loadOsmPlace(
     // localStorage may be unavailable (private mode); ignore and refetch.
   }
 
+  if (signal?.aborted) {
+    return fallbackPatch(center, radiusM);
+  }
+
   let data: OsmPlaceData;
   try {
     const query = overpassQuery(center, radiusM);
@@ -360,13 +401,16 @@ export async function loadOsmPlace(
     };
     let response: OverpassResponse | null = null;
     for (const endpoint of [OVERPASS_ENDPOINT, OVERPASS_MIRROR]) {
+      if (signal?.aborted) return fallbackPatch(center, radiusM);
       try {
         response = await fetchJson<OverpassResponse>(endpoint, requestSignal, init);
         break;
-      } catch {
+      } catch (err) {
+        if (isAbortError(err, signal)) return fallbackPatch(center, radiusM);
         // Try the next instance before falling back to procedural geometry.
       }
     }
+    if (signal?.aborted) return fallbackPatch(center, radiusM);
     if (!response) throw new Error('Overpass unavailable');
 
     const buildings: OsmBuilding[] = [];
@@ -428,12 +472,15 @@ export async function loadOsmPlace(
     }
     const greenSamples = green.slice(0, 4).map((area) => parseElevation(area, center));
     const allSamples = [...samplePoints, ...greenSamples.filter((p): p is LatLon => p !== null)];
+    if (signal?.aborted) return fallbackPatch(center, radiusM);
     let elevations: number[] = [];
     try {
       elevations = await loadElevation(allSamples, requestSignal);
-    } catch {
+    } catch (err) {
+      if (isAbortError(err, signal)) return fallbackPatch(center, radiusM);
       // Geometry is still useful without terrain height — keep the flat patch.
     }
+    if (signal?.aborted) return fallbackPatch(center, radiusM);
 
     data = {
       center,
@@ -463,6 +510,8 @@ export async function loadOsmPlace(
     // uncached fallback so the next attempt can still fetch real geometry.
     return fallbackPatch(center, radiusM);
   }
+
+  if (signal?.aborted) return fallbackPatch(center, radiusM);
 
   const stored = JSON.stringify({ t: Date.now(), v: data });
   rememberOsmPlace(key, data, stored.length);

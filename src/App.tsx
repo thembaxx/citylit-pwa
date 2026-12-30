@@ -11,6 +11,7 @@ import { AnimatePresence, LayoutGroup, m } from 'motion/react';
 import { EASE_SMOOTH_OUT, toastVariants, Z } from './lib/motion';
 import { adjacentRouteStop } from './lib/routeNavigation';
 import { retryImport } from './lib/retryImport';
+import { useCoordinateExplorer } from './hooks/useCoordinateExplorer';
 import { referenceDisplayFactor } from './lib/scale';
 import { syncThemeColor } from './lib/themeColor';
 import {
@@ -97,7 +98,7 @@ import { useOnlineStatus, usePWARegistration } from './hooks/usePWAInstall';
 import { useChromeCallbacks } from './hooks/useChromeCallbacks';
 import { useCitylitBackup } from './hooks/useCitylitBackup';
 import { useViewportChrome } from './hooks/useViewportChrome';
-import { formatCoordinates, type LatLon } from './lib/formatCoordinates';
+import { formatCoordinates } from './lib/formatCoordinates';
 import type { CitylitEngine } from './three/CitylitEngine';
 import { loadCachedThumbnails, saveCachedThumbnails } from './three/thumbnailCache';
 import type { PlacesSelectionInfo, PlacesWeatherMode } from './three/placesScene';
@@ -514,6 +515,7 @@ export function App() {
     if (!host) return;
 
     let unmounted = false;
+    const initialOsmAbort = new AbortController();
     let engine: CitylitEngine | null = null;
     let cancelThumbs: (() => void) | null = null;
     let thumbTimer = 0;
@@ -625,9 +627,9 @@ export function App() {
         if (initialCoord) {
           setActiveExplorerCoords(initialCoord);
           void retryImport(() => import('./services/osmService'))
-            .then(({ loadOsmPlace }) => loadOsmPlace(initialCoord))
+            .then(({ loadOsmPlace }) => loadOsmPlace(initialCoord, 400, initialOsmAbort.signal))
             .then((data) => {
-              if (unmounted) return;
+              if (unmounted || initialOsmAbort.signal.aborted) return;
               const info = instance.openOsmPlace(data);
               setSelectedPlace(info);
               setPlacesOpen(true);
@@ -695,6 +697,7 @@ export function App() {
 
     return () => {
       unmounted = true;
+      initialOsmAbort.abort();
       window.clearTimeout(thumbTimer);
       window.clearTimeout(prewarmTimer);
       cancelThumbs?.();
@@ -1610,30 +1613,25 @@ export function App() {
     setPlacesOpen(true);
   }, [visited, activeProvince, index]);
 
-  const exploreCoordinates = useCallback(
-    async (center: LatLon) => {
-      if (!engineRef.current) return;
-      setExploring(true);
+  const exploreCoordinates = useCoordinateExplorer({
+    engineRef,
+    onExploringChange: setExploring,
+    onStart: () => {
       setSearchOpen(false);
       setInfoOpen(false);
       setWeatherExpanded(false);
       setTodOpen(false);
       setGlobeOpen(false);
-      try {
-        const { loadOsmPlace } = await retryImport(() => import('./services/osmService'));
-        const data = await loadOsmPlace(center);
-        const info = engineRef.current.openOsmPlace(data);
-        setActiveExplorerCoords(center);
-        setSelectedPlace(info);
-        setPlacesOpen(true);
-        setUrlForCoordinates(center);
-        showToast(`Exploring ${formatCoordinates(center)}`);
-      } finally {
-        setExploring(false);
-      }
     },
-    [showToast]
-  );
+    onLoaded: (center, data, engine) => {
+      const info = engine.openOsmPlace(data);
+      setActiveExplorerCoords(center);
+      setSelectedPlace(info);
+      setPlacesOpen(true);
+      setUrlForCoordinates(center);
+      showToast(`Exploring ${formatCoordinates(center)}`);
+    },
+  });
 
   const persistCollections = useCallback(
     (next: LandmarkCollection[]) => {

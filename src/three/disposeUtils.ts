@@ -61,14 +61,71 @@ const TEXTURE_SLOTS = [
   'envMap',
 ] as const;
 
+export interface ProtectedResourceSet {
+  readonly geometries: Set<THREE.BufferGeometry>;
+  readonly materials: Set<THREE.Material>;
+  readonly textures: Set<THREE.Texture>;
+}
+
+export interface DisposeObjectOptions {
+  /** Resources still referenced by active or pinned scenes (never disposed). */
+  readonly protectedResources?: ProtectedResourceSet;
+}
+
+/** Collect every geometry, material, and texture currently referenced by active/pinned roots. */
+export function collectProtectedResources(
+  roots: readonly (THREE.Object3D | null | undefined)[]
+): ProtectedResourceSet {
+  const geometries = new Set<THREE.BufferGeometry>();
+  const materials = new Set<THREE.Material>();
+  const textures = new Set<THREE.Texture>();
+
+  for (let r = 0; r < roots.length; r++) {
+    const root = roots[r];
+    if (!root) continue;
+    const trimGeo = root.userData.plinthTrimGeo as THREE.BufferGeometry | undefined;
+    if (trimGeo) geometries.add(trimGeo);
+    root.traverse((obj) => {
+      const renderable = obj as THREE.Mesh;
+      if (
+        !(obj instanceof THREE.InstancedMesh) &&
+        !(obj instanceof THREE.Mesh) &&
+        !(obj instanceof THREE.Points) &&
+        !(obj instanceof THREE.Line) &&
+        !(obj instanceof THREE.Sprite)
+      ) {
+        return;
+      }
+      if (renderable.geometry) geometries.add(renderable.geometry);
+      const mats = Array.isArray(renderable.material) ? renderable.material : [renderable.material];
+      for (let i = 0; i < mats.length; i++) {
+        const mat = mats[i];
+        if (!mat) continue;
+        materials.add(mat);
+        const record = mat as unknown as Record<string, unknown>;
+        for (let t = 0; t < TEXTURE_SLOTS.length; t++) {
+          const tex = record[TEXTURE_SLOTS[t]];
+          if (tex && typeof tex === 'object' && tex instanceof THREE.Texture) {
+            textures.add(tex);
+          }
+        }
+      }
+    });
+  }
+
+  return { geometries, materials, textures };
+}
+
 function tryDisposeOwnedTexture(
   tex: unknown,
   seenTextures: Set<THREE.Texture>,
-  stats: DisposeStats
+  stats: DisposeStats,
+  protectedTextures?: ReadonlySet<THREE.Texture>
 ): void {
   if (!tex || typeof tex !== 'object' || !(tex instanceof THREE.Texture)) return;
   if (seenTextures.has(tex)) return;
   if (tex.userData?.sharedResource) return;
+  if (protectedTextures?.has(tex)) return;
   // Only dispose textures explicitly owned by this landmark group so module-level
   // procedural caches (bump/normal/roughness/particle textures) stay intact.
   if (!tex.userData?.ownedByGroup && !tex.userData?.disposable) return;
@@ -96,10 +153,14 @@ function invokeDisposableHandle(value: unknown, stats: DisposeStats): boolean {
  * materials, explicitly owned textures, custom plinth trim geometries, and
  * handle callbacks attached to a transient landmark subtree.
  *
- * Objects flagged with `userData.sharedResource = true` are preserved, and
- * duplicate references within the subtree are disposed at most once.
+ * Objects flagged with `userData.sharedResource = true` or present in
+ * `options.protectedResources` are preserved, and duplicate references within
+ * the subtree are disposed at most once.
  */
-export function disposeObjectResources(root: THREE.Object3D): DisposeStats {
+export function disposeObjectResources(
+  root: THREE.Object3D,
+  options?: DisposeObjectOptions
+): DisposeStats {
   const stats: DisposeStats = {
     geometries: 0,
     materials: 0,
@@ -107,6 +168,7 @@ export function disposeObjectResources(root: THREE.Object3D): DisposeStats {
     instancedMeshes: 0,
     customHandles: 0,
   };
+  const protectedRes = options?.protectedResources;
 
   if (invokeDisposableHandle(root.userData.coastalTideIndicator, stats)) {
     delete root.userData.coastalTideIndicator;
@@ -125,7 +187,12 @@ export function disposeObjectResources(root: THREE.Object3D): DisposeStats {
   const seenTextures = new Set<THREE.Texture>();
 
   const trimGeo = root.userData.plinthTrimGeo as THREE.BufferGeometry | undefined;
-  if (trimGeo && !trimGeo.userData?.sharedResource && !seenGeos.has(trimGeo)) {
+  if (
+    trimGeo &&
+    !trimGeo.userData?.sharedResource &&
+    !protectedRes?.geometries.has(trimGeo) &&
+    !seenGeos.has(trimGeo)
+  ) {
     seenGeos.add(trimGeo);
     trimGeo.dispose();
     stats.geometries += 1;
@@ -145,7 +212,12 @@ export function disposeObjectResources(root: THREE.Object3D): DisposeStats {
     if (!isRenderable) return;
 
     const geo = obj.geometry;
-    if (geo && !geo.userData?.sharedResource && !seenGeos.has(geo)) {
+    if (
+      geo &&
+      !geo.userData?.sharedResource &&
+      !protectedRes?.geometries.has(geo) &&
+      !seenGeos.has(geo)
+    ) {
       seenGeos.add(geo);
       geo.dispose();
       stats.geometries += 1;
@@ -160,11 +232,23 @@ export function disposeObjectResources(root: THREE.Object3D): DisposeStats {
     const mats = Array.isArray(obj.material) ? obj.material : [obj.material];
     for (let i = 0; i < mats.length; i++) {
       const mat = mats[i];
-      if (!mat || mat.userData?.sharedResource || seenMats.has(mat)) continue;
+      if (
+        !mat ||
+        mat.userData?.sharedResource ||
+        protectedRes?.materials.has(mat) ||
+        seenMats.has(mat)
+      ) {
+        continue;
+      }
       seenMats.add(mat);
       const record = mat as unknown as Record<string, unknown>;
       for (let t = 0; t < TEXTURE_SLOTS.length; t++) {
-        tryDisposeOwnedTexture(record[TEXTURE_SLOTS[t]], seenTextures, stats);
+        tryDisposeOwnedTexture(
+          record[TEXTURE_SLOTS[t]],
+          seenTextures,
+          stats,
+          protectedRes?.textures
+        );
       }
       mat.dispose();
       stats.materials += 1;

@@ -7,7 +7,12 @@ import type { RadarEchoCell } from '../lib/precipitationRadar';
 import type { OsmPlaceData } from '../services/osmService';
 import type { QualityIndex } from '../types/citylit';
 import type { GlobeController } from './globeScene';
-import type { PlacesController, PlacesSelectionInfo, PlacesWeatherMode } from './placesScene';
+import type {
+  PlacesController,
+  PlacesSelectionInfo,
+  PlacesWeatherMode,
+  SliceStageCallback,
+} from './placesScene';
 import type { BuiltPlaceSlice } from './placesSliceBuilders';
 
 export interface LazyGlobeController extends GlobeController {
@@ -278,7 +283,8 @@ export function createLazyGlobeController(
 export function createLazyPlacesController(
   rendererDom: HTMLElement,
   initialAspect: number,
-  isSoftwareGl: boolean
+  isSoftwareGl: boolean,
+  onSliceStage?: SliceStageCallback
 ): LazyPlacesController {
   const rootGroup = new THREE.Group();
   rootGroup.name = 'lazy-places-root';
@@ -356,7 +362,8 @@ export function createLazyPlacesController(
             rendererDom,
             aspect,
             isSoftwareGl,
-            detectMobileProfile().isMobileGpu ? 2 : 6
+            detectMobileProfile().isMobileGpu ? 2 : 6,
+            onSliceStage
           );
           ctrl.setAspect(aspect);
           rootGroup.add(ctrl.group);
