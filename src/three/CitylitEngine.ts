@@ -1,5 +1,5 @@
 import { FrameHandoff } from './renderer/frameHandoff';
-import { ResidentScene } from './renderer/residentScene';
+import { ResidentScene, advanceUploads } from './renderer/residentScene';
 import { ShaderVariants } from './shaderVariants';
 import { drainSteps } from './builders/buildSteps';
 import { installTransparencyMasks } from './transparencyMasks';
@@ -3356,15 +3356,79 @@ export class CitylitEngine {
     window.requestAnimationFrame(run);
   }
 
+  // Dense cold selections can keep the GPU busy for hundreds of ms after
+  // the first draw. Spread uploads over the outgoing sweep, then let the
+  // visible pass handle anything left when the short staging window expires.
+  private async stageIncoming(
+    index: number,
+    group: THREE.Group,
+    vehiclesOnly = false
+  ): Promise<void> {
+    const entry = this.landmarkCache.get(index);
+    if (
+      entry?.group !== group ||
+      entry.hoverMeshes.length < 120 ||
+      this.pendingIndex !== index ||
+      !this.canBlendGroup(index, vehiclesOnly) ||
+      this.stagingGroups.has(group) ||
+      group.userData.uploadReady
+    )
+      return;
+    // Static architecture can be merged. Only pay the extra upload
+    // latency for traffic with separately animated vehicle assemblies.
+    let vehicles = 0;
+    group.traverseVisible((obj) => {
+      if (obj.userData.isVehicle) vehicles++;
+    });
+    if (vehicles < 2) return;
+    const draws = this.residentScene.stage(
+      this.renderer.raw as THREE.WebGLRenderer,
+      this.scene,
+      this.camera,
+      group,
+      vehiclesOnly
+    );
+    const deadline = performance.now() + 220;
+    this.stagingGroups.add(group);
+    try {
+      while (
+        !this.disposed &&
+        !this.contextLost &&
+        !this.paused &&
+        !document.hidden &&
+        this.pendingIndex === index &&
+        this.landmarkCache.get(index) === entry &&
+        performance.now() < deadline
+      ) {
+        const total = advanceUploads(draws);
+        if (total !== null) {
+          if (!vehiclesOnly) {
+            group.userData.stagedMeshes = total;
+            group.userData.uploadReady = true;
+          }
+          break;
+        }
+        await new Promise<void>((resolve) => window.requestAnimationFrame(() => resolve()));
+      }
+    } catch {
+      // The first visible render can upload any remaining resources.
+    } finally {
+      this.stagingGroups.delete(group);
+    }
+  }
+
   private startGroupShaderWarmup(group: THREE.Group): Promise<void> {
     const warm = this.warmGroupShaders(group);
     const index = this.prewarmTargetByGroup.get(group);
     if (index !== undefined) {
       this.prewarmTargetByGroup.delete(group);
-      void warm.finally(() => this.prewarmInFlight.delete(index));
-      void warm.then(() => {
-        if (this.landmarkCache.get(index)?.group === group) this.stageCachedGroup(index, group);
-      });
+      void warm
+        .then(() => {
+          if (this.pendingIndex === index && !this.earlyShaderWarms.has(group))
+            return this.stageIncoming(index, group);
+          if (this.landmarkCache.get(index)?.group === group) this.stageCachedGroup(index, group);
+        })
+        .finally(() => this.prewarmInFlight.delete(index));
     }
     return warm;
   }
@@ -3492,7 +3556,15 @@ export class CitylitEngine {
         // The worker is shading the final vertex-colour materials. Link their
         // programs now, then compile any additional batched variants at the end.
         this.cutaway.clipGroup(group);
-        this.earlyShaderWarms.set(group, this.warmObjectShaders(group));
+        const index = this.prewarmTargetByGroup.get(group)!;
+        const linked = this.warmObjectShaders(group);
+        // Vehicles are excluded from static merging. Prime their live buffers
+        // while the worker finishes. The bake flags color attributes for
+        // re-upload. Never mark the entire group resident from this subset.
+        this.earlyShaderWarms.set(
+          group,
+          linked.then(() => this.stageIncoming(index, group, true))
+        );
       }
       this.scheduleBakeSlice(job.waiting ? 8 : 1);
     };
@@ -4214,7 +4286,7 @@ export class CitylitEngine {
     if (this.prewarmInFlight.size < 3) this.prewarmLandmarkIndex(index);
   }
 
-  private canBlendGroup(index: number): boolean {
+  private canBlendGroup(index: number, vehicleProgramsLinked = false): boolean {
     return (
       this.rendererBackend === 'webgl' &&
       !this.isSoftwareGl &&
@@ -4222,7 +4294,7 @@ export class CitylitEngine {
       !this.places.isOpen &&
       !this.cutawayActive &&
       this.visualReview.mode === 'none' &&
-      Boolean(this.landmarkCache.get(index)?.group.userData.shadersReady)
+      (vehicleProgramsLinked || Boolean(this.landmarkCache.get(index)?.group.userData.shadersReady))
     );
   }
 

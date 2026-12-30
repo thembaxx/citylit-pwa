@@ -19,7 +19,8 @@ export class ResidentScene {
     renderer: THREE.WebGLRenderer,
     world: THREE.Scene,
     camera: THREE.Camera,
-    group: THREE.Group
+    group: THREE.Group,
+    vehiclesOnly = false
   ): Generator<void, number> {
     const meshes: THREE.Mesh[] = [];
     group.updateMatrixWorld(true);
@@ -36,6 +37,11 @@ export class ResidentScene {
         obj.onAfterRender !== THREE.Object3D.prototype.onAfterRender
       )
         return;
+      if (vehiclesOnly) {
+        let owner: THREE.Object3D | null = obj;
+        while (owner && owner !== group && !owner.userData.isVehicle) owner = owner.parent;
+        if (!owner || owner === group) return;
+      }
       meshes.push(obj);
     });
     let cursor = 0;
@@ -78,4 +84,16 @@ export class ResidentScene {
   dispose() {
     this.target.dispose();
   }
+}
+
+// One batch contains at most eight meshes. Limit both the number of GPU
+// submissions and elapsed CPU time, even on a very fast command queue.
+export function advanceUploads(draws: Generator<void, number>, now = () => performance.now()) {
+  const deadline = now() + 4;
+  for (let i = 0; i < 6; i++) {
+    const step = draws.next();
+    if (step.done) return step.value;
+    if (now() >= deadline) break;
+  }
+  return null;
 }

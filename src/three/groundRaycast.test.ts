@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import * as THREE from 'three';
-import { groundHits, nearestGroundY } from './groundRaycast.ts';
+import { firstGroundHit, groundHits, nearestGroundY } from './groundRaycast.ts';
 
 test('ground probes preserve sorted faces across transformed indexed and unindexed surfaces', () => {
   const plane = new THREE.PlaneGeometry(10, 10, 41, 41).rotateX(-Math.PI / 2);
@@ -16,6 +16,7 @@ test('ground probes preserve sorted faces across transformed indexed and unindex
   const compare = () => {
     const expected = ray.intersectObjects(targets, false);
     assert.deepEqual(groundHits(ray, targets), expected);
+    assert.deepEqual(firstGroundHit(ray, targets), expected[0]);
     const height = nearestGroundY(ray, targets);
     if (expected.length)
       assert.ok(height !== null && Math.abs(height - expected[0].point.y) < 1e-10);
@@ -53,4 +54,24 @@ test('dense ground skips distant triangles and leaves shared geometry intact', (
   reads = 0;
   assert.deepEqual(groundHits(ray, [mesh]), expected);
   assert.ok(reads > 0 && reads < geo.index!.count / 4);
+});
+
+test('Ponte ring probes skip unrelated arcs and preserve holes, face order and sidedness', () => {
+  const geo = new THREE.RingGeometry(4.78, 5.72, 64).rotateX(-Math.PI / 2);
+  const mesh = new THREE.Mesh(geo, new THREE.MeshBasicMaterial());
+  mesh.position.y = 0.203;
+  mesh.updateMatrixWorld();
+  const ray = new THREE.Raycaster(new THREE.Vector3(), new THREE.Vector3(0, -1, 0));
+  for (const side of [THREE.FrontSide, THREE.BackSide, THREE.DoubleSide] as const) {
+    mesh.material.side = side;
+    for (const x of [0, 4.7, 5, 5.25, 5.8]) {
+      ray.ray.origin.set(x, 1, 0.1);
+      const expected = ray.intersectObject(mesh)[0];
+      assert.deepEqual(firstGroundHit(ray, [mesh]), expected);
+      const actual = nearestGroundY(ray, [mesh]);
+      if (expected) assert.ok(actual !== null && Math.abs(actual - expected.point.y) < 1e-10);
+      else assert.equal(actual, null);
+    }
+  }
+  assert.deepEqual(geo.drawRange, { start: 0, count: Infinity });
 });

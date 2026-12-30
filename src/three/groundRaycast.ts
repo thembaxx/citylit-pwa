@@ -3,6 +3,8 @@ import * as THREE from 'three';
 // Merged roads and terrain often contain thousands of consecutive triangles
 // from the same patch. Reject whole patches before Three tests individual faces.
 const BLOCK = 96 * 3;
+const LEAF = 8 * 3;
+const LEAVES_PER_BLOCK = BLOCK / LEAF;
 const blocks = new WeakMap<
   THREE.BufferGeometry,
   {
@@ -11,6 +13,7 @@ const blocks = new WeakMap<
     positionVersion: number;
     indexVersion: number | undefined;
     boxes: THREE.Box3[];
+    leaves: THREE.Box3[];
   }
 >();
 const point = new THREE.Vector3();
@@ -27,11 +30,19 @@ export function groundHits(raycaster: THREE.Raycaster, objects: THREE.Object3D[]
   return hits.sort((left, right) => left.distance - right.distance);
 }
 
+export function firstGroundHit(ray: THREE.Raycaster, objects: THREE.Object3D[]) {
+  const hits: THREE.Intersection[] = [];
+  for (const obj of objects) intersectGround(ray, obj, hits, 'first');
+  let first: THREE.Intersection | undefined;
+  for (const hit of hits) if (!first || hit.distance < first.distance) first = hit;
+  return first;
+}
+
 export function intersectGround(
   raycaster: THREE.Raycaster,
   obj: THREE.Object3D,
   hits: THREE.Intersection[],
-  heightOnly = false
+  heightOnly: boolean | 'first' = false
 ) {
   if (!obj.layers.test(raycaster.layers)) return;
   if (
@@ -51,7 +62,7 @@ export function intersectGround(
   const range = geo.drawRange;
   if (
     !(position instanceof THREE.BufferAttribute) ||
-    count < BLOCK * 4 ||
+    (!heightOnly && count < BLOCK * 4) ||
     range.start !== 0 ||
     range.count < count ||
     count % 3 !== 0
@@ -71,14 +82,21 @@ export function intersectGround(
     entry.indexVersion !== index?.version
   ) {
     const boxes: THREE.Box3[] = [];
+    const leaves: THREE.Box3[] = [];
     for (let start = 0; start < count; start += BLOCK) {
       const box = new THREE.Box3();
       const end = Math.min(count, start + BLOCK);
-      for (let i = start; i < end; i++) {
-        point.fromBufferAttribute(position, index ? index.getX(i) : i);
-        box.expandByPoint(point);
+      for (let offset = start; offset < end; offset += LEAF) {
+        const leaf = new THREE.Box3();
+        const last = Math.min(end, offset + LEAF);
+        for (let i = offset; i < last; i++) {
+          point.fromBufferAttribute(position, index ? index.getX(i) : i);
+          leaf.expandByPoint(point);
+        }
+        leaves.push(leaf.expandByScalar(1e-7));
+        box.union(leaf);
       }
-      boxes.push(box.expandByScalar(1e-7));
+      boxes.push(box);
     }
     entry = {
       position,
@@ -86,6 +104,7 @@ export function intersectGround(
       positionVersion: position.version,
       indexVersion: index?.version,
       boxes,
+      leaves,
     };
     blocks.set(geo, entry);
   }
@@ -93,23 +112,41 @@ export function intersectGround(
     // Ground settlement consumes only the closest world height. Reuse the
     // local ray and avoid per-block matrix inversions, normals, UVs and sorting.
     const side = obj.material.side;
-    let nearest = Infinity;
+    let nearest = Infinity,
+      face = -1;
     for (let i = 0; i < entry.boxes.length; i++) {
       if (!localRay.intersectsBox(entry.boxes[i])) continue;
-      const end = Math.min(count, (i + 1) * BLOCK);
-      for (let j = i * BLOCK; j < end; j += 3) {
-        a.fromBufferAttribute(position, index ? index.getX(j) : j);
-        b.fromBufferAttribute(position, index ? index.getX(j + 1) : j + 1);
-        c.fromBufferAttribute(position, index ? index.getX(j + 2) : j + 2);
-        const hit =
-          side === THREE.BackSide
-            ? localRay.intersectTriangle(c, b, a, true, hitPoint)
-            : localRay.intersectTriangle(a, b, c, side !== THREE.DoubleSide, hitPoint);
-        if (!hit) continue;
-        hit.applyMatrix4(obj.matrixWorld);
-        const distance = raycaster.ray.origin.distanceTo(hit);
-        if (distance >= raycaster.near && distance <= raycaster.far && distance < nearest)
-          nearest = distance;
+      const limit = Math.min(entry.leaves.length, (i + 1) * LEAVES_PER_BLOCK);
+      for (let k = i * LEAVES_PER_BLOCK; k < limit; k++) {
+        if (!localRay.intersectsBox(entry.leaves[k])) continue;
+        const end = Math.min(count, (k + 1) * LEAF);
+        for (let j = k * LEAF; j < end; j += 3) {
+          a.fromBufferAttribute(position, index ? index.getX(j) : j);
+          b.fromBufferAttribute(position, index ? index.getX(j + 1) : j + 1);
+          c.fromBufferAttribute(position, index ? index.getX(j + 2) : j + 2);
+          const hit =
+            side === THREE.BackSide
+              ? localRay.intersectTriangle(c, b, a, true, hitPoint)
+              : localRay.intersectTriangle(a, b, c, side !== THREE.DoubleSide, hitPoint);
+          if (!hit) continue;
+          hit.applyMatrix4(obj.matrixWorld);
+          const distance = raycaster.ray.origin.distanceTo(hit);
+          if (distance >= raycaster.near && distance <= raycaster.far && distance < nearest) {
+            nearest = distance;
+            face = j;
+          }
+        }
+      }
+    }
+    if (heightOnly === 'first' && face !== -1) {
+      // Preserve Three's exact face, normal and UV calculation on just
+      // the winning triangle. Ties keep the original triangle order.
+      const original = range.count;
+      try {
+        geo.setDrawRange(face, 3);
+        obj.raycast(raycaster, hits);
+      } finally {
+        geo.setDrawRange(0, original);
       }
     }
     return nearest;
