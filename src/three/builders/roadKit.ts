@@ -753,28 +753,42 @@ export function createDetailedVehicle(
 
   add(bodyPivot, trimGeo, trimMat);
   add(bodyPivot, chromeGeo, chromeMat);
-  add(bodyPivot, getBodyProfile(kind), paintMat);
   add(bodyPivot, getGlassProfile(kind), glassMat);
 
-  // Side wing mirrors (paint-matched) + subtle sedan lip spoiler
-  const mirrorGeo = cachedRoadGeo('veh_mirror_pair', () =>
-    mergeDisjointBoxes([
-      new THREE.BoxGeometry(0.034, 0.024, 0.048).translate(0.16, 0.275, -0.245),
-      new THREE.BoxGeometry(0.034, 0.024, 0.048).translate(0.16, 0.275, 0.245),
-    ])
-  );
-  add(bodyPivot, mirrorGeo, paintMat);
+  // Cache merged paint-colored body parts (shell + mirrors + spoiler/rails)
+  // per vehicle kind so multiple vehicles sharing a paint color auto-instance.
+  const paintGeo = cachedRoadGeo(`veh_paint_merged_v2_${kind}`, () => {
+    const rawParts: THREE.BufferGeometry[] = [
+      new THREE.BufferGeometry().copy(getBodyProfile(kind)),
+      new THREE.BufferGeometry().copy(
+        cachedRoadGeo('veh_mirror_pair', () =>
+          mergeDisjointBoxes([
+            new THREE.BoxGeometry(0.034, 0.024, 0.048).translate(0.16, 0.275, -0.245),
+            new THREE.BoxGeometry(0.034, 0.024, 0.048).translate(0.16, 0.275, 0.245),
+          ])
+        )
+      ),
+    ];
+    if (kind === 'sedan') {
+      rawParts.push(new THREE.BoxGeometry(0.048, 0.016, 0.36).translate(-0.46, 0.248, 0));
+    } else if (kind === 'bakkie' || kind === 'safari') {
+      rawParts.push(new THREE.BoxGeometry(0.34, 0.028, 0.025).translate(-0.34, 0.305, -0.205));
+      rawParts.push(new THREE.BoxGeometry(0.34, 0.028, 0.025).translate(-0.34, 0.305, 0.205));
+    }
+    // ExtrudeGeometry (car body) is non-indexed while BoxGeometry is indexed; normalize all parts.
+    const parts = rawParts.map((p) => {
+      if (p.index) {
+        const ni = p.toNonIndexed();
+        p.dispose();
+        return ni;
+      }
+      return p;
+    });
+    return mergeDisjointBoxes(parts);
+  });
+  add(bodyPivot, paintGeo, paintMat);
 
-  if (kind === 'sedan') {
-    add(
-      bodyPivot,
-      cachedRoadGeo('veh_sedan_spoiler', () => new THREE.BoxGeometry(0.048, 0.016, 0.36)),
-      paintMat,
-      -0.46,
-      0.248,
-      0
-    );
-  } else if (kind === 'suv') {
+  if (kind === 'suv') {
     const spare = add(
       bodyPivot,
       cachedRoadGeo('veh_spare_tire', () =>
@@ -801,16 +815,6 @@ export function createDetailedVehicle(
       -0.34,
       0.285,
       0
-    );
-    add(
-      bodyPivot,
-      cachedRoadGeo('veh_bakkie_rails', () =>
-        mergeDisjointBoxes([
-          new THREE.BoxGeometry(0.34, 0.028, 0.025).translate(-0.34, 0.305, -0.205),
-          new THREE.BoxGeometry(0.34, 0.028, 0.025).translate(-0.34, 0.305, 0.205),
-        ])
-      ),
-      paintMat
     );
     if (kind === 'safari') {
       const canopyMat = M('#d8ccb2', 0.85);
@@ -876,6 +880,7 @@ export function createDetailedVehicle(
       new THREE.BoxGeometry(0.022, 0.036, 0.075).translate(0, 0, -0.155),
       new THREE.BoxGeometry(0.022, 0.036, 0.075).translate(0, 0, 0.155),
     ]);
+    sharedLampPairGeo.userData.sharedResource = true;
   }
   const hlLensMat = G('#fff2c0', 1.5);
   const tlLensMat = G('#ff2a2a', 1.5);
@@ -902,6 +907,7 @@ export function createDetailedVehicle(
       beam.userData.noShadow = true;
       beam.userData.cannotReceiveAO = true;
       beam.userData.noDissolve = true;
+      beam.userData.vehicleLightEffect = true;
 
       const tGlow = add(bodyPivot, tailGeo, tGlowMat, -0.54, 0.18, z);
       tGlow.castShadow = false;
@@ -910,6 +916,7 @@ export function createDetailedVehicle(
       tGlow.userData.noShadow = true;
       tGlow.userData.cannotReceiveAO = true;
       tGlow.userData.noDissolve = true;
+      tGlow.userData.vehicleLightEffect = true;
     }
 
     if (!sharedPoolPlaneGeo) {
@@ -924,6 +931,7 @@ export function createDetailedVehicle(
     pool.userData.noShadow = true;
     pool.userData.cannotReceiveAO = true;
     pool.userData.noDissolve = true;
+    pool.userData.vehicleLightEffect = true;
   }
 
   root.userData.isVehicle = true;

@@ -258,7 +258,7 @@ import {
   setSurfaceBakeQuality,
   type SurfaceBakeJob,
 } from './surfaceBakePass';
-import { batchStaticMeshes } from './staticBatcher';
+import { batchStaticMeshes, setMegaBatchEnabled } from './staticBatcher';
 import { auditOpenShells } from '../lib/openShellAudit';
 import {
   applyPropScaleFactors,
@@ -854,6 +854,7 @@ export class CitylitEngine {
     // GLSL material patches only run on the WebGL2 backend; keep WebGPU on the
     // unpatched materials rather than risking a broken program.
     setMicroDetailEnabled(resolved.backend === 'webgl');
+    setMegaBatchEnabled(resolved.backend === 'webgl');
     // three's shader diagnostics call getProgramInfoLog on first link, which
     // synchronously stalls the frame that first draws a landmark. Keep them in
     // development, drop them in production (all shaders are exercised in dev).
@@ -2205,7 +2206,34 @@ export class CitylitEngine {
     }
 
     this.syncStreetLamps(dt, immediate);
+    this.syncVehicleLightVisibility(this.currentGroup);
+    this.syncVehicleLightVisibility(this.outgoingGroup);
     return nightHours;
+  }
+
+  private syncVehicleLightVisibility(group: THREE.Object3D | null): void {
+    if (!group) return;
+    let list = group.userData.vehicleLightEffectMeshes as
+      | Array<{ mesh: THREE.Mesh; isPool: boolean }>
+      | undefined;
+    if (!list) {
+      list = [];
+      group.traverse((obj) => {
+        if ((obj as THREE.Mesh).isMesh && obj.userData?.vehicleLightEffect) {
+          const mat = (obj as THREE.Mesh).material as THREE.ShaderMaterial | undefined;
+          const isPool = Boolean(mat?.uniforms && 'uRain' in mat.uniforms);
+          list!.push({ mesh: obj as THREE.Mesh, isPool });
+        }
+      });
+      group.userData.vehicleLightEffectMeshes = list;
+    }
+    if (list.length === 0) return;
+    const showLights = WU.vehicleNightLit.value > 0.12;
+    const showPools = showLights && WU.rain.value > 0.3;
+    for (let i = 0; i < list.length; i++) {
+      const entry = list[i];
+      entry.mesh.visible = entry.isPool ? showPools : showLights;
+    }
   }
 
   private isCoastalLandmark(group: THREE.Object3D | null = this.currentGroup): boolean {

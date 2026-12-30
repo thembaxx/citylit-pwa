@@ -604,21 +604,32 @@ function* bakeGroupSurfacesSteps(
 
   const isAnimatedDescendant = (obj: THREE.Object3D): boolean => {
     for (let p: THREE.Object3D | null = obj; p && p !== root; p = p.parent) {
-      if (typeof p.userData?.animate === 'function') return true;
+      const ud = p.userData;
+      if (typeof ud?.animate === 'function' || ud?.isVehicle || ud?.animatedProp) return true;
     }
     return false;
   };
 
+  const bakedAnimatedSkip = new Set<THREE.BufferGeometry>();
   for (let m = 0; m < targets.length; m++) {
     const mesh = targets[m];
     const sourceGeometry = mesh.geometry;
     let geometry = sourceGeometry;
+    const isAnim = isAnimatedDescendant(mesh);
+    // Moving vehicles, boats, and animated creatures move continuously:
+    // skip cloning shared geometries and skip static spawn-point AO so the
+    // post-build batcher can auto-instance whole fleets and herds cleanly,
+    // without mutating sharedResource buffers across landmarks.
+    if (geometry.userData.sharedResource && isAnim) {
+      bakedAnimatedSkip.add(geometry);
+      mesh.material = instancedDetailMaterial(mesh.material as THREE.Material);
+      report.meshes++;
+      yield;
+      continue;
+    }
     // Never mutate shared static asset geometries across landmarks in-place;
     // unique per-diorama or single-use geometries bake directly once.
-    // Animated creatures (animals, hero rigs) move continuously, so they skip
-    // per-instance cloning and world-space spawn-point occlusion, which also
-    // lets the post-build batcher collapse herds/colonies into InstancedMeshes.
-    if (geometry.userData.sharedResource && !isAnimatedDescendant(mesh)) {
+    if (geometry.userData.sharedResource && !isAnim) {
       geometry = new THREE.BufferGeometry().copy(geometry);
       geometry.userData = { ...sourceGeometry.userData, sharedResource: false };
       mesh.geometry = geometry;
@@ -686,9 +697,16 @@ function* bakeGroupSurfacesSteps(
     for (let m = 0; m < targets.length; m++) {
       const mesh = targets[m];
       const geometry = mesh.geometry;
-      // Proximity occlusion is world-space: apply only to single-user geometries
-      // so one pillar's shadow does not darken 40 identical pillars elsewhere.
-      if (geometry.userData.surfaceBaked || (geoCounts.get(geometry) ?? 0) > 1) continue;
+      // Proximity occlusion is world-space: apply only to single-user static geometries
+      // so one pillar's shadow does not darken 40 identical pillars elsewhere and
+      // moving props never carry their spawn-point shadow across the diorama.
+      if (
+        geometry.userData.surfaceBaked ||
+        (geoCounts.get(geometry) ?? 0) > 1 ||
+        isAnimatedDescendant(mesh)
+      ) {
+        continue;
+      }
       const colour = geometry.getAttribute('color') as THREE.BufferAttribute | undefined;
       if (!colour) continue;
 
@@ -841,7 +859,10 @@ function* bakeGroupSurfacesSteps(
   }
   report.occlusionMs = nowFn() - occlusionStart;
 
-  for (let m = 0; m < targets.length; m++) targets[m].geometry.userData.surfaceBaked = true;
+  for (let m = 0; m < targets.length; m++) {
+    const geo = targets[m].geometry;
+    if (!bakedAnimatedSkip.has(geo)) geo.userData.surfaceBaked = true;
+  }
   report.ms = nowFn() - started;
   return report;
 }

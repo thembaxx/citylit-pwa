@@ -3367,6 +3367,7 @@ export function knysna(): THREE.Group {
     jib.closePath();
     add(b, extrudeSail(jib), sailMat);
     mergeByMaterial(b);
+    b.userData.animatedProp = true;
     b.scale.setScalar(sc);
     return b;
   };

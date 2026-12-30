@@ -2463,8 +2463,9 @@ function makeExtrudedWingGeo(points: readonly [number, number][]): THREE.BufferG
 
 export function bird(): THREE.Group {
   const b = new THREE.Group();
+  b.userData.animatedProp = true;
   const wh = M('#f4f4f2', 0.6);
-  const gy = MT('#bfc5cf', 0.9, 0.58, 0, true);
+  const gy = M('#bfc5cf', 0.58, 0, THREE.DoubleSide);
   const tipMat = M('#32373e', 0.72);
   const or = M('#e8903a', 0.5);
   const eyeMat = M('#16181c', 0.35);
@@ -2661,7 +2662,11 @@ export function getCarPoolMat(): THREE.ShaderMaterial {
       varying vec3 vWorldPos;
       void main() {
         vUv = uv;
-        vec4 wp = modelMatrix * vec4(position, 1.0);
+        #ifdef USE_INSTANCING
+          vec4 wp = modelMatrix * instanceMatrix * vec4(position, 1.0);
+        #else
+          vec4 wp = modelMatrix * vec4(position, 1.0);
+        #endif
         vWorldPos = wp.xyz;
         gl_Position = projectionMatrix * viewMatrix * wp;
       }
@@ -2708,10 +2713,16 @@ export function getCarHeadlightMat(): THREE.ShaderMaterial {
       varying vec3 vViewDir;
       void main() {
         vUv = uv;
-        vec4 wp = modelMatrix * vec4(position, 1.0);
+        #ifdef USE_INSTANCING
+          vec4 wp = modelMatrix * instanceMatrix * vec4(position, 1.0);
+          vec3 nObj = mat3(instanceMatrix) * normal;
+        #else
+          vec4 wp = modelMatrix * vec4(position, 1.0);
+          vec3 nObj = normal;
+        #endif
         vWorldPos = wp.xyz;
         vec4 mv = viewMatrix * wp;
-        vNorm = normalize(normalMatrix * normal);
+        vNorm = normalize(normalMatrix * nObj);
         vViewDir = normalize(-mv.xyz);
         gl_Position = projectionMatrix * mv;
       }
@@ -2754,7 +2765,11 @@ export function getCarTaillightMat(): THREE.ShaderMaterial {
       varying vec3 vWorldPos;
       void main() {
         vUv = uv;
-        vec4 wp = modelMatrix * vec4(position, 1.0);
+        #ifdef USE_INSTANCING
+          vec4 wp = modelMatrix * instanceMatrix * vec4(position, 1.0);
+        #else
+          vec4 wp = modelMatrix * vec4(position, 1.0);
+        #endif
         vWorldPos = wp.xyz;
         gl_Position = projectionMatrix * viewMatrix * wp;
       }
@@ -3337,6 +3352,7 @@ export function boat(col: string, sc = 1): THREE.Group {
   add(b, CB(0.075, 0.11, 0.065, 0.015), cowlMat, -0.5, 0.19, 0);
 
   mergeByMaterial(b);
+  b.userData.animatedProp = true;
   b.scale.setScalar(sc);
   return b;
 }
