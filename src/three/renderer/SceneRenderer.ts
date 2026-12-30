@@ -167,7 +167,14 @@ class WebGLSceneRenderer implements SceneRenderer {
     height: number
   ): Promise<ArrayBufferView> {
     const buffer = new Uint8Array(width * height * 4);
-    this.readRenderTargetPixels(target, x, y, width, height, buffer);
+    await this.raw.readRenderTargetPixelsAsync(
+      target as THREE.WebGLRenderTarget,
+      x,
+      y,
+      width,
+      height,
+      buffer
+    );
     return buffer;
   }
   getContext() {

@@ -26,6 +26,19 @@ export function computeMaxLandmarkCacheSize(input: LandmarkCachePolicyInput): nu
   return 4;
 }
 
+// With one slot, alternating between both neighbors would evict and rebuild
+// them indefinitely on idle frames. Prefer the forward neighbor.
+export function choosePrewarmTarget(
+  capacity: number,
+  next: number,
+  prev: number,
+  cache: ReadonlyMap<number, unknown>
+): number {
+  if (capacity < 1) return -1;
+  if (!cache.has(next)) return next;
+  return capacity > 1 && !cache.has(prev) ? prev : -1;
+}
+
 export interface DisposeStats {
   geometries: number;
   materials: number;

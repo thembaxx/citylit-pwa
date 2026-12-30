@@ -1,3 +1,4 @@
+import { groundHits } from '../groundRaycast.ts';
 import * as THREE from 'three';
 import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeometry.js';
 import { mergeGeometries, mergeVertices } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
@@ -917,17 +918,13 @@ export function mergeByMaterial(g: THREE.Group, roundedBoxSegments?: number): TH
         params.height !== undefined &&
         params.depth !== undefined
       ) {
-        const rawRb = new RoundedBoxGeometry(
-          params.width,
-          params.height,
-          params.depth,
-          roundedBoxSegments,
-          params.radius
+        // Reuse the welded template. A subclass clone runs the procedural
+        // constructor again before overwriting all its attributes.
+        geo = new THREE.BufferGeometry().copy(
+          CB(params.width, params.height, params.depth, params.radius, roundedBoxSegments)
         );
-        geo = mergeVertices(rawRb, 1e-4);
-        rawRb.dispose();
       } else {
-        geo = src.clone();
+        geo = new THREE.BufferGeometry().copy(src);
       }
       if (!geo.attributes.normal) geo.computeVertexNormals();
       if (usesMaps && !geo.attributes.uv) {
@@ -986,7 +983,7 @@ export function mergeDescendantMeshesByMaterial(root: THREE.Group): THREE.Group 
     const geos: THREE.BufferGeometry[] = [];
     for (const mesh of meshes) {
       const src = mesh.geometry;
-      const geo = src.clone();
+      const geo = new THREE.BufferGeometry().copy(src);
       if (!geo.attributes.normal) geo.computeVertexNormals();
       if (usesMaps && !geo.attributes.uv) {
         const count = geo.attributes.position.count;
@@ -1035,7 +1032,7 @@ export function CB(w: number, h: number, d: number, r = 0.04, segs?: number): TH
   const key = `cb_${w.toFixed(3)}_${h.toFixed(3)}_${d.toFixed(3)}_${cr.toFixed(3)}_${effective}`;
   if (geoCache[key]) return geoCache[key];
   const raw = new RoundedBoxGeometry(w, h, d, effective, cr);
-  const geo = mergeVertices(raw, 1e-4);
+  const geo = mergeVertices(new THREE.BufferGeometry().copy(raw), 1e-4);
   raw.dispose();
   geo.userData.roundedBoxParams = { width: w, height: h, depth: d, radius: cr };
   return cacheGeo(key, geo);
@@ -2834,7 +2831,7 @@ export function settleVehicles(root: THREE.Object3D, maxSnap = 1.2): number {
     v.getWorldPosition(worldPos);
     origin.set(worldPos.x, worldPos.y + maxSnap, worldPos.z);
     ray.set(origin, down);
-    const hits = ray.intersectObjects(targets, false);
+    const hits = groundHits(ray, targets);
     // Take the first hit at or below the wheels. Starting the cast `maxSnap`
     // above the car means a hairpin deck, a tunnel roof or an overhang above
     // it is found first, and settling onto that would lift the car into the

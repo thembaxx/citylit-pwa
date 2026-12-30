@@ -1,7 +1,11 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import * as THREE from 'three';
-import { computeMaxLandmarkCacheSize, disposeObjectResources } from './disposeUtils.ts';
+import {
+  computeMaxLandmarkCacheSize,
+  choosePrewarmTarget,
+  disposeObjectResources,
+} from './disposeUtils.ts';
 
 test('computeMaxLandmarkCacheSize scales down aggressively for low-end mobile devices', () => {
   assert.equal(
@@ -154,4 +158,15 @@ test('disposeObjectResources deduplicates refs, frees InstancedMesh buffers, and
   });
   assert.equal(root.userData.plinthTrimGeo, undefined);
   assert.equal(root.userData.dispose, undefined);
+});
+
+test('idle neighbor builds converge even with a single cache slot', () => {
+  const cache = new Map<number, boolean>();
+  assert.equal(choosePrewarmTarget(0, 1, 9, cache), -1);
+  assert.equal(choosePrewarmTarget(1, 1, 9, cache), 1);
+  cache.set(1, true);
+  assert.equal(choosePrewarmTarget(1, 1, 9, cache), -1);
+  assert.equal(choosePrewarmTarget(2, 1, 9, cache), 9);
+  cache.set(9, true);
+  assert.equal(choosePrewarmTarget(2, 1, 9, cache), -1);
 });

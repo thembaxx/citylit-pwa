@@ -1,3 +1,4 @@
+import { groundHits } from '../groundRaycast.ts';
 import * as THREE from 'three';
 import { ambientAudio, type SpatialListener } from '../../audio/ambientAudio';
 import type { GroundProbe } from '../../lib/groundAudit';
@@ -163,7 +164,7 @@ export function makeGroundProbe(
     if (hitTargets.length === 0) return null;
     origin.set(x, startY, z);
     raycaster.set(origin, down);
-    const hits = raycaster.intersectObjects(hitTargets, false);
+    const hits = groundHits(raycaster, hitTargets);
     return hits.length > 0 ? hits[0].point.y : null;
   };
 }

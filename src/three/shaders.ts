@@ -1,3 +1,4 @@
+import { applyPooledLights } from './pooledLights.ts';
 import * as THREE from 'three';
 import { getCachedCanvas, preloadProceduralCanvases, storeGeneratedCanvas } from './textureCache';
 import { SEASON_MORPH_GLSL, SEASON_UNIFORMS_GLSL } from './shaders/season.glsl';
@@ -132,6 +133,7 @@ diffuseColor.rgb+=uDissolveCol*(band*0.58+rim*1.85);
     );
 
   if (hasPbrNormals) {
+    applyPooledLights(shader);
     shader.fragmentShader = shader.fragmentShader.replace(
       '#include <opaque_fragment>',
       `{
@@ -227,12 +229,12 @@ export function configureTextureQuality(
   textureAnisotropy = Math.max(1, Math.floor(anisotropy));
   normalMapsEnabled = useNormalMaps;
   normalMapHalfRes = halfResNormals;
+  // Normal maps already pass through prepareCanvasTexture. Reapplying the
+  // same quality as each post-processing pass loads must not reupload them.
   for (const tex of trackedCanvasTextures) {
-    tex.anisotropy = tex.generateMipmaps ? textureAnisotropy : 1;
-    tex.needsUpdate = true;
-  }
-  for (const tex of Object.values(normalTextureCache)) {
-    tex.anisotropy = tex.generateMipmaps ? textureAnisotropy : 1;
+    const next = tex.generateMipmaps ? textureAnisotropy : 1;
+    if (tex.anisotropy === next) continue;
+    tex.anisotropy = next;
     tex.needsUpdate = true;
   }
 }

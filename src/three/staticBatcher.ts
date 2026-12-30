@@ -355,7 +355,8 @@ export function batchStaticMeshes(root: THREE.Group): StaticBatchReport {
     for (let i = 0; i < meshes.length; i++) {
       const mesh = meshes[i];
       const src = mesh.geometry;
-      const geo = allIndexed ? src.clone() : src.index ? src.toNonIndexed() : src.clone();
+      const geo =
+        !allIndexed && src.index ? src.toNonIndexed() : new THREE.BufferGeometry().copy(src);
       if (promote32 && geo.index && !(geo.index.array instanceof Uint32Array)) {
         geo.setIndex(new THREE.BufferAttribute(new Uint32Array(geo.index.array), 1));
       }

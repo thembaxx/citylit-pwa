@@ -1,3 +1,4 @@
+import { intersectGround } from './groundRaycast.ts';
 import * as THREE from 'three';
 import {
   createPhysicsScratch,
@@ -117,7 +118,7 @@ export class DioramaPhysicsController {
         continue;
       }
       this.rayHits.length = 0;
-      this.raycaster.intersectObject(cand.mesh, false, this.rayHits);
+      intersectGround(this.raycaster, cand.mesh, this.rayHits);
       for (let h = 0; h < this.rayHits.length; h++) {
         this.localPosTmp.copy(this.rayHits[h].point).applyMatrix4(this.parentInvTmp);
         const hitY = this.localPosTmp.y;

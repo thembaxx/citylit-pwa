@@ -1,3 +1,4 @@
+import { groundHits } from './groundRaycast.ts';
 import * as THREE from 'three';
 import { computeBirdSpawnIntervalSec } from '../lib/foliageWind';
 
@@ -132,7 +133,7 @@ export function collectBirdPerchPoints(group: THREE.Object3D | null): THREE.Vect
     raycaster.set(origin, down);
     raycaster.far = 14.5;
 
-    const intersections = raycaster.intersectObjects(candidates, false);
+    const intersections = groundHits(raycaster, candidates);
     if (intersections.length === 0) continue;
 
     const hit = intersections[0];

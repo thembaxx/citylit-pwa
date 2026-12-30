@@ -66,7 +66,7 @@ export interface CaptureHost {
   /** Live engine hook: true only when the user has been idle and nothing else is compiling. */
   canRunBackgroundWork?: () => boolean;
   /** Await shader readiness for a group before drawing it (avoids first-draw link stalls). */
-  warmGroupShaders?: (group: THREE.Group) => Promise<void>;
+  warmGroupShaders?: (group: THREE.Group, target: THREE.WebGLRenderTarget) => Promise<void>;
 }
 
 export interface ThumbnailCaptureOptions {
@@ -147,7 +147,7 @@ function restoreSceneVisibility(
  */
 const THUMBNAIL_BAKE_DRAIN_BUDGET_MS = 60_000;
 /** Live-app background drain slice: keeps each idle tick short while filling thumbnails. */
-const THUMBNAIL_BACKGROUND_BAKE_BUDGET_MS = 12;
+const THUMBNAIL_BACKGROUND_BAKE_BUDGET_MS = 2;
 const THUMBNAIL_BACKGROUND_STEP_MS = 80;
 const THUMBNAIL_BACKGROUND_POLL_MS = 500;
 
@@ -164,7 +164,7 @@ export function generateThumbnailsAsync(
     onDone?.();
     return () => {};
   }
-  const useAsync = !host.renderer.supportsReadback;
+  const useAsync = host.renderer.supportsAsyncReadback;
   const W = 210;
   const H = 140;
   const thumbCam = new THREE.PerspectiveCamera(36, W / H, 0.5, 60);
@@ -262,16 +262,6 @@ export function generateThumbnailsAsync(
       return;
     }
 
-    const savedVis = captureSceneVisibility(host);
-    const savedGroup = host.getCurrentGroup();
-    if (savedGroup) host.heroRoot.remove(savedGroup);
-
-    const theme = host.getTheme();
-    setThumbnailStage(
-      host,
-      theme === 'studio' ? '#f7f7f4' : theme === 'daylight' ? '#a8d8ec' : '#141721'
-    );
-
     // Drain the deferred bake for this thumbnail in one go: this is the offline
     // QA capture, not the live frame loop, so there is no frame to protect. A
     // small per-tick budget (4 ms) behind this loop's 24 ms timer drains a bake
@@ -285,26 +275,45 @@ export function generateThumbnailsAsync(
           )
         : true;
       if (!done) {
-        restoreSceneVisibility(host, savedVis);
-        if (savedGroup) host.heroRoot.add(savedGroup);
         schedule(step);
         return;
       }
     } else if (host.buildLandmarkGroupDeferred) {
       // Start the deferred bake for this landmark, then drain it next ticks.
       if (host.isLandmarkBuilderReady && !host.isLandmarkBuilderReady(cursor)) {
-        restoreSceneVisibility(host, savedVis);
-        if (savedGroup) host.heroRoot.add(savedGroup);
         schedule(step);
         return;
       }
       const group = host.buildLandmarkGroupDeferred(cursor);
       pendingThumb = { index: cursor, group };
-      restoreSceneVisibility(host, savedVis);
-      if (savedGroup) host.heroRoot.add(savedGroup);
       schedule(step);
       return;
     }
+
+    // Only the synchronous capture may own the live scene and render target.
+    // A shader link can take seconds. Keep rendering the real landmark while
+    // it runs and take a fresh visibility snapshot afterwards.
+    if (pendingThumb && host.warmGroupShaders) {
+      await host.warmGroupShaders(pendingThumb.group, rt);
+      if (cancelled || host.getDisposed()) {
+        cleanup();
+        return;
+      }
+      if (backgroundPaused() || host.getContextLost() || host.getDissolvePhase() > 0) {
+        schedule(step, THUMBNAIL_BACKGROUND_POLL_MS);
+        return;
+      }
+    }
+
+    const savedVis = captureSceneVisibility(host);
+    const savedGroup = host.getCurrentGroup();
+    if (savedGroup) host.heroRoot.remove(savedGroup);
+
+    const theme = host.getTheme();
+    setThumbnailStage(
+      host,
+      theme === 'studio' ? '#f7f7f4' : theme === 'daylight' ? '#a8d8ec' : '#141721'
+    );
 
     const batch: Record<number, string> = {};
     // One landmark per step (it used to do two, and each build includes the
@@ -331,10 +340,6 @@ export function generateThumbnailsAsync(
         captureGroup = grp;
         host.forceLodLevel0(grp);
         host.heroRoot.add(grp);
-        if (host.warmGroupShaders) {
-          await host.warmGroupShaders(grp);
-          if (cancelled || host.getDisposed() || backgroundPaused()) break;
-        }
         host.renderer.render(host.scene, thumbCam);
         if (useAsync) {
           readbackIndex = cursor;

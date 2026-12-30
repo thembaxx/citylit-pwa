@@ -6,6 +6,8 @@ import {
   IDLE_REDUCED_MS,
   IDLE_SOFTWARE_MS,
   frameThrottleMs,
+  nextFrameStamp,
+  advanceSweep,
   stageQuiet,
 } from './framePacing.ts';
 
@@ -125,4 +127,33 @@ test('stage quietness is monotonic with idle time and never ignores active motio
 test('stageQuiet supports the shorter hero reduced-motion threshold', () => {
   assert.equal(stageQuiet({ active: false, idleSeconds: 1.6, thresholdSeconds: 1.5 }), true);
   assert.equal(stageQuiet({ active: false, idleSeconds: 1.4, thresholdSeconds: 1.5 }), false);
+});
+
+test('rounded RAF timestamps preserve 60 and 30 fps across common refresh rates', () => {
+  for (const hz of [60, 90, 120, 144]) {
+    for (const fps of [30, 60]) {
+      let stamp = 1000;
+      let count = 0;
+      for (let i = 1; i <= hz * 10; i++) {
+        const next = nextFrameStamp(1000 + Math.round((i * 10000) / hz) / 10, stamp, 1000 / fps);
+        if (next !== null) {
+          stamp = next;
+          count++;
+        }
+      }
+      assert.equal(count, fps * 10);
+    }
+  }
+  assert.equal(nextFrameStamp(2500, 1000, 1000 / 60), 2500);
+  assert.equal(nextFrameStamp(2505, 2500, 1000 / 60), null);
+});
+test('cold switches retain the outgoing landmark until ready and always recover', () => {
+  let t = 0;
+  for (let i = 0; i < 200; i++) {
+    const next = advanceSweep(t, 1 / 30, true, i * 16);
+    assert.ok(next >= t && next <= 0.3);
+    t = next;
+  }
+  assert.equal(advanceSweep(t, 0.05, false, 3400), t + 0.05);
+  assert.equal(advanceSweep(t, 0.05, true, 5000), t + 0.05);
 });

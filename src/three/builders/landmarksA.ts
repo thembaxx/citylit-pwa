@@ -30,6 +30,7 @@ import {
   mergeDescendantMeshesByMaterial,
   MGlass,
   MPlaster,
+  MRoof,
   MStone,
   MT,
   MWater,
@@ -2399,6 +2400,12 @@ export function bokaap(): THREE.Group {
 
   const benchT: InstanceTransform[] = [];
   const houseRows = new THREE.Group();
+  // The 24 houses have three standard heights and one unique gable. Reuse
+  // the assembled parts until the final row merge copies their attributes.
+  const houses = new Map<
+    number,
+    { group: THREE.Group; wall: THREE.Material; roof: THREE.Material }
+  >();
   const stoepT: InstanceTransform[] = [];
   const corniceT: InstanceTransform[] = [];
   const bokaapArch = new THREE.Group();
@@ -2415,18 +2422,40 @@ export function bokaap(): THREE.Group {
     for (let j = 0; j < 6; j++) {
       const x = -4.1 + j * 1.65;
       const h = 0.95 + ((j * 3 + r * 5) % 3) * 0.24;
-      colonialHouse(houseRows, {
-        x,
-        y: b0,
-        z,
-        w: 1.68,
-        h,
-        d: 1.26,
-        wall: pal[(j * 5 + r * 3) % 8],
-        roof: roofs[(j + r) % 4],
-        capeDutch: r === 0 && j === 2,
-        thumbnailDetail: true,
-      });
+      const wall = pal[(j * 5 + r * 3) % 8];
+      const roof = roofs[(j + r) % 4];
+      const capeDutch = r === 0 && j === 2;
+      const template = !capeDutch && houses.get(h);
+      if (template) {
+        const house = template.group.clone();
+        house.position.set(x, b0, z);
+        for (const part of house.children) {
+          if (!(part instanceof THREE.Mesh)) continue;
+          if (part.material === template.wall) part.material = MPlaster(wall, 0.76);
+          if (part.material === template.roof)
+            part.material = MRoof(roof, 0.82, 0.032, { dirty: true });
+        }
+        houseRows.add(house);
+      } else {
+        const group = colonialHouse(houseRows, {
+          x,
+          y: b0,
+          z,
+          w: 1.68,
+          h,
+          d: 1.26,
+          wall,
+          roof,
+          capeDutch,
+          thumbnailDetail: true,
+        });
+        if (!capeDutch)
+          houses.set(h, {
+            group,
+            wall: MPlaster(wall, 0.76),
+            roof: MRoof(roof, 0.82, 0.032, { dirty: true }),
+          });
+      }
       stoepT.push({ x, y: b0 + 0.05, z: z + 0.86 });
       corniceT.push({ x, y: b0 + h + 0.04, z: z + 0.66 });
     }

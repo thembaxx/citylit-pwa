@@ -13,7 +13,7 @@ import { clampPropScale, PROP_SCALE_GROUP_IDS } from '../data/scaleFacts';
 import { WILDLIFE } from '../data/wildlife';
 import { createAutoScaleState, evaluateAutoScale } from '../lib/autoScale';
 import { getEraMorphStage } from '../lib/atmosphereMoods';
-import { frameThrottleMs, stageQuiet } from '../lib/framePacing';
+import { advanceSweep, frameThrottleMs, nextFrameStamp, stageQuiet } from '../lib/framePacing';
 import { detectMobileProfile, type MobileRenderProfile } from '../lib/mobileProfile';
 import { SLICE_HALF } from '../data/placeSliceSpecs';
 import { prefetchFbm2Grid } from '../lib/terrainWorkerClient';
@@ -83,7 +83,11 @@ import {
   prefetchLandmarkBuilder,
   shouldPrefetchBuilders,
 } from './builders/lazyLandmarkBuilders';
-import { computeMaxLandmarkCacheSize, disposeObjectResources } from './disposeUtils';
+import {
+  computeMaxLandmarkCacheSize,
+  choosePrewarmTarget,
+  disposeObjectResources,
+} from './disposeUtils';
 import {
   persistGroupGeometriesSliced,
   preloadGroupGeometries,
@@ -513,6 +517,7 @@ export class CitylitEngine {
   private switchScale = 1;
   private ringTransitionBoost = 0;
   private prewarmIdleId: number | null = null;
+  private prefetchedNeighborsFor = -1;
   private prewarmIdleQueuedFor = -1;
   private readonly dissolveFogLiftTmp = new THREE.Color();
   private readonly lastMountedBounds = new THREE.Box3();
@@ -1731,10 +1736,28 @@ export class CitylitEngine {
     return { kind: 'fact', text };
   }
 
+  // Pulse, pop and hover animate sprite transforms, never the material.
+  // Keep one material per pin texture so the last pin leaving the scene
+  // doesn't release the linked sprite program just before we need it again.
+  private readonly pinMaterials = new Map<THREE.CanvasTexture, THREE.SpriteMaterial>();
+
+  private pinMaterial(map: THREE.CanvasTexture): THREE.SpriteMaterial {
+    let material = this.pinMaterials.get(map);
+    if (!material) {
+      material = new THREE.SpriteMaterial({
+        map,
+        depthTest: false,
+        depthWrite: false,
+        transparent: true,
+      });
+      this.pinMaterials.set(map, material);
+    }
+    return material;
+  }
+
   private rebuildMarkers(index: number): void {
     this.markerSprites.forEach((s) => {
       this.markerGroup.remove(s);
-      s.material.dispose();
     });
     this.markerSprites = [];
     this.activePinCursor = -1;
@@ -1743,14 +1766,7 @@ export class CitylitEngine {
     }
     const dots = LANDMARKS[index].dots;
     dots.forEach(([x, y, z, text]) => {
-      const sprite = new THREE.Sprite(
-        new THREE.SpriteMaterial({
-          map: this.markerTexture!,
-          depthTest: false,
-          depthWrite: false,
-          transparent: true,
-        })
-      );
+      const sprite = new THREE.Sprite(this.pinMaterial(this.markerTexture!));
       sprite.position.set(x, y, z);
       sprite.scale.setScalar(0.6);
       sprite.userData.pinKind = 'fact';
@@ -1764,14 +1780,7 @@ export class CitylitEngine {
     const userNotes = this.userNotesByIndex.get(index) ?? [];
     userNotes.forEach((note) => {
       const category = note.category ?? 'memory';
-      const sprite = new THREE.Sprite(
-        new THREE.SpriteMaterial({
-          map: this.getUserPinTexture(category),
-          depthTest: false,
-          depthWrite: false,
-          transparent: true,
-        })
-      );
+      const sprite = new THREE.Sprite(this.pinMaterial(this.getUserPinTexture(category)));
       sprite.position.set(note.position[0], note.position[1], note.position[2]);
       sprite.scale.setScalar(0.68);
       sprite.userData.pinKind = 'note';
@@ -2873,6 +2882,7 @@ export class CitylitEngine {
     if (
       this.disposed ||
       this.isSoftwareGl ||
+      this.getMaxLandmarkCacheSize() === 0 ||
       this.globe.isOpen ||
       this.places.isOpen ||
       (targetIndex === this.activeIndex && this.pendingIndex !== targetIndex) ||
@@ -3010,7 +3020,8 @@ export class CitylitEngine {
    */
   private warmRootsShaders(
     roots: THREE.Object3D[],
-    targetScene: THREE.Scene = this.scene
+    targetScene: THREE.Scene = this.scene,
+    renderTarget = this.composer?.readBuffer ?? null
   ): Promise<void> {
     return new Promise<void>((resolve) => {
       const done = () => resolve();
@@ -3047,7 +3058,7 @@ export class CitylitEngine {
       const prevTarget = raw.getRenderTarget();
       let switchedTarget = false;
       try {
-        const composerTarget = this.composer?.readBuffer ?? null;
+        const composerTarget = renderTarget;
         if (composerTarget && prevTarget !== composerTarget) {
           raw.setRenderTarget(composerTarget);
           switchedTarget = true;
@@ -3309,12 +3320,18 @@ export class CitylitEngine {
     if (maxCache === 0) {
       // Zero GPU LRU budget (e.g. <=2GB mobile): still warm the tiny JS chunk
       // during idle time so taps switch instantly without consuming extra VRAM.
-      if (!this.isSoftwareGl && shouldPrefetchBuilders()) {
+      if (
+        !this.isSoftwareGl &&
+        this.prefetchedNeighborsFor !== this.activeIndex &&
+        shouldPrefetchBuilders()
+      ) {
+        const source = this.activeIndex;
+        this.prefetchedNeighborsFor = source;
         const win = window as Window & {
           requestIdleCallback?: (cb: () => void, opts?: { timeout: number }) => number;
         };
         const prefetchOnly = () => {
-          if (this.disposed || this.dissolvePhase > 0) return;
+          if (this.disposed || this.dissolvePhase > 0 || this.activeIndex !== source) return;
           prefetchAdjacentLandmarks([nextKey, prevKey]);
         };
         if (typeof win.requestIdleCallback === 'function') {
@@ -3325,11 +3342,7 @@ export class CitylitEngine {
       }
       return;
     }
-    const candidate = !this.landmarkCache.has(next)
-      ? next
-      : !this.landmarkCache.has(prev)
-        ? prev
-        : -1;
+    const candidate = choosePrewarmTarget(maxCache, next, prev, this.landmarkCache);
     if (
       candidate < 0 ||
       this.prewarmInFlight.has(candidate) ||
@@ -3493,7 +3506,17 @@ export class CitylitEngine {
     const fogObj = this.scene.fog instanceof THREE.FogExp2 ? this.scene.fog : null;
 
     if (this.dissolvePhase === 1) {
-      this.dissolveT += dt / Math.max(0.18, this.dissolveOutDuration);
+      const incoming = this.pendingIndex;
+      const waiting =
+        incoming !== null &&
+        (this.prewarmInFlight.has(incoming) ||
+          (!this.landmarkCache.has(incoming) && !isLandmarkBuilderLoaded(LANDMARKS[incoming].k)));
+      this.dissolveT = advanceSweep(
+        this.dissolveT,
+        dt / Math.max(0.18, this.dissolveOutDuration),
+        waiting,
+        performance.now() - this.lastSwitchWallAt
+      );
       const sample = sampleDissolveOut(
         this.dissolveT,
         this.dissolveTopY,
@@ -3677,6 +3700,9 @@ export class CitylitEngine {
     this.lastSwitchWallAt = performance.now();
     this.resetCutawayOffsets();
     ambientAudio.setSpatialFocusBoost(0);
+    // Reserve the incoming entry before recycling the old one. With a full
+    // LRU the incoming group itself may otherwise be evicted and disposed.
+    if (cached) this.landmarkCache.delete(index);
     if (prevGroup) {
       this.heroRoot.remove(prevGroup);
       this.recycleLandmark(prevIndex, prevGroup, prevDynamic);
@@ -3690,7 +3716,6 @@ export class CitylitEngine {
     }
     resetSceneDynamicLists(this.ringMat);
     if (cached) {
-      this.landmarkCache.delete(index);
       this.currentGroup = cached.group;
       // A landmark shown before its idle bake finished keeps draining in
       // slices during a transition; shader warmup waits for the bake's final
@@ -3767,7 +3792,15 @@ export class CitylitEngine {
 
     this.disposeBeaconMesh();
     this.beaconMesh = createBeaconMesh(collectBeacons(this.currentGroup));
-    if (this.beaconMesh) this.heroRoot.add(this.beaconMesh);
+    if (this.beaconMesh) {
+      this.heroRoot.add(this.beaconMesh);
+      // Daytime beacon fragments are all discarded. Warm the night program
+      // while hidden so it is ready when lighting changes.
+      this.beaconMesh.visible = WU.lit.value > 0.1;
+      if (!this.beaconMesh.visible && !this.isSoftwareGl && this.rendererBackend === 'webgl') {
+        void this.warmObjectShaders(this.beaconMesh);
+      }
+    }
 
     const lods: THREE.LOD[] = [];
     const animalLods: THREE.Object3D[] = [];
@@ -3963,9 +3996,12 @@ export class CitylitEngine {
     this.lastSwitchWallAt = performance.now();
     const lm = LANDMARKS[index];
     prefetchLandmarkBuilder(lm.k);
-    // Warm & compileAsync the incoming landmark while the outgoing sweep runs.
-    if (!this.isSoftwareGl) {
-      this.prewarmLandmarkIndex(index);
+    // Yield the input event and the first transition frame before a cold
+    // procedural build. Ignore work superseded by another selection.
+    if (!this.isSoftwareGl && !this.landmarkCache.has(index)) {
+      requestAnimationFrame(() => {
+        if (!this.disposed && this.pendingIndex === index) this.prewarmLandmarkIndex(index);
+      });
     }
     ambientAudio.playSfx('whoosh');
     ambientAudio.vibrateForLandmark(lm.biome, lm.c);
@@ -4265,6 +4301,21 @@ export class CitylitEngine {
         );
         pass.setSize(window.innerWidth, window.innerHeight);
         this.bloomPass = pass;
+        // A daylight start can leave bloom unused until the first coastal
+        // landmark. Link its fullscreen programs against an unlit scene just
+        // like FullScreenQuad, before the first frame that needs the glow.
+        if (this.rendererBackend === 'webgl') {
+          const scene = new THREE.Scene();
+          const geometry = new THREE.PlaneGeometry(2, 2);
+          const materials = [
+            pass.materialHighPassFilter,
+            ...pass.separableBlurMaterials,
+            pass.compositeMaterial,
+            pass.blendMaterial,
+          ];
+          for (const material of materials) scene.add(new THREE.Mesh(geometry, material));
+          void this.warmRootsShaders([scene], scene).finally(() => geometry.dispose());
+        }
         this.setQualityIndex(this.qualityIndex);
       })
       .catch(() => {
@@ -5800,6 +5851,8 @@ export class CitylitEngine {
    * render target across idle slices so initial boot never freezes the UI.
    */
   private captureHost(): CaptureHost {
+    const thumbnailBakes = new WeakMap<THREE.Group, SurfaceBakeJob>();
+    const warmed = new WeakSet<THREE.Group>();
     return {
       renderer: this.renderer,
       scene: this.scene,
@@ -5840,12 +5893,21 @@ export class CitylitEngine {
         this.atmosphere.setHidden(flags.atmosphere);
       },
       buildLandmarkGroup: (idx) => this.buildLandmarkGroup(idx),
-      buildLandmarkGroupDeferred: (idx) => this.buildLandmarkGroup(idx, true),
-      stepDeferredBake: (group, budgetMs) => {
+      buildLandmarkGroupDeferred: (idx) => {
+        // Keep thumbnail bakes out of the live scene's clipping/compile queue.
+        const group = this.buildLandmarkGroup(idx, true);
         const job = this.deferredBakeJobs.get(group);
+        if (job) {
+          this.deferredBakeJobs.delete(group);
+          thumbnailBakes.set(group, job);
+        }
+        return group;
+      },
+      stepDeferredBake: (group, budgetMs) => {
+        const job = thumbnailBakes.get(group);
         if (!job) return true;
         if (job.step(budgetMs)) {
-          this.deferredBakeJobs.delete(group);
+          thumbnailBakes.delete(group);
           group.userData.surfaceBake = job.finish();
           return true;
         }
@@ -5886,7 +5948,19 @@ export class CitylitEngine {
         this.elapsed - this.lastInteractAt > 18 &&
         this.pendingShaderPrograms.size === 0 &&
         this.deferredBakeJobs.size === 0,
-      warmGroupShaders: (group) => this.startGroupShaderWarmup(group),
+      warmGroupShaders: (group, target) => {
+        if (warmed.has(group)) return Promise.resolve();
+        warmed.add(group);
+        // Warm with the same fog and output space as the thumbnail. compile()
+        // submits synchronously, only link polling continues after this returns.
+        const fog = this.scene.fog;
+        this.scene.fog = null;
+        try {
+          return this.warmRootsShaders([group], this.scene, target);
+        } finally {
+          this.scene.fog = fog;
+        }
+      },
     };
   }
 
@@ -5967,6 +6041,26 @@ export class CitylitEngine {
     setSpatialListener(camera, audioRight, audioForward, mode === 'hero' ? target : undefined);
   }
 
+  private renderComposedScene(): void {
+    if (
+      !this.n8aoPass?.enabled ||
+      !this.n8aoPass.configuration.transparencyAware ||
+      !this.scene.matrixWorldAutoUpdate
+    ) {
+      this.composer.render();
+      return;
+    }
+    // N8AO draws beauty and both transparent layers from the same transforms.
+    // Update the hierarchy once instead of visiting every node three times.
+    this.scene.updateMatrixWorld();
+    this.scene.matrixWorldAutoUpdate = false;
+    try {
+      this.composer.render();
+    } finally {
+      this.scene.matrixWorldAutoUpdate = true;
+    }
+  }
+
   private renderCurrentPass(): void {
     if (this.renderer.domElement.width < 1 || this.renderer.domElement.height < 1) return;
     if (this.visualReview.mode !== 'none') {
@@ -6004,7 +6098,7 @@ export class CitylitEngine {
       if (this.n8aoPass) this.n8aoPass.camera = this.places.camera;
       if (useComposer) {
         this.syncMiniatureDepth(this.places.camera, this.places.controls.target);
-        this.composer.render();
+        this.renderComposedScene();
       } else {
         this.renderer.render(this.scene, this.places.camera, this.renderer.isWebGPU);
       }
@@ -6013,7 +6107,7 @@ export class CitylitEngine {
       if (this.n8aoPass) this.n8aoPass.camera = this.camera;
       if (useComposer) {
         this.syncMiniatureDepth(this.camera, this.controls.target);
-        this.composer.render();
+        this.renderComposedScene();
       } else {
         this.gpuParticles?.dispatch();
         this.renderer.render(this.scene, this.camera, this.renderer.isWebGPU);
@@ -6764,16 +6858,6 @@ export class CitylitEngine {
       // reduced motion eases into the new rate rather than jumping the shader phase.
       this.shaderTime += dt * this.motionScale;
       WU.t.value = this.shaderTime;
-      // Frame-rate gating on idle: after 2 seconds of no interaction, cap at 30fps
-      // to save GPU power and restore immediately on user input.
-      if (
-        !this.isSoftwareGl &&
-        this.mobileProfile.isMobileGpu &&
-        this.elapsed - this.lastInteractAt > 2
-      ) {
-        const idleCapMs = 1000 / 30;
-        if (this.fpsCapMs > idleCapMs) this.fpsCapMs = idleCapMs;
-      }
       // Switching between the hero stage, globe, places and studio changes who
       // owns the framing, so the off-axis composition is recomposed once.
       const lensMode = this.lensModeKey();
@@ -6796,12 +6880,14 @@ export class CitylitEngine {
       // Skip hero frames until the active landmark's shader programs are linked.
       // three's first draw queries ACTIVE_UNIFORMS synchronously, which stalls
       // the main thread for seconds per program while ANGLE/D3D11 compiles it.
-      if (
+      const waitForHeroShaders =
         this.rendererBackend === 'webgl' &&
         !this.isSoftwareGl &&
-        this.currentGroup &&
         !this.globe.isOpen &&
-        !this.places.isOpen &&
+        !this.places.isOpen;
+      if (
+        waitForHeroShaders &&
+        this.currentGroup &&
         (!this.initialShaderWarmComplete || !this.currentGroup.userData.shadersReady)
       ) {
         if (!this.initialShaderWarmComplete) {
@@ -6816,7 +6902,19 @@ export class CitylitEngine {
 
       // One dissolve driver for every camera mode: a landmark switch armed while
       // another stage is open still completes instead of stranding the cut plane.
+      const beforeSwitch = this.currentGroup;
       this.stepSwitchDissolve(dt);
+      // The sweep can mount a different group after the readiness check above.
+      // Never force its pending shader links to finish synchronously on this draw.
+      if (
+        waitForHeroShaders &&
+        this.currentGroup !== beforeSwitch &&
+        this.currentGroup &&
+        !this.currentGroup.userData.shadersReady
+      ) {
+        this.scheduleNextFrame();
+        return;
+      }
       // Prop-family calibration eases in every stage so a slider drag is never
       // stranded when the user switches between hero, globe and places.
       this.updatePropScaleCalibration(dt);
@@ -6872,7 +6970,8 @@ export class CitylitEngine {
           this.globe.camera.position.distanceToSquared(this.prevGlobeCamPos) > 1e-6;
         this.prevGlobeCamPos.copy(this.globe.camera.position);
         const throttleMs = this.stageThrottle(globeCamMoving || this.globe.isTransitioning());
-        if (throttleMs === 0 || now - this.lastRenderAt >= throttleMs) {
+        const stamp = nextFrameStamp(now, this.lastRenderAt, throttleMs);
+        if (stamp !== null) {
           const simDt = Math.min(0.1, this.idleSimDtAccum);
           this.idleSimDtAccum = 0;
           this.globe.update(
@@ -6885,7 +6984,7 @@ export class CitylitEngine {
           if (this.renderer.domElement.width >= 1 && this.renderer.domElement.height >= 1) {
             this.renderer.render(this.globe.group, this.globe.camera);
           }
-          this.lastRenderAt = now;
+          this.lastRenderAt = stamp;
           this.updateAutoExposure(simDt);
         }
       } else if (this.places.isOpen) {
@@ -6902,7 +7001,8 @@ export class CitylitEngine {
         const throttleMs = this.stageThrottle(
           placesCamMoving || sliceChanged || this.places.isTransitioning()
         );
-        if (throttleMs === 0 || now - this.lastRenderAt >= throttleMs) {
+        const stamp = nextFrameStamp(now, this.lastRenderAt, throttleMs);
+        if (stamp !== null) {
           const simDt = Math.min(0.1, this.idleSimDtAccum);
           this.idleSimDtAccum = 0;
 
@@ -7031,7 +7131,7 @@ export class CitylitEngine {
             }
           }
           this.renderCurrentPass();
-          this.lastRenderAt = now;
+          this.lastRenderAt = stamp;
           this.updateAutoExposure(simDt);
         }
       } else {
@@ -7128,7 +7228,7 @@ export class CitylitEngine {
             );
           }
         }
-        this.controls.update();
+        this.controls.update(dt);
 
         // Adaptive idle frame pacing: skip heavy CPU/GPU ticks on throttled frames,
         // folding elapsed dt into `idleSimDtAccum` for continuity.
@@ -7143,7 +7243,8 @@ export class CitylitEngine {
           camDeltaSq >= 1e-6;
         const throttleMs = this.stageThrottle(heroActive, WU.cursorStrength.value < 0.01, 1.5);
 
-        if (throttleMs === 0 || now - this.lastRenderAt >= throttleMs) {
+        const stamp = nextFrameStamp(now, this.lastRenderAt, throttleMs);
+        if (stamp !== null) {
           const simDt = Math.min(0.1, this.idleSimDtAccum);
           this.idleSimDtAccum = 0;
 
@@ -7599,9 +7700,10 @@ export class CitylitEngine {
             this.qualityBenchmark || (this.qualitySetting === 'auto' && !this.isSoftwareGl)
               ? performance.now()
               : 0;
-          this.renderer.startGpuTiming();
+          if (this.beaconMesh) this.beaconMesh.visible = WU.lit.value > 0.1;
+          if (renderStart > 0) this.renderer.startGpuTiming();
           this.renderCurrentPass();
-          this.renderer.endGpuTiming();
+          if (renderStart > 0) this.renderer.endGpuTiming();
           const renderMs = renderStart > 0 ? performance.now() - renderStart : 0;
           this.lastRenderMs = renderMs;
           const gpuMs =
@@ -7617,7 +7719,7 @@ export class CitylitEngine {
           if (this.gpuParticles?.budget.architecture === 'unknown') {
             this.gpuParticles.recordFrameTime(rawFrameMs);
           }
-          this.lastRenderAt = now;
+          this.lastRenderAt = stamp;
           this.updateAutoExposure(simDt);
         }
       }
@@ -7676,10 +7778,11 @@ export class CitylitEngine {
     this.activeVehiclesClear();
     this.markerSprites.forEach((s) => {
       this.markerGroup.remove(s);
-      s.material.dispose();
     });
     this.markerSprites = [];
     this.interactives = [];
+    for (const material of this.pinMaterials.values()) material.dispose();
+    this.pinMaterials.clear();
     this.markerTexture?.dispose();
     this.markerTexture = null;
     for (const tex of Object.values(this.userPinTextures)) {
