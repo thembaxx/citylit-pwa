@@ -4307,6 +4307,9 @@ export class CitylitEngine {
         if (this.rendererBackend === 'webgl') {
           const scene = new THREE.Scene();
           const geometry = new THREE.PlaneGeometry(2, 2);
+          // FullScreenQuad has position and UV only. A normal attribute changes
+          // the WebGL program key even for shaders that never read normals.
+          geometry.deleteAttribute('normal');
           const materials = [
             pass.materialHighPassFilter,
             ...pass.separableBlurMaterials,

@@ -112,6 +112,19 @@ test('waterize declares river flow uniforms and avoids illegal GLSL const unifor
   assert.match(src, /vec2\(-0\.5219,\s*-0\.8530\)/);
 });
 
+test('bloom warmup matches the position and UV layout of the fullscreen draw', () => {
+  const engine = read('./CitylitEngine.ts');
+  const bloom = engine.slice(
+    engine.indexOf('private ensureBloomLoaded'),
+    engine.indexOf('private ensureSmaaLoaded')
+  );
+  assert.match(
+    bloom,
+    /new THREE\.PlaneGeometry\(2, 2\);[\s\S]*?geometry\.deleteAttribute\('normal'\);[\s\S]*?new THREE\.Mesh\(geometry, material\)/
+  );
+  assert.ok(bloom.includes('...pass.separableBlurMaterials'));
+});
+
 test('CitylitEngine prewarms all multi-material entries and never blanks or dissolves into unloaded lazy builders', () => {
   const engine = read('./CitylitEngine.ts');
   assert.match(engine, /private warmObjectShaders\(root: THREE\.Object3D\): Promise<void>/);
