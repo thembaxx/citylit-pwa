@@ -43,8 +43,6 @@ const AGENT_DOCS = [
   'scripts/README.md',
   'README.md',
   'apps/native/README.md',
-  'tools/forma/README.md',
-  'tools/gis/README.md',
 ].filter(exists);
 
 const PACKAGE = JSON.parse(read('package.json')) as { scripts: Record<string, string> };

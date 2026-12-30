@@ -5,8 +5,8 @@
  * state, with the state's renderer.info/frame-time delta underneath.
  *
  * Usage:
- *   node scripts/make-contact-sheet.mjs --before docs/visual-baseline \
- *     --after docs/visual-reports/phase1 --out docs/visual-reports/phase1/contact-sheet.html
+ *   node scripts/make-contact-sheet.mjs --before <baseline-dir> \
+ *     --after <capture-dir> --out <capture-dir>/contact-sheet.html
  */
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { basename, dirname, relative, resolve } from 'node:path';

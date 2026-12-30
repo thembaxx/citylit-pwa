@@ -34,8 +34,6 @@ function discoverAgentText(): string[] {
     'apps/native/AGENTS.md',
     'apps/native/README.md',
     'scripts/README.md',
-    'tools/forma/README.md',
-    'tools/gis/README.md',
     ...walk('docs', (file) => file.endsWith('.md')),
     ...walk('apps/native/.agents/skills', (file) => file.endsWith('SKILL.md')),
     ...walk('.opencode/plugins', (file) => file.endsWith('.js')),

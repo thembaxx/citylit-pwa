@@ -47,7 +47,7 @@ The native NitroUI target lives in `apps/native/` and is developed independently
 - Install: Android/desktop Chrome shows an Install button in the search sheet; iPhone: Share > Add to Home Screen.
 - Live weather (Open-Meteo) only works online; offline it falls back to typical conditions.
 - Updates use `registerType: 'autoUpdate'` in `vite.config.ts`; the service worker is regenerated on each build, so there is no version string to bump by hand.
-- three.js is pinned to a single version (`three@0.187.0` / `@types/three@0.187.0`) via `pnpm-workspace.yaml` overrides and bundled at build time — no CDN dependency and no duplicate Three.js instances.
+- three.js is pinned to a single version (`three@0.188.0` / `@types/three@0.188.0`) via `pnpm-workspace.yaml` overrides and bundled at build time — no CDN dependency and no duplicate Three.js instances.
 - Rendering uses PCF shadows only (`PCFShadowMap`), exponential fog, ACES filmic tone mapping, and sky-matched dissolve particles.
 
 ## Sky calendar and weather moments

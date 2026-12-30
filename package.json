@@ -35,9 +35,7 @@
     "native:start": "cd apps/native && bun run start",
     "native:ios": "cd apps/native && bun run ios",
     "native:android": "cd apps/native && bun run android",
-    "native:typecheck": "cd apps/native && bun run typecheck",
-    "assets:gemsbok": "npx -y forma-3d eval --out tools/forma/gemsbok.glb --render tools/forma/gemsbok_render.png tools/forma/gemsbok.forma",
-    "assets:spec": "npx -y forma-3d spec"
+    "native:typecheck": "cd apps/native && bun run typecheck"
   },
   "dependencies": {
     "@phosphor-icons/react": "2.1.10",
@@ -60,7 +58,6 @@
     "@vitejs/plugin-react": "6.4.0",
     "oxfmt": "0.84.0",
     "oxlint": "1.99.0",
-    "playwright": "^1.66.1",
     "puppeteer": "^26.3.0",
     "tailwindcss": "4.3.5",
     "typescript": "7.1.2",

@@ -368,47 +368,6 @@ export const AGENT_TEXT_SURFACE: readonly AgentTextFile[] = [
     ],
   },
   {
-    path: 'tools/forma/README.md',
-    kind: 'tooling-doc',
-    budgetBytes: 2400,
-    claimUnit: 'section',
-    claims: [
-      {
-        section: '## Commands',
-        classification: 'mechanically-enforceable',
-        enforcedBy: 'package.json',
-        note: 'assets:gemsbok and assets:spec are package scripts',
-      },
-      {
-        section: '## What it is not good for (measured, not guessed)',
-        classification: 'judgment',
-        note: 'an asset ships only when it beats the procedural build',
-      },
-      {
-        section: '## Gotchas',
-        classification: 'judgment',
-      },
-    ],
-  },
-  {
-    path: 'tools/gis/README.md',
-    kind: 'tooling-doc',
-    budgetBytes: 2000,
-    claimUnit: 'section',
-    claims: [
-      {
-        section: '## Install (portable Blender)',
-        classification: 'judgment',
-        note: 'authoring-time only; no runtime dependency',
-      },
-      {
-        section: '## Chain',
-        classification: 'judgment',
-        note: 'footprint + DEM authoring handoff; wire only if it beats the procedural build',
-      },
-    ],
-  },
-  {
     path: 'README.md',
     kind: 'user-readme',
     budgetBytes: 8500,
