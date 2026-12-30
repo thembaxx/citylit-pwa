@@ -382,6 +382,7 @@ export function createAtmosphereScene(scene: THREE.Scene): AtmosphereSceneContro
         uColor: { value: new THREE.Color(spec.color) },
         uSeed: { value: spec.seed },
         uMode: { value: spec.mode },
+        uFast: { value: 0 },
       },
       vertexShader: /* glsl */ `
         varying vec2 vUv;
@@ -396,7 +397,7 @@ export function createAtmosphereScene(scene: THREE.Scene): AtmosphereSceneContro
         }
       `,
       fragmentShader: /* glsl */ `
-        uniform float uTime, uOpacity, uDensity, uWind, uSeed, uMode;
+        uniform float uTime, uOpacity, uDensity, uWind, uSeed, uMode, uFast;
         uniform vec3 uColor;
         varying vec2 vUv;
         varying vec3 vWorldPos;
@@ -420,16 +421,18 @@ export function createAtmosphereScene(scene: THREE.Scene): AtmosphereSceneContro
         float aFbm(vec2 p) {
           float s = 0.0;
           float a = 0.5;
+          int octs = uFast > 0.5 ? 2 : 4;
           for (int i = 0; i < 4; i++) {
+            if (i >= octs) break;
             s += a * aNoise(p);
             p = p * 2.04 + vec2(5.2, 3.1);
             a *= 0.5;
           }
-          return s;
+          return uFast > 0.5 ? s * 1.25 : s;
         }
 
         void main() {
-          if (uOpacity < 0.004) discard;
+          if (uOpacity < 0.008) discard;
           float ang = atan(vWorldPos.z, vWorldPos.x);
           vec3 V = normalize(cameraPosition - vWorldPos);
           vec3 N = normalize(vWorldNorm);
@@ -454,7 +457,7 @@ export function createAtmosphereScene(scene: THREE.Scene): AtmosphereSceneContro
             // Stratified ridge fog / sea mist / dust ribbons
             coord = vec2(ang * 2.4 + drift + uSeed, vUv.y * 1.9 + sin(ang * 2.0 + uSeed) * 0.25);
             float nA = aFbm(coord * uDensity);
-            float nB = aFbm(coord * 1.85 - vec2(drift * 0.7, 0.0) + 4.3);
+            float nB = uFast > 0.5 ? nA : aFbm(coord * 1.85 - vec2(drift * 0.7, 0.0) + 4.3);
             wisp = smoothstep(0.30, 0.80, nA * 0.64 + nB * 0.36);
           }
 
@@ -638,21 +641,31 @@ export function createAtmosphereScene(scene: THREE.Scene): AtmosphereSceneContro
       currentWeights[key] += (targetWeights[key] - currentWeights[key]) * fade;
     }
 
+    const fastAtmo = options.qualityIndex >= 1;
+    const seenPrimaryEffects = new Set<AtmosphereEffect>();
     for (let i = 0; i < layers.length; i++) {
       const layer = layers[i];
       const weight = currentWeights[layer.effect];
-      const visible = weight > 0.012;
-      layer.mesh.visible = visible;
-      if (!visible) continue;
+      const isPrimary = !seenPrimaryEffects.has(layer.effect);
+      seenPrimaryEffects.add(layer.effect);
+      const allowed = !fastAtmo || isPrimary;
+      const active = allowed && weight > 0.012;
+      if (!active) {
+        layer.mat.uniforms.uOpacity.value = 0;
+        layer.mesh.visible = false;
+        continue;
+      }
 
+      const boost = fastAtmo ? 1.18 : 1.0;
       const targetOpacity = Math.min(
         0.85,
-        layer.spec.base * weight * effectOpacity(layer.effect, options)
+        layer.spec.base * boost * weight * effectOpacity(layer.effect, options)
       );
       const targetDensity = layer.spec.density * (0.75 + options.fog * 0.5);
 
       tintTmp.copy(layer.tint).lerp(options.fogColor, layer.effect === 'heatHaze' ? 0.14 : 0.52);
 
+      layer.mat.uniforms.uFast.value = fastAtmo ? 1 : 0;
       layer.mat.uniforms.uTime.value = animTime;
       layer.mat.uniforms.uOpacity.value +=
         (targetOpacity - layer.mat.uniforms.uOpacity.value) * atmoLerp;
@@ -661,6 +674,7 @@ export function createAtmosphereScene(scene: THREE.Scene): AtmosphereSceneContro
       layer.mat.uniforms.uWind.value += (options.wind - layer.mat.uniforms.uWind.value) * atmoLerp;
       layer.mat.uniforms.uColor.value.lerp(tintTmp, atmoLerp);
 
+      layer.mesh.visible = layer.mat.uniforms.uOpacity.value > 0.012;
       layer.mesh.rotation.y = animTime * layer.spec.spin;
     }
 

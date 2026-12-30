@@ -216,7 +216,11 @@ import {
   type ComputeSnowOptions,
   type WebGPUParticleComputeController,
 } from './gpuComputeParticles';
-import { attachEquirect, installGI } from './globalIllumination';
+import {
+  attachEquirect,
+  installGI,
+  setGlobalIlluminationVolumeEnabled,
+} from './globalIllumination';
 import {
   createDioramaArrivalState,
   stepDioramaArrival,
@@ -4896,6 +4900,7 @@ export class CitylitEngine {
       policy.useInlineFxaa || !policy.smaaEnabled || !this.smaaHasDither
     );
     this.miniaturePass.setMobileFast(policy.mobileFast);
+    setGlobalIlluminationVolumeEnabled(!policy.mobileFast);
 
     this.renderer.shadowMap.enabled = policy.shadowsOn;
     if (policy.shadowsOn) {

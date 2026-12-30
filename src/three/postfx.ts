@@ -191,6 +191,11 @@ const MiniatureShader = {
       }
 
       vec2 texel = 1.0 / max(uResolution, vec2(1.0));
+      bool fxaaSampled = false;
+      vec3 fxN = vec3(0.0);
+      vec3 fxS = vec3(0.0);
+      vec3 fxE = vec3(0.0);
+      vec3 fxW = vec3(0.0);
       if (uFxaaActive > 0.5 && blurAmt <= 0.025) {
         // Lightweight single-pass luminance edge-aware AA fused into the
         // composite shader so mobile/Balanced skip all 3 SMAAPass passes.
@@ -198,6 +203,8 @@ const MiniatureShader = {
         vec3 s = texture2D(tDiffuse, clamp(vUv - vec2(0.0, texel.y), 0.001, 0.999)).rgb;
         vec3 e = texture2D(tDiffuse, clamp(vUv + vec2(texel.x, 0.0), 0.001, 0.999)).rgb;
         vec3 w = texture2D(tDiffuse, clamp(vUv - vec2(texel.x, 0.0), 0.001, 0.999)).rgb;
+        fxN = n; fxS = s; fxE = e; fxW = w;
+        fxaaSampled = true;
         vec3 lw = vec3(0.2126, 0.7152, 0.0722);
         float lM = dot(col.rgb, lw);
         float lN = dot(n, lw);
@@ -233,14 +240,20 @@ const MiniatureShader = {
       }
 
       if (uMobileFast >= 0.5) {
-        // Single-pass inline HDR bloom: 4 diagonal bilinear taps + center pixel
-        // deliver a soft highlight halo with zero extra render targets on TBDR GPUs.
+        // Single-pass inline HDR bloom: reuse the 4 FXAA neighbor taps when
+        // available (5 total fetches instead of 9 on TBDR GPUs), falling back
+        // to 4 diagonal bilinear taps otherwise.
         if (uBloomStrength > 0.001) {
-          vec2 bOff = texel * 2.25;
-          vec3 b0 = texture2D(tDiffuse, clamp(vUv + bOff, 0.001, 0.999)).rgb;
-          vec3 b1 = texture2D(tDiffuse, clamp(vUv - bOff, 0.001, 0.999)).rgb;
-          vec3 b2 = texture2D(tDiffuse, clamp(vUv + vec2(bOff.x, -bOff.y), 0.001, 0.999)).rgb;
-          vec3 b3 = texture2D(tDiffuse, clamp(vUv + vec2(-bOff.x, bOff.y), 0.001, 0.999)).rgb;
+          vec3 b0; vec3 b1; vec3 b2; vec3 b3;
+          if (fxaaSampled) {
+            b0 = fxN; b1 = fxS; b2 = fxE; b3 = fxW;
+          } else {
+            vec2 bOff = texel * 2.25;
+            b0 = texture2D(tDiffuse, clamp(vUv + bOff, 0.001, 0.999)).rgb;
+            b1 = texture2D(tDiffuse, clamp(vUv - bOff, 0.001, 0.999)).rgb;
+            b2 = texture2D(tDiffuse, clamp(vUv + vec2(bOff.x, -bOff.y), 0.001, 0.999)).rgb;
+            b3 = texture2D(tDiffuse, clamp(vUv + vec2(-bOff.x, bOff.y), 0.001, 0.999)).rgb;
+          }
           vec3 bSum =
             max(col.rgb - uBloomThreshold, vec3(0.0)) +
             max(b0 - uBloomThreshold, vec3(0.0)) +

@@ -50,8 +50,6 @@ const DYNAMIC_ROOT_LIST_KEYS = [
 
 const PROBE_TIMES = [0, 1.37, 3.81, 9.19] as const;
 
-const DEFAULT_CACHE_KEY = THREE.Material.prototype.customProgramCacheKey;
-
 function hasDynamicFlag(obj: THREE.Object3D): boolean {
   const ud = obj.userData;
   if (!ud) return false;
@@ -62,9 +60,15 @@ function hasDynamicFlag(obj: THREE.Object3D): boolean {
 }
 
 function getExplicitProgramCacheKey(mat: THREE.Material): string {
-  if (typeof mat.customProgramCacheKey !== 'function') return '';
-  if (mat.customProgramCacheKey === DEFAULT_CACHE_KEY) return '';
-  return mat.customProgramCacheKey() || '';
+  const fn = mat.customProgramCacheKey;
+  if (typeof fn !== 'function') return '';
+  if (
+    fn === THREE.Material.prototype.customProgramCacheKey ||
+    (fn as { isCitylitProtoCacheKey?: boolean }).isCitylitProtoCacheKey === true
+  ) {
+    return '';
+  }
+  return fn.call(mat) || '';
 }
 
 function textureSignature(tex: THREE.Texture | null | undefined): string {
@@ -187,7 +191,7 @@ function isMegaBatchEligible(mat: THREE.Material): mat is THREE.MeshStandardMate
 
 function isTransparentInstancable(mat: THREE.Material, mesh: THREE.Mesh): boolean {
   const m = mat as THREE.MeshBasicMaterial;
-  if (mesh.userData?.vehicleLightEffect) return true;
+  if (mesh.userData?.vehicleLightEffect || mesh.userData?.instancedGlass) return true;
   return Boolean(
     m.transparent &&
     !m.depthWrite &&
@@ -1086,9 +1090,12 @@ export function batchStaticMeshes(root: THREE.Group): StaticBatchReport {
             (std.isMeshStandardMaterial ||
               (std as unknown as THREE.MeshPhysicalMaterial).isMeshPhysicalMaterial) &&
             Boolean(std.color);
+          const isInstGlass = Boolean(ud?.instancedGlass);
           const matKey = colorInstEligible
             ? `cf:${materialSignature(mat, false)}`
-            : `ex:${mat.uuid}`;
+            : isInstGlass
+              ? `ig:${materialSignature(mat, true)}`
+              : `ex:${mat.uuid}`;
           const key = [
             canonGeo.uuid,
             matKey,

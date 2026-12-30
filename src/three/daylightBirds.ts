@@ -1,5 +1,6 @@
 import { firstGroundHit } from './groundRaycast.ts';
 import * as THREE from 'three';
+import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { computeBirdSpawnIntervalSec } from '../lib/foliageWind';
 
 export type BirdState =
@@ -20,9 +21,8 @@ interface BirdPalette {
 
 interface SharedBirdPaletteMats {
   body: THREE.MeshStandardMaterial;
-  breast: THREE.MeshStandardMaterial;
   wing: THREE.MeshStandardMaterial;
-  beak: THREE.MeshStandardMaterial;
+  bodyGeo: THREE.BufferGeometry;
 }
 
 interface BirdAgent {
@@ -197,10 +197,6 @@ export class DaylightBirdsController {
   private readonly tailGeo: THREE.BufferGeometry;
   private readonly wingGeo: THREE.BufferGeometry;
   private readonly bodyInst: THREE.InstancedMesh;
-  private readonly breastInst: THREE.InstancedMesh;
-  private readonly headInst: THREE.InstancedMesh;
-  private readonly beakInst: THREE.InstancedMesh;
-  private readonly tailInst: THREE.InstancedMesh;
   private readonly wingInst: THREE.InstancedMesh;
   private readonly paletteMats = new Map<string, SharedBirdPaletteMats>();
   private readonly birds: BirdAgent[] = [];
@@ -222,7 +218,6 @@ export class DaylightBirdsController {
   private readonly tmpEuler = new THREE.Euler();
   private readonly matRoot = new THREE.Matrix4();
   private readonly matLocal = new THREE.Matrix4();
-  private readonly matHead = new THREE.Matrix4();
   private readonly matOut = new THREE.Matrix4();
 
   constructor(parent: THREE.Object3D) {
@@ -264,7 +259,8 @@ export class DaylightBirdsController {
     this.wingGeo = new THREE.ShapeGeometry(wingShape).rotateX(Math.PI / 2);
     this.wingGeo.userData.sharedResource = true;
 
-    // 6 InstancedMesh batches replace 5 birds x 7 individual meshes (35 -> 6 draw calls).
+    // 2 InstancedMesh batches (vertex-colored torso/head/beak/tail + flapping wings)
+    // replace 5 birds x 7 individual meshes (35 -> 2 draw calls).
     const initMats = this.getPaletteMats(this.currentBiome);
     const makeBatch = (geo: THREE.BufferGeometry, mat: THREE.Material, capacity: number) => {
       const m = new THREE.InstancedMesh(geo, mat, capacity);
@@ -274,11 +270,7 @@ export class DaylightBirdsController {
       this.flockGroup.add(m);
       return m;
     };
-    this.bodyInst = makeBatch(this.bodyGeo, initMats.body, BIRD_POOL_SIZE);
-    this.breastInst = makeBatch(this.breastGeo, initMats.breast, BIRD_POOL_SIZE);
-    this.headInst = makeBatch(this.headGeo, initMats.body, BIRD_POOL_SIZE);
-    this.beakInst = makeBatch(this.beakGeo, initMats.beak, BIRD_POOL_SIZE);
-    this.tailInst = makeBatch(this.tailGeo, initMats.wing, BIRD_POOL_SIZE);
+    this.bodyInst = makeBatch(initMats.bodyGeo, initMats.body, BIRD_POOL_SIZE);
     this.wingInst = makeBatch(this.wingGeo, initMats.wing, BIRD_POOL_SIZE * 2);
 
     for (let i = 0; i < BIRD_POOL_SIZE; i++) {
@@ -319,27 +311,67 @@ export class DaylightBirdsController {
     return this.rngState / 4294967296;
   }
 
+  private tintPartGeo(
+    src: THREE.BufferGeometry,
+    hex: string,
+    tx: number,
+    ty: number,
+    tz: number,
+    rx = 0
+  ): THREE.BufferGeometry {
+    const g = src.index ? src.toNonIndexed() : src.clone();
+    if (rx !== 0) g.rotateX(rx);
+    g.translate(tx, ty, tz);
+    g.deleteAttribute('uv');
+    const c = new THREE.Color(hex);
+    const n = g.attributes.position.count;
+    const cols = new Float32Array(n * 3);
+    for (let i = 0; i < n; i++) {
+      cols[i * 3] = c.r;
+      cols[i * 3 + 1] = c.g;
+      cols[i * 3 + 2] = c.b;
+    }
+    g.setAttribute('color', new THREE.BufferAttribute(cols, 3));
+    return g;
+  }
+
   private getPaletteMats(biome?: string): SharedBirdPaletteMats {
     const key = paletteKeyForBiome(biome);
     const existing = this.paletteMats.get(key);
     if (existing) return existing;
 
     const pal = BIOME_PALETTES[key] ?? BIOME_PALETTES.mountain;
-    const make = (color: string, side: THREE.Side = THREE.FrontSide) => {
-      const m = new THREE.MeshStandardMaterial({
-        color,
-        roughness: 0.72,
-        metalness: 0.04,
-        side,
-      });
-      m.userData.sharedResource = true;
-      return m;
-    };
+    const parts = [
+      this.tintPartGeo(this.bodyGeo, pal.body, 0, 0, 0),
+      this.tintPartGeo(this.breastGeo, pal.breast, 0, -0.008, 0.028),
+      this.tintPartGeo(this.headGeo, pal.body, 0, 0.032, 0.068),
+      this.tintPartGeo(this.beakGeo, pal.beak, 0, 0.03, 0.1),
+      this.tintPartGeo(this.tailGeo, pal.wing, 0, 0.004, -0.062, 0.08),
+    ];
+    const mergedBody = mergeGeometries(parts, false);
+    for (const p of parts) p.dispose();
+    if (!mergedBody) throw new Error('Failed to merge bird body geometry');
+    mergedBody.userData.sharedResource = true;
+
+    const bodyMat = new THREE.MeshStandardMaterial({
+      color: 0xffffff,
+      vertexColors: true,
+      roughness: 0.72,
+      metalness: 0.04,
+      side: THREE.DoubleSide,
+    });
+    bodyMat.userData.sharedResource = true;
+    const wingMat = new THREE.MeshStandardMaterial({
+      color: pal.wing,
+      roughness: 0.72,
+      metalness: 0.04,
+      side: THREE.DoubleSide,
+    });
+    wingMat.userData.sharedResource = true;
     const bundle: SharedBirdPaletteMats = {
-      body: make(pal.body),
-      breast: make(pal.breast),
-      wing: make(pal.wing, THREE.DoubleSide),
-      beak: make(pal.beak),
+      body: bodyMat,
+      wing: wingMat,
+      bodyGeo: mergedBody,
     };
     this.paletteMats.set(key, bundle);
     return bundle;
@@ -357,12 +389,9 @@ export class DaylightBirdsController {
     this.perchPoints = perches;
     const mats = this.getPaletteMats(this.currentBiome);
 
+    this.bodyInst.geometry = mats.bodyGeo;
     this.bodyInst.material = mats.body;
-    this.headInst.material = mats.body;
-    this.breastInst.material = mats.breast;
-    this.tailInst.material = mats.wing;
     this.wingInst.material = mats.wing;
-    this.beakInst.material = mats.beak;
 
     for (let i = 0; i < this.birds.length; i++) {
       const b = this.birds[i];
@@ -399,38 +428,8 @@ export class DaylightBirdsController {
       this.tmpScale.setScalar(b.scale);
       this.matRoot.compose(b.pos, this.tmpQuat, this.tmpScale);
 
-      // Body
+      // Merged body (body + breast + head + beak + tail)
       this.bodyInst.setMatrixAt(idx, this.matRoot);
-
-      // Breast offset (0, -0.008, 0.028)
-      this.tmpPos.set(0, -0.008, 0.028);
-      this.tmpQuat.identity();
-      this.tmpScale.set(1, 1, 1);
-      this.matLocal.compose(this.tmpPos, this.tmpQuat, this.tmpScale);
-      this.matOut.multiplyMatrices(this.matRoot, this.matLocal);
-      this.breastInst.setMatrixAt(idx, this.matOut);
-
-      // Head group (0, 0.032, 0.068) with look rotation
-      this.tmpPos.set(0, 0.032, 0.068);
-      this.tmpQuat.setFromEuler(b.headRot);
-      this.matLocal.compose(this.tmpPos, this.tmpQuat, this.tmpScale);
-      this.matHead.multiplyMatrices(this.matRoot, this.matLocal);
-      this.headInst.setMatrixAt(idx, this.matHead);
-
-      // Beak offset relative to head (0, -0.002, 0.032)
-      this.tmpPos.set(0, -0.002, 0.032);
-      this.tmpQuat.identity();
-      this.matLocal.compose(this.tmpPos, this.tmpQuat, this.tmpScale);
-      this.matOut.multiplyMatrices(this.matHead, this.matLocal);
-      this.beakInst.setMatrixAt(idx, this.matOut);
-
-      // Tail offset (0, 0.004, -0.062)
-      this.tmpPos.set(0, 0.004, -0.062);
-      this.tmpEuler.set(b.tailRotX, 0, 0);
-      this.tmpQuat.setFromEuler(this.tmpEuler);
-      this.matLocal.compose(this.tmpPos, this.tmpQuat, this.tmpScale);
-      this.matOut.multiplyMatrices(this.matRoot, this.matLocal);
-      this.tailInst.setMatrixAt(idx, this.matOut);
 
       // Right wing (+0.02, 0.012, 0.016)
       this.tmpPos.set(0.02, 0.012, 0.016);
@@ -454,18 +453,10 @@ export class DaylightBirdsController {
     }
 
     this.bodyInst.count = idx;
-    this.breastInst.count = idx;
-    this.headInst.count = idx;
-    this.beakInst.count = idx;
-    this.tailInst.count = idx;
     this.wingInst.count = wingIdx;
 
     if (idx > 0) {
       this.bodyInst.instanceMatrix.needsUpdate = true;
-      this.breastInst.instanceMatrix.needsUpdate = true;
-      this.headInst.instanceMatrix.needsUpdate = true;
-      this.beakInst.instanceMatrix.needsUpdate = true;
-      this.tailInst.instanceMatrix.needsUpdate = true;
       this.wingInst.instanceMatrix.needsUpdate = true;
     }
     this.flockGroup.visible = idx > 0 && !this.externallyHidden;
@@ -847,10 +838,6 @@ export class DaylightBirdsController {
     this.disposed = true;
     this.flockGroup.parent?.remove(this.flockGroup);
     this.bodyInst.dispose();
-    this.breastInst.dispose();
-    this.headInst.dispose();
-    this.beakInst.dispose();
-    this.tailInst.dispose();
     this.wingInst.dispose();
     this.bodyGeo.dispose();
     this.breastGeo.dispose();
@@ -859,10 +846,9 @@ export class DaylightBirdsController {
     this.tailGeo.dispose();
     this.wingGeo.dispose();
     for (const bundle of this.paletteMats.values()) {
+      bundle.bodyGeo.dispose();
       bundle.body.dispose();
-      bundle.breast.dispose();
       bundle.wing.dispose();
-      bundle.beak.dispose();
     }
     this.paletteMats.clear();
   }

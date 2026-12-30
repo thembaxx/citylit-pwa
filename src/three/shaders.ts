@@ -174,7 +174,10 @@ export function installDissolveShader(): void {
   if (dissolveInstalled) return;
   dissolveInstalled = true;
 
-  THREE.Material.prototype.onBeforeCompile = function (shader) {
+  const dissolveCompile = function (
+    this: THREE.Material,
+    shader: THREE.WebGLProgramParametersWithUniforms
+  ) {
     if (
       this.userData?.noDissolve ||
       (this as THREE.Material & { isSpriteMaterial?: boolean }).isSpriteMaterial ||
@@ -200,6 +203,35 @@ export function installDissolveShader(): void {
         );
     }
   };
+  THREE.Material.prototype.onBeforeCompile = dissolveCompile;
+
+  const protoCacheKey = function (this: THREE.Material): string {
+    if (this.onBeforeCompile !== THREE.Material.prototype.onBeforeCompile) {
+      return this.onBeforeCompile.toString();
+    }
+    const anyMat = this as THREE.Material & {
+      isSpriteMaterial?: boolean;
+      isPointsMaterial?: boolean;
+      isLineBasicMaterial?: boolean;
+      isMeshStandardMaterial?: boolean;
+      isMeshPhysicalMaterial?: boolean;
+      vertexColors?: boolean;
+    };
+    if (
+      this.userData?.noDissolve ||
+      anyMat.isSpriteMaterial ||
+      anyMat.isPointsMaterial ||
+      anyMat.isLineBasicMaterial
+    ) {
+      return 'cl_nd';
+    }
+    if (!anyMat.isMeshStandardMaterial && !anyMat.isMeshPhysicalMaterial) {
+      return 'cl_d0';
+    }
+    return `cl_d1_${anyMat.vertexColors ? 1 : 0}_${this.transparent ? 1 : 0}`;
+  };
+  (protoCacheKey as { isCitylitProtoCacheKey?: boolean }).isCitylitProtoCacheKey = true;
+  THREE.Material.prototype.customProgramCacheKey = protoCacheKey;
 }
 
 /**

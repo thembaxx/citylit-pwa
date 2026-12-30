@@ -3329,15 +3329,16 @@ export function boat(col: string, sc = 1): THREE.Group {
   // Wheelhouse cabin + angled wrap-around windscreen & twin side portlights
   add(b, CB(0.4, 0.14, 0.21, 0.02), accentMat, -0.07, 0.255, 0);
   add(b, CB(0.38, 0.022, 0.23, 0.008), hullWhite, -0.07, 0.335, 0);
-  const windshield = add(
-    b,
-    CB(0.3, 0.065, 0.222, 0.01),
-    MT('#1c2a3a', 0.85, 0.15, 0.6),
-    -0.04,
-    0.285,
-    0
-  );
+  let windshieldGeo = geoCache.landmark_boat_windshield_v1;
+  if (!windshieldGeo) {
+    windshieldGeo = CB(0.3, 0.065, 0.222, 0.01);
+    windshieldGeo.userData.sharedResource = true;
+    cacheGeo('landmark_boat_windshield_v1', windshieldGeo);
+  }
+  const windshieldMat = MT('#1c2a3a', 0.85, 0.15, 0.6);
+  const windshield = add(b, windshieldGeo, windshieldMat, -0.04, 0.285, 0);
   windshield.rotation.z = -0.06;
+  windshield.userData.instancedGlass = true;
   // Twin gunwale stainless grab rails
   for (const s of [-1, 1]) {
     add(b, C(0.006, 0.006, 0.34, 6).rotateZ(Math.PI / 2), chromeMat, 0.18, 0.225, s * 0.135);

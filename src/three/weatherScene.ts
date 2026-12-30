@@ -1456,7 +1456,10 @@ export function createWeatherScene(scene: THREE.Scene): WeatherSceneController {
       (1 - current.cover * (stargazingEnabled ? 0.45 : 0.85)) *
       (stargazingEnabled ? 1.1 : 0.9);
     starMat.opacity += (starTargetOpacity - starMat.opacity) * skyLerp;
-    starPoints.rotation.y = elapsed * 0.002 * motionScale;
+    starPoints.visible = wStudio < 0.99 && starMat.opacity > 0.005;
+    if (starPoints.visible) {
+      starPoints.rotation.y = elapsed * 0.002 * motionScale;
+    }
 
     const constTargetOpacity =
       stargazingEnabled && wStudio < 0.95

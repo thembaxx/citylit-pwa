@@ -32,6 +32,13 @@ const HORIZ_DIRS: Array<[number, number, number, number]> = [
 ];
 
 let giTexture: THREE.Data3DTexture | null = null;
+const giUseVolume = { value: 1.0 };
+const giMeanColor = { value: new THREE.Color(0.28, 0.34, 0.42) };
+
+/** Disable per-fragment 3D irradiance texture sampling on mobile TBDR GPUs. */
+export function setGlobalIlluminationVolumeEnabled(enabled: boolean): void {
+  giUseVolume.value = enabled ? 1.0 : 0.0;
+}
 
 function sampleEquirect(eq: Equirect, dir: THREE.Vector3): THREE.Color {
   const u = 0.5 + Math.atan2(dir.z, dir.x) / (2 * Math.PI);
@@ -54,6 +61,10 @@ function buildProbeData(eq: Equirect): Uint8Array {
   const data = new Uint8Array(gx * gy * gz * 4);
   const tmp = new THREE.Vector3();
   const upVec = new THREE.Vector3(0, 1, 0);
+  let sumR = 0;
+  let sumG = 0;
+  let sumB = 0;
+  let count = 0;
   for (let z = 0; z < gz; z++) {
     for (let y = 0; y < gy; y++) {
       for (let x = 0; x < gx; x++) {
@@ -71,13 +82,23 @@ function buildProbeData(eq: Equirect): Uint8Array {
           ig += c.g * w;
           ib += c.b * w;
         }
+        const cr = Math.min(1, ir);
+        const cg = Math.min(1, ig);
+        const cb = Math.min(1, ib);
+        sumR += cr;
+        sumG += cg;
+        sumB += cb;
+        count++;
         const o = (z * gy * gx + y * gx + x) * 4;
-        data[o] = Math.round(Math.min(1, ir) * 255);
-        data[o + 1] = Math.round(Math.min(1, ig) * 255);
-        data[o + 2] = Math.round(Math.min(1, ib) * 255);
+        data[o] = Math.round(cr * 255);
+        data[o + 1] = Math.round(cg * 255);
+        data[o + 2] = Math.round(cb * 255);
         data[o + 3] = 255;
       }
     }
+  }
+  if (count > 0) {
+    giMeanColor.value.setRGB(sumR / count, sumG / count, sumB / count);
   }
   return data;
 }
@@ -150,8 +171,11 @@ uniform vec3 uGIOrigin;
 uniform vec3 uGISize;
 uniform float uGIIntensity;
 uniform float uGISun;
+uniform float uGIUseVolume;
+uniform vec3 uGIMean;
 varying vec3 vGIWorldPos;
 vec3 probeGI(vec3 wp) {
+  if (uGIUseVolume < 0.5) return uGIMean;
   vec3 uv = (wp - uGIOrigin) / uGISize + 0.5;
   return texture(tGI, clamp(uv, 0.0, 1.0)).rgb;
 }`
@@ -168,7 +192,24 @@ vec3 probeGI(vec3 wp) {
     u.uGISize = { value: probeSize };
     u.uGIIntensity = { value: giIntensity };
     u.uGISun = WU.sun;
+    u.uGIUseVolume = giUseVolume;
+    u.uGIMean = giMeanColor;
   };
+
+  const origCacheKey = THREE.Material.prototype.customProgramCacheKey;
+  const giProtoCacheKey = function (this: THREE.Material): string {
+    if (this.onBeforeCompile !== THREE.Material.prototype.onBeforeCompile) {
+      return this.onBeforeCompile.toString();
+    }
+    const base = origCacheKey ? origCacheKey.call(this) : '';
+    const isPbr = Boolean(
+      (this as THREE.Material & { isMeshPhysicalMaterial?: boolean }).isMeshPhysicalMaterial ||
+      (this as THREE.Material & { isMeshStandardMaterial?: boolean }).isMeshStandardMaterial
+    );
+    return isPbr ? (base ? `${base}_gi` : 'cl_gi') : base;
+  };
+  (giProtoCacheKey as { isCitylitProtoCacheKey?: boolean }).isCitylitProtoCacheKey = true;
+  THREE.Material.prototype.customProgramCacheKey = giProtoCacheKey;
 }
 
 export function attachEquirect(hdrTex: THREE.Texture): void {
