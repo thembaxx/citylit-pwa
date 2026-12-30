@@ -1,3 +1,4 @@
+import { useLandmarkIntent } from './search/useLandmarkIntent';
 import { Clock, DotsThree, GearSix, MapPin, Ruler, Stamp, X } from '@phosphor-icons/react';
 import { useEffect, useRef, useState } from 'react';
 import { AnimatePresence, m } from 'motion/react';
@@ -25,6 +26,7 @@ interface SearchSheetProps {
   instantOpen?: boolean;
   onClose: () => void;
   onSelectLandmark: (index: number) => void;
+  onPrepareLandmark?: (index: number) => void;
   onSelectTime: (hour: number) => void;
   onToggleFavorite: (index: number) => void;
   onOpenPassport: () => void;
@@ -45,6 +47,7 @@ export function SearchSheet({
   instantOpen = false,
   onClose,
   onSelectLandmark,
+  onPrepareLandmark,
   onSelectTime,
   onToggleFavorite,
   onOpenPassport,
@@ -68,7 +71,6 @@ export function SearchSheet({
     }
   });
   const inputRef = useRef<HTMLInputElement>(null);
-  const resultsRef = useRef<HTMLDivElement>(null);
   const sideDrawer = useSideDrawerLayout(1024);
   const { isInstallable, isInstalled, isIOS, install } = usePWAInstall();
 
@@ -90,6 +92,7 @@ export function SearchSheet({
     favorites,
     tokens: parsed.tokens,
   });
+  const resultsRef = useLandmarkIntent(open, activeIndex, filteredIndices, onPrepareLandmark);
   const hasActiveFilters = province !== 'All' || selectedTag !== 'All' || query.trim() !== '';
 
   const resetFilters = () => {

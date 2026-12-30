@@ -105,6 +105,7 @@ function EraRow({ entry, active, favorite, visited, thumbnail, onPick }: EraRowP
   return (
     <button
       type="button"
+      data-prepare-landmark={i}
       onClick={() => onPick(i)}
       aria-current={active ? 'true' : undefined}
       title={`Visit ${lm.k}`}

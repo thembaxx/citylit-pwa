@@ -63,6 +63,7 @@ export function SearchResults({
             >
               <button
                 type="button"
+                data-prepare-landmark={i}
                 onClick={() => onPick(i)}
                 aria-label={`Visit ${lm.k}`}
                 className="absolute inset-0 z-10 cursor-pointer rounded-xl focus-visible:outline-2 focus-visible:outline-[#e8b04a]"

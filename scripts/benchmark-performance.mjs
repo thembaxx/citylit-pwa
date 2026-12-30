@@ -20,6 +20,7 @@ const { values } = parseArgs({
     device: { type: 'string', default: 'desktop' },
     'idle-seconds': { type: 'string', default: '10' },
     switches: { type: 'string', default: '8' },
+    prepare: { type: 'boolean',default:false },
     out: { type: 'string' },
     help: { type: 'boolean', default: false },
   },
@@ -36,6 +37,7 @@ Options:
   --device <desktop|mobile>       Viewport/DPR profile (default desktop)
   --idle-seconds <n>              Idle sample duration, 5-60 (default 10)
   --switches <n>                  Landmark transitions, 4-20 (default 8)
+  --prepare                      Wait for predictive preparation, reported separately
   --out <file>                    Optional JSON output path
 `);
   process.exit(0);
@@ -249,11 +251,20 @@ try {
   const sequence = Array.from({ length: switchCount }, (_, i) =>
     i < 4 ? [7, 22, 4, 17][i] : [7, 22, 4, 17][i % 4]
   );
-  const switches = await page.evaluate(async (targets) => {
+  const switches = await page.evaluate(async (targets,prepare) => {
     const engine = window.citylitEngine;
     const stats = window.performanceBenchmark;
     const results = [];
     for (const index of targets) {
+      const prepStart=performance.now();
+      if(prepare){
+        engine.prepareLandmark(index);
+        while(!engine.landmarkCache.get(index)?.group.userData.uploadReady && performance.now()-prepStart<20000){
+          await new Promise(resolve=>setTimeout(resolve,32));
+        }
+      }
+      const preparationMs=prepare?+(performance.now()-prepStart).toFixed(1):0;
+      const stagedMeshes=engine.landmarkCache.get(index)?.group.userData.stagedMeshes??0;
       const cacheHitAtRequest = engine.landmarkCache.has(index);
       const buildStart = stats.buildEvents.length;
       stats.starts.length = 0;
@@ -282,6 +293,7 @@ try {
       results.push({
         index,
         cacheHitAtRequest,
+        preparationMs,stagedMeshes,
         workerVertices: engine.currentGroup?.userData.surfaceBake?.workerVertices ?? 0,
         shaderPrograms: engine.renderer.raw.info.programs?.length,
         ...stats.frameStats(),
@@ -315,7 +327,7 @@ try {
         synchronousBuildCacheMiss: summarize(cold.map((result) => result.syncBuildMs).filter((value) => value !== null)),
       },
     };
-  }, sequence);
+  }, sequence, values.prepare);
 
   const report = {
     capturedAt: startedAt,
@@ -329,6 +341,7 @@ try {
       idleSeconds,
       switches: switchCount,
       switchSequence: sequence,
+      prepare: values.prepare,
       note: 'Compare runs only with the same machine, browser, backend, viewport and settings.',
     },
     idle,

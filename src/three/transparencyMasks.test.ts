@@ -23,13 +23,18 @@ test('AO masks preserve depth copies, visibility and alpha mode even after a fai
     new THREE.MeshBasicMaterial({ transparent: true, depthWrite: true })
   );
   water.visible = false;
+  const nested = new THREE.Mesh(
+    undefined,
+    new THREE.MeshBasicMaterial({ transparent: true, depthWrite: false })
+  );
+  horizon.add(nested);
   scene.add(opaque, hidden, horizon, water);
   const background = (scene.background = new THREE.Color('blue'));
   let copies = 0;
   const draws: string[] = [];
   const pass = {
     scene,
-    configuration: { depthBufferType: 1 },
+    configuration: { depthBufferType: 1, autoRenderBeauty: true },
     beautyRenderTarget: { depthTexture: {} },
     depthCopyPass: {
       material: {
@@ -46,7 +51,14 @@ test('AO masks preserve depth copies, visibility and alpha mode even after a fai
     },
   };
   installTransparencyMasks(pass as unknown as N8AOPass);
+  scene.matrixWorldAutoUpdate = false;
   const renderer = {
+    renderLists: {
+      get: () => ({
+        transparent: [{ object: horizon }, { object: water }, { object: nested }],
+        opaque: [{ object: opaque }],
+      }),
+    },
     autoClearDepth: true,
     getClearColor() {},
     getClearAlpha() {
@@ -55,12 +67,16 @@ test('AO masks preserve depth copies, visibility and alpha mode even after a fai
     setClearColor() {},
     setRenderTarget() {},
     clear() {},
-    render() {
-      assert.equal(opaque.visible || hidden.visible, false);
+    render(queue: THREE.Scene) {
+      assert.equal(queue.children.includes(opaque) || queue.children.includes(hidden), false);
+      assert.equal(horizon.parent, scene);
+      assert.equal(queue.children.includes(nested), queue.children.includes(horizon));
+      assert.equal(horizon.children.length, 0);
+      assert.equal(opaque.visible, true);
       assert.equal(mask.value, true);
       assert.equal(renderingMask.value, true);
-      draws.push(horizon.visible ? 'horizon' : 'water');
-      if (water.visible) throw Error('interrupted');
+      draws.push(queue.children.includes(horizon) ? 'horizon' : 'water');
+      if (queue.children.includes(water)) throw Error('interrupted');
     },
   };
   pass.renderTransparency(renderer);
@@ -70,6 +86,7 @@ test('AO masks preserve depth copies, visibility and alpha mode even after a fai
   assert.throws(() => pass.renderTransparency(renderer), /interrupted/);
   assert.deepEqual(draws, ['horizon', 'horizon', 'water']);
   assert.equal(scene.background, background);
+  assert.equal(horizon.children[0], nested);
   assert.equal(renderer.autoClearDepth, true);
   assert.equal(mask.value, false);
   assert.equal(renderingMask.value, false);

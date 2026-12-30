@@ -1,3 +1,5 @@
+import { FrameHandoff } from './renderer/frameHandoff';
+import { ResidentScene } from './renderer/residentScene';
 import { ShaderVariants } from './shaderVariants';
 import { drainSteps } from './builders/buildSteps';
 import { installTransparencyMasks } from './transparencyMasks';
@@ -601,6 +603,10 @@ export class CitylitEngine {
       hoverSphere: THREE.Sphere;
     }
   >();
+  private readonly handoff = new FrameHandoff();
+  private readonly residentScene = new ResidentScene();
+  private predictedIndex = -1;
+  private readonly stagingGroups = new WeakSet<THREE.Group>();
   private readonly prewarmInFlight = new Set<number>();
   /** Promise that resolves once a group's WebGL programs are linked and uniforms cached. */
   private readonly shaderVariants = new WeakMap<THREE.Object3D, ShaderVariants>();
@@ -3255,12 +3261,68 @@ export class CitylitEngine {
     });
   }
 
+  private stageCachedGroup(index: number, group: THREE.Group): void {
+    if (
+      this.predictedIndex !== index ||
+      this.rendererBackend !== 'webgl' ||
+      this.isSoftwareGl ||
+      this.stagingGroups.has(group) ||
+      group.userData.uploadReady
+    )
+      return;
+    this.stagingGroups.add(group);
+    const draws = this.residentScene.stage(
+      this.renderer.raw as THREE.WebGLRenderer,
+      this.scene,
+      this.camera,
+      group
+    );
+    const run = () => {
+      if (
+        this.disposed ||
+        this.predictedIndex !== index ||
+        this.contextLost ||
+        this.landmarkCache.get(index)?.group !== group
+      ) {
+        this.stagingGroups.delete(group);
+        return;
+      }
+      if (
+        !this.deferSpeculation() &&
+        !this.paused &&
+        !document.hidden &&
+        !this.places.isOpen &&
+        !this.globe.isOpen
+      ) {
+        try {
+          const step = draws.next();
+          if (step.done) {
+            group.userData.stagedMeshes = step.value;
+            group.userData.uploadReady = true;
+            this.stagingGroups.delete(group);
+            return;
+          }
+        } catch {
+          // The visible render still has the ordinary Three upload path.
+          this.stagingGroups.delete(group);
+          return;
+        }
+      }
+      if (this.deferSpeculation() || this.paused || document.hidden) window.setTimeout(run, 160);
+      else window.requestAnimationFrame(run);
+    };
+    window.requestAnimationFrame(run);
+  }
+
   private startGroupShaderWarmup(group: THREE.Group): Promise<void> {
     const warm = this.warmGroupShaders(group);
     const index = this.prewarmTargetByGroup.get(group);
     if (index !== undefined) {
       this.prewarmTargetByGroup.delete(group);
       void warm.finally(() => this.prewarmInFlight.delete(index));
+      void warm.then(() => {
+        if (this.landmarkCache.get(index)?.group === group) this.stageCachedGroup(index, group);
+      });
     }
     return warm;
   }
@@ -3551,6 +3613,7 @@ export class CitylitEngine {
 
   /** Drop an armed hero dissolve and restore the stage to a fully solid state. */
   private cancelHeroDissolve(): void {
+    this.handoff.cancel();
     if (this.dissolvePhase === 0 && this.pendingIndex === null) return;
     this.dissolvePhase = 0;
     this.dissolveT = 0;
@@ -3581,6 +3644,7 @@ export class CitylitEngine {
   private stepSwitchDissolve(dt: number): void {
     if (this.dissolvePhase === 0) return;
     if (this.places.isOpen || this.globe.isOpen) {
+      this.handoff.cancel();
       const cut = WU.dy.value;
       const pending = this.pendingIndex;
       this.dissolvePhase = 0;
@@ -3603,6 +3667,21 @@ export class CitylitEngine {
       .copy(bg)
       .lerp(this.dissolveWarmGold, this.theme === 'daylight' ? 0.36 : 0.16);
     const fogObj = this.scene.fog instanceof THREE.FogExp2 ? this.scene.fog : null;
+    if (this.handoff.active) {
+      if (this.handoff.ready && this.pendingIndex !== null) {
+        const index = this.pendingIndex;
+        if (!this.landmarkCache.get(index)?.group.userData.shadersReady) {
+          this.handoff.cancel();
+          return;
+        }
+        this.pendingIndex = null;
+        this.handoff.begin();
+        this.showLandmarkImmediate(index, { smoothCamera: true, preserveTransition: true });
+        this.dissolvePhase = 2;
+        if (this.currentGroup) setContactShadowFade(this.currentGroup, 1);
+      }
+      return;
+    }
 
     if (this.dissolvePhase === 1) {
       const incoming = this.pendingIndex;
@@ -3766,6 +3845,7 @@ export class CitylitEngine {
   ): void {
     const smoothCamera = options?.smoothCamera === true;
     const preserveTransition = options?.preserveTransition === true;
+    if (!preserveTransition) this.handoff.cancel();
     // Restart the render loop if it was stopped by an earlier unhandled error.
     if (!this.paused && !this.disposed && !this.contextLost && this.rafId === 0) {
       this.lastTick = performance.now();
@@ -4043,7 +4123,32 @@ export class CitylitEngine {
     }
   }
 
+  /** Speculate only on sustained selection intent, without starting the sweep. */
+  prepareLandmark(index: number): void {
+    if (
+      this.disposed ||
+      !Number.isInteger(index) ||
+      !LANDMARKS[index] ||
+      index === this.activeIndex ||
+      this.deferSpeculation() ||
+      !shouldPrefetchBuilders() ||
+      this.getMaxLandmarkCacheSize() === 0
+    )
+      return;
+    this.predictedIndex = index;
+    const cached = this.landmarkCache.get(index);
+    if (cached) {
+      this.landmarkCache.delete(index);
+      this.landmarkCache.set(index, cached);
+      if (cached.group.userData.shadersReady) this.stageCachedGroup(index, cached.group);
+      return;
+    }
+    if (this.prewarmInFlight.size < 3) this.prewarmLandmarkIndex(index);
+  }
+
   transitionToLandmark(index: number): void {
+    this.predictedIndex = -1;
+    this.handoff.cancel();
     // Restart the render loop if it was stopped by an earlier unhandled error.
     if (!this.paused && !this.disposed && !this.contextLost && this.rafId === 0) {
       this.lastTick = performance.now();
@@ -4074,6 +4179,16 @@ export class CitylitEngine {
     this.sampleSiteTransitionColor(prevIdx, this.dissolveOutColor);
     this.sampleSiteTransitionColor(index, this.dissolveInColor);
     const prevPhase = this.dissolvePhase;
+    const prepared =
+      prevPhase === 0 &&
+      this.rendererBackend === 'webgl' &&
+      !this.isSoftwareGl &&
+      !this.globe.isOpen &&
+      !this.places.isOpen &&
+      !this.cutawayActive &&
+      this.visualReview.mode === 'none' &&
+      this.landmarkCache.get(index)?.group.userData.shadersReady;
+    if (prepared) this.handoff.arm();
     const outBox = this.computeDioramaBounds(this.currentGroup, false, false);
     if (!outBox.isEmpty()) {
       const sweep = computeDissolveSweepBounds(outBox.min.y, outBox.max.y);
@@ -7816,6 +7931,10 @@ export class CitylitEngine {
           if (this.beaconMesh) this.beaconMesh.visible = WU.lit.value > 0.1;
           if (renderStart > 0) this.renderer.startGpuTiming();
           this.renderCurrentPass();
+          if (this.handoff.active) {
+            this.handoff.present(this.renderer.raw as THREE.WebGLRenderer, performance.now());
+            if (!this.handoff.active && this.dissolvePhase === 2) this.cancelHeroDissolve();
+          }
           if (renderStart > 0) this.renderer.endGpuTiming();
           const renderMs = renderStart > 0 ? performance.now() - renderStart : 0;
           this.lastRenderMs = renderMs;
@@ -7860,6 +7979,8 @@ export class CitylitEngine {
   dispose(): void {
     this.disposed = true;
     stopBakeWorker();
+    this.handoff.dispose();
+    this.residentScene.dispose();
     for (const material of this.retainedWarmMaterials) material.dispose();
     this.retainedWarmMaterials.length = 0;
     this.visualReview.dispose();

@@ -2304,6 +2304,7 @@ export function App() {
             reducedMotion={reducedMotion}
             instantOpen={instantOpen}
             onClose={() => setSearchOpen(false)}
+            onPrepareLandmark={(i) => engineRef.current?.prepareLandmark(i)}
             onSelectLandmark={(i) => selectLandmark(i)}
             onSelectTime={(h) => {
               setTimeLapseActive(false);
