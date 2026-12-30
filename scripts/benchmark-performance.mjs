@@ -274,6 +274,8 @@ try {
       results.push({
         index,
         cacheHitAtRequest,
+        workerVertices: engine.currentGroup?.userData.surfaceBake?.workerVertices ?? 0,
+        shaderPrograms: engine.renderer.raw.info.programs?.length,
         ...stats.frameStats(),
         selectionToFirstDrawMs: +(stats.firstDraw - requestedAt).toFixed(2),
         maxRenderCpuMs: stats.renderMs.length ? +Math.max(...stats.renderMs).toFixed(2) : null,

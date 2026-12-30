@@ -66,6 +66,7 @@ function createHorizonRing(
     depthWrite: false,
     side: THREE.BackSide,
     uniforms: {
+      uCitylitAlphaOnly: { value: false },
       uBaseCol: { value: new THREE.Color('#2d3c4e') },
       uHorizonCol: { value: new THREE.Color('#7fa3c4') },
       uGlowCol: { value: new THREE.Color('#ff9d5c') },
@@ -148,6 +149,7 @@ function createHorizonRing(
       }
     `,
     fragmentShader: /* glsl */ `
+      uniform bool uCitylitAlphaOnly;
       uniform vec3 uBaseCol;
       uniform vec3 uHorizonCol;
       uniform vec3 uGlowCol;
@@ -171,6 +173,11 @@ function createHorizonRing(
       varying vec3 vWorldPos;
 
       void main() {
+        float baseFade = smoothstep(-1.42, -0.78, vWorldPos.y);
+        float topFeather = 1.0 - smoothstep(0.84, 1.0, vElev);
+        float alpha = uAlpha * baseFade * topFeather * (0.65 + 0.35 * vCrest);
+        if (alpha < 0.008) discard;
+        if (uCitylitAlphaOnly) { gl_FragColor = vec4(0.0, 0.0, 0.0, alpha); return; }
         vec3 base = mix(uBaseCol, uSiteHor * 0.52, 0.24);
         vec3 horC = mix(uHorizonCol, uSiteHor, 0.28);
 
@@ -239,10 +246,6 @@ function createHorizonRing(
         col = mix(col, horC, distFade);
 
         // Grounded skirt + feathered upper silhouette edge.
-        float baseFade = smoothstep(-1.42, -0.78, vWorldPos.y);
-        float topFeather = 1.0 - smoothstep(0.84, 1.0, vElev);
-        float alpha = uAlpha * baseFade * topFeather * (0.65 + 0.35 * vCrest);
-        if (alpha < 0.008) discard;
         gl_FragColor = vec4(col, alpha);
       }
     `,

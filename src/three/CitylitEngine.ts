@@ -1,3 +1,5 @@
+import { installTransparencyMasks } from './transparencyMasks';
+import { stopBakeWorker } from '../lib/occlusionWorker';
 import * as THREE from 'three';
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
 import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js';
@@ -598,6 +600,7 @@ export class CitylitEngine {
   >();
   private readonly prewarmInFlight = new Set<number>();
   /** Promise that resolves once a group's WebGL programs are linked and uniforms cached. */
+  private readonly earlyShaderWarms = new WeakMap<THREE.Group, Promise<void>>();
   private readonly shaderWarmPromises = new WeakMap<THREE.Group, Promise<void>>();
   /** Prewarm index for a group whose shader warmup starts after its deferred bake ends. */
   private readonly prewarmTargetByGroup = new WeakMap<THREE.Group, number>();
@@ -2716,7 +2719,7 @@ export class CitylitEngine {
       const delta = settleOffset(deltas);
       if (delta === null || Math.abs(delta) < 1e-3) continue;
       const parent = object.parent ?? group;
-      parent.updateMatrixWorld(true);
+      // The group hierarchy was updated once above and offsets are staged.
       scale.setFromMatrixScale(parent.matrixWorld);
       const sy = scale.y > 1e-6 ? scale.y : 1;
       pending.push({ object, delta: delta / sy });
@@ -2996,7 +2999,10 @@ export class CitylitEngine {
     if (group.userData.shadersReady) return Promise.resolve();
     const existing = this.shaderWarmPromises.get(group);
     if (existing) return existing;
-    const promise = this.warmObjectShaders(group).then(() => {
+    const promise = Promise.all([
+      this.earlyShaderWarms.get(group),
+      this.warmObjectShaders(group),
+    ]).then(() => {
       group.userData.shadersReady = true;
     });
     this.shaderWarmPromises.set(group, promise);
@@ -3276,7 +3282,7 @@ export class CitylitEngine {
    * callbacks starve while the render loop keeps the thread busy, which stalled
    * the job to a few dozen milliseconds of progress per 25 s.
    */
-  private scheduleBakeSlice(): void {
+  private scheduleBakeSlice(delay = 1): void {
     if (this.bakeSliceIdleId !== null || this.disposed || this.deferredBakeJobs.size === 0) {
       return;
     }
@@ -3289,9 +3295,18 @@ export class CitylitEngine {
         this.finalizeLandmarkGroupBake(group);
         this.cutaway.clipGroup(group);
         void this.startGroupShaderWarmup(group);
+      } else if (
+        job.waiting &&
+        this.prewarmTargetByGroup.has(group) &&
+        !this.earlyShaderWarms.has(group)
+      ) {
+        // The worker is shading the final vertex-colour materials. Link their
+        // programs now, then compile any additional batched variants at the end.
+        this.cutaway.clipGroup(group);
+        this.earlyShaderWarms.set(group, this.warmObjectShaders(group));
       }
-      this.scheduleBakeSlice();
-    }, 1);
+      this.scheduleBakeSlice(job.waiting ? 8 : 1);
+    }, delay);
   }
 
   private disposeBeaconMesh(): void {
@@ -4239,6 +4254,7 @@ export class CitylitEngine {
       .then(({ N8AOPass }) => {
         if (this.disposed || this.n8aoPass) return;
         const pass = new N8AOPass(this.scene, this.camera, window.innerWidth, window.innerHeight);
+        installTransparencyMasks(pass);
         pass.configuration.gammaCorrection = false;
         pass.configuration.halfRes = true;
         pass.configuration.aoRadius = 0.58;
@@ -7749,6 +7765,7 @@ export class CitylitEngine {
 
   dispose(): void {
     this.disposed = true;
+    stopBakeWorker();
     this.visualReview.dispose();
     this.debugBoundsLayer?.dispose();
     this.debugBoundsLayer = null;

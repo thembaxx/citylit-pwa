@@ -7,6 +7,7 @@
 
 pub mod globe;
 pub mod noise;
+pub mod occlusion;
 pub mod physics;
 
 use std::alloc::{alloc as std_alloc, dealloc as std_dealloc, Layout};

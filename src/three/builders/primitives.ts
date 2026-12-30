@@ -1,7 +1,7 @@
 import { groundHits } from '../groundRaycast.ts';
 import * as THREE from 'three';
-import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeometry.js';
-import { mergeGeometries, mergeVertices } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
+import { roundedTemplate } from './roundedTemplate';
+import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import {
   cascadeize,
   getBrushedRoughnessTexture,
@@ -1031,9 +1031,7 @@ export function CB(w: number, h: number, d: number, r = 0.04, segs?: number): TH
   // Key on the effective count so the cache stays unique per geometry variant.
   const key = `cb_${w.toFixed(3)}_${h.toFixed(3)}_${d.toFixed(3)}_${cr.toFixed(3)}_${effective}`;
   if (geoCache[key]) return geoCache[key];
-  const raw = new RoundedBoxGeometry(w, h, d, effective, cr);
-  const geo = mergeVertices(new THREE.BufferGeometry().copy(raw), 1e-4);
-  raw.dispose();
+  const geo = roundedTemplate(w, h, d, effective, cr);
   geo.userData.roundedBoxParams = { width: w, height: h, depth: d, radius: cr };
   return cacheGeo(key, geo);
 }

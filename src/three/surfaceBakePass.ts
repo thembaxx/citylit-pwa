@@ -1,3 +1,4 @@
+import { canDispatchBake, dispatchBake, type BakeDispatch } from '../lib/occlusionWorker.ts';
 import * as THREE from 'three';
 
 import { bakeSurface, type SurfaceBakeOptions } from '../lib/surfaceBake.ts';
@@ -40,6 +41,7 @@ export interface SurfaceBakeReport {
   ms: number;
   cavityMs: number;
   occlusionMs: number;
+  workerVertices?: number;
 }
 
 const bakedClones = new WeakMap<THREE.Material, THREE.Material>();
@@ -527,9 +529,25 @@ function bakeInstancedAO(instancedTargets: THREE.InstancedMesh[], grid: Occlusio
   return bakedCount;
 }
 
+function applyShade(data: Float32Array, i: number, shade: number, wny: number) {
+  // Subtle vertical sky/ground bounce lift plus cool sky-fill tint in deep
+  // crevices keep baked shadows sculptural on mobile GPUs without N8AO.
+  const skyLift = 1 + wny * 0.05;
+  const cool = shade < 0.88 ? Math.min(0.08, (0.88 - shade) * 0.16) : 0;
+  const i3 = i * 3;
+  data[i3] = bounded(data[i3] * shade * skyLift * (1 - cool * 0.6));
+  data[i3 + 1] = bounded(data[i3 + 1] * shade * skyLift * (1 - cool * 0.18));
+  data[i3 + 2] = bounded(data[i3 + 2] * shade * skyLift * (1 + cool * 0.55));
+}
+
+interface BakeState {
+  dispatch: BakeDispatch;
+  pending: boolean;
+}
 function* bakeGroupSurfacesSteps(
   root: THREE.Object3D,
-  options: SurfaceBakeOptions = {}
+  options: SurfaceBakeOptions = {},
+  state?: BakeState
 ): Generator<void, SurfaceBakeReport, void> {
   if (!readFlag('bake')) return { meshes: 0, vertices: 0, ms: 0, cavityMs: 0, occlusionMs: 0 };
   const nowFn = typeof performance !== 'undefined' ? () => performance.now() : () => 0;
@@ -586,7 +604,7 @@ function* bakeGroupSurfacesSteps(
     // per-instance cloning and world-space spawn-point occlusion, which also
     // lets the post-build batcher collapse herds/colonies into InstancedMeshes.
     if (geometry.userData.sharedResource && !isAnimatedDescendant(mesh)) {
-      geometry = geometry.clone();
+      geometry = new THREE.BufferGeometry().copy(geometry);
       geometry.userData = { ...sourceGeometry.userData, sharedResource: false };
       mesh.geometry = geometry;
       geoCounts.set(geometry, 1);
@@ -641,6 +659,14 @@ function* bakeGroupSurfacesSteps(
   const occlusionStart = nowFn();
   const grid = targets.length > 0 ? rasterize(targets) : null;
   if (grid) {
+    // Stage transformed samples once, in the same mesh/vertex order as the
+    // scalar path. Small jobs avoid worker messaging and scratch storage.
+    const vertices =
+      state && report.vertices >= 4096 && report.vertices <= 1_000_000
+        ? new Float64Array(report.vertices * 6)
+        : null;
+    const spans: { colour: THREE.BufferAttribute; start: number; count: number }[] = [];
+    let cursor = 0;
     let seed = 1;
     for (let m = 0; m < targets.length; m++) {
       const mesh = targets[m];
@@ -679,6 +705,7 @@ function* bakeGroupSurfacesSteps(
         n8 = ne[8];
       const data = colour.array as Float32Array;
       const vCount = position.count;
+      if (vertices) spans.push({ colour, start: cursor, count: vCount });
       // Direct typed-array reads instead of BufferAttribute.getX/getY/getZ per
       // vertex: this loop runs once per vertex across ~258k vertices per landmark.
       // The fast path needs plain, non-interleaved, 3-component float attributes;
@@ -715,20 +742,84 @@ function* bakeGroupSurfacesSteps(
         wny /= nLen;
         wnz /= nLen;
 
+        if (vertices) {
+          const k = cursor++ * 6;
+          vertices[k] = wx;
+          vertices[k + 1] = wy;
+          vertices[k + 2] = wz;
+          vertices[k + 3] = wnx;
+          vertices[k + 4] = wny;
+          vertices[k + 5] = wnz;
+          continue;
+        }
         const shade = occlusionAtScalar(grid, wx, wy, wz, wnx, wny, wnz, ++seed);
-        // Subtle vertical sky/ground bounce lift plus cool sky-fill tint in deep
-        // crevices keep baked shadows sculptural on mobile GPUs without N8AO.
-        const skyLift = 1 + wny * 0.05;
-        const cool = shade < 0.88 ? Math.min(0.08, (0.88 - shade) * 0.16) : 0;
-        const i3 = i * 3;
-        data[i3] = bounded(data[i3] * shade * skyLift * (1 - cool * 0.6));
-        data[i3 + 1] = bounded(data[i3 + 1] * shade * skyLift * (1 - cool * 0.18));
-        data[i3 + 2] = bounded(data[i3 + 2] * shade * skyLift * (1 + cool * 0.55));
+        applyShade(data, i, shade, wny);
       }
       colour.needsUpdate = true;
       yield;
     }
 
+    if (state && vertices && cursor) {
+      const params = new Float64Array(551);
+      params.set([
+        grid.cell,
+        grid.reach,
+        grid.minX,
+        grid.minY,
+        grid.minZ,
+        grid.dimX,
+        grid.dimY,
+        grid.dimZ,
+        bakeRayCount,
+      ]);
+      params.set(COS_LUT, 9);
+      params.set(SIN_LUT, 265);
+      const hemi = hemiTable(bakeRayCount);
+      params.set(hemi.x, 521);
+      params.set(hemi.y, 531);
+      params.set(hemi.z, 541);
+      const job: { shades: Float64Array | null } = { shades: null };
+      state.pending = true;
+      void state
+        .dispatch({ params, solid: grid.solid, vertices: vertices.subarray(0, cursor * 6) })
+        .then(
+          (result) => {
+            if (result?.length === cursor) job.shades = result;
+          },
+          () => {}
+        )
+        .finally(() => {
+          state.pending = false;
+        });
+      yield;
+      // finish() can resume immediately with the scalar path. Late worker
+      // replies never write to geometry that has been evicted or mounted.
+      const shades = job.shades;
+      report.workerVertices = shades ? cursor : 0;
+      for (const { colour, start, count } of spans) {
+        const data = colour.array as Float32Array;
+        for (let i = 0; i < count; i++) {
+          if ((i & 4095) === 4095) yield;
+          const j = start + i,
+            k = j * 6;
+          const shade = shades
+            ? shades[j]
+            : occlusionAtScalar(
+                grid,
+                vertices[k],
+                vertices[k + 1],
+                vertices[k + 2],
+                vertices[k + 3],
+                vertices[k + 4],
+                vertices[k + 5],
+                j + 2
+              );
+          applyShade(data, i, shade, vertices[k + 4]);
+        }
+        colour.needsUpdate = true;
+        yield;
+      }
+    }
     if (instancedTargets.length > 0) {
       report.meshes += bakeInstancedAO(instancedTargets, grid);
     }
@@ -756,6 +847,7 @@ export function bakeGroupSurfaces(
 }
 
 export interface SurfaceBakeJob {
+  readonly waiting: boolean;
   /** Run steps until the time budget is spent. Returns true when finished. */
   step(budgetMs: number): boolean;
   /** Drain to completion and return the report. */
@@ -769,9 +861,11 @@ export interface SurfaceBakeJob {
  */
 export function createSurfaceBakeJob(
   root: THREE.Object3D,
-  options: SurfaceBakeOptions = {}
+  options: SurfaceBakeOptions = {},
+  dispatch: BakeDispatch | undefined = canDispatchBake() ? dispatchBake : undefined
 ): SurfaceBakeJob {
-  const steps = bakeGroupSurfacesSteps(root, options);
+  const state = dispatch ? { dispatch, pending: false } : undefined;
+  const steps = bakeGroupSurfacesSteps(root, options, state);
   let report: SurfaceBakeReport | null = null;
   /** Advance one generator step; returns true when the bake has finished. */
   const advance = (): boolean => {
@@ -780,19 +874,25 @@ export function createSurfaceBakeJob(
     return report !== null;
   };
   return {
+    get waiting() {
+      return state?.pending ?? false;
+    },
     step(budgetMs: number): boolean {
       if (report) return true;
+      if (state?.pending) return false;
       const t0 = performance.now();
       do {
         if (advance()) return true;
+        if (state?.pending) return false;
       } while (performance.now() - t0 < budgetMs);
       return false;
     },
     finish(): SurfaceBakeReport {
+      if (report) return report;
       while (!advance()) {
         // Drain the remaining steps to completion.
       }
-      return report as SurfaceBakeReport;
+      return report!;
     },
   };
 }
