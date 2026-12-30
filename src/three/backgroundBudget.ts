@@ -10,6 +10,11 @@ export class BackgroundBudget {
     this.lastDraw = now;
     if (active || gap > 38 || gap <= 0) this.steadySince = now;
   }
+  // A linked shader can still stall the next draw on the driver. Require
+  // several stable draws after a hitch before submitting another batch.
+  get canWarmShaders() {
+    return this.remaining > 0 && this.lastDraw - this.steadySince >= 250;
+  }
   // Avoid speculative offscreen draws on already saturated renderers.
   get canStageNeighbor() {
     return this.cadence < 28 && this.lastDraw - this.steadySince >= 1800;

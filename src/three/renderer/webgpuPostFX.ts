@@ -85,7 +85,18 @@ export class WebGPUPostFX {
     const canvas = this.renderer.domElement;
     if (canvas && (canvas.width < 1 || canvas.height < 1)) return;
     if (scene !== this.scene || camera !== this.camera) this.rebuild(scene, camera);
-    this.pipeline.render();
+    // Beauty and SSAO normals render the same scene with the same transforms.
+    if (this.activePasses.length < 2 || !scene.matrixWorldAutoUpdate) {
+      this.pipeline.render();
+      return;
+    }
+    scene.updateMatrixWorld();
+    scene.matrixWorldAutoUpdate = false;
+    try {
+      this.pipeline.render();
+    } finally {
+      scene.matrixWorldAutoUpdate = true;
+    }
   }
 
   dispose(): void {

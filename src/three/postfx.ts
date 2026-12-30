@@ -467,6 +467,23 @@ export function createDitherPass(): ShaderPass {
   return new ShaderPass(DitherShader);
 }
 
+/** Configure once, before SMAA allocates its WebGL targets. The edge shader
+ * writes two step() flags, and the weights shader only reads red and green.
+ * Keep the fractional weights and the actual color buffers at full precision. */
+export function configureSmaaTargets(pass: object): void {
+  const edges = Reflect.get(pass, '_edgesRT') as THREE.WebGLRenderTarget | undefined;
+  const edgeMaterial = Reflect.get(pass, '_materialEdges') as THREE.ShaderMaterial | undefined;
+  if (edges && edgeMaterial?.fragmentShader.includes('return vec4( edges, 0.0, 0.0 )')) {
+    edges.texture.format = THREE.RGFormat;
+    edges.texture.type = THREE.UnsignedByteType;
+  }
+  const blend = Reflect.get(pass, '_materialBlend') as THREE.ShaderMaterial | undefined;
+  if (blend) {
+    blend.depthTest = false;
+    blend.depthWrite = false;
+  }
+}
+
 /**
  * Fuse ordered dithering straight into SMAAPass's final neighborhood blend
  * stage so we avoid an extra full-screen pass every frame.
@@ -495,6 +512,10 @@ export function createMiniaturePass(initialTuning: Partial<MiniatureTuning> = {}
   // while the render-target variant gets no injection at all (undeclared identifier).
   // The shader applies its own exposure-driven ACES curve either way.
   pass.material.toneMapped = false;
+  // Full-screen grading never needs to read or write the destination depth.
+  // The scene depth used for bokeh comes from the separate input texture.
+  pass.material.depthTest = false;
+  pass.material.depthWrite = false;
   // Stable program cache key for the guardrail-augmented grade. Isolated to this
   // ShaderPass material — WU and all shared/shader materials are untouched.
   pass.material.customProgramCacheKey = () => GRADE_GUARDRAILS.cacheKey;
@@ -641,10 +662,9 @@ export function createMiniaturePass(initialTuning: Partial<MiniatureTuning> = {}
     }
     if (blurActive && blurTarget) {
       blurPass.uniforms.tDiffuse.value = readBuffer.texture;
-      const prevTarget = renderer.getRenderTarget();
       renderer.setRenderTarget(blurTarget);
       blurQuad.render(renderer);
-      renderer.setRenderTarget(prevTarget);
+      // baseRender binds its own output immediately after this pass.
       pass.uniforms.tBlur.value = blurTarget.texture;
       pass.uniforms.uBlurActive.value = 1;
     } else {

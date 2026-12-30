@@ -649,9 +649,13 @@ export function App() {
             setGlobeOpen(true);
           }
         }
-        await new Promise<void>((resolve) =>
-          requestAnimationFrame(() => requestAnimationFrame(() => resolve()))
-        );
+        if (initialCoord || INITIAL_GLOBE.open || galleryOpenRef.current) {
+          await new Promise<void>((resolve) =>
+            requestAnimationFrame(() => requestAnimationFrame(() => resolve()))
+          );
+        } else {
+          await instance.waitForFirstLandmarkFrame();
+        }
         if (unmounted) return;
         setBooted(true);
         // Let the splash fade out before starting the optional landmark

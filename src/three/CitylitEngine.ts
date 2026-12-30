@@ -155,6 +155,7 @@ import {
 } from './lazyControllers';
 import {
   createMiniaturePass,
+  configureSmaaTargets,
   injectDitherIntoSmaaPass,
   type MiniaturePass,
   type MiniatureTuning,
@@ -3138,6 +3139,9 @@ export class CitylitEngine {
       }
       if (
         group.parent &&
+        // The boot batch already covers visible shaders for the linear composer
+        // target. Compiling the scene again targets the canvas and hidden objects.
+        (this.initialShaderWarmComplete || this.qualityIndex >= 3) &&
         this.rendererBackend === 'webgl' &&
         !this.isSoftwareGl &&
         typeof this.renderer.compileAsync === 'function'
@@ -3171,9 +3175,11 @@ export class CitylitEngine {
       batchBudgetMs: () =>
         this.isUserOrbiting
           ? 0
-          : this.dissolvePhase !== 0
-            ? 2
-            : Math.min(1, this.backgroundBudget.remaining),
+          : !this.initialShaderWarmComplete
+            ? 5
+            : this.dissolvePhase !== 0
+              ? 2
+              : Math.min(1, this.backgroundBudget.remaining),
       signal,
       isAborted: () => this.disposed,
     });
@@ -3207,6 +3213,13 @@ export class CitylitEngine {
     targetScene: THREE.Scene = this.scene,
     renderTarget: THREE.WebGLRenderTarget | null = this.composer?.readBuffer ?? null
   ): Promise<void> {
+    // WebGPU's compile() aliases compileAsync(). Compiling detached roots
+    // for the swapchain queues unused pipelines ahead of the first HDR pass.
+    // Preserve material adaptation, then let the actual passes build pipelines.
+    if (this.renderer.isWebGPU && !this.initialShaderWarmComplete) {
+      for (const root of roots) this.renderer.adaptScene(root);
+      return Promise.resolve();
+    }
     return new Promise<void>((resolve) => {
       const done = () => resolve();
       const compileAll = () => {
@@ -3281,6 +3294,7 @@ export class CitylitEngine {
           return;
         }
         let pending = false;
+        const sliceStart = performance.now();
         let warmedThisSlice = 0;
         for (const program of targets) {
           // A program released while another group is warming has no GL handle
@@ -3304,7 +3318,11 @@ export class CitylitEngine {
             this.pendingShaderPrograms.delete(program);
             continue;
           }
-          if (warmedThisSlice >= 2) {
+          if (
+            this.initialShaderWarmComplete
+              ? warmedThisSlice >= 2
+              : warmedThisSlice > 0 && performance.now() - sliceStart >= 4
+          ) {
             pending = true;
             continue;
           }
@@ -3361,6 +3379,7 @@ export class CitylitEngine {
   }
 
   private warmSceneShaders(): Promise<void> {
+    if (this.renderer.isWebGPU) return Promise.resolve();
     if (!this.sceneWarmPromise) {
       const roots = this.sceneWarmRoots();
       const visible = new THREE.Group();
@@ -3544,6 +3563,16 @@ export class CitylitEngine {
    */
   private initialShaderWarmPromise: Promise<void> | null = null;
   private initialShaderWarmComplete = false;
+
+  private finishFirstFrame: (() => void) | null = null;
+  private readonly firstFrame = new Promise<void>((resolve) => {
+    this.finishFirstFrame = resolve;
+  });
+
+  waitForFirstLandmarkFrame(): Promise<void> {
+    // A paused gallery or a failed builder has no hero draw to wait for.
+    return this.paused || !this.currentGroup ? Promise.resolve() : this.firstFrame;
+  }
 
   async waitForActiveShaders(): Promise<void> {
     if (this.initialShaderWarmPromise) return this.initialShaderWarmPromise;
@@ -3742,6 +3771,10 @@ export class CitylitEngine {
   }
 
   private prewarmNextLandmark(): void {
+    // Once the modules are fetched, avoid polling device and viewport
+    // capabilities on every frame while the renderer has no spare budget.
+    if (this.prefetchedNeighborsFor === this.activeIndex && !this.backgroundBudget.canStageNeighbor)
+      return;
     const next = (this.activeIndex + 1) % LANDMARKS.length;
     const prev = (this.activeIndex - 1 + LANDMARKS.length) % LANDMARKS.length;
     const nextKey = LANDMARKS[next].k;
@@ -4820,6 +4853,7 @@ export class CitylitEngine {
 
   private ensureN8aoLoaded(): void {
     if (
+      this.rendererBackend !== 'webgl' ||
       this.n8aoPass ||
       this.n8aoLoading ||
       this.isSoftwareGl ||
@@ -4859,6 +4893,7 @@ export class CitylitEngine {
 
   private ensureBloomLoaded(): void {
     if (
+      this.rendererBackend !== 'webgl' ||
       this.bloomPass ||
       this.bloomLoading ||
       this.isSoftwareGl ||
@@ -4925,6 +4960,7 @@ export class CitylitEngine {
 
   private ensureSmaaLoaded(): void {
     if (
+      this.rendererBackend !== 'webgl' ||
       this.smaaPass ||
       this.smaaLoading ||
       this.isSoftwareGl ||
@@ -4937,6 +4973,7 @@ export class CitylitEngine {
       .then(({ SMAAPass }) => {
         if (this.disposed || this.smaaPass) return;
         const pass = new SMAAPass();
+        configureSmaaTargets(pass);
         this.smaaHasDither = injectDitherIntoSmaaPass(pass);
         pass.enabled = false;
         this.composer.addPass(pass);
@@ -5002,7 +5039,7 @@ export class CitylitEngine {
   }
 
   private updateDynamicAoState(): void {
-    if (this.isSoftwareGl || this.qualityIndex !== 0) return;
+    if (this.renderer.isWebGPU || this.isSoftwareGl || this.qualityIndex !== 0) return;
     const policy = this.currentQualityPolicy(this.qualityIndex);
     if (policy.wantsRealtimeAo && !this.n8aoPass) {
       this.ensureN8aoLoaded();
@@ -7137,6 +7174,9 @@ export class CitylitEngine {
     if (this.warmupDone || this.disposed || this.isSoftwareGl) return;
     this.warmupDone = true;
     if (!this.mobileProfile.isMobileGpu) warmBakeWorkers();
+    // Detached WebGL proxies do not match WebGPU's multisampled scene
+    // and normal pipelines. Only compile real scene materials there.
+    if (this.rendererBackend !== 'webgl') return;
 
     const geo = new THREE.BoxGeometry(0.1, 0.1, 0.1);
 
@@ -7256,7 +7296,7 @@ export class CitylitEngine {
       // at startup (lazyControllers loads & builds them on demand when opened).
     };
 
-    // Submit small batches without waiting for a previous batch to link.
+    // Keep the driver queue short while the user explores the first scene.
     // The detached group avoids drawing warmup proxies in the live scene.
     let index = 0;
     const compileNext = () => {
@@ -7271,8 +7311,8 @@ export class CitylitEngine {
       batch.add(...meshes.slice(index, index + 2));
       index += 2;
       this.cutaway.clipGroup(batch);
-      void this.warmRootsShaders([batch]);
-      this.scheduleWarmupSlice(compileNext);
+      // Limit speculative driver work to one outstanding batch.
+      void this.warmRootsShaders([batch]).then(() => this.scheduleWarmupSlice(compileNext));
     };
 
     this.scheduleWarmupSlice(compileNext);
@@ -7342,13 +7382,15 @@ export class CitylitEngine {
    */
   private scheduleWarmupSlice(run: () => void): void {
     if (this.disposed) return;
+    const busy = () =>
+      this.paused || this.deferSpeculation() || !this.backgroundBudget.canWarmShaders;
     this.warmupSliceId = window.setTimeout(
       () => {
         this.warmupSliceId = null;
-        if (this.deferSpeculation()) this.scheduleWarmupSlice(run);
+        if (busy()) this.scheduleWarmupSlice(run);
         else run();
       },
-      this.deferSpeculation() ? 100 : 1
+      busy() ? 250 : 16
     );
   }
 
@@ -8378,6 +8420,15 @@ export class CitylitEngine {
           if (this.beaconMesh) this.beaconMesh.visible = WU.lit.value > 0.1;
           if (renderStart > 0) this.renderer.startGpuTiming();
           this.renderCurrentPass();
+          if (
+            this.finishFirstFrame &&
+            this.currentGroup &&
+            this.renderer.domElement.width &&
+            this.renderer.domElement.height
+          ) {
+            this.finishFirstFrame();
+            this.finishFirstFrame = null;
+          }
           if (this.handoff.active) {
             this.handoff.present(this.renderer.raw as THREE.WebGLRenderer, performance.now());
             if (!this.handoff.active && this.dissolvePhase === 2) this.cancelHeroDissolve();
@@ -8412,6 +8463,8 @@ export class CitylitEngine {
       // Also reset the dissolve state so a failed builder swap doesn't leave the
       // scene invisible (WU.dy stuck below 0).
       console.error('[citylit] frame error', err);
+      this.finishFirstFrame?.();
+      this.finishFirstFrame = null;
       if (this.dissolvePhase !== 0) {
         this.dissolvePhase = 0;
         this.dissolveT = 0;
@@ -8426,6 +8479,8 @@ export class CitylitEngine {
 
   dispose(): void {
     this.disposed = true;
+    this.finishFirstFrame?.();
+    this.finishFirstFrame = null;
     this.switchAbortController?.abort();
     this.switchAbortController = null;
     stopBakeWorker();

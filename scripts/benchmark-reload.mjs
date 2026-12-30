@@ -1,0 +1,195 @@
+// Run after pnpm build. Optionally pass an output directory and a saved dist directory.
+import { preview } from 'vite';
+import puppeteer from 'puppeteer';
+import { mkdir, writeFile } from 'node:fs/promises';
+import path from 'node:path';
+
+const [out = '.tmp_qa/reload-idle/current', outDir = 'dist', ...only] = process.argv.slice(2);
+await mkdir(out, { recursive: true });
+const server = await preview({
+  build: { outDir },
+  preview: { host: '127.0.0.1', port: 3039, strictPort: true },
+});
+const origin = server.resolvedUrls.local[0];
+const profiles = {
+  desktop: { width: 1280, height: 800, deviceScaleFactor: 1 },
+  mobile: { width: 390, height: 844, deviceScaleFactor: 3, isMobile: true, hasTouch: true },
+};
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+
+async function run(device, backend) {
+  const id = device + '-' + backend;
+  const browser = await puppeteer.launch({
+    headless: backend === 'webgpu' ? true : 'shell',
+    args: ['--use-gl=angle', '--use-angle=d3d11', '--enable-gpu'],
+  });
+  const rows = [],
+    errors = [];
+  try {
+    const page = await browser.newPage();
+    page.on('pageerror', (error) => errors.push(error.message));
+    page.on('console', (m) => {
+      if (m.type() === 'error' && errors.length < 10) {
+        errors.push(m.text().slice(0, 500));
+        console.log(errors.at(-1));
+      }
+    });
+    await page.setViewport(profiles[device]);
+    await page.evaluateOnNewDocument(() => {
+      localStorage.setItem('cl-st', JSON.stringify({ quality: 'high', fpsCap: 'auto' }));
+      const q = (window.bootTrace = { marks: {}, draws: [], costs: [] });
+      const now = () => performance.now();
+      let engine;
+      Object.defineProperty(window, 'citylitEngine', {
+        configurable: true,
+        get: () => engine,
+        set(e) {
+          engine = e;
+          if (!e) return;
+          q.marks.engine = now();
+          for (const key of [
+            'prepareEnvironmentAsync',
+            'showLandmarkImmediate',
+            'waitForActiveShaders',
+            'renderCurrentPass',
+          ]) {
+            const fn = e[key];
+            if (!fn) continue;
+            e[key] = function (...args) {
+              const start = now();
+              q.marks[key] ??= start;
+              const result = fn.apply(this, args);
+              if (key === 'renderCurrentPass') {
+                q.draws.push(start);
+                q.costs.push(now() - start);
+                if (e.currentGroup) q.marks.firstScene ??= now();
+              }
+              if (!q.marks[key + 'Done']) {
+                const done = () => {
+                  q.marks[key + 'Done'] ??= now();
+                };
+                if (result?.then) result.then(done, done);
+                else done();
+              }
+              return result;
+            };
+          }
+        },
+      });
+      let splash;
+      const observer = new MutationObserver(() => {
+        splash ??= document.querySelector('.boot-splash');
+        if (!splash) return;
+        if (splash.classList.contains('opacity-0')) q.marks.fade ??= now();
+        if (!splash.isConnected) {
+          q.marks.gone = now();
+          observer.disconnect();
+        }
+      });
+      observer.observe(document, {
+        subtree: true,
+        childList: true,
+        attributes: true,
+        attributeFilter: ['class'],
+      });
+    });
+    for (let pass = 0; pass < 3; pass++) {
+      if (!pass)
+        await page.goto(origin + '?renderer=' + backend, {
+          waitUntil: 'domcontentloaded',
+          timeout: 90000,
+        });
+      else await page.reload({ waitUntil: 'domcontentloaded', timeout: 90000 });
+      await page.waitForFunction(
+        () => window.bootTrace.marks.gone && window.bootTrace.marks.firstScene,
+        { timeout: 120000 }
+      );
+      const row = await page.evaluate(() => {
+        const e = window.citylitEngine;
+        const marks = window.bootTrace.marks;
+        const result = {
+          marks,
+          adapter: e.renderer.adapterProfile,
+          backend: e.rendererBackend,
+          webgpu: e.renderer.raw.backend?.isWebGPUBackend === true,
+          mobile: e.mobileProfile.isMobileGpu,
+          cacheHit: !!e.currentGroup.userData.landmarkCacheHit,
+          bootTier: e.qualityIndex,
+          bootRatio: e.renderer.getPixelRatio(),
+          controlled: !!navigator.serviceWorker?.controller,
+        };
+        if (result.bootTier !== 0) throw Error('Expected High quality');
+        return result;
+      });
+      rows.push(row);
+      console.log(id, pass, JSON.stringify(row));
+      if (row.backend !== backend || (backend === 'webgpu' && !row.webgpu))
+        throw Error('Unexpected renderer');
+      if (!pass) {
+        await sleep(3500);
+        continue;
+      }
+      await sleep(3000);
+      await page.waitForFunction(() => window.bootTrace.draws.length >= 30, { timeout: 150000 });
+      await page.evaluate(() => {
+        const q = window.bootTrace;
+        q.draws = [];
+        q.costs = [];
+        q.start = performance.now();
+      });
+      await sleep(10000);
+      row.idle = await page.evaluate(() => {
+        const e = window.citylitEngine,
+          q = window.bootTrace;
+        const elapsed = performance.now() - q.start;
+        const gaps = q.draws
+          .slice(1)
+          .map((x, i) => x - q.draws[i])
+          .sort((a, b) => a - b);
+        let meshes = 0,
+          vertices = 0;
+        e.currentGroup.traverse((m) => {
+          if (m.isMesh) {
+            meshes++;
+            vertices += m.geometry.attributes.position.count;
+          }
+        });
+        return {
+          frames: q.draws.length,
+          ms: elapsed,
+          fps: (1000 * q.draws.length) / elapsed,
+          p95: gaps[Math.ceil(0.95 * gaps.length) - 1],
+          gaps50: gaps.filter((x) => x > 50).length,
+          cpu: q.costs.reduce((a, b) => a + b, 0) / q.costs.length,
+          ratio: e.renderer.getPixelRatio(),
+          tier: e.qualityIndex,
+          meshes,
+          vertices,
+          sceneCache: e.landmarkCache.size,
+        };
+      });
+      if (row.idle.frames < 20) throw Error('Insufficient rendered frames');
+      console.log(id, pass, JSON.stringify(row.idle));
+      if (pass === 2) await page.screenshot({ path: path.join(out, id + '.png') });
+    }
+  } catch (error) {
+    errors.push(String(error));
+    console.error(id, String(error));
+  } finally {
+    const data = { id, viewport: profiles[device], browser: await browser.version(), rows, errors };
+    await writeFile(path.join(out, id + '.json'), JSON.stringify(data, null, 2));
+    if (errors.length) {
+      console.error(id, errors.slice(0, 2));
+      process.exitCode = 1;
+    }
+    await browser.close();
+  }
+}
+try {
+  for (const backend of ['webgpu', 'webgl'])
+    for (const device of Object.keys(profiles)) {
+      if (!only.length || only.includes(device + '-' + backend)) await run(device, backend);
+    }
+} finally {
+  await server.close();
+}

@@ -10,7 +10,13 @@ import {
   setMicroDetailQuality,
 } from './detailPass.ts';
 import { createLazyPlacesController } from './lazyControllers.ts';
-import { createMiniaturePass, injectDitherIntoSmaaPass, MiniatureBlurShader } from './postfx.ts';
+import { SMAAEdgesShader } from 'three/examples/jsm/shaders/SMAAShader.js';
+import {
+  configureSmaaTargets,
+  createMiniaturePass,
+  injectDitherIntoSmaaPass,
+  MiniatureBlurShader,
+} from './postfx.ts';
 import {
   bakeGroupSurfaces,
   setSurfaceBakeQuality,
@@ -53,6 +59,27 @@ test('detailPass uses tileable DataTexture LUT and switches quality uniform', ()
   }
 });
 
+test('SMAA packs only binary edge flags and keeps fractional weights in HDR', () => {
+  const edges = new THREE.WebGLRenderTarget(1, 1, { type: THREE.HalfFloatType });
+  const weights = edges.clone();
+  const blend = new THREE.ShaderMaterial();
+  configureSmaaTargets({
+    _edgesRT: edges,
+    _weightsRT: weights,
+    _materialEdges: SMAAEdgesShader,
+    _materialBlend: blend,
+  });
+  assert.equal(edges.texture.format, THREE.RGFormat);
+  assert.equal(edges.texture.type, THREE.UnsignedByteType);
+  assert.equal(weights.texture.type, THREE.HalfFloatType);
+  assert.equal(weights.texture.format, THREE.RGBAFormat);
+  assert.equal(blend.depthWrite, false);
+  assert.equal(blend.depthTest, false);
+  blend.dispose();
+  edges.dispose();
+  weights.dispose();
+});
+
 test('injectDitherIntoSmaaPass fuses ordered dither idempotently and MiniaturePass supports inline fallback', () => {
   const blendMat = new THREE.ShaderMaterial({
     fragmentShader:
@@ -69,6 +96,8 @@ test('injectDitherIntoSmaaPass fuses ordered dither idempotently and MiniaturePa
   assert.equal(injectDitherIntoSmaaPass({}), false);
 
   const miniature = createMiniaturePass();
+  assert.equal(miniature.material.depthWrite, false);
+  assert.equal(miniature.material.depthTest, false);
   assert.equal(miniature.uniforms.uDither.value, 0);
   miniature.setInlineDither(true);
   assert.equal(miniature.uniforms.uDither.value, 1);

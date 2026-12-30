@@ -15,6 +15,11 @@ const FADE_MS = 450;
 export function BootSplash({ done, reducedMotion }: BootSplashProps) {
   const [leaving, setLeaving] = useState(false);
   const [gone, setGone] = useState(false);
+  const [reload] = useState(
+    () =>
+      (performance.getEntriesByType('navigation')[0] as PerformanceNavigationTiming | undefined)
+        ?.type === 'reload'
+  );
   const mountedAt = useRef(0);
 
   useEffect(() => {
@@ -22,7 +27,7 @@ export function BootSplash({ done, reducedMotion }: BootSplashProps) {
   }, []);
 
   useEffect(() => {
-    if (!done) return undefined;
+    if (!done || reload || reducedMotion) return undefined;
     const elapsed = mountedAt.current ? performance.now() - mountedAt.current : MIN_VISIBLE_MS;
     const wait = Math.max(0, MIN_VISIBLE_MS - elapsed);
     const startFade = window.setTimeout(() => setLeaving(true), wait);
@@ -31,9 +36,9 @@ export function BootSplash({ done, reducedMotion }: BootSplashProps) {
       window.clearTimeout(startFade);
       window.clearTimeout(remove);
     };
-  }, [done]);
+  }, [done, reload, reducedMotion]);
 
-  if (gone) return null;
+  if (gone || (done && (reload || reducedMotion))) return null;
 
   return (
     <div

@@ -2,9 +2,30 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import * as THREE from 'three';
 import { BackgroundBudget } from './backgroundBudget.ts';
+
 import { estimateResidentBytes } from './disposeUtils.ts';
 import { packSurface, unpackSurface } from './surfaceCodec.ts';
 import { uploadUninitializedTexturesPerFrame } from './textureUpload.ts';
+
+test('optional shader batches yield to interaction, stalls and exhausted slices', () => {
+  const budget = new BackgroundBudget();
+  const draw = (now: number, active = false) => {
+    budget.begin(16, true);
+    budget.rendered(now, active);
+  };
+  draw(1000);
+  assert.equal(budget.canWarmShaders, false);
+  for (let i = 1; i <= 16; i++) draw(1000 + 16 * i);
+  assert.equal(budget.canWarmShaders, true);
+  budget.charge(0, 10);
+  assert.equal(budget.canWarmShaders, false);
+  draw(1272, true);
+  assert.equal(budget.canWarmShaders, false);
+  for (let i = 1; i <= 16; i++) draw(1272 + 16 * i);
+  assert.equal(budget.canWarmShaders, true);
+  draw(1600);
+  assert.equal(budget.canWarmShaders, false);
+});
 
 test('stall pauses speculation and a stable low frame cap recovers', () => {
   const b = new BackgroundBudget();
