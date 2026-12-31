@@ -16,6 +16,41 @@ function ensureUvAttribute(geo: THREE.BufferGeometry): void {
   geo.setAttribute('uv', new THREE.Float32BufferAttribute(new Float32Array(vertices * 2), 2));
 }
 
+function prepareGeometriesForMerge(geos: THREE.BufferGeometry[]): void {
+  let allIndexed = true;
+  let hasUint32 = false;
+  let totalVerts = 0;
+  for (let i = 0; i < geos.length; i++) {
+    const geo = geos[i];
+    if (!geo.index) {
+      allIndexed = false;
+    } else if (geo.index.array instanceof Uint32Array) {
+      hasUint32 = true;
+    }
+    totalVerts += geo.attributes.position.count;
+  }
+
+  if (!allIndexed) {
+    for (let i = 0; i < geos.length; i++) {
+      if (geos[i].index) {
+        const nonIndexed = geos[i].toNonIndexed();
+        geos[i].dispose();
+        geos[i] = nonIndexed;
+      }
+    }
+    return;
+  }
+
+  if (hasUint32 || totalVerts > 65535) {
+    for (let i = 0; i < geos.length; i++) {
+      const idx = geos[i].index;
+      if (idx && !(idx.array instanceof Uint32Array)) {
+        geos[i].setIndex(new THREE.BufferAttribute(new Uint32Array(idx.array), 1));
+      }
+    }
+  }
+}
+
 /**
  * Collapse a group's plain-coloured child meshes into one mesh per material.
  * Lets builders add fine architectural detail without paying a draw call per part.
@@ -23,13 +58,18 @@ function ensureUvAttribute(geo: THREE.BufferGeometry): void {
 export function mergeByMaterial(g: THREE.Group, roundedBoxSegments?: number): THREE.Group {
   g.updateMatrixWorld(true);
   const buckets = new Map<THREE.Material, THREE.Mesh[]>();
-  for (const child of [...g.children]) {
+  const children = g.children;
+  for (let i = 0; i < children.length; i++) {
+    const child = children[i];
     if (!(child instanceof THREE.Mesh) || child instanceof THREE.InstancedMesh) continue;
     const mat = child.material as THREE.Material & { vertexColors?: boolean };
     if (mat.vertexColors) continue;
-    const list = buckets.get(mat) ?? [];
+    let list = buckets.get(mat);
+    if (!list) {
+      list = [];
+      buckets.set(mat, list);
+    }
     list.push(child);
-    buckets.set(mat, list);
   }
   buckets.forEach((meshes, mat) => {
     if (meshes.length < 2) return;
@@ -45,8 +85,9 @@ export function mergeByMaterial(g: THREE.Group, roundedBoxSegments?: number): TH
       }
     }
     const dropUv = !hasAllUv && !usesMaps;
-    const geos: THREE.BufferGeometry[] = [];
-    for (const m of meshes) {
+    const geos: THREE.BufferGeometry[] = new Array(meshes.length);
+    for (let i = 0; i < meshes.length; i++) {
+      const m = meshes[i];
       const src = m.geometry;
       const params = (
         src as THREE.BufferGeometry & {
@@ -66,21 +107,20 @@ export function mergeByMaterial(g: THREE.Group, roundedBoxSegments?: number): TH
               roundedBoxSegments,
               params.radius
             )
-          : src.index
-            ? src.toNonIndexed()
-            : src.clone();
+          : new THREE.BufferGeometry().copy(src);
       if (dropUv) geo.deleteAttribute('uv');
       else if (usesMaps) ensureUvAttribute(geo);
       geo.deleteAttribute('uv1');
       geo.deleteAttribute('uv2');
       m.updateMatrix();
       geo.applyMatrix4(m.matrix);
-      geos.push(geo);
+      geos[i] = geo;
     }
+    prepareGeometriesForMerge(geos);
     const merged = mergeGeometries(geos, false);
-    geos.forEach((geo) => geo.dispose());
+    for (let i = 0; i < geos.length; i++) geos[i].dispose();
     if (!merged) return; // keep the originals if the attribute sets disagree
-    meshes.forEach((m) => m.removeFromParent());
+    for (let i = 0; i < meshes.length; i++) meshes[i].removeFromParent();
     merged.computeBoundingSphere();
     const mergedMesh = new THREE.Mesh(merged, mat);
     // Static merged geometry keeps its identity transform; skip matrix updates.
@@ -102,9 +142,12 @@ export function mergeDescendantMeshesByMaterial(root: THREE.Group): THREE.Group 
     if (!(child instanceof THREE.Mesh) || child instanceof THREE.InstancedMesh) return;
     const mat = child.material as THREE.Material & { vertexColors?: boolean };
     if (mat.vertexColors) return;
-    const list = buckets.get(mat) ?? [];
+    let list = buckets.get(mat);
+    if (!list) {
+      list = [];
+      buckets.set(mat, list);
+    }
     list.push(child);
-    buckets.set(mat, list);
   });
 
   const relMatrix = new THREE.Matrix4();
@@ -114,22 +157,23 @@ export function mergeDescendantMeshesByMaterial(root: THREE.Group): THREE.Group 
     const usesMaps = Boolean(
       stdMat.map || stdMat.bumpMap || stdMat.roughnessMap || stdMat.normalMap || stdMat.emissiveMap
     );
-    const geos: THREE.BufferGeometry[] = [];
-    for (const mesh of meshes) {
-      const src = mesh.geometry;
-      const geo = src.index ? src.toNonIndexed() : src.clone();
+    const geos: THREE.BufferGeometry[] = new Array(meshes.length);
+    for (let i = 0; i < meshes.length; i++) {
+      const mesh = meshes[i];
+      const geo = new THREE.BufferGeometry().copy(mesh.geometry);
       if (!usesMaps) geo.deleteAttribute('uv');
       else ensureUvAttribute(geo);
       geo.deleteAttribute('uv1');
       geo.deleteAttribute('uv2');
       relMatrix.copy(inverseRoot).multiply(mesh.matrixWorld);
       geo.applyMatrix4(relMatrix);
-      geos.push(geo);
+      geos[i] = geo;
     }
+    prepareGeometriesForMerge(geos);
     const merged = mergeGeometries(geos, false);
-    geos.forEach((geo) => geo.dispose());
+    for (let i = 0; i < geos.length; i++) geos[i].dispose();
     if (!merged) return;
-    meshes.forEach((mesh) => mesh.removeFromParent());
+    for (let i = 0; i < meshes.length; i++) meshes[i].removeFromParent();
     merged.computeBoundingSphere();
     const mergedMesh = new THREE.Mesh(merged, mat);
     mergedMesh.matrixAutoUpdate = false;

@@ -3,6 +3,7 @@ import test from 'node:test';
 import * as THREE from 'three';
 import { LANDMARKS } from '../data/landmarks.ts';
 import { PLACE_SLICE_SPECS, SLICE_HALF } from '../data/placeSliceSpecs.ts';
+import { mergeByMaterial, mergeDescendantMeshesByMaterial } from './builders/geometryMerge.ts';
 import {
   applyMicroDetail,
   microDetailEnabled,
@@ -201,4 +202,59 @@ test('PLACE_SLICE_SPECS and createLazyPlacesController expose metadata synchrono
   assert.equal(lazyPlaces.getSelectedInfo().sliceIndex, 1);
 
   lazyPlaces.dispose();
+});
+
+test('geometryMerge preserves indexed buffers, promotes Uint32 over 65535 verts, and handles mixed inputs', () => {
+  const mat = new THREE.MeshStandardMaterial({ color: '#cccccc', roughness: 0.8 });
+
+  // 1. All-indexed bucket stays indexed (Uint16)
+  const g1 = new THREE.Group();
+  const a = new THREE.Mesh(new THREE.BoxGeometry(1, 1, 1), mat);
+  const b = new THREE.Mesh(new THREE.BoxGeometry(1, 1, 1), mat);
+  b.position.set(2, 0, 0);
+  g1.add(a, b);
+  mergeByMaterial(g1);
+  assert.equal(g1.children.length, 1);
+  const m1 = (g1.children[0] as THREE.Mesh).geometry;
+  assert.ok(m1.index, 'all-indexed mergeByMaterial should preserve index buffer');
+  assert.ok(m1.index.array instanceof Uint16Array, 'small indexed merge should stay Uint16');
+  assert.equal(m1.attributes.position.count, 48);
+
+  // 2. Descendant merge also preserves indexed buffer
+  const root = new THREE.Group();
+  const subA = new THREE.Group();
+  subA.add(new THREE.Mesh(new THREE.BoxGeometry(1, 1, 1), mat));
+  const subB = new THREE.Group();
+  const meshB = new THREE.Mesh(new THREE.BoxGeometry(1, 1, 1), mat);
+  meshB.position.set(0, 2, 0);
+  subB.add(meshB);
+  root.add(subA, subB);
+  mergeDescendantMeshesByMaterial(root);
+  const mergedDesc = root.children.find((c) => c instanceof THREE.Mesh) as THREE.Mesh;
+  assert.ok(mergedDesc.geometry.index, 'mergeDescendantMeshesByMaterial should stay indexed');
+
+  // 3. Mixed indexed + non-indexed falls back cleanly to non-indexed
+  const gMix = new THREE.Group();
+  gMix.add(new THREE.Mesh(new THREE.BoxGeometry(1, 1, 1), mat));
+  gMix.add(new THREE.Mesh(new THREE.BoxGeometry(1, 1, 1).toNonIndexed(), mat));
+  mergeByMaterial(gMix);
+  assert.equal(gMix.children.length, 1);
+  const mMix = (gMix.children[0] as THREE.Mesh).geometry;
+  assert.equal(mMix.index, null);
+  assert.equal(mMix.attributes.position.count, 72);
+
+  // 4. All-indexed exceeding 65535 verts promotes index buffer to Uint32Array
+  const big1 = new THREE.SphereGeometry(1, 200, 180);
+  const big2 = new THREE.SphereGeometry(1, 200, 180);
+  assert.ok(big1.attributes.position.count + big2.attributes.position.count > 65535);
+  const gBig = new THREE.Group();
+  gBig.add(new THREE.Mesh(big1, mat), new THREE.Mesh(big2, mat));
+  mergeByMaterial(gBig);
+  assert.equal(gBig.children.length, 1);
+  const mBig = (gBig.children[0] as THREE.Mesh).geometry;
+  assert.ok(mBig.index?.array instanceof Uint32Array, 'large indexed merge must promote to Uint32');
+
+  big1.dispose();
+  big2.dispose();
+  mat.dispose();
 });

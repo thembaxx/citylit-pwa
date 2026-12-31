@@ -225,8 +225,7 @@ export function createCreatureMaterial(
     // passing `material` so animals do not pick up seasonal ground colour shift.
     applyDissolveToShader(shader);
   };
-  material.customProgramCacheKey = () =>
-    `creature_v2_${animation}_${eyes ? 'eyes' : 'body'}_${rim}`;
+  material.customProgramCacheKey = () => `creature_v2_${animation}_${eyes ? 'eyes' : 'body'}`;
   material.userData.creatureUniforms = CREATURE_UNIFORMS;
   return material;
 }

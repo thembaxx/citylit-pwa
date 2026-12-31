@@ -380,3 +380,28 @@ test('precipitation particles use smooth tip/halo blending, intensity scaling, a
     /const dprScale = Math\.min\(1\.6, Math\.max\(1, window\.devicePixelRatio \|\| 1\)\);/
   );
 });
+
+test('shader compilation and geometry batching minimize variants and mobile stalls', () => {
+  const creatureMat = read('./creatures/material.ts');
+  assert.match(
+    creatureMat,
+    /material\.customProgramCacheKey = \(\) =>\s*`creature_v2_\$\{animation\}_\$\{eyes \? 'eyes' : 'body'\}`;/
+  );
+
+  const batcher = read('./staticBatcher.ts');
+  assert.match(
+    batcher,
+    /const megaMaterialCache = new Map<string, THREE\.MeshStandardMaterial>\(\);/
+  );
+  assert.match(batcher, /const getMegaMaterial = \(bucket: MegaBucket\)/);
+  assert.doesNotMatch(batcher, /for \(const name of \[\.\.\.commonAttrs\]\)/);
+
+  const geomMerge = read('./builders/geometryMerge.ts');
+  assert.match(geomMerge, /function prepareGeometriesForMerge\(/);
+  assert.doesNotMatch(geomMerge, /for \(const child of \[\.\.\.g\.children\]\)/);
+
+  const engine = read('./CitylitEngine.ts');
+  assert.match(engine, /const pendingCompile = this\.compileObjectForComposer\(root, true\);/);
+  assert.match(engine, /!this\.composer &&/);
+  assert.match(engine, /const maxWarmPerSlice = this\.mobileProfile\.isMobileGpu \? 1 : 2;/);
+});

@@ -3148,9 +3148,10 @@ export class CitylitEngine {
       });
     }
     if (this.disposed || signal?.aborted || !root.parent) return;
-    if (typeof this.renderer.compileAsync === 'function') {
+    const pendingCompile = this.compileObjectForComposer(root, true);
+    if (pendingCompile) {
       try {
-        await this.renderer.compileAsync(this.scene, this.camera);
+        await pendingCompile;
       } catch {
         // Fallback to ordinary draw-time compilation if the driver rejects compileAsync.
       }
@@ -3175,14 +3176,16 @@ export class CitylitEngine {
       if (
         group.parent &&
         // The boot batch already covers visible shaders for the linear composer
-        // target. Compiling the scene again targets the canvas and hidden objects.
+        // target, and warmObjectShaders compiles group variants against that
+        // target. Only fall back to compileAsync when no composer target exists.
+        !this.composer &&
         (this.initialShaderWarmComplete || this.qualityIndex >= 3) &&
         this.rendererBackend === 'webgl' &&
         !this.isSoftwareGl &&
         typeof this.renderer.compileAsync === 'function'
       ) {
         try {
-          await this.renderer.compileAsync(this.scene, this.camera);
+          await this.renderer.compileAsync(group, this.camera, this.scene);
         } catch {
           // Ignore compileAsync errors on constrained drivers; draw-time compile remains active.
         }
@@ -3353,9 +3356,10 @@ export class CitylitEngine {
             this.pendingShaderPrograms.delete(program);
             continue;
           }
+          const maxWarmPerSlice = this.mobileProfile.isMobileGpu ? 1 : 2;
           if (
             this.initialShaderWarmComplete
-              ? warmedThisSlice >= 2
+              ? warmedThisSlice >= maxWarmPerSlice
               : warmedThisSlice > 0 && performance.now() - sliceStart >= 4
           ) {
             pending = true;

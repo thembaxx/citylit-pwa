@@ -449,10 +449,12 @@ function prepareMergedGeometry(
   // Ensure common attributes have identical itemSize, normalized flag, and typed-array type
   // so mergeGeometries never fails due to mixed attribute layouts.
   const firstAttrs = geos[0].attributes;
-  const commonAttrs = new Set(Object.keys(firstAttrs));
+  const commonNames = Object.keys(firstAttrs);
+  let commonCount = commonNames.length;
   for (let i = 1; i < geos.length; i++) {
     const attrs = geos[i].attributes;
-    for (const name of [...commonAttrs]) {
+    for (let j = commonCount - 1; j >= 0; j--) {
+      const name = commonNames[j];
       const a0 = firstAttrs[name];
       const ai = attrs[name];
       if (
@@ -463,14 +465,18 @@ function prepareMergedGeometry(
         (ai as THREE.InterleavedBufferAttribute).isInterleavedBufferAttribute ||
         (a0 as THREE.InterleavedBufferAttribute).isInterleavedBufferAttribute
       ) {
-        commonAttrs.delete(name);
+        commonNames[j] = commonNames[--commonCount];
       }
     }
   }
+  const commonAttrs = new Set<string>();
+  for (let j = 0; j < commonCount; j++) commonAttrs.add(commonNames[j]);
   for (let i = 0; i < geos.length; i++) {
     const attrs = geos[i].attributes;
-    for (const name of Object.keys(attrs)) {
-      if (!commonAttrs.has(name)) geos[i].deleteAttribute(name);
+    for (const name in attrs) {
+      if (!commonAttrs.has(name)) {
+        geos[i].deleteAttribute(name);
+      }
     }
   }
   return geos;
@@ -785,6 +791,20 @@ export function batchStaticMeshes(root: THREE.Group, cache?: LandmarkGeometry): 
     };
     return cache ? cache.merge(meshes, inverse, maps, pbr, build) : build();
   };
+  const megaMaterialCache = new Map<string, THREE.MeshStandardMaterial>();
+  const getMegaMaterial = (bucket: MegaBucket): THREE.MeshStandardMaterial => {
+    const microOpts = bucket.microOptions;
+    const microKey = bucket.hasMicroDetail
+      ? `${microOpts?.scale ?? 3.4},${microOpts?.albedo ?? 0.34},${microOpts?.roughness ?? 0.5},${microOpts?.bump ?? 0.16}`
+      : '0';
+    const key = `s${bucket.template.side}|md${microKey}|b${bucket.template.bumpMap?.uuid ?? ''}|r${bucket.template.roughnessMap?.uuid ?? ''}`;
+    let mat = megaMaterialCache.get(key);
+    if (!mat) {
+      mat = createMegaPbrMaterial(bucket.template, bucket.hasMicroDetail, bucket.microOptions);
+      megaMaterialCache.set(key, mat);
+    }
+    return mat;
+  };
   let sourceMeshes = 0;
   let mergedBuckets = 0;
   let megaBatchedDrawCalls = 0;
@@ -844,9 +864,7 @@ export function batchStaticMeshes(root: THREE.Group, cache?: LandmarkGeometry): 
     merged.userData.surfaceBaked = true;
     merged.userData.staticBatch = true;
 
-    const mat = singleMat
-      ? bucket.template
-      : createMegaPbrMaterial(bucket.template, bucket.hasMicroDetail, bucket.microOptions);
+    const mat = singleMat ? bucket.template : getMegaMaterial(bucket);
 
     const mergedMesh = new THREE.Mesh(merged, mat);
     mergedMesh.name = singleMat ? 'static_batch' : 'static_mega_batch';
@@ -976,9 +994,7 @@ export function batchStaticMeshes(root: THREE.Group, cache?: LandmarkGeometry): 
         merged.computeBoundingSphere();
         merged.userData.surfaceBaked = true;
         merged.userData.staticBatch = true;
-        const mat = singleMat
-          ? bucket.template
-          : createMegaPbrMaterial(bucket.template, bucket.hasMicroDetail, bucket.microOptions);
+        const mat = singleMat ? bucket.template : getMegaMaterial(bucket);
         const mergedMesh = new THREE.Mesh(merged, mat);
         mergedMesh.name = singleMat ? 'static_batch' : 'static_mega_batch';
         mergedMesh.castShadow = bucket.castShadow;
