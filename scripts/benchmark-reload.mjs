@@ -97,7 +97,7 @@ async function run(device, backend) {
       requestAnimationFrame(() => {
         q.marks.firstRaf = now();
       });
-      const pipelines = { sync: 0, async: 0 };
+      const pipelines = { sync: 0, async: 0, late: [] };
       q.pipelines = pipelines;
       for (const [method, key] of [
         ['createRenderPipeline', 'sync'],
@@ -108,6 +108,13 @@ async function run(device, backend) {
         const original = proto[method];
         proto[method] = function (...args) {
           pipelines[key]++;
+          if (q.marks.firstScene && pipelines.late.length < 32) {
+            pipelines.late.push({
+              type: key,
+              label: args[0]?.label,
+              ms: now() - q.marks.firstScene,
+            });
+          }
           return original.apply(this, args);
         };
       }
@@ -245,6 +252,8 @@ async function run(device, backend) {
           attachments: e.renderer.postFX?.activePasses?.[0]?.renderTarget?.textures?.map(
             (t) => t.name
           ),
+          storeColor: e.renderer.postFX?.activePasses?.[0]?.renderTarget?.storeMultisampledColorBuffer,
+          storeDepth: e.renderer.postFX?.activePasses?.[0]?.renderTarget?.storeMultisampledDepthBuffer,
           hdr: e.usingSkyHdr,
           backend: e.rendererBackend,
           webgpu: e.renderer.raw.backend?.isWebGPUBackend === true,
@@ -317,7 +326,30 @@ async function run(device, backend) {
               vertices += m.geometry.attributes.position.count;
             }
           });
+          // Resolve pipeline labels after sampling so scene inspection adds
+          // no work to the first few frames.
+          const lateMaterials = new Set(
+            q.pipelines.late.map((p) => Number(p.label?.split('_').at(-1)))
+          );
+          const owners = [];
+          if (lateMaterials.size)
+            e.scene.traverse((object) => {
+              const material = object.material;
+              if (!lateMaterials.has(material?.id)) return;
+              owners.push({
+                id: material.id,
+                name: object.name,
+                parent: object.parent?.name,
+                geometry: object.geometry?.type,
+                vertices: object.geometry?.attributes.position?.count,
+                position: object.position.toArray(),
+                keys: Object.keys(object.userData),
+                owner: Object.keys(e).find((key) => e[key] === object),
+                weather: Object.keys(e.weather).find((key) => e.weather[key] === object),
+              });
+            });
           return {
+            owners,
             pipelines: q.pipelines,
             initial: q.initial,
             idleTasks: q.tasks.filter(([start]) => start >= q.start),

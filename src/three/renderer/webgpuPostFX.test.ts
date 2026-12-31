@@ -48,10 +48,20 @@ test('warmup compiles the configured 4x HDR target and preserves the compatibili
     const renderer = { backend: { compatibilityMode } } as unknown as InstanceType<
       typeof webgpu.WebGPURenderer
     >;
-    const fx = new WebGPUPostFX(webgpu, renderer, instrumented, bloom, ssao);
+    const effects: ReturnType<typeof ssao.ssao>[] = [];
+    const fx = new WebGPUPostFX(webgpu, renderer, instrumented, bloom, {
+      ...ssao,
+      ssao: (...args: Parameters<typeof ssao.ssao>) => {
+        const effect = ssao.ssao(...args);
+        effects.push(effect);
+        return effect;
+      },
+    });
     fx.setQualityIndex(0);
     await fx.prepare(new THREE.Scene(), new THREE.PerspectiveCamera());
     assert.equal(compiled, 1);
+    assert.equal(effects[0].samples.value, 16);
+    assert.ok(effects[0].samples instanceof webgpu.ConstNode);
     assert.equal(passes[0].options.samples, 4);
     assert.equal(passes[0].renderTarget.texture.type, THREE.HalfFloatType);
     assert.equal(passes.length, compatibilityMode ? 2 : 1);

@@ -22,6 +22,8 @@ export interface RendererSelection {
   software?: boolean;
   backend: RendererBackend;
   renderer: AnyRenderer;
+  /** Three only destroys devices it requested itself. */
+  ownedDevice?: GPUDevice;
   /** Human-readable explanation, logged once for diagnostics. */
   reason: string;
   /** Adapter architecture & compute limits captured during WebGPU probe. */

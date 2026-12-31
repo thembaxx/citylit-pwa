@@ -3,8 +3,26 @@ import test from 'node:test';
 import {
   decideRendererBackend,
   readRendererPreference,
+  rendererFeatures,
   shouldSkipWebGpuProbe,
 } from './createRenderer.ts';
+
+test('desktop device requests only Three features supported by the selected adapter', async () => {
+  const { GPUFeatureName } = await import('three/src/renderers/webgpu/utils/WebGPUConstants.js');
+  const names = Object.values(GPUFeatureName);
+  const supported = new Set([
+    'core-features-and-limits',
+    'float32-filterable',
+    'timestamp-query',
+    'other-feature',
+  ]);
+  assert.deepEqual(rendererFeatures(supported, names).sort(), [
+    'core-features-and-limits',
+    'float32-filterable',
+    'timestamp-query',
+  ]);
+  assert.deepEqual(rendererFeatures(new Set(), names), []);
+});
 
 /** Minimal `window` stand-in for the DOM bits read by readRendererPreference. */
 interface StubWindow {

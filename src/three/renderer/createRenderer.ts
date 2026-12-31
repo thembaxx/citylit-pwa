@@ -24,7 +24,8 @@ interface GPUCapableNavigator {
   gpu?: {
     requestAdapter(options?: {
       powerPreference?: 'high-performance' | 'low-power';
-    }): Promise<unknown>;
+      featureLevel?: 'compatibility';
+    }): Promise<GPUAdapter | null>;
   };
 }
 
@@ -161,6 +162,14 @@ export function prefersGpuProbe(): boolean {
   );
 }
 
+/** Match Three's feature allowlist, including features newer than the DOM typings. */
+export function rendererFeatures(
+  available: ReadonlySet<string>,
+  names: readonly string[]
+): GPUFeatureName[] {
+  return names.filter((feature): feature is GPUFeatureName => available.has(feature));
+}
+
 function probeWebGPU(gpu: NonNullable<GPUCapableNavigator['gpu']>) {
   return Promise.all([
     // Three requests its own adapter at init. On high-DPR screens the canvas
@@ -168,12 +177,13 @@ function probeWebGPU(gpu: NonNullable<GPUCapableNavigator['gpu']>) {
     // profile when available and avoid a second trip to the GPU process.
     !wantsMsaa() && typeof GPUDevice !== 'undefined' && 'adapterInfo' in GPUDevice.prototype
       ? undefined
-      : gpu.requestAdapter({ powerPreference: 'high-performance' }),
+      : gpu.requestAdapter({ powerPreference: 'high-performance', featureLevel: 'compatibility' }),
     import('three/webgpu'),
     import('three/tsl'),
     import('three/addons/tsl/display/BloomNode.js'),
     import('three/addons/tsl/display/SSAONode.js'),
     import('three/addons/tsl/display/DepthOfFieldNode.js'),
+    import('three/src/renderers/webgpu/utils/WebGPUConstants.js'),
   ]);
 }
 
@@ -212,10 +222,11 @@ export async function selectRenderer(softwareGl?: boolean): Promise<RendererSele
   }
 
   let candidate: import('three/webgpu').WebGPURenderer | null = null;
+  let device: GPUDevice | undefined;
   try {
     const pending = startupProbe;
     startupProbe = undefined;
-    const [adapter, webgpu, tsl, bloomModule, ssaoModule, dofModule] = await (pending ??
+    const [adapter, webgpu, tsl, bloomModule, ssaoModule, dofModule, constants] = await (pending ??
       probeWebGPU(gpu));
     if (adapter === null) {
       const decision = decideRendererBackend({
@@ -227,7 +238,17 @@ export async function selectRenderer(softwareGl?: boolean): Promise<RendererSele
       return createWebGLRendererSelection(softwareGl ?? detectSoftwareGl(), decision.reason);
     }
 
+    // Desktop needs the adapter before construction for the MSAA decision.
+    // Reuse that exact adapter with the same feature set as Three's backend.
+    if (adapter) {
+      const requiredFeatures = rendererFeatures(
+        adapter.features,
+        Object.values(constants.GPUFeatureName)
+      );
+      device = await adapter.requestDevice({ requiredFeatures });
+    }
     candidate = new webgpu.WebGPURenderer({
+      device,
       antialias: !!adapter && wantsMsaa() && !(adapter as GPUAdapterLike).info?.isFallbackAdapter,
       alpha: false,
       powerPreference: 'high-performance',
@@ -244,6 +265,7 @@ export async function selectRenderer(softwareGl?: boolean): Promise<RendererSele
     });
     if (decision.backend === 'webgl') {
       candidate.dispose();
+      device?.destroy();
       return createWebGLRendererSelection(softwareGl ?? detectSoftwareGl(), decision.reason);
     }
 
@@ -256,6 +278,7 @@ export async function selectRenderer(softwareGl?: boolean): Promise<RendererSele
       backend: 'webgpu',
       software: profileSource.info?.isFallbackAdapter === true,
       renderer: candidate,
+      ownedDevice: device,
       reason: decision.reason,
       adapterProfile,
       webgpuModule: webgpu,
@@ -266,6 +289,7 @@ export async function selectRenderer(softwareGl?: boolean): Promise<RendererSele
     };
   } catch (error) {
     candidate?.dispose();
+    device?.destroy();
     const message = error instanceof Error ? error.message : String(error);
     const decision = decideRendererBackend({
       preference,

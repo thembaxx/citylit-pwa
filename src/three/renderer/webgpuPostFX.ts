@@ -192,6 +192,9 @@ export class WebGPUPostFX {
         normal = normalPass.getTextureNode('output');
       }
       const ao = this.ssaoModule.ssao(depth, normal, camera);
+      // Quality changes rebuild the graph. Keep Three's full sample count,
+      // but expose the loop bound and reciprocal to the shader compiler.
+      Object.assign(ao, { samples: tsl.float(ao.samples.value) });
       const aoValue = ao.getTextureNode().sample(tsl.screenUV).r;
       const aoMix = tsl.float(1).sub(this.u.aoIntensity).add(aoValue.mul(this.u.aoIntensity));
       rgb = rgb.mul(aoMix);

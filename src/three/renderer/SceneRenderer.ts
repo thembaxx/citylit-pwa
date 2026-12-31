@@ -279,6 +279,7 @@ class WebGPUSceneRenderer implements SceneRenderer {
   readonly shadowMap: SceneRenderer['shadowMap'];
   readonly debug: SceneRenderer['debug'];
   readonly capabilities: SceneRenderer['capabilities'];
+  private readonly ownedDevice?: GPUDevice;
   private compat: WebGPUCompat;
   private readonly module: NonNullable<RendererSelection['webgpuModule']>;
   private readonly tslModule: NonNullable<RendererSelection['tslModule']>;
@@ -293,6 +294,7 @@ class WebGPUSceneRenderer implements SceneRenderer {
 
   constructor(selection: RendererSelection) {
     this.raw = selection.renderer as WebGPURenderer;
+    this.ownedDevice = selection.ownedDevice;
     this.domElement = this.raw.domElement;
     this.module = selection.webgpuModule!;
     this.tslModule = selection.tslModule!;
@@ -448,6 +450,7 @@ class WebGPUSceneRenderer implements SceneRenderer {
     this.postFX?.dispose();
     this.compat.dispose();
     this.raw.dispose();
+    this.ownedDevice?.destroy();
   }
   getWebGPUResources(): WebGPUResources {
     return {
