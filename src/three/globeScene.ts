@@ -898,6 +898,7 @@ export function createGlobeScene(
   let flythroughTotalKm = 0;
   let flythroughElevM = 0;
   const flyCamGoalTmp = new THREE.Vector3();
+  const flyBeaconDirTmp = new THREE.Vector3();
 
   const applyFlythroughPose = (snap: boolean) => {
     if (flythroughStops.length === 0) return;
@@ -909,7 +910,8 @@ export function createGlobeScene(
 
     const beaconPos = latLonToVec3(sample.lat, sample.lon, GLOBE_RADIUS + 0.065);
     flyBeaconGroup.position.copy(beaconPos);
-    flyBeaconGroup.quaternion.setFromUnitVectors(zAxis, beaconPos.clone().normalize());
+    flyBeaconDirTmp.copy(beaconPos).normalize();
+    flyBeaconGroup.quaternion.setFromUnitVectors(zAxis, flyBeaconDirTmp);
 
     const altZoom = THREE.MathUtils.clamp(6.85 + (sample.elevationM / 3000) * 0.55, 6.7, 7.6);
     flyCamGoalTmp.copy(latLonToVec3(sample.lat, sample.lon, altZoom));

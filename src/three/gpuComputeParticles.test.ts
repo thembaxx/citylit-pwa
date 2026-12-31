@@ -3,6 +3,7 @@ import test from 'node:test';
 import type { CoastalShorelineSite } from './coastalSurfEffects.ts';
 import {
   classifyGpuArchitecture,
+  computeParticleDispatchMask,
   packCoastalSiteBuffers,
   planComputeParticleBudget,
   selectOptimalWorkgroupSize,
@@ -230,4 +231,19 @@ test('AdaptiveWorkgroupTuner benchmarks unknown adapters and caches winning hint
   );
   assert.equal(adrenoHintIgnored.ambientWorkgroupSize, 64);
   assert.equal(adrenoHintIgnored.coastalWorkgroupSize, 64);
+});
+
+test('computeParticleDispatchMask withholds ambient bit until async compile finishes', () => {
+  // Pending async compile: skip ambient (bit 0) but still allow coastal/snow.
+  assert.equal(computeParticleDispatchMask(true, false, false, false), 0);
+  assert.equal(computeParticleDispatchMask(true, false, true, false), 2);
+  assert.equal(computeParticleDispatchMask(true, false, false, true), 4);
+  assert.equal(computeParticleDispatchMask(true, false, true, true), 6);
+
+  // Compiled: include ambient whenever dirty.
+  assert.equal(computeParticleDispatchMask(false, true, false, false), 0);
+  assert.equal(computeParticleDispatchMask(true, true, false, false), 1);
+  assert.equal(computeParticleDispatchMask(true, true, true, false), 3);
+  assert.equal(computeParticleDispatchMask(true, true, false, true), 5);
+  assert.equal(computeParticleDispatchMask(true, true, true, true), 7);
 });

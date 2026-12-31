@@ -287,6 +287,7 @@ class WebGPUSceneRenderer implements SceneRenderer {
   private firstSubmission?: Promise<void>;
   private lastGpuMs: number | null = null;
   private timestampPending = false;
+  private timerActive = false;
   private gpuTimer: { begin(): void; end(): Promise<{ delta: number } | null> } | null = null;
   private warnedReadback = false;
 
@@ -484,7 +485,7 @@ class WebGPUSceneRenderer implements SceneRenderer {
     this.postFX?.setAperture(aperture);
   }
   startGpuTiming() {
-    if (this.timestampPending) return;
+    if (this.timestampPending || this.timerActive) return;
     // three r188 removed Renderer.resolveTimestampsAsync in favour of GPUTimer.
     // It has to be constructed before a begin(), so create it lazily here.
     if (!this.gpuTimer && typeof this.module.GPUTimer === 'function') {
@@ -494,21 +495,32 @@ class WebGPUSceneRenderer implements SceneRenderer {
         this.gpuTimer = null;
       }
     }
-    this.gpuTimer?.begin();
+    if (!this.gpuTimer) return;
+    try {
+      this.gpuTimer.begin();
+      this.timerActive = true;
+    } catch {
+      this.timerActive = false;
+    }
   }
   endGpuTiming() {
     const timer = this.gpuTimer;
-    if (!timer || this.timestampPending) return;
+    if (!timer || this.timestampPending || !this.timerActive) return;
+    this.timerActive = false;
     this.timestampPending = true;
-    void timer
-      .end()
-      .then((result) => {
-        this.timestampPending = false;
-        if (result && Number.isFinite(result.delta)) this.lastGpuMs = result.delta;
-      })
-      .catch(() => {
-        this.timestampPending = false;
-      });
+    try {
+      void timer
+        .end()
+        .then((result) => {
+          this.timestampPending = false;
+          if (result && Number.isFinite(result.delta)) this.lastGpuMs = result.delta;
+        })
+        .catch(() => {
+          this.timestampPending = false;
+        });
+    } catch {
+      this.timestampPending = false;
+    }
   }
   takeGpuMs() {
     const value = this.lastGpuMs;

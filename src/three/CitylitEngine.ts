@@ -8466,29 +8466,32 @@ export class CitylitEngine {
               : 0;
           if (this.beaconMesh) this.beaconMesh.visible = WU.lit.value > 0.1;
           if (renderStart > 0) this.renderer.startGpuTiming();
-          this.renderCurrentPass();
-          if (
-            this.finishFirstFrame &&
-            this.currentGroup &&
-            this.renderer.domElement.width &&
-            this.renderer.domElement.height
-          ) {
-            this.finishFirstFrame();
-            this.finishFirstFrame = null;
-            const submitted = this.renderer.firstSubmissionDone?.();
-            if (submitted) {
-              this.firstSubmissionPending = true;
-              void submitted.then(() => {
-                this.firstSubmissionPending = false;
-                this.scheduleNextFrame();
-              });
+          try {
+            this.renderCurrentPass();
+            if (
+              this.finishFirstFrame &&
+              this.currentGroup &&
+              this.renderer.domElement.width &&
+              this.renderer.domElement.height
+            ) {
+              this.finishFirstFrame();
+              this.finishFirstFrame = null;
+              const submitted = this.renderer.firstSubmissionDone?.();
+              if (submitted) {
+                this.firstSubmissionPending = true;
+                void submitted.then(() => {
+                  this.firstSubmissionPending = false;
+                  this.scheduleNextFrame();
+                });
+              }
             }
+            if (this.handoff.active) {
+              this.handoff.present(this.renderer.raw as THREE.WebGLRenderer, performance.now());
+              if (!this.handoff.active && this.dissolvePhase === 2) this.cancelHeroDissolve();
+            }
+          } finally {
+            if (renderStart > 0) this.renderer.endGpuTiming();
           }
-          if (this.handoff.active) {
-            this.handoff.present(this.renderer.raw as THREE.WebGLRenderer, performance.now());
-            if (!this.handoff.active && this.dissolvePhase === 2) this.cancelHeroDissolve();
-          }
-          if (renderStart > 0) this.renderer.endGpuTiming();
           this.backgroundBudget.rendered(performance.now(), heroActive);
           const renderMs = renderStart > 0 ? performance.now() - renderStart : 0;
           this.lastRenderMs = renderMs;

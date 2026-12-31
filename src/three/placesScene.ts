@@ -2,6 +2,11 @@ import * as THREE from 'three';
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import {
+  clampCameraGoalToBounds,
+  stepSphericalCameraGoal,
+  type CameraBounds,
+} from './cameraTransition';
+import {
   createPlacesShaderEnv,
   createPlacesVolumetricFogLayer,
   createPlacesWeatherParticles,
@@ -429,7 +434,27 @@ export function createPlacesScene(
   const flyGoalCamVec = new THREE.Vector3();
   const flyGoalTargetVec = new THREE.Vector3();
   let hasFlyGoal = false;
+  let zoomTarget: number | null = null;
   const zoomOffsetTmp = new THREE.Vector3();
+  const placesCamBounds: CameraBounds = {
+    minDistance: controls.minDistance,
+    maxDistance: controls.maxDistance,
+    minPolarAngle: controls.minPolarAngle,
+    maxPolarAngle: controls.maxPolarAngle,
+    minTargetX: -1.8,
+    maxTargetX: 1.8,
+    minTargetY: 0.2,
+    maxTargetY: 2.0,
+    minTargetZ: -1.8,
+    maxTargetZ: 1.8,
+  };
+  const setFlyGoal = (tx: number, ty: number, tz: number, cx: number, cy: number, cz: number) => {
+    flyGoalTargetVec.set(tx, ty, tz);
+    flyGoalCamVec.set(cx, cy, cz);
+    clampCameraGoalToBounds(flyGoalTargetVec, flyGoalCamVec, placesCamBounds);
+    hasFlyGoal = true;
+    zoomTarget = null;
+  };
   const raycaster = new THREE.Raycaster();
   const pointerVec = new THREE.Vector2();
   let lastRayNdcX = Number.NaN;
@@ -497,6 +522,7 @@ export function createPlacesScene(
 
   const onControlsStart = () => {
     hasFlyGoal = false;
+    zoomTarget = null;
     if (sliceTourActive) {
       sliceTourActive = false;
       sliceTourTimer = 0;
@@ -811,17 +837,13 @@ export function createPlacesScene(
     const changed = sliceIndex !== selectedSliceIndex;
     showActiveSlice(sliceIndex, changed);
     if (focusCamera) {
-      flyGoalTargetVec.copy(HERO_TARGET);
-      flyGoalCamVec.copy(HERO_CAM);
-      hasFlyGoal = true;
+      setFlyGoal(HERO_TARGET.x, HERO_TARGET.y, HERO_TARGET.z, HERO_CAM.x, HERO_CAM.y, HERO_CAM.z);
     }
   };
 
   const flyToProvince = (provinceName: string) => {
     if (provinceName === 'All') {
-      flyGoalTargetVec.copy(HERO_TARGET);
-      flyGoalCamVec.copy(HERO_CAM);
-      hasFlyGoal = true;
+      setFlyGoal(HERO_TARGET.x, HERO_TARGET.y, HERO_TARGET.z, HERO_CAM.x, HERO_CAM.y, HERO_CAM.z);
       return;
     }
     const matchingIdx = sliceSlots.findIndex((s) => s.spec.province === provinceName);
@@ -829,9 +851,7 @@ export function createPlacesScene(
       if (!sliceMatchesProvince(sliceSlots[selectedSliceIndex].spec, provinceName)) {
         showActiveSlice(matchingIdx, true);
       }
-      flyGoalTargetVec.copy(HERO_TARGET);
-      flyGoalCamVec.copy(HERO_CAM);
-      hasFlyGoal = true;
+      setFlyGoal(HERO_TARGET.x, HERO_TARGET.y, HERO_TARGET.z, HERO_CAM.x, HERO_CAM.y, HERO_CAM.z);
     }
   };
 
@@ -879,6 +899,7 @@ export function createPlacesScene(
     camera.position.copy(HERO_CAM);
     controls.target.copy(HERO_TARGET);
     hasFlyGoal = false;
+    zoomTarget = null;
     controls.update();
     camPoseVersion++;
   };
@@ -899,6 +920,7 @@ export function createPlacesScene(
     sliceTourActive = false;
     sliceTourTimer = 0;
     hasFlyGoal = false;
+    zoomTarget = null;
   };
 
   const resetOverview = () => {
@@ -906,9 +928,7 @@ export function createPlacesScene(
     sliceTourActive = false;
     sliceTourTimer = 0;
     onTourStateChange?.({ highlightIndex: null, active: false });
-    flyGoalTargetVec.copy(HERO_TARGET);
-    flyGoalCamVec.copy(HERO_CAM);
-    hasFlyGoal = true;
+    setFlyGoal(HERO_TARGET.x, HERO_TARGET.y, HERO_TARGET.z, HERO_CAM.x, HERO_CAM.y, HERO_CAM.z);
   };
 
   const focusHighlight = (index: number) => {
@@ -919,13 +939,11 @@ export function createPlacesScene(
     activeHighlightIndex = index;
     sliceTourTimer = 0;
     sectionActive = false;
-    // Keep the offset just beyond OrbitControls.minDistance so the damping
-    // pass never fights the fly goal; swing slightly inward for edge hotspots.
+    // Keep edge hotspot goals inside OrbitControls bounds; setFlyGoal clamps
+    // radius and polar limits so the spherical damping transition always settles.
     const camX = focus[0] + (focus[0] > 0.65 ? -1.4 : 1.75);
     const camZ = focus[2] + (focus[2] > 0.55 ? 2.15 : 2.65);
-    flyGoalTargetVec.set(focus[0], focus[1], focus[2]);
-    flyGoalCamVec.set(camX, focus[1] + 1.05, camZ);
-    hasFlyGoal = true;
+    setFlyGoal(focus[0], focus[1], focus[2], camX, focus[1] + 1.05, camZ);
   };
 
   const stepHighlight = (dir: 1 | -1): number => {
@@ -967,9 +985,7 @@ export function createPlacesScene(
     if (active) {
       sliceTourActive = false;
       onTourStateChange?.({ highlightIndex: activeHighlightIndex, active: false });
-      flyGoalTargetVec.set(0, 0.62, 0);
-      flyGoalCamVec.set(0.45, 0.92, 5.15);
-      hasFlyGoal = true;
+      setFlyGoal(0, 0.62, 0, 0.45, 0.92, 5.15);
     } else {
       resetOverview();
     }
@@ -1039,14 +1055,8 @@ export function createPlacesScene(
     if (!isOpen) return;
     hasFlyGoal = false;
     zoomOffsetTmp.copy(camera.position).sub(controls.target);
-    const nextLen = Math.max(
-      controls.minDistance,
-      Math.min(controls.maxDistance, zoomOffsetTmp.length() * factor)
-    );
-    zoomOffsetTmp.setLength(nextLen);
-    camera.position.copy(controls.target).add(zoomOffsetTmp);
-    controls.update();
-    camPoseVersion++;
+    const baseLen = zoomTarget ?? zoomOffsetTmp.length();
+    zoomTarget = Math.max(controls.minDistance, Math.min(controls.maxDistance, baseLen * factor));
   };
 
   const update: PlacesController['update'] = (
@@ -1071,23 +1081,50 @@ export function createPlacesScene(
       }
     }
 
-    // Smooth camera reset / focus fly interpolation
+    // Smooth spherical-orbit reset / focus fly interpolation (never cuts through the slice)
     if (hasFlyGoal) {
-      const k = motionScale === 0 ? 1 : 1 - Math.exp(-dt * 5.0);
-      camera.position.lerp(flyGoalCamVec, k);
-      controls.target.lerp(flyGoalTargetVec, k);
       if (
-        camera.position.distanceTo(flyGoalCamVec) < 0.03 &&
-        controls.target.distanceTo(flyGoalTargetVec) < 0.03
+        stepSphericalCameraGoal(
+          camera.position,
+          controls.target,
+          flyGoalCamVec,
+          flyGoalTargetVec,
+          dt,
+          5.0,
+          motionScale
+        )
       ) {
         hasFlyGoal = false;
+      }
+    } else if (zoomTarget !== null) {
+      zoomOffsetTmp.copy(camera.position).sub(controls.target);
+      const len = zoomOffsetTmp.length();
+      if (len < 1e-4 || Math.abs(len - zoomTarget) < 0.004 || motionScale === 0) {
+        if (len >= 1e-4) {
+          zoomOffsetTmp.setLength(zoomTarget);
+          camera.position.copy(controls.target).add(zoomOffsetTmp);
+        }
+        zoomTarget = null;
+      } else {
+        const k = 1 - Math.exp(-Math.max(0, dt) * 8.5);
+        zoomOffsetTmp.setLength(THREE.MathUtils.lerp(len, zoomTarget, k));
+        camera.position.copy(controls.target).add(zoomOffsetTmp);
       }
     }
 
     // Keep pan tightly bounded around the single centered slice
-    controls.target.x = Math.max(-1.8, Math.min(1.8, controls.target.x));
-    controls.target.z = Math.max(-1.8, Math.min(1.8, controls.target.z));
-    controls.target.y = Math.max(0.2, Math.min(2.0, controls.target.y));
+    controls.target.x = Math.max(
+      placesCamBounds.minTargetX,
+      Math.min(placesCamBounds.maxTargetX, controls.target.x)
+    );
+    controls.target.z = Math.max(
+      placesCamBounds.minTargetZ,
+      Math.min(placesCamBounds.maxTargetZ, controls.target.z)
+    );
+    controls.target.y = Math.max(
+      placesCamBounds.minTargetY,
+      Math.min(placesCamBounds.maxTargetY, controls.target.y)
+    );
     controls.update();
     camPoseVersion++;
 

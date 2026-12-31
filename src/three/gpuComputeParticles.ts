@@ -498,6 +498,21 @@ export function packCoastalSiteBuffers(
 }
 
 /**
+ * Bitmask selecting which compute update nodes are safe to dispatch this frame.
+ * Bit 0 (ambient) is withheld while `compileComputeAsync(ambientUpdate)` is
+ * still in flight because Three.js caches the pending ComputePipeline entry
+ * before its underlying `GPUComputePipeline` resolves.
+ */
+export function computeParticleDispatchMask(
+  ambientDirty: boolean,
+  ambientCompiled: boolean,
+  coastalDirty: boolean,
+  snowDirty: boolean
+): number {
+  return (ambientDirty && ambientCompiled ? 1 : 0) | (coastalDirty ? 2 : 0) | (snowDirty ? 4 : 0);
+}
+
+/**
  * Creates a WebGPU compute-shader particle pipeline driving both ambient
  * wind/dust/pollen drift and coastal mist/breaker spray plumes completely on
  * the GPU via TSL storage buffers (`instancedArray`) and `PointsNodeMaterial`.
@@ -1027,9 +1042,16 @@ export function createWebGPUParticleCompute(
   // Independent storage buffers can share one compute pass. Start compiling
   // the always-used simulation while the landmark and scene shaders load.
   raw.compute([ambientInit, coastalInit, snowInit]);
-  const ambientReady = raw.compileComputeAsync(ambientUpdate).catch(() => {
-    // Normal dispatch can still compile synchronously on unsupported drivers.
-  });
+  let ambientCompiled = false;
+  let disposed = false;
+  const ambientReady = raw
+    .compileComputeAsync(ambientUpdate)
+    .catch(() => {
+      // Normal dispatch can still compile synchronously on unsupported drivers.
+    })
+    .finally(() => {
+      if (!disposed) ambientCompiled = true;
+    });
   // Reuse a stable node list per active combination. Three keys its compute
   // pass state on the list, and allocating one per frame defeats that cache.
   const updates = [ambientUpdate, coastalUpdate, snowUpdate];
@@ -1204,12 +1226,21 @@ export function createWebGPUParticleCompute(
       snowDirty = true;
     },
     dispatch() {
-      const mask = (ambientDirty ? 1 : 0) | (coastalDirty ? 2 : 0) | (snowDirty ? 4 : 0);
+      if (disposed) return;
+      const mask = computeParticleDispatchMask(
+        ambientDirty,
+        ambientCompiled,
+        coastalDirty,
+        snowDirty
+      );
       if (!mask) return;
       raw.compute(batches[mask]);
-      ambientDirty = coastalDirty = snowDirty = false;
+      if (mask & 1) ambientDirty = false;
+      coastalDirty = snowDirty = false;
     },
     dispose() {
+      disposed = true;
+      ambientCompiled = false;
       scene.remove(ambientPoints);
       scene.remove(coastalPoints);
       scene.remove(snowPoints);

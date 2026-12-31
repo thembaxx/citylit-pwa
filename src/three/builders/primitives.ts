@@ -1752,7 +1752,8 @@ function crownGeo(radius: number, seed: number): THREE.BufferGeometry {
   for (let l = 0; l < lobeCount; l++) {
     const phase = seed * 1.7 + l * 4.3;
     const rr = radius * (l === 0 ? 0.78 : 0.5 + R(phase * 3 + 1) * 0.2);
-    const geo = new THREE.IcosahedronGeometry(rr, 1);
+    const detail = radius < 0.22 ? 0 : 1;
+    const geo = new THREE.IcosahedronGeometry(rr, detail);
     const p = geo.attributes.position;
     const a = R(phase * 3 + 2);
     const b = R(phase * 7 + 4);
@@ -2016,11 +2017,11 @@ function buildTreeLodGeometry(k: number, level: 1 | 2): THREE.BufferGeometry {
 // Restore before allocating the many parts that make up each instanced tree.
 // Bump the recipe when topology, vertex shading or generation inputs change.
 function treeTemplate(key: string, generate: () => THREE.BufferGeometry) {
-  const id = 'trees:v1:' + key;
+  const id = 'trees:v2:' + key;
   let geo = getCachedGeometry(id);
   if (!geo) {
     geo = generate();
-    storeCachedGeometry(id, geo, 'trees:v1');
+    storeCachedGeometry(id, geo, 'trees:v2');
   }
   geo.userData.sharedResource = true;
   treeGeoCache[key] = geo;
