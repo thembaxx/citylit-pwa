@@ -42,9 +42,31 @@ async function run(device, backend) {
     });
     await page.setViewport(profiles[device]);
     await page.evaluateOnNewDocument((condition) => {
+      const documentStart = performance.now();
       localStorage.setItem('cl-st', JSON.stringify({ quality: 'high', fpsCap: 'auto' }));
-      const q = (window.bootTrace = { marks: {}, draws: [], costs: [] });
+      const q = (window.bootTrace = {
+        marks: { documentStart, storageDone: performance.now() },
+        draws: [],
+        costs: [],
+      });
       const now = () => performance.now();
+      const pipelines = { sync: 0, async: 0 };
+      q.pipelines = pipelines;
+      for (const [method, key] of [
+        ['createRenderPipeline', 'sync'],
+        ['createRenderPipelineAsync', 'async'],
+      ]) {
+        const proto = window.GPUDevice?.prototype;
+        if (!proto?.[method]) continue;
+        const original = proto[method];
+        proto[method] = function (...args) {
+          pipelines[key]++;
+          return original.apply(this, args);
+        };
+      }
+      document.addEventListener('DOMContentLoaded', () => {
+        q.marks.dom = now();
+      });
       let engine;
       // Attribute navigation stalls separately from app construction and submission.
       for (const [proto, key] of [
@@ -157,6 +179,8 @@ async function run(device, backend) {
         const marks = window.bootTrace.marks;
         const result = {
           marks,
+          pipelines: window.bootTrace.pipelines,
+          nav: performance.getEntriesByType('navigation')[0]?.toJSON(),
           adapter: e.renderer.adapterProfile,
           scenePasses: e.renderer.postFX?.activePasses?.length,
           attachments: e.renderer.postFX?.activePasses?.[0]?.renderTarget?.textures?.map(
@@ -168,6 +192,9 @@ async function run(device, backend) {
           mobile: e.mobileProfile.isMobileGpu,
           cacheHit: !!e.currentGroup.userData.landmarkCacheHit,
           bootTier: e.qualityIndex,
+          samples: e.renderer.postFX?.activePasses?.[0]?.renderTarget?.samples,
+          shadowAuto: e.keyLight?.shadow.autoUpdate,
+          animated: e.hasAnimatedShadowScene,
           bootRatio: e.renderer.getPixelRatio(),
           controlled: !!navigator.serviceWorker?.controller,
         };
@@ -199,6 +226,17 @@ async function run(device, backend) {
       for (let n = 0; n < (idleOnly ? 3 : 1); n++) {
         await page.evaluate(() => {
           const q = window.bootTrace;
+          if (!q.initial) {
+            const intervals = q.draws
+              .slice(1)
+              .map((v, i) => v - q.draws[i])
+              .sort((a, b) => a - b);
+            q.initial = {
+              frames: q.draws.length,
+              p95: intervals[Math.ceil(0.95 * intervals.length) - 1],
+              max: intervals.at(-1),
+            };
+          }
           q.draws = [];
           q.costs = [];
           q.start = performance.now();
@@ -221,6 +259,11 @@ async function run(device, backend) {
             }
           });
           return {
+            pipelines: q.pipelines,
+            initial: q.initial,
+            p50: gaps[Math.floor(gaps.length / 2)],
+            p99: gaps[Math.ceil(0.99 * gaps.length) - 1],
+            max: gaps.at(-1),
             firstDeferredBuild: q.marks.firstDeferredBuild,
             gpuDone: q.marks.gpuDone,
             draw30: q.marks.draw30,

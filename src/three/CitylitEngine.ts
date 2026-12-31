@@ -955,6 +955,7 @@ export class CitylitEngine {
     if (!this.isSoftwareGl) {
       this.keyLight.castShadow = true;
       configureDioramaShadow(this.keyLight);
+      this.renderer.shadowMap.bindLight?.(this.keyLight.shadow);
     }
     this.scene.add(this.keyLight);
 

@@ -301,9 +301,9 @@ class WebGPUSceneRenderer implements SceneRenderer {
     const raw = this.raw;
     let shadowEnabled = false;
     let shadowType: THREE.ShadowMapType = THREE.PCFShadowMap;
-    // three's WebGPU ShadowMapConfig only exposes `enabled` and `type`; there is
-    // no autoUpdate/needsUpdate control, so WebGPU shadows refresh every frame.
-    // Static-shadow freezing below applies to the WebGL2 backend only.
+    // WebGPU ShadowBaseNode reads refresh flags from the light itself.
+    let lightShadow: THREE.LightShadow | undefined;
+    let autoUpdate = true;
     this.shadowMap = {
       get enabled() {
         return shadowEnabled;
@@ -319,14 +319,24 @@ class WebGPUSceneRenderer implements SceneRenderer {
         shadowType = value;
         raw.shadowMap.type = value;
       },
+      bindLight(shadow) {
+        lightShadow = shadow;
+        shadow.autoUpdate = autoUpdate;
+        shadow.needsUpdate = true;
+      },
       get autoUpdate() {
-        return true;
+        return autoUpdate;
       },
-      set autoUpdate(_value: boolean) {},
+      set autoUpdate(value: boolean) {
+        autoUpdate = value;
+        if (lightShadow) lightShadow.autoUpdate = value;
+      },
       get needsUpdate() {
-        return false;
+        return lightShadow?.needsUpdate ?? false;
       },
-      set needsUpdate(_value: boolean) {},
+      set needsUpdate(value: boolean) {
+        if (lightShadow) lightShadow.needsUpdate = value;
+      },
     };
     this.debug = { checkShaderErrors: false };
     this.capabilities = { getMaxAnisotropy: () => raw.getMaxAnisotropy() };
@@ -382,8 +392,7 @@ class WebGPUSceneRenderer implements SceneRenderer {
     // WebGPU validation rejects empty swapchain and depthBuffer textures (e.g. collapsed iframe/tab).
     if (this.domElement.width < 1 || this.domElement.height < 1) return;
     // GLSL materials may be added at any time (landmark swaps, weather rigs).
-    // The adapter caches conversions per material, so this traversal is cheap.
-    this.compat.adaptScene(scene);
+    this.compat.adaptScene(scene, true);
     this.compat.syncUniforms();
     if (postFX && this.postFX) {
       this.postFX.render(scene, camera);

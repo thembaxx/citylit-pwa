@@ -183,7 +183,14 @@ export async function selectRenderer(softwareGl?: boolean): Promise<RendererSele
 
   let candidate: import('three/webgpu').WebGPURenderer | null = null;
   try {
-    const adapter = await gpu.requestAdapter({ powerPreference: 'high-performance' });
+    const [adapter, webgpu, tsl, bloomModule, ssaoModule, dofModule] = await Promise.all([
+      gpu.requestAdapter({ powerPreference: 'high-performance' }),
+      import('three/webgpu'),
+      import('three/tsl'),
+      import('three/addons/tsl/display/BloomNode.js'),
+      import('three/addons/tsl/display/SSAONode.js'),
+      import('three/addons/tsl/display/DepthOfFieldNode.js'),
+    ]);
     if (!adapter) {
       const decision = decideRendererBackend({
         preference,
@@ -194,13 +201,6 @@ export async function selectRenderer(softwareGl?: boolean): Promise<RendererSele
       return createWebGLRendererSelection(softwareGl ?? detectSoftwareGl(), decision.reason);
     }
 
-    const [webgpu, tsl, bloomModule, ssaoModule, dofModule] = await Promise.all([
-      import('three/webgpu'),
-      import('three/tsl'),
-      import('three/addons/tsl/display/BloomNode.js'),
-      import('three/addons/tsl/display/SSAONode.js'),
-      import('three/addons/tsl/display/DepthOfFieldNode.js'),
-    ]);
     candidate = new webgpu.WebGPURenderer({
       antialias: !(adapter as GPUAdapterLike).info?.isFallbackAdapter && wantsMsaa(),
       alpha: false,

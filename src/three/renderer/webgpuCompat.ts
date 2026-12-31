@@ -11,7 +11,7 @@ interface UniformLink {
 
 export interface WebGPUCompat {
   /** Convert GLSL-only materials on `root` into node materials three's WebGPU renderer can draw. */
-  adaptScene(root: THREE.Object3D): void;
+  adaptScene(root: THREE.Object3D, visibleOnly?: boolean): void;
   /** Bind shared live dissolve sweep uniform sources (e.g. WU.dy and WU.dissolveColor). */
   setDissolveSource(dy: { value: number }, color: { value: THREE.Color }): void;
   /** Push animated uniform values into the node uniforms created by adaptScene. */
@@ -1731,11 +1731,14 @@ export function createWebGPUCompat(webgpu: WebGPUModule, tsl: TSLModule): WebGPU
   }
 
   return {
-    adaptScene(root) {
+    adaptScene(root, visibleOnly = false) {
       traverseStack.length = 0;
       traverseStack.push(root);
       while (traverseStack.length > 0) {
         const object = traverseStack.pop()!;
+        // LOD.update can select a currently hidden child during render.
+        // Explicit compilation and prewarming still prepare the whole tree.
+        if (visibleOnly && !object.visible && !(object.parent as THREE.LOD | null)?.isLOD) continue;
         const children = object.children;
         for (let i = children.length - 1; i >= 0; i--) {
           traverseStack.push(children[i]);

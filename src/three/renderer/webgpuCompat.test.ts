@@ -4,6 +4,33 @@ import * as THREE from 'three';
 import { applyMicroDetail, microDetailEnabled, setMicroDetailEnabled } from '../detailPass.ts';
 import { createWebGPUCompat } from './webgpuCompat.ts';
 
+test('live adaptation skips hidden groups but prepares LOD switches and newly visible branches', async () => {
+  const compat = createWebGPUCompat(await import('three/webgpu'), await import('three/tsl'));
+  const mesh = () => {
+    const mat = new THREE.MeshStandardMaterial();
+    applyMicroDetail(mat);
+    return new THREE.Mesh(new THREE.BoxGeometry(), mat);
+  };
+  const hidden = mesh(),
+    level = mesh(),
+    warm = mesh();
+  const originals = [hidden.material, level.material, warm.material];
+  const group = new THREE.Group().add(hidden);
+  const lod = new THREE.LOD().addLevel(mesh(), 0).addLevel(level, 10);
+  group.visible = level.visible = warm.visible = false;
+  const scene = new THREE.Scene().add(group, lod, warm);
+  compat.adaptScene(scene, true);
+  assert.equal(hidden.material, originals[0]);
+  assert.notEqual(level.material, originals[1]);
+  group.visible = true;
+  compat.adaptScene(scene, true);
+  assert.notEqual(hidden.material, originals[0]);
+  assert.equal(warm.material, originals[2]);
+  compat.adaptScene(scene);
+  assert.notEqual(warm.material, originals[2]);
+  compat.dispose();
+});
+
 test('createWebGPUCompat converts micro-detail MeshStandardMaterials to TSL node materials', async () => {
   const [webgpu, tsl] = await Promise.all([import('three/webgpu'), import('three/tsl')]);
   const prev = microDetailEnabled();

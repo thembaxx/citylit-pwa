@@ -72,6 +72,7 @@ export interface SceneRenderer {
   shadowMap: {
     enabled: boolean;
     type: THREE.ShadowMapType;
+    bindLight?: (shadow: THREE.LightShadow) => void;
     autoUpdate: boolean;
     needsUpdate: boolean;
   };
