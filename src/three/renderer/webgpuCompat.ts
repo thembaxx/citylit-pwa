@@ -1774,7 +1774,13 @@ export function createWebGPUCompat(webgpu: WebGPUModule, tsl: TSLModule): WebGPU
       for (let i = 0; i < links.length; i++) {
         const link = links[i];
         const sourceValue = link.source.value;
-        if (sourceValue instanceof THREE.Vector4) {
+        // Most links are scalar (time, opacity, wind). Avoid four prototype
+        // checks and redundant stores for values unchanged since the last draw.
+        if (typeof sourceValue === 'number') {
+          if (!Object.is(link.node.value, sourceValue)) link.node.value = sourceValue;
+        } else if (sourceValue === link.node.value) {
+          continue;
+        } else if (sourceValue instanceof THREE.Vector4) {
           if (link.node.value instanceof THREE.Vector4) link.node.value.copy(sourceValue);
           else link.node.value = sourceValue.clone();
         } else if (sourceValue instanceof THREE.Vector3) {
@@ -1786,8 +1792,6 @@ export function createWebGPUCompat(webgpu: WebGPUModule, tsl: TSLModule): WebGPU
         } else if (sourceValue instanceof THREE.Color) {
           if (link.node.value instanceof THREE.Color) link.node.value.copy(sourceValue);
           else link.node.value = sourceValue.clone();
-        } else if (typeof sourceValue === 'number') {
-          link.node.value = sourceValue;
         }
       }
     },

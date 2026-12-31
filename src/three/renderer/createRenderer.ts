@@ -161,7 +161,37 @@ export function prefersGpuProbe(): boolean {
   );
 }
 
+function probeWebGPU(gpu: NonNullable<GPUCapableNavigator['gpu']>) {
+  return Promise.all([
+    // Three requests its own adapter at init. On high-DPR screens the canvas
+    // MSAA decision is independent of adapter type, so use the actual device's
+    // profile when available and avoid a second trip to the GPU process.
+    !wantsMsaa() && typeof GPUDevice !== 'undefined' && 'adapterInfo' in GPUDevice.prototype
+      ? undefined
+      : gpu.requestAdapter({ powerPreference: 'high-performance' }),
+    import('three/webgpu'),
+    import('three/tsl'),
+    import('three/addons/tsl/display/BloomNode.js'),
+    import('three/addons/tsl/display/SSAONode.js'),
+    import('three/addons/tsl/display/DepthOfFieldNode.js'),
+  ]);
+}
+
+let startupProbe: ReturnType<typeof probeWebGPU> | undefined;
+let selectionStarted = false;
+
+/** Share one initial adapter request without creating a device before mount. */
+export function warmWebGPU(): void {
+  if (selectionStarted || startupProbe || !prefersGpuProbe()) return;
+  const gpu = (navigator as GPUCapableNavigator).gpu!;
+  startupProbe = probeWebGPU(gpu);
+  void startupProbe.catch(() => {
+    startupProbe = undefined;
+  });
+}
+
 export async function selectRenderer(softwareGl?: boolean): Promise<RendererSelection> {
+  selectionStarted = true;
   const preference = readRendererPreference();
   if (shouldSkipWebGpuProbe(preference, detectMobileProfile().isMobileGpu)) {
     return createWebGLRendererSelection(
@@ -183,15 +213,11 @@ export async function selectRenderer(softwareGl?: boolean): Promise<RendererSele
 
   let candidate: import('three/webgpu').WebGPURenderer | null = null;
   try {
-    const [adapter, webgpu, tsl, bloomModule, ssaoModule, dofModule] = await Promise.all([
-      gpu.requestAdapter({ powerPreference: 'high-performance' }),
-      import('three/webgpu'),
-      import('three/tsl'),
-      import('three/addons/tsl/display/BloomNode.js'),
-      import('three/addons/tsl/display/SSAONode.js'),
-      import('three/addons/tsl/display/DepthOfFieldNode.js'),
-    ]);
-    if (!adapter) {
+    const pending = startupProbe;
+    startupProbe = undefined;
+    const [adapter, webgpu, tsl, bloomModule, ssaoModule, dofModule] = await (pending ??
+      probeWebGPU(gpu));
+    if (adapter === null) {
       const decision = decideRendererBackend({
         preference,
         hasGpu: true,
@@ -202,14 +228,14 @@ export async function selectRenderer(softwareGl?: boolean): Promise<RendererSele
     }
 
     candidate = new webgpu.WebGPURenderer({
-      antialias: !(adapter as GPUAdapterLike).info?.isFallbackAdapter && wantsMsaa(),
+      antialias: !!adapter && wantsMsaa() && !(adapter as GPUAdapterLike).info?.isFallbackAdapter,
       alpha: false,
       powerPreference: 'high-performance',
       trackTimestamp: true,
     });
     await candidate.init();
 
-    const backend = candidate.backend as { isWebGPUBackend?: boolean };
+    const backend = candidate.backend as { isWebGPUBackend?: boolean; device?: GPUDevice };
     const decision = decideRendererBackend({
       preference,
       hasGpu: true,
@@ -221,10 +247,14 @@ export async function selectRenderer(softwareGl?: boolean): Promise<RendererSele
       return createWebGLRendererSelection(softwareGl ?? detectSoftwareGl(), decision.reason);
     }
 
-    const adapterProfile = readAdapterProfile(adapter);
+    const profileSource = (adapter as GPUAdapterLike | undefined) ?? {
+      info: backend.device?.adapterInfo,
+      limits: backend.device?.limits,
+    };
+    const adapterProfile = readAdapterProfile(profileSource);
     return {
       backend: 'webgpu',
-      software: (adapter as GPUAdapterLike).info?.isFallbackAdapter === true,
+      software: profileSource.info?.isFallbackAdapter === true,
       renderer: candidate,
       reason: decision.reason,
       adapterProfile,

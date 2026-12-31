@@ -77,12 +77,18 @@ try {
     'deep-linked landmark should render'
   );
 
-  await page.click('button[aria-label="Browse all landmarks"]');
-  await page.waitForSelector('[role="dialog"][aria-label="Browse all landmarks"]');
-  await page.click('button[aria-label="More search actions"]');
+  const sheetSelector = '[role="dialog"][aria-label="Browse all landmarks"]';
   const menuSelector = '[role="menu"][aria-label="Search actions"]';
-  await page.waitForSelector(menuSelector);
-  await page.waitForFunction(() => document.activeElement?.getAttribute('role') === 'menuitem');
+  const openSearchActions = async () => {
+    await page.locator('button[aria-label="Browse all landmarks"]').click();
+    // The drawer mounts before its entrance animation and delayed autofocus
+    // finish. Let the input take focus, then click once the trigger is stable.
+    await page.waitForSelector(`${sheetSelector} input[type="search"]:focus`);
+    await page.locator(`${sheetSelector} button[aria-label="More search actions"]`).click();
+    await page.waitForSelector(`${menuSelector} [role="menuitem"]:focus`);
+  };
+
+  await openSearchActions();
   await page.keyboard.press('ArrowDown');
   assert.equal(
     await page.evaluate(() => document.activeElement?.getAttribute('role')),
@@ -104,12 +110,9 @@ try {
   );
 
   await page.click('button[aria-label="Close search sheet"]');
-  await waitForHidden('[role="dialog"][aria-label="Browse all landmarks"]');
+  await waitForHidden(sheetSelector);
   await page.keyboard.press('Tab');
-  await page.click('button[aria-label="Browse all landmarks"]');
-  await page.waitForSelector('[role="dialog"][aria-label="Browse all landmarks"]');
-  await page.click('button[aria-label="More search actions"]');
-  await page.waitForSelector(menuSelector);
+  await openSearchActions();
   await clickByText('[role="menuitem"]', 'Settings');
   const settingsSelector = '[data-slot="dialog-content"]';
   await page.waitForSelector(settingsSelector);

@@ -33,6 +33,13 @@ async function run(device, backend) {
     errors = [];
   try {
     const page = await browser.newPage();
+    page.on('requestfailed', (request) => {
+      console.log(
+        'Failed request',
+        request.url().split('?')[0].slice(0, 180),
+        request.failure()?.errorText
+      );
+    });
     page.on('pageerror', (error) => errors.push(error.message));
     page.on('console', (m) => {
       if (m.type() === 'error' && errors.length < 10) {
@@ -43,6 +50,34 @@ async function run(device, backend) {
     await page.setViewport(profiles[device]);
     await page.evaluateOnNewDocument((condition) => {
       const documentStart = performance.now();
+      // Pin the UI observation as well as the engine. Leave local assets,
+      // cache behavior and all non-weather fetches untouched.
+      if (condition !== 'live') {
+        const originalFetch = window.fetch.bind(window);
+        window.fetch = (input, init) => {
+          const url = new URL(input instanceof Request ? input.url : input, location.href);
+          if (url.origin !== 'https://api.open-meteo.com' || url.pathname !== '/v1/forecast') {
+            return originalFetch(input, init);
+          }
+          return Promise.resolve(
+            Response.json({
+              current: {
+                time: '2026-01-01T12:00',
+                temperature_2m: 20,
+                relative_humidity_2m: 50,
+                apparent_temperature: 20,
+                is_day: 1,
+                precipitation: condition === 'rain' ? 2 : 0,
+                weather_code: condition === 'rain' ? 61 : condition === 'sun' ? 0 : 3,
+                cloud_cover: condition === 'sun' ? 0 : 100,
+                wind_speed_10m: 2,
+                wind_direction_10m: 180,
+                wind_gusts_10m: 3,
+              },
+            })
+          );
+        };
+      }
       localStorage.setItem('cl-st', JSON.stringify({ quality: 'high', fpsCap: 'auto' }));
       const q = (window.bootTrace = {
         marks: { documentStart, storageDone: performance.now() },
@@ -50,6 +85,18 @@ async function run(device, backend) {
         costs: [],
       });
       const now = () => performance.now();
+      q.tasks = [];
+      if (PerformanceObserver.supportedEntryTypes.includes('longtask')) {
+        new PerformanceObserver((list) => {
+          for (const t of list.getEntries()) q.tasks.push([t.startTime, t.duration]);
+        }).observe({ type: 'longtask', buffered: true });
+      }
+      document.addEventListener('readystatechange', () => {
+        q.marks[document.readyState] = now();
+      });
+      requestAnimationFrame(() => {
+        q.marks.firstRaf = now();
+      });
       const pipelines = { sync: 0, async: 0 };
       q.pipelines = pipelines;
       for (const [method, key] of [
@@ -78,6 +125,7 @@ async function run(device, backend) {
         const original = proto[key];
         proto[key] = function (...args) {
           const name = key === 'getContext' ? 'context-' + args[0] : key;
+          if (key === 'requestAdapter') q.probes = (q.probes ?? 0) + 1;
           const start = now();
           q.marks[name] ??= start;
           const result = original.apply(this, args);
@@ -179,6 +227,8 @@ async function run(device, backend) {
         const marks = window.bootTrace.marks;
         const result = {
           marks,
+          tasks: window.bootTrace.tasks,
+          adapterRequests: window.bootTrace.probes,
           pipelines: window.bootTrace.pipelines,
           nav: performance.getEntriesByType('navigation')[0]?.toJSON(),
           resources: performance
@@ -270,6 +320,8 @@ async function run(device, backend) {
           return {
             pipelines: q.pipelines,
             initial: q.initial,
+            idleTasks: q.tasks.filter(([start]) => start >= q.start),
+            cpu95: q.costs.slice().sort((a, b) => a - b)[Math.ceil(0.95 * q.costs.length) - 1],
             p50: gaps[Math.floor(gaps.length / 2)],
             p99: gaps[Math.ceil(0.99 * gaps.length) - 1],
             max: gaps.at(-1),

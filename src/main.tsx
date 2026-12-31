@@ -5,6 +5,8 @@ import { App } from './App';
 import { retryImport } from './lib/retryImport';
 import { loadRustWasm } from './lib/rustWasmBridge';
 import './index.css';
+import skyHdrUrl from './assets/env/sky.hdr?url';
+import { loadSkyHdr } from './lib/skyHdrLoader';
 
 function mount() {
   const root = document.getElementById('root')!;
@@ -21,6 +23,12 @@ function mount() {
     // shares the module with App's retryImport, which still owns initialization
     // and error recovery. No renderer or GPU context is created here.
     void import('./three/CitylitEngine').catch(() => {});
+    // Both renderers use this cached decode. Start it before device setup so
+    // the first scene can use the final environment without a fallback bake.
+    void loadSkyHdr(skyHdrUrl).catch(() => {});
+    void import('./three/renderer/createRenderer')
+      .then(({ warmWebGPU }) => warmWebGPU())
+      .catch(() => {});
     // Warm the optional Rust/Wasm kernels in parallel with UI/engine chunks.
     void loadRustWasm();
     createRoot(root).render(
