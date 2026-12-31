@@ -476,7 +476,7 @@ void main() {
   if (alpha < 0.008) discard;
 
   vec3 viewDir = normalize(vWorldPos - cameraPosition);
-  float sunCos = max(dot(viewDir, normalize(uVolSunDir)), 0.0);
+  float sunCos = max(dot(viewDir, uVolSunDir), 0.0);
   float sc2 = sunCos * sunCos;
   float silverScatter = (sc2 * sc2) * (1.0 - radial * 0.45) * uSun;
 

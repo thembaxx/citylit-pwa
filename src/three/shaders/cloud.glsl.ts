@@ -82,7 +82,7 @@ void main() {
   float alpha = smoothstep(0.08, 0.66, facing + cauli * 0.36) * 0.94;
   if (alpha < 0.02) discard;
 
-  vec3 L = normalize(vSunDir);
+  vec3 L = vSunDir;
 
   // Cauliflower surface breakup: perturb the shading normal with 3D noise so
   // each puff reads as a bundle of rounded lobes rather than a smooth sphere.

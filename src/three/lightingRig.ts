@@ -31,6 +31,24 @@ export function shadowRadiusScaleForMapSize(mapSize: number): number {
   return 0.38;
 }
 
+/** Baseline normalBias matched to the active shadow map resolution. */
+export function baseNormalBiasForMapSize(mapSize: number): number {
+  if (mapSize >= 3072) return 0.015;
+  if (mapSize >= 1536) return 0.02;
+  if (mapSize >= 768) return 0.028;
+  return 0.04;
+}
+
+/**
+ * Squared key-light displacement threshold before forcing an immediate shadow-map
+ * re-render. Desktop tracks sun transitions crisply; mobile widens the deadband
+ * (especially while orbiting) so subtle easing stays at 60fps without visible pop.
+ */
+export function shadowKeyMoveThresholdSq(isMobileGpu: boolean, isUserOrbiting: boolean): number {
+  if (isMobileGpu) return isUserOrbiting ? 0.04 : 0.015;
+  return isUserOrbiting ? 0.008 : 0.002;
+}
+
 /** Tune bias, normalBias, and PCF radius for the active shadow map size to avoid blur and Peter-Panning. */
 export function applyShadowMapTuning(light: THREE.DirectionalLight, mapSize: number): void {
   if (mapSize >= 3072) {
@@ -71,7 +89,7 @@ export function fitDioramaShadowBounds(light: THREE.DirectionalLight, box: THREE
   cam.updateProjectionMatrix();
 }
 
-/** Modulate directional shadow softness & density cleanly across day, dusk, night, and studio. */
+/** Modulate directional shadow softness, density & grazing bias cleanly across day, dusk, night, and studio. */
 export function updateShadowMood(
   light: THREE.DirectionalLight,
   night: number,
@@ -81,14 +99,30 @@ export function updateShadowMood(
   motionScale = 1
 ): void {
   const k = motionScale === 0 ? 1 : 1 - Math.exp(-Math.max(0, dt) * 2.4);
-  const outdoorIntensity =
-    THREE.MathUtils.lerp(0.68, 0.44, THREE.MathUtils.clamp(night, 0, 1)) - hor * 0.06;
-  const targetIntensity = THREE.MathUtils.lerp(outdoorIntensity, 0.5, studioWeight);
-  const radiusScale = shadowRadiusScaleForMapSize(light.shadow.mapSize.x);
-  const targetRadius =
-    THREE.MathUtils.lerp(3.5 + hor * 0.68 + night * 0.58, 4.6, studioWeight) * radiusScale;
+  const n = THREE.MathUtils.clamp(night, 0, 1);
+  const h = THREE.MathUtils.clamp(hor, 0, 1);
+  const s = THREE.MathUtils.clamp(studioWeight, 0, 1);
+  const mapSize = light.shadow.mapSize.x;
+
+  const outdoorIntensity = THREE.MathUtils.lerp(0.68, 0.44, n) - h * 0.06;
+  const targetIntensity = THREE.MathUtils.lerp(outdoorIntensity, 0.5, s);
+  const radiusScale = shadowRadiusScaleForMapSize(mapSize);
+  const targetRadius = THREE.MathUtils.lerp(3.5 + h * 0.68 + n * 0.58, 4.6, s) * radiusScale;
+  const baseNormalBias = baseNormalBiasForMapSize(mapSize);
+  // Subtle grazing-angle boost at dawn/dusk keeps low-sun domes and cliffs acne-free.
+  const targetNormalBias = baseNormalBias * (1 + h * (1 - s) * 0.22);
+
+  if (
+    Math.abs(targetIntensity - light.shadow.intensity) < 1e-4 &&
+    Math.abs(targetRadius - light.shadow.radius) < 1e-4 &&
+    Math.abs(targetNormalBias - light.shadow.normalBias) < 1e-5
+  ) {
+    return;
+  }
+
   light.shadow.intensity += (targetIntensity - light.shadow.intensity) * k;
   light.shadow.radius += (targetRadius - light.shadow.radius) * k;
+  light.shadow.normalBias += (targetNormalBias - light.shadow.normalBias) * k;
 }
 
 /** Daylight fill targets preserve more directional contrast on pale miniatures. */

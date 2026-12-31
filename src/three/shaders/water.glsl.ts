@@ -421,8 +421,14 @@ void main() {
   vec3 wallV = normalize(cameraPosition - vWorldPos);
   float wf = 1.0 - clamp(abs(dot(wallN, wallV)), 0.0, 1.0);
   float wallFres = wf * wf * wf;
-  vec3 wallH = normalize(normalize(uVolSunDir) + wallV);
-  float wallSpec = pow(max(dot(wallN, wallH), 0.0), 96.0);
+  vec3 wallH = normalize(uVolSunDir + wallV);
+  float ws = max(dot(wallN, wallH), 0.0);
+  float ws2 = ws * ws;
+  float ws4 = ws2 * ws2;
+  float ws8 = ws4 * ws4;
+  float ws16 = ws8 * ws8;
+  float ws32 = ws16 * ws16;
+  float wallSpec = ws32 * ws32 * ws32;
   float edgeBead = smoothstep(0.04, 0.0, abs(abs(vUv.x - 0.5) - 0.5));
   col = mix(col, mix(uSky, vec3(0.86, 0.97, 1.0), 0.38), wallFres * 0.42 * mix(0.45, 1.0, uSun));
   col += uVolSunColor * wallSpec * 0.32 * (0.3 + 0.7 * uSun);

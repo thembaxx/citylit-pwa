@@ -20,9 +20,16 @@ vec3 plApplyVolumetricFog(vec3 sceneRgb, vec3 worldPos) {
   float dist = length(rayVec);
   vec3 viewDir = rayVec / max(dist, 0.0001);
 
+  // Preserve silhouette clarity across the centered slice
+  float focusDist = length(worldPos.xz - uVolFocusPos.xz);
+  float focusLens = mix(1.0, smoothstep(1.35, 4.1, focusDist), clamp(uVolFocusClear, 0.0, 1.0) * 0.88);
+  if (focusLens < 0.002 || uVolFogDensity < 0.0001) return sceneRgb;
+
   // Adaptive near clear distance keeps the hero geological slice sharp at close range
   float nearClear = max(4.2, uVolCamDist * 0.74);
   float effDist = max(0.0, dist - nearClear);
+  float farRamp = smoothstep(nearClear * 0.90, nearClear + 20.0, dist);
+  if (effDist < 0.001 && farRamp < 0.001) return sceneRgb;
 
   // Analytical exponential height-fog ray integral above slice datum (y = -0.35)
   float y0 = -0.35;
@@ -46,14 +53,9 @@ vec3 plApplyVolumetricFog(vec3 sceneRgb, vec3 worldPos) {
               * cos(worldPos.y * 0.75 + uVolTime * 0.12);
   float rayWisp = 0.84 + 0.11 * wispA + 0.05 * wispB;
 
-  float farRamp = smoothstep(nearClear * 0.90, nearClear + 20.0, dist);
   float opticalDepth =
     effDist * uVolFogDensity * (0.54 + 0.88 * heightIntegral) * rayWisp
     + farRamp * uVolFogDensity * 7.2;
-
-  // Preserve silhouette clarity across the centered slice
-  float focusDist = length(worldPos.xz - uVolFocusPos.xz);
-  float focusLens = mix(1.0, smoothstep(1.35, 4.1, focusDist), clamp(uVolFocusClear, 0.0, 1.0) * 0.88);
 
   float fogAmount = clamp((1.0 - exp(-opticalDepth)) * focusLens, 0.0, 0.88);
   if (fogAmount < 0.002) return sceneRgb;
@@ -61,7 +63,7 @@ vec3 plApplyVolumetricFog(vec3 sceneRgb, vec3 worldPos) {
   // Altitude-stratified haze color + aerial blue-shift + dual-lobe Mie solar glow
   float altMix = smoothstep(-0.35, 2.9, worldPos.y);
   vec3 hazeCol = mix(uVolFogDeepColor, uVolFogColor, altMix);
-  float sunCos = max(dot(viewDir, normalize(uVolSunDir)), 0.0);
+  float sunCos = max(dot(viewDir, uVolSunDir), 0.0);
   float sc2 = sunCos * sunCos;
   float sc4 = sc2 * sc2;
   float sc8 = sc4 * sc4;

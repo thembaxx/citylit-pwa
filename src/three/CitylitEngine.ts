@@ -191,6 +191,7 @@ import {
   createRimLight,
   fitDioramaShadowBounds,
   setBounceLightBiome,
+  shadowKeyMoveThresholdSq,
   updateBounceLightMood,
   updateRimLight,
   updateShadowMood,
@@ -8443,8 +8444,12 @@ export class CitylitEngine {
               idleSeconds: Math.max(0, this.elapsed - this.lastInteractAt),
               hasActiveTransition: this.dissolvePhase > 0,
             });
+            const keyMoveSq = shadowKeyMoveThresholdSq(
+              this.mobileProfile.isMobileGpu,
+              this.isUserOrbiting
+            );
             const keyMoved =
-              this.keyLight.position.distanceToSquared(this.lastShadowKeyPos) > 0.002;
+              this.keyLight.position.distanceToSquared(this.lastShadowKeyPos) > keyMoveSq;
             // A moving camera doesn't change the light-space depth map. On slow
             // frames defer animated refreshes, then refresh on release.
             const forceShadow = this.dissolvePhase > 0 || keyMoved || this.refreshAfterOrbit;

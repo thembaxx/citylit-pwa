@@ -2,11 +2,16 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import * as THREE from 'three';
 import {
+  applyShadowMapTuning,
+  baseNormalBiasForMapSize,
   daylightFillTarget,
   hemisphereLightTarget,
   kelvinToRgb,
   middayHighlightGuard,
+  shadowKeyMoveThresholdSq,
+  shadowRadiusScaleForMapSize,
   sunKelvinForHour,
+  updateShadowMood,
   writeTimeOfDaySunColour,
 } from './lightingRig.ts';
 
@@ -68,4 +73,58 @@ test('middayHighlightGuard only applies near solar noon', () => {
   assert.equal(middayHighlightGuard(0.55), 0);
   assert.equal(middayHighlightGuard(1), 1);
   assert.ok(middayHighlightGuard(0.75) > 0 && middayHighlightGuard(0.75) < 1);
+});
+
+test('updateShadowMood scales softness and grazing normalBias cleanly across mobile and desktop map sizes', () => {
+  for (const mapSize of [512, 1024, 2048, 4096]) {
+    const light = new THREE.DirectionalLight('#ffffff', 1.2);
+    light.shadow.mapSize.set(mapSize, mapSize);
+    applyShadowMapTuning(light, mapSize);
+    const baseBias = baseNormalBiasForMapSize(mapSize);
+    const scale = shadowRadiusScaleForMapSize(mapSize);
+
+    updateShadowMood(light, 0, 0, 0, 0.016, 0);
+    const noonRadius = light.shadow.radius;
+    const noonBias = light.shadow.normalBias;
+    assert.ok(Math.abs(noonRadius - 3.5 * scale) < 1e-4);
+    assert.equal(noonBias, baseBias);
+
+    updateShadowMood(light, 0, 1, 0, 0.016, 0);
+    assert.ok(light.shadow.radius > noonRadius, 'dusk should soften shadows');
+    assert.ok(light.shadow.normalBias > noonBias, 'dusk should boost grazing normalBias');
+
+    updateShadowMood(light, 1, 0, 0, 0.016, 0);
+    assert.ok(light.shadow.radius > noonRadius, 'night should soften shadows');
+    assert.ok(Math.abs(light.shadow.normalBias - baseBias) < 1e-5);
+
+    updateShadowMood(light, 0, 1, 1, 0.016, 0);
+    assert.ok(Math.abs(light.shadow.radius - 4.6 * scale) < 1e-4);
+    assert.ok(Math.abs(light.shadow.normalBias - baseBias) < 1e-5);
+  }
+});
+
+test('updateShadowMood clamps out-of-range inputs and skips writes when settled', () => {
+  const light = new THREE.DirectionalLight('#ffffff', 1.2);
+  light.shadow.mapSize.set(2048, 2048);
+  applyShadowMapTuning(light, 2048);
+  updateShadowMood(light, 4, -2, 0, 0.016, 0);
+  const settledRadius = light.shadow.radius;
+  const settledBias = light.shadow.normalBias;
+  assert.ok(settledRadius > 0 && Number.isFinite(settledRadius));
+  assert.equal(settledBias, baseNormalBiasForMapSize(2048));
+
+  // Calling again at the same mood should keep values unchanged.
+  updateShadowMood(light, 1, 0, 0, 0.016, 1);
+  assert.equal(light.shadow.radius, settledRadius);
+  assert.equal(light.shadow.normalBias, settledBias);
+});
+
+test('shadowKeyMoveThresholdSq widens deadband on mobile and while orbiting', () => {
+  const desktopIdle = shadowKeyMoveThresholdSq(false, false);
+  const desktopOrbit = shadowKeyMoveThresholdSq(false, true);
+  const mobileIdle = shadowKeyMoveThresholdSq(true, false);
+  const mobileOrbit = shadowKeyMoveThresholdSq(true, true);
+  assert.ok(desktopOrbit > desktopIdle);
+  assert.ok(mobileIdle > desktopIdle);
+  assert.ok(mobileOrbit > mobileIdle);
 });

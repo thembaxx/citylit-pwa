@@ -1205,14 +1205,17 @@ vFolPos=wp;
         .replace(
           '#include <opaque_fragment>',
           `{
+outgoingLight*=mix(vec3(.96,1.0,.94),vec3(1.05,.97,.89),uSeasonF);
+float sssWeight=uSunF+1.65*uHorF;
+if(sssWeight>0.005){
 vec3 fView=normalize(vViewPosition);
 float bs=clamp(-dot(fView,normal)*.5+.5,0.,1.);
 float backScatter=bs*bs;
 float rs=1.0-max(dot(fView,normal),0.0);
 float rimScatter=rs*rs*sqrt(max(rs,0.0));
 vec3 sssTint=mix(vec3(.62,.96,.38),vec3(1.0,.82,.38),uHorF*.75);
-outgoingLight*=mix(vec3(.96,1.0,.94),vec3(1.05,.97,.89),uSeasonF);
-outgoingLight+=sssTint*(backScatter*0.11+rimScatter*0.08)*(uSunF+1.65*uHorF);
+outgoingLight+=sssTint*(backScatter*0.11+rimScatter*0.08)*sssWeight;
+}
 }
 #include <opaque_fragment>`
         );

@@ -339,22 +339,23 @@ export function createWebGPUCompat(webgpu: WebGPUModule, tsl: TSLModule): WebGPU
           .mul(tsl.smoothstep(0.03, 0.24, up))
           .mul(0.32)
       : tsl.float(0);
-    const cloudColor = tsl.mix(
-      horizon.mul(1.18),
-      glowColor.mul(1.12),
-      tsl.pow(mu, 2).mul(0.45).add(0.35)
-    );
+    const mu2 = mu.mul(mu);
+    const mu4 = mu2.mul(mu2);
+    const mu8 = mu4.mul(mu4);
+    const mu16 = mu8.mul(mu8);
+    const oneMinusMu = tsl.max(tsl.float(1).sub(mu), 0);
+    const cloudColor = tsl.mix(horizon.mul(1.18), glowColor.mul(1.12), mu2.mul(0.45).add(0.35));
     const upper = tsl.mix(upperHor, cloudColor, wispMask);
     const lower = tsl.mix(horizon, ground, tsl.pow(tsl.max(up.mul(-1), 0), 0.46));
     const base = tsl.mix(lower, upper, tsl.smoothstep(-0.01, 0.01, up));
     const glow = glowColor
       .mul(
         tsl
-          .pow(mu, 420)
+          .exp(oneMinusMu.mul(-420))
           .mul(3.4)
-          .add(tsl.pow(mu, 100).mul(2.25))
-          .add(tsl.pow(mu, 16).mul(1.05))
-          .add(tsl.pow(mu, 4).mul(0.22))
+          .add(tsl.exp(oneMinusMu.mul(-100)).mul(2.25))
+          .add(mu16.mul(1.05))
+          .add(mu4.mul(0.22))
       )
       .mul(strength);
 
@@ -511,8 +512,10 @@ export function createWebGPUCompat(webgpu: WebGPUModule, tsl: TSLModule): WebGPU
     const u = src.uniforms;
     const color = uniformColor(src, u.uColor, '#ffd49c');
     const opacity = uniformNumber(src, u.uOpacity, 0);
-    const facing = tsl.pow(tsl.abs(tsl.dot(tsl.normalView, tsl.positionViewDirection)), 1.45);
-    const vert = tsl.pow(tsl.max(tsl.sin(tsl.uv().y.mul(3.14159265)), 0), 1.35);
+    const ndv = tsl.abs(tsl.dot(tsl.normalView, tsl.positionViewDirection));
+    const facing = ndv.mul(tsl.sqrt(ndv));
+    const vertBase = tsl.max(tsl.sin(tsl.uv().y.mul(3.14159265)), 0);
+    const vert = vertBase.mul(tsl.sqrt(vertBase));
 
     const material = new webgpu.MeshBasicNodeMaterial();
     material.colorNode = color;

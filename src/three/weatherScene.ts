@@ -117,7 +117,7 @@ export function createWeatherScene(scene: THREE.Scene): WeatherSceneController {
       uSkyStorm: { value: 0 },
       uFlash: { value: 0 },
       nt: { value: 0 },
-      sunDir: { value: new THREE.Vector3(0.5, 0.8, 0.3) },
+      sunDir: { value: new THREE.Vector3(0.5, 0.8, 0.3).normalize() },
       glow: { value: new THREE.Color('#ff9d5c') },
       hor: { value: 0 },
       rb: { value: 0 },
@@ -144,28 +144,34 @@ export function createWeatherScene(scene: THREE.Scene): WeatherSceneController {
         float y = clamp(v.y, 0.0, 1.0);
         float down = clamp(-v.y, 0.0, 1.0);
         vec3 botBlend = mix(bot, uSiteHor * (0.30 + (1.0 - nt) * 0.46), uSiteWeight * 0.72);
-        vec3 abyssDay = mix(top * 0.44, botBlend * 0.76, 0.58);
-        vec3 abyssNight = mix(vec3(0.055, 0.088, 0.185), botBlend * 0.72, 0.52);
-        vec3 deepAbyss = mix(abyssDay, abyssNight, nt);
-        vec3 lowerCol = mix(botBlend, deepAbyss, pow(down, 0.68));
-        if (v.y < 0.04) {
-          float hazeLayer = fbm(v.xz / (down + 0.35) * 0.85 + vec2(t * 0.008, -t * 0.005));
+        vec3 col;
+        if (v.y >= 0.0) {
+          col = mix(botBlend, top, pow(y, 0.55));
+        } else {
+          vec3 abyssDay = mix(top * 0.44, botBlend * 0.76, 0.58);
+          vec3 abyssNight = mix(vec3(0.055, 0.088, 0.185), botBlend * 0.72, 0.52);
+          vec3 deepAbyss = mix(abyssDay, abyssNight, nt);
+          col = mix(botBlend, deepAbyss, pow(down, 0.68));
           float bandWeight = smoothstep(0.06, -0.06, v.y) * (1.0 - smoothstep(0.32, 0.92, down));
-          vec3 valleyMistCol = mix(botBlend, uSiteHor * (0.45 + 0.40 * (1.0 - nt)), 0.38);
-          lowerCol = mix(lowerCol, valleyMistCol, hazeLayer * bandWeight * 0.32);
+          if (bandWeight > 0.004) {
+            float hazeLayer = fbm(v.xz / (down + 0.35) * 0.85 + vec2(t * 0.008, -t * 0.005));
+            vec3 valleyMistCol = mix(botBlend, uSiteHor * (0.45 + 0.40 * (1.0 - nt)), 0.38);
+            col = mix(col, valleyMistCol, hazeLayer * bandWeight * 0.32);
+          }
         }
-        vec3 upperCol = mix(botBlend, top, pow(y, 0.55));
-        vec3 col = v.y >= 0.0 ? upperCol : lowerCol;
-        vec3 d = normalize(v), sd = normalize(sunDir);
+        vec3 d = normalize(v);
+        vec3 sd = sunDir;
         float sdDot = max(0.0, dot(d, sd));
         float sunUp = smoothstep(-0.02, 0.08, sd.y);
         float horMask = smoothstep(-0.34, 0.03, v.y);
 
         // Subtle atmospheric horizon scattering belt so foreground dioramas pop cleanly.
-        float hInv = 1.0 - max(y, down * 0.55);
-        float hInv2 = hInv * hInv;
-        float horBand = (hInv2 * hInv2 * sqrt(max(hInv, 0.0))) * horMask;
-        col += mix(uSiteHor * 0.24, glow * 0.34, hor) * horBand * (1.0 - nt * 0.52) * uSiteWeight;
+        if (horMask > 0.004 && uSiteWeight > 0.004) {
+          float hInv = 1.0 - max(y, down * 0.55);
+          float hInv2 = hInv * hInv;
+          float horBand = (hInv2 * hInv2 * sqrt(max(hInv, 0.0))) * horMask;
+          col += mix(uSiteHor * 0.24, glow * 0.34, hor) * horBand * (1.0 - nt * 0.52) * uSiteWeight;
+        }
 
         // Clear-night Milky Way dust diagonal & gentle upper-sky airglow.
         if (nt > 0.04 && v.y > 0.02) {
@@ -210,7 +216,7 @@ export function createWeatherScene(scene: THREE.Scene): WeatherSceneController {
 
         // City light pollution: a warm dome hugging the horizon that grows with
         // the share of lit windows, so a full CBD glows harder than an empty one.
-        if (nt > 0.04) {
+        if (nt > 0.04 && uPol > 0.004 && horMask > 0.004) {
           float py = 1.0 - y;
           float py2 = py * py;
           float py4 = py2 * py2;
@@ -220,43 +226,58 @@ export function createWeatherScene(scene: THREE.Scene): WeatherSceneController {
         }
 
         // Warm directional horizon, Mie-like solar bloom, & anti-solar Belt of Venus twilight band
-        float hy = 1.0 - y;
-        float hy2 = hy * hy;
         float sd2 = sdDot * sdDot;
         float sd4 = sd2 * sd2;
-        float sd16 = sd4 * sd4;
-        sd16 = sd16 * sd16;
-        col += glow * (hor * (hy2 * hy2) * (0.45 + 0.55 * sdDot) + sd16 * sd2 * 0.35) * sunUp * horMask;
-        float antiDot = max(0.0, dot(d, -sd));
-        float beltElev = exp(-pow((v.y - 0.11) * 7.5, 2.0));
-        col += mix(vec3(0.84, 0.48, 0.62), vec3(0.28, 0.36, 0.62), clamp(0.16 - v.y, 0.0, 1.0) * 4.0)
-             * beltElev * antiDot * hor * (1.0 - uSkyStorm * 0.7) * 0.24;
-        float sp = (sdDot > 0.96 ? exp(-(1.0 - sdDot) * 420.0) : 0.0) * (1.0 - cv * 0.85) * sunUp;
-        col += mix(vec3(1.0, 0.96, 0.88), glow, hor) * sp * 1.5;
+        if (sunUp > 0.004 && horMask > 0.004) {
+          float hy = 1.0 - y;
+          float hy2 = hy * hy;
+          float sd16 = sd4 * sd4;
+          sd16 = sd16 * sd16;
+          col += glow * (hor * (hy2 * hy2) * (0.45 + 0.55 * sdDot) + sd16 * sd2 * 0.35) * sunUp * horMask;
+        }
+        if (hor > 0.004 && uSkyStorm < 0.99 && v.y > -0.1 && v.y < 0.36) {
+          float antiDot = max(0.0, dot(d, -sd));
+          if (antiDot > 0.004) {
+            float beltDelta = (v.y - 0.11) * 7.5;
+            float beltElev = exp(-beltDelta * beltDelta);
+            col += mix(vec3(0.84, 0.48, 0.62), vec3(0.28, 0.36, 0.62), clamp(0.16 - v.y, 0.0, 1.0) * 4.0)
+                 * beltElev * antiDot * hor * (1.0 - uSkyStorm * 0.7) * 0.24;
+          }
+        }
+        if (sdDot > 0.96 && sunUp > 0.004) {
+          float sp = exp(-(1.0 - sdDot) * 420.0) * (1.0 - cv * 0.85) * sunUp;
+          col += mix(vec3(1.0, 0.96, 0.88), glow, hor) * sp * 1.5;
+        }
 
         // Dual skybox cloud layers: high wispy cirrus + lower billowy cumulus/nimbus with silver-lining scatter
-        float silverLining = sd4 * sd2 * (1.0 - nt * 0.82) * (1.0 - uSkyStorm * 0.65);
-        if (uSkyClouds > 0.01 && v.y > 0.02 && (uCirrus > 0.01 || uCumulus > 0.01 || cv > 0.01)) {
-          vec2 p = v.xz / (v.y + 0.18);
+        if (uSkyClouds > 0.01 && v.y > 0.02 && (uCirrus > 0.01 || uCumulus > 0.01)) {
           float altMask = smoothstep(0.02, 0.22, v.y);
+          if (altMask > 0.004) {
+            vec2 p = v.xz / (v.y + 0.18);
+            float silverLining = sd4 * sd2 * (1.0 - nt * 0.82) * (1.0 - uSkyStorm * 0.65);
 
-          // Layer 1: High-altitude wispy cirrus streaks
-          float cirNoise = fbm(vec2(p.x * 1.55 + t * 0.022, p.y * 0.95 + t * 0.008));
-          float cirMask = smoothstep(0.66 - uCirrus * 0.32, 0.90 - uCirrus * 0.22, cirNoise) * altMask * uCirrus * uSkyClouds;
-          vec3 cirCol = mix(vec3(0.92, 0.95, 1.0), vec3(0.34, 0.39, 0.52), nt * 0.72) + glow * hor * 0.62;
-          cirCol += mix(vec3(1.0, 0.96, 0.86), glow, hor) * silverLining * (1.0 - cirMask * 0.4) * 0.32;
-          col = mix(col, cirCol, cirMask * 0.58);
+            // Layer 1: High-altitude wispy cirrus streaks
+            if (uCirrus > 0.01) {
+              float cirNoise = fbm(vec2(p.x * 1.55 + t * 0.022, p.y * 0.95 + t * 0.008));
+              float cirMask = smoothstep(0.66 - uCirrus * 0.32, 0.90 - uCirrus * 0.22, cirNoise) * altMask * uCirrus * uSkyClouds;
+              vec3 cirCol = mix(vec3(0.92, 0.95, 1.0), vec3(0.34, 0.39, 0.52), nt * 0.72) + glow * hor * 0.62;
+              cirCol += mix(vec3(1.0, 0.96, 0.86), glow, hor) * silverLining * (1.0 - cirMask * 0.4) * 0.32;
+              col = mix(col, cirCol, cirMask * 0.58);
+            }
 
-          // Layer 2: Lower cumulus/nimbus cloud deck with storm under-belly, silver-lining & lightning scatter
-          float cumNoise = fbm(p * 0.74 + vec2(t * 0.011, -t * 0.004));
-          float cumMask = smoothstep(0.62 - uCumulus * 0.44, 0.86 - uCumulus * 0.32, cumNoise) * altMask * uCumulus * uSkyClouds;
-          vec3 cumDay = mix(vec3(0.90, 0.93, 0.97), vec3(0.28, 0.31, 0.38), uSkyStorm * 0.78);
-          vec3 cumCol = mix(cumDay, vec3(0.18, 0.22, 0.33), nt * 0.78 + cv * 0.22);
-          float cumRim = (1.0 - smoothstep(0.38, 0.88, cumMask));
-          cumCol += glow * hor * (0.50 * (1.0 - uSkyStorm * 0.65));
-          cumCol += mix(vec3(1.0, 0.95, 0.84), glow, hor) * silverLining * cumRim * 0.48;
-          cumCol += vec3(0.65, 0.76, 1.0) * uFlash * smoothstep(0.35, 0.85, cumNoise) * 0.85;
-          col = mix(col, cumCol, cumMask * 0.84);
+            // Layer 2: Lower cumulus/nimbus cloud deck with storm under-belly, silver-lining & lightning scatter
+            if (uCumulus > 0.01) {
+              float cumNoise = fbm(p * 0.74 + vec2(t * 0.011, -t * 0.004));
+              float cumMask = smoothstep(0.62 - uCumulus * 0.44, 0.86 - uCumulus * 0.32, cumNoise) * altMask * uCumulus * uSkyClouds;
+              vec3 cumDay = mix(vec3(0.90, 0.93, 0.97), vec3(0.28, 0.31, 0.38), uSkyStorm * 0.78);
+              vec3 cumCol = mix(cumDay, vec3(0.18, 0.22, 0.33), nt * 0.78 + cv * 0.22);
+              float cumRim = (1.0 - smoothstep(0.38, 0.88, cumMask));
+              cumCol += glow * hor * (0.50 * (1.0 - uSkyStorm * 0.65));
+              cumCol += mix(vec3(1.0, 0.95, 0.84), glow, hor) * silverLining * cumRim * 0.48;
+              cumCol += vec3(0.65, 0.76, 1.0) * uFlash * smoothstep(0.35, 0.85, cumNoise) * 0.85;
+              col = mix(col, cumCol, cumMask * 0.84);
+            }
+          }
         }
 
         if (rb > 0.01) {
@@ -705,7 +726,7 @@ export function createWeatherScene(scene: THREE.Scene): WeatherSceneController {
       uTint: { value: new THREE.Color('#ffffff') },
       uSky: { value: new THREE.Color('#476b94') },
       uFogCol: { value: new THREE.Color('#97a5b7') },
-      uSunDir: { value: new THREE.Vector3(0.5, 0.8, 0.3) },
+      uSunDir: { value: new THREE.Vector3(0.5, 0.8, 0.3).normalize() },
       uSunColor: { value: new THREE.Color('#fff5dd') },
       uSun: { value: 1 },
       uNight: { value: 0 },
@@ -778,7 +799,7 @@ export function createWeatherScene(scene: THREE.Scene): WeatherSceneController {
         float alpha = edgeAlpha * uOpacity * (0.38 + 0.62 * distFade);
         if (alpha < 0.015) discard;
 
-        vec3 L = normalize(vSunDir);
+        vec3 L = vSunDir;
 
         // Cauliflower lobe normal breakup in world space so adjacent puffs knit together.
         float n1 = fbm(vWorldPos.xz * 0.42 + vec2(uTime * 0.02 + vSeed * 5.0, vWorldPos.y * 0.35));

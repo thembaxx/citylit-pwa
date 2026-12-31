@@ -323,3 +323,28 @@ test('lazy builder prefetching respects data-saver links and flagship landmarks 
   assert.match(b, /g\.add\(mergeByMaterial\(hpArch\)\);/);
   assert.match(b, /g\.add\(mergeByMaterial\(prArch\)\);/);
 });
+
+test('time-of-day sky, cloud, foliage, and fog shaders avoid redundant normalize/pow and gate inactive layers', () => {
+  const weather = read('./weatherScene.ts');
+  assert.doesNotMatch(weather, /vec3 d = normalize\(v\), sd = normalize\(sunDir\);/);
+  assert.doesNotMatch(weather, /exp\(-pow\(\(v\.y - 0\.11\) \* 7\.5, 2\.0\)\)/);
+  assert.match(weather, /if \(bandWeight > 0\.004\)/);
+  assert.match(weather, /if \(hor > 0\.004 && uSkyStorm < 0\.99 && v\.y > -0\.1 && v\.y < 0\.36\)/);
+  assert.match(weather, /if \(uCirrus > 0\.01\)/);
+  assert.match(weather, /if \(uCumulus > 0\.01\)/);
+  assert.doesNotMatch(weather, /vec3 L = normalize\(vSunDir\);/);
+
+  const cloud = read('./shaders/cloud.glsl.ts');
+  assert.doesNotMatch(cloud, /vec3 L = normalize\(vSunDir\);/);
+
+  const volFog = read('./shaders/volumetricFog.glsl.ts');
+  assert.match(volFog, /if \(effDist < 0\.001 && farRamp < 0\.001\) return sceneRgb;/);
+  assert.doesNotMatch(volFog, /dot\(viewDir, normalize\(uVolSunDir\)\)/);
+
+  const shaders = read('./shaders.ts');
+  assert.match(shaders, /float sssWeight=uSunF\+1\.65\*uHorF;\s*if\(sssWeight>0\.005\)/);
+
+  const water = read('./shaders/water.glsl.ts');
+  assert.doesNotMatch(water, /normalize\(normalize\(uVolSunDir\)/);
+  assert.doesNotMatch(water, /pow\(max\(dot\(wallN, wallH\), 0\.0\), 96\.0\)/);
+});
