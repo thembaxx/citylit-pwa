@@ -983,54 +983,18 @@ function makeSafariVehicle(
   const greenhouse = new THREE.Mesh(shared.vehGlassGeo, shared.vehGlassMat);
   g.add(greenhouse);
 
-  // Contrasting roof rack / painted roof cap + luggage rails
-  const roof = new THREE.Mesh(shared.boxGeo, canopyMat);
-  roof.scale.set(0.056, 0.008, 0.072);
-  roof.position.set(0, 0.073, -0.017);
-  roof.castShadow = true;
-  g.add(roof);
+  // Roof cap, 4 rims, and rear spare hub batched into one shared draw call.
+  const canopy = new THREE.Mesh(shared.vehCanopyGeo, canopyMat);
+  canopy.castShadow = true;
+  g.add(canopy);
 
-  // Four wheels with bottom strictly at y = 0 (radius = 0.017, center y = 0.017)
-  [-0.036, 0.036].forEach((wx) => {
-    [-0.044, 0.044].forEach((wz) => {
-      const wheel = new THREE.Mesh(shared.cylinderGeo, wheelMat);
-      wheel.rotation.z = Math.PI * 0.5;
-      wheel.scale.set(0.017, 0.013, 0.017);
-      wheel.position.set(wx, 0.017, wz);
-      g.add(wheel);
-
-      const rim = new THREE.Mesh(shared.vehRimGeo, canopyMat);
-      rim.rotation.z = Math.PI * 0.5;
-      rim.position.set(wx, 0.017, wz);
-      g.add(rim);
-    });
-  });
-
-  // Twin front headlamps + grille nudge-bar + rear-mounted spare tire + roof crossbars
+  // Twin front headlamps
   [-0.021, 0.021].forEach((lx) => {
     const lamp = new THREE.Mesh(shared.boxGeo, headlightMat);
     lamp.scale.set(0.012, 0.008, 0.006);
     lamp.position.set(lx, 0.03, 0.077);
     g.add(lamp);
   });
-  const bullBar = new THREE.Mesh(shared.boxGeo, wheelMat);
-  bullBar.scale.set(0.046, 0.012, 0.005);
-  bullBar.position.set(0, 0.034, 0.08);
-  const spareTire = new THREE.Mesh(shared.cylinderGeo, wheelMat);
-  spareTire.rotation.x = Math.PI * 0.5;
-  spareTire.scale.set(0.016, 0.011, 0.016);
-  spareTire.position.set(0, 0.042, -0.078);
-  const spareHub = new THREE.Mesh(shared.cylinderGeo, canopyMat);
-  spareHub.rotation.x = Math.PI * 0.5;
-  spareHub.scale.set(0.007, 0.012, 0.007);
-  spareHub.position.set(0, 0.042, -0.078);
-  for (const cz of [-0.038, -0.017, 0.004]) {
-    const bar = new THREE.Mesh(shared.boxGeo, wheelMat);
-    bar.scale.set(0.052, 0.0035, 0.0045);
-    bar.position.set(0, 0.08, cz);
-    g.add(bar);
-  }
-  g.add(bullBar, spareTire, spareHub);
 
   poseSliceObjectOnSurface(g, x, y, z, rotY, options);
   return g;
@@ -1740,7 +1704,7 @@ export function buildPlaceSlice(
           color: '#eef9ff',
           transparent: true,
           opacity: 0.72,
-          roughness: 0.5,
+          roughness: 0.88,
           depthWrite: false,
         })
       );
@@ -1882,7 +1846,13 @@ export function buildPlaceSlice(
       const boatGroup = new THREE.Group();
       boatGroup.name = 'slice:estuary-boat';
       const boatWhiteMat = trackMat(
-        new THREE.MeshStandardMaterial({ color: '#ede8dc', roughness: 0.42 })
+        new THREE.MeshPhysicalMaterial({
+          color: '#ede8dc',
+          roughness: 0.22,
+          clearcoat: 0.86,
+          clearcoatRoughness: 0.1,
+          envMapIntensity: 1.45,
+        })
       );
       const boatTrimMat = trackMat(
         new THREE.MeshStandardMaterial({ color: '#6b4d32', roughness: 0.72 })
@@ -2203,7 +2173,7 @@ export function buildPlaceSlice(
 
       // Rear ridge steel transmission pylons + overhead power cables
       const pylonM = trackMat(
-        new THREE.MeshStandardMaterial({ color: '#8c949c', roughness: 0.5, metalness: 0.6 })
+        new THREE.MeshStandardMaterial({ color: '#8c949c', roughness: 0.3, metalness: 0.82 })
       );
       const pylonPts: THREE.Vector3[] = [];
       [-1.08, -0.18, 0.72].forEach((px, idx) => {
@@ -2281,10 +2251,24 @@ export function buildPlaceSlice(
       }
 
       const taxiBody = trackMat(
-        new THREE.MeshStandardMaterial({ color: '#f3f1ea', roughness: 0.45 })
+        new THREE.MeshPhysicalMaterial({
+          color: '#f3f1ea',
+          roughness: 0.24,
+          metalness: 0.1,
+          clearcoat: 0.85,
+          clearcoatRoughness: 0.12,
+          envMapIntensity: 1.4,
+        })
       );
       const taxiTop = trackMat(
-        new THREE.MeshStandardMaterial({ color: '#3b82b8', roughness: 0.5 })
+        new THREE.MeshPhysicalMaterial({
+          color: '#3b82b8',
+          roughness: 0.26,
+          metalness: 0.15,
+          clearcoat: 0.82,
+          clearcoatRoughness: 0.14,
+          envMapIntensity: 1.4,
+        })
       );
       const tireM = trackMat(new THREE.MeshStandardMaterial({ color: '#1a1b1f', roughness: 0.9 }));
       root.add(
@@ -2736,10 +2720,25 @@ export function buildPlaceSlice(
       );
       const tireM = trackMat(new THREE.MeshStandardMaterial({ color: '#1b1d20', roughness: 0.9 }));
       const whiteRoof = trackMat(
-        new THREE.MeshStandardMaterial({ color: '#f2f0ea', roughness: 0.5 })
+        new THREE.MeshPhysicalMaterial({
+          color: '#f2f0ea',
+          roughness: 0.26,
+          clearcoat: 0.78,
+          clearcoatRoughness: 0.14,
+          envMapIntensity: 1.35,
+        })
       );
       const truckMats = ['#c94436', '#ebe9e1', '#d9d4c7'].map((color) =>
-        trackMat(new THREE.MeshStandardMaterial({ color, roughness: 0.55 }))
+        trackMat(
+          new THREE.MeshPhysicalMaterial({
+            color,
+            roughness: 0.26,
+            metalness: 0.12,
+            clearcoat: 0.82,
+            clearcoatRoughness: 0.12,
+            envMapIntensity: 1.4,
+          })
+        )
       );
       [
         [0.21, 1],
@@ -5246,7 +5245,7 @@ export function buildPlaceSlice(
       );
       const cairnM = trackMat(new THREE.MeshStandardMaterial({ color: '#7a7060', roughness: 0.9 }));
       const cableM = trackMat(
-        new THREE.MeshStandardMaterial({ color: '#3b3e44', roughness: 0.5, metalness: 0.65 })
+        new THREE.MeshStandardMaterial({ color: '#3b3e44', roughness: 0.28, metalness: 0.86 })
       );
       const carRedM = trackMat(
         new THREE.MeshPhysicalMaterial({
@@ -5858,7 +5857,18 @@ export function buildPlaceSlice(
       royalWing.position.set(0.04, hFn(0.04, -0.14) + 0.03, -0.14);
       root.add(royalWall, royalWing);
 
-      const goldM = trackGlowMat('#ffd269', '#e8a82e', 0.55);
+      const goldM = trackMat(
+        new THREE.MeshPhysicalMaterial({
+          color: '#e8b948',
+          emissive: '#6e490a',
+          emissiveIntensity: 0.22,
+          metalness: 0.94,
+          roughness: 0.22,
+          clearcoat: 0.35,
+          clearcoatRoughness: 0.18,
+          envMapIntensity: 1.85,
+        })
+      );
       const rhinoGroup = new THREE.Group();
       rhinoGroup.name = 'slice:golden-rhino';
       const baseY = hFn(-0.15, -0.12);
@@ -6111,16 +6121,35 @@ export function buildPlaceSlice(
       radiusScale: number;
       heightOffset: number;
     }> = [];
+    const makeWingGeo = (side: -1 | 1): THREE.BufferGeometry => {
+      const s = new THREE.Shape();
+      s.moveTo(0, -0.008);
+      s.lineTo(side * 0.024, -0.01);
+      s.lineTo(side * 0.048, 0.002);
+      s.lineTo(side * 0.038, 0.009);
+      s.lineTo(0, 0.008);
+      s.closePath();
+      const g = new THREE.ExtrudeGeometry(s, {
+        depth: 0.0024,
+        bevelEnabled: false,
+        curveSegments: 1,
+      });
+      g.translate(0, 0, -0.0012);
+      g.rotateX(-Math.PI * 0.5);
+      g.computeVertexNormals();
+      localGeometries.push(g);
+      return g;
+    };
+    const wingGeoL = makeWingGeo(-1);
+    const wingGeoR = makeWingGeo(1);
     for (let i = 0; i < birdSpec.count; i++) {
       const bird = new THREE.Group();
       const body = new THREE.Mesh(shared.sphereGeo, birdBodyMat);
-      body.scale.set(0.012, 0.008, 0.026);
-      const wingL = new THREE.Mesh(shared.boxGeo, birdMat);
-      wingL.scale.set(0.044, 0.004, 0.016);
-      wingL.position.set(-0.022, 0.002, 0);
-      const wingR = new THREE.Mesh(shared.boxGeo, birdMat);
-      wingR.scale.set(0.044, 0.004, 0.016);
-      wingR.position.set(0.022, 0.002, 0);
+      body.scale.set(0.011, 0.0075, 0.028);
+      const wingL = new THREE.Mesh(wingGeoL, birdMat);
+      wingL.position.set(0, 0.002, 0);
+      const wingR = new THREE.Mesh(wingGeoR, birdMat);
+      wingR.position.set(0, 0.002, 0);
       bird.add(body, wingL, wingR);
       bird.userData.noShadow = true;
       root.add(bird);
@@ -6296,7 +6325,9 @@ export function buildPlaceSlice(
     waterLevel: terrainCfg.waterLevel,
     tick,
     dispose: () => {
-      localGeometries.forEach((g) => g.dispose());
+      localGeometries.forEach((g) => {
+        if (!g.userData?.sharedResource) g.dispose();
+      });
       localMaterials.forEach((m) => m.dispose());
       pedestal.disposables.forEach((d) => d.dispose());
     },

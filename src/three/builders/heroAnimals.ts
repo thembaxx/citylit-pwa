@@ -525,7 +525,7 @@ export function buildHeroPenguin(
   pg.scale.setScalar(sc);
 
   const skinMat = vertexMat('penguin_plumage', 0.62, 0.28, 0.05);
-  const darkMat = solidMat('#1c212b', 0.56);
+  const darkMat = solidMat('#1c212b', 0.38, 0, 0.35);
   const pinkMat = solidMat('#d47b7f', 0.6);
 
   const blk = hexToRgbNorm('#1d222c');
@@ -820,7 +820,7 @@ export function buildHeroHippo(
 
   addEyePair(pivot, 0.245, 0.145, 0.055, 0.018, 'x');
 
-  const nostrilMat = solidMat('#3d3234', 0.5);
+  const nostrilMat = solidMat('#2c2426', 0.22, 0, 0.75);
   const earL = new THREE.Group();
   const earR = new THREE.Group();
   const earGeo = sharedSphere(0.016, 7, 6);
@@ -1018,7 +1018,7 @@ export function buildHeroSeabird(
   sb.scale.setScalar(sc);
 
   const skinMat = vertexMat('seabird_plumage', 0.72, 0.3);
-  const billMat = solidMat('#cf9a52', 0.58);
+  const billMat = solidMat('#cf9a52', 0.38, 0, 0.28);
   const legMat = solidMat('#22262c', 0.66);
 
   const wht = hexToRgbNorm('#f2f1ea');
@@ -1293,7 +1293,7 @@ export function buildHeroVulture(
 
   const skinMat = vertexMat('vulture_plumage', 0.82, 0.25);
   const bareMat = solidMat('#9a7868', 0.85);
-  const beakMat = solidMat('#c9a24b', 0.52);
+  const beakMat = solidMat('#c9a24b', 0.34, 0, 0.25);
   const ruffMat = solidMat('#dfd5c3', 0.88);
   const talonCol = hexToRgbNorm('#28221e');
 

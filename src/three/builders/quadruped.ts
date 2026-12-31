@@ -555,7 +555,7 @@ function buildHead(
   // Inset eyes + catchlights + subtle brow
   const eyeBallGeo = sphere(0.024 * h, 9, 7);
   const eyeGlintGeo = sphere(0.0088 * h, 6, 5);
-  const eyeBallMat = M('#100e0d', 0.42);
+  const eyeBallMat = M('#100e0d', 0.18);
   for (const s of [-1, 1]) {
     put(head, eyeBallGeo, eyeBallMat, {
       x: 0.088 * h,

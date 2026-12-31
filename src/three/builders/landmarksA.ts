@@ -612,7 +612,7 @@ union.steps = function* () {
   const sb = M('#ddd4bf', 0.82);
   const bz = M('#7c5e34', 0.38, 0.72);
   const clockFaceMat = M('#dbd5c6', 0.62);
-  const clockHandMat = M('#1b1f24', 0.5);
+  const clockHandMat = M('#1b1f24', 0.3, 0.88);
   const flagMat = MT('#007749', 1, 0.6, 0, true);
   const flags: THREE.Mesh[] = [];
   const roofTileT: InstanceTransform[] = [];
@@ -4204,13 +4204,13 @@ ponte.steps = function* () {
   }
   instancedMeshes(
     g,
-    new THREE.TorusGeometry(1.645, 0.012, 4, 48),
+    new THREE.TorusGeometry(1.645, 0.012, 3, 32),
     MPlaster('#a29785', 0.86),
     outerBandT
   );
   instancedMeshes(
     g,
-    new THREE.TorusGeometry(0.845, 0.014, 4, 36),
+    new THREE.TorusGeometry(0.845, 0.014, 3, 24),
     MPlaster('#7a7368', 0.88),
     innerBandT
   );

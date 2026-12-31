@@ -1249,7 +1249,7 @@ export function chapman(): THREE.Group {
       [ax, a.y + 0.4, az],
     ]);
   }
-  cableBatch(g, fenceSegs, 0.015, M('#50565c', 0.5, 0.6));
+  cableBatch(g, fenceSegs, 0.015, M('#50565c', 0.32, 0.82));
   const chapmanLamps: StreetLampSpec[] = [
     {
       x: canopyP.x - canopyBasis.forward.x * 0.35 + canopyBasis.right.x * 0.36,
@@ -1505,7 +1505,7 @@ export function gariep(): THREE.Group {
     add(g, CB(0.3, 1.15, 0.08, 0.02), wm, sx, 0.96, sz + 0.12).rotation.y = a;
   }
   add(g, C(0.28, 0.34, 1.85, 16), cn, -1.6, 1.02, -1.15);
-  add(g, C(0.38, 0.38, 0.12, 16), M('#4b5258', 0.5), -1.6, 2.0, -1.15);
+  add(g, C(0.38, 0.38, 0.12, 16), M('#4b5258', 0.82, 0.06), -1.6, 2.0, -1.15);
   add(g, CB(0.14, 0.06, 0.95, 0.01), cn, -1.6, 1.92, -0.68);
   const gariepLamps: StreetLampSpec[] = [];
   for (let i = 0; i < 6; i++) {
@@ -2170,7 +2170,7 @@ export function groot(): THREE.Group {
       if (i % 4 === 0) stakeT.push({ x, y: y + 0.16, z });
     }
   }
-  instancedMeshes(g, CB(0.52, 0.22, 0.15, 0.03), Mc('#74804e'), vineSegs, [
+  instancedMeshes(g, new THREE.BoxGeometry(0.52, 0.22, 0.15), Mc('#74804e'), vineSegs, [
     '#74804e',
     '#7f9160',
     '#5e7f38',
@@ -3149,17 +3149,22 @@ export function harties(): THREE.Group {
     h.lineTo(0.18, -0.08);
     h.lineTo(-0.2, -0.08);
     h.closePath();
+    const hullMat = M('#f4f4f2', 0.24);
+    const mastMat = M('#98a2ab', 0.32, 0.85);
     add(
       b,
       new THREE.ExtrudeGeometry(h, { depth: 0.12, bevelEnabled: false }).translate(0, 0.1, -0.06),
-      M('#f4f4f2', 0.5)
+      hullMat
     );
+    // Low cabin coaming + slim anodized mast grounding the jib sail
+    add(b, CB(0.16, 0.045, 0.08, 0.008), hullMat, -0.02, 0.122, 0);
+    add(b, C(0.009, 0.012, 0.54, 6), mastMat, 0.0, 0.37, 0);
     const sl = new THREE.Shape();
     sl.moveTo(0, 0);
     sl.lineTo(0, 0.5);
     sl.lineTo(0.22, 0);
     sl.closePath();
-    const sm = MT(['#e0dcd0', '#c9c6ba', '#4f8c7d'][i], 1, 0.7, 0, true);
+    const sm = MT(['#e0dcd0', '#c9c6ba', '#4f8c7d'][i], 1, 0.78, 0, true);
     add(b, new THREE.ShapeGeometry(sl), sm, 0, 0.14, 0);
     g.add(b);
     return b;
@@ -3961,15 +3966,56 @@ export function addo(): THREE.Group {
   const treeMat = MBark('#53432c', 0.94);
   const leafMat = M('#697344', 0.94);
   add(g, C(5.3, 5.5, 0.2, 64), ground, 0, 0.1, 0);
-  // A low, spreading spekboom and a small acacia punctuate the dry thicket.
-  add(g, C(0.16, 0.22, 2.2, 8), treeMat, -3.0, 1.2, -1.8);
-  add(g, new THREE.SphereGeometry(1.0, 20, 14), leafMat, -3.0, 2.45, -1.8).scale.set(
-    1.7,
-    0.65,
-    1.1
-  );
-  add(g, C(0.14, 0.22, 1.5, 8), treeMat, 3.1, 0.85, 1.7);
-  add(g, new THREE.SphereGeometry(0.9, 18, 12), leafMat, 3.1, 1.8, 1.7).scale.set(1.35, 0.6, 0.9);
+  // Multi-cluster flat-topped spekboom & acacia canopies framing the dry thicket.
+  const thicketGroup = new THREE.Group();
+  const crownGeoMain = new THREE.IcosahedronGeometry(0.86, 1);
+  const crownGeoSub = new THREE.IcosahedronGeometry(0.56, 0);
+  const leafDarkMat = M('#556038', 0.96);
+  const addThicketTree = (tx: number, tz: number, h: number, s: number) => {
+    add(thicketGroup, C(0.14 * s, 0.22 * s, h, 8), treeMat, tx, 0.2 + h * 0.5, tz);
+    // Forked secondary boughs under the crown
+    for (const [dx, dz, tilt] of [
+      [-0.28 * s, 0.18 * s, 0.48],
+      [0.32 * s, -0.14 * s, -0.52],
+    ] as const) {
+      const bough = add(
+        thicketGroup,
+        C(0.055 * s, 0.09 * s, 0.85 * s, 6),
+        treeMat,
+        tx + dx * 0.5,
+        0.2 + h - 0.12 * s,
+        tz + dz * 0.5
+      );
+      bough.rotation.z = tilt;
+      bough.rotation.x = dz * 0.4;
+    }
+    const cy = 0.2 + h + 0.18 * s;
+    add(thicketGroup, crownGeoMain, leafMat, tx, cy, tz).scale.set(1.65 * s, 0.56 * s, 1.15 * s);
+    add(
+      thicketGroup,
+      crownGeoSub,
+      leafDarkMat,
+      tx - 0.92 * s,
+      cy - 0.1 * s,
+      tz + 0.36 * s
+    ).scale.set(1.25 * s, 0.52 * s, 1.0 * s);
+    add(thicketGroup, crownGeoSub, leafMat, tx + 0.88 * s, cy - 0.06 * s, tz - 0.28 * s).scale.set(
+      1.18 * s,
+      0.48 * s,
+      0.95 * s
+    );
+    add(
+      thicketGroup,
+      crownGeoSub,
+      leafDarkMat,
+      tx + 0.12 * s,
+      cy + 0.22 * s,
+      tz + 0.16 * s
+    ).scale.set(1.3 * s, 0.42 * s, 0.92 * s);
+  };
+  addThicketTree(-3.0, -1.8, 2.05, 1.0);
+  addThicketTree(3.1, 1.7, 1.45, 0.82);
+  g.add(mergeByMaterial(thicketGroup));
 
   // Articulated Bush Elephant bull & calf grounded cleanly at disc top (y = 0.20)
   const addoMatriarch = elephant(g, -0.7, 0.2, 0.1, 1.9, 0.35);
@@ -4460,19 +4506,20 @@ export function valleyOfDesolation(): THREE.Group {
     rock(g, 1.35, 1.45 + (i % 2) * 0.4, 0.95, x, -2.8, '#7d6552', '#a88c6c', 0.14, 0.35);
   }
 
-  // Tall fractured hexagonal basalt/dolerite columns + stepped joint caps
+  // Tall fractured hexagonal basalt/dolerite columns + stepped joint caps batched by material
+  const spireGroup = new THREE.Group();
   for (let i = 0; i < 9; i++) {
     const x = -3.2 + i * 0.8;
     const height = 1.9 + ((i * 7) % 5) * 0.42;
     const z = -0.15 - (i % 3) * 0.65;
     const r = 0.28 + (i % 2) * 0.05;
     const colMat = i % 2 ? rockMat : sunlit;
-    const shaft = add(g, C(r * 0.88, r * 1.06, height, 6), colMat, x, 0.2 + height / 2, z);
+    const shaft = add(spireGroup, C(r * 0.88, r * 1.06, height, 6), colMat, x, 0.2 + height / 2, z);
     shaft.rotation.z = ((i % 3) - 1) * 0.04;
     shaft.rotation.y = i * 0.35;
     // Jointed cap block resting on top fissure
     const cap = add(
-      g,
+      spireGroup,
       C(r * 0.76, r * 0.88, 0.26, 6),
       sunlit,
       x + ((i % 3) - 1) * 0.04,
@@ -4481,6 +4528,7 @@ export function valleyOfDesolation(): THREE.Group {
     );
     cap.rotation.y = i * 0.45;
   }
+  g.add(mergeByMaterial(spireGroup));
 
   // Karoo talus scree boulders + cliff-edge stone lookout terrace
   const screeT: InstanceTransform[] = [];
@@ -4499,13 +4547,26 @@ export function valleyOfDesolation(): THREE.Group {
   add(g, CB(1.5, 0.16, 0.75, 0.03), sunlit, 2.2, 0.32, 2.5);
   railing(g, 0.62, 2.2, 0.5, 2.5, M('#594c3d', 0.82), 8, 0.22, 0.02);
 
+  // Sculpted flat-topped Karoo acacias with distinct bark trunks and multi-lobe crowns
+  const karooBark = MBark('#5d4837', 0.92);
+  const karooLeafDark = M('#586238', 0.96);
+  const karooGroup = new THREE.Group();
+  const karooLobeMain = new THREE.IcosahedronGeometry(0.42, 1);
+  const karooLobeSub = new THREE.IcosahedronGeometry(0.28, 0);
   for (const [x, z] of [
     [-3.1, 2.2],
     [2.8, 2.4],
   ] as const) {
-    add(g, C(0.09, 0.14, 0.75, 8), scrub, x, 0.56, z);
-    add(g, new THREE.SphereGeometry(0.48, 10, 8), scrub, x, 1.08, z).scale.set(1.2, 0.58, 1);
+    add(karooGroup, C(0.08, 0.13, 0.78, 7), karooBark, x, 0.58, z);
+    add(karooGroup, karooLobeMain, scrub, x, 1.06, z).scale.set(1.28, 0.48, 1.0);
+    add(karooGroup, karooLobeSub, karooLeafDark, x - 0.38, 1.0, z + 0.16).scale.set(
+      1.15,
+      0.46,
+      0.95
+    );
+    add(karooGroup, karooLobeSub, scrub, x + 0.34, 1.02, z - 0.12).scale.set(1.05, 0.44, 0.92);
   }
+  g.add(mergeByMaterial(karooGroup));
   const canyonMist = drift(
     g,
     20,
@@ -4719,7 +4780,7 @@ export function orlando(): THREE.Group {
     }
   }
   instancedMeshes(g, CB(0.66, 0.42, 0.5, 0.02), MPlaster('#ddd9cb', 0.8), houseT, pal);
-  instancedMeshes(g, gableRoofGeo(0.68, 0.52, 0.16, 0.03), M('#6a7478', 0.5, 0.5), roofT, [
+  instancedMeshes(g, gableRoofGeo(0.68, 0.52, 0.16, 0.03), M('#6a7478', 0.62, 0.68), roofT, [
     '#6a7478',
     '#b85e50',
     '#458f96',

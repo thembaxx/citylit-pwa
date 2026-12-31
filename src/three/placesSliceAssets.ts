@@ -35,6 +35,7 @@ export interface SliceSharedAssets {
   vehGlassGeo: THREE.BufferGeometry;
   vehTrimGeo: THREE.BufferGeometry;
   vehRimGeo: THREE.BufferGeometry;
+  vehCanopyGeo: THREE.BufferGeometry;
   boatHullGeo: THREE.BufferGeometry;
   vehGlassMat: THREE.MeshStandardMaterial;
   waterTopMats: Map<string, THREE.ShaderMaterial>;
@@ -130,7 +131,8 @@ function createFoliageGeo(): THREE.BufferGeometry {
     { x: 0.0, y: -0.22, z: 0.0, s: 0.62, tint: 0.89 },
   ];
   const parts = lobes.map((lobe, k) => {
-    const geo = new THREE.IcosahedronGeometry(1, 2);
+    const detail = k < 6 ? 1 : 0;
+    const geo = new THREE.IcosahedronGeometry(1, detail);
     const pos = geo.attributes.position;
     const colors = new Float32Array(pos.count * 3);
     for (let i = 0; i < pos.count; i++) {
@@ -177,6 +179,7 @@ function createSliceVehicleGeos(): {
   vehGlassGeo: THREE.BufferGeometry;
   vehTrimGeo: THREE.BufferGeometry;
   vehRimGeo: THREE.BufferGeometry;
+  vehCanopyGeo: THREE.BufferGeometry;
   boatHullGeo: THREE.BufferGeometry;
 } {
   const bodyShape = new THREE.Shape();
@@ -222,6 +225,12 @@ function createSliceVehicleGeos(): {
   vehGlassGeo.computeVertexNormals();
   vehGlassGeo.computeBoundingSphere();
 
+  const wheelPositions: Array<[number, number]> = [
+    [-0.036, -0.044],
+    [-0.036, 0.044],
+    [0.036, -0.044],
+    [0.036, 0.044],
+  ];
   const trimParts = [
     new THREE.BoxGeometry(0.074, 0.011, 0.154).translate(0, 0.018, 0),
     new THREE.BoxGeometry(0.06, 0.01, 0.008).translate(0, 0.028, 0.077),
@@ -234,6 +243,19 @@ function createSliceVehicleGeos(): {
     new THREE.BoxGeometry(0.01, 0.007, 0.011).translate(0.042, 0.048, 0.026),
     new THREE.BoxGeometry(0.005, 0.004, 0.064).translate(-0.023, 0.079, -0.017),
     new THREE.BoxGeometry(0.005, 0.004, 0.064).translate(0.023, 0.079, -0.017),
+    // Front bull bar + roof rack crossbars + rear spare tire + 4 road wheels (bottom flush at y=0)
+    new THREE.BoxGeometry(0.046, 0.012, 0.005).translate(0, 0.034, 0.08),
+    new THREE.BoxGeometry(0.052, 0.0035, 0.0045).translate(0, 0.08, -0.038),
+    new THREE.BoxGeometry(0.052, 0.0035, 0.0045).translate(0, 0.08, -0.017),
+    new THREE.BoxGeometry(0.052, 0.0035, 0.0045).translate(0, 0.08, 0.004),
+    new THREE.CylinderGeometry(0.016, 0.016, 0.011, 10)
+      .rotateX(Math.PI * 0.5)
+      .translate(0, 0.042, -0.078),
+    ...wheelPositions.map(([wx, wz]) =>
+      new THREE.CylinderGeometry(0.017, 0.017, 0.013, 10)
+        .rotateZ(Math.PI * 0.5)
+        .translate(wx, 0.017, wz)
+    ),
   ];
   const vehTrimGeo = mergeGeometries(trimParts, false) ?? new THREE.BoxGeometry(0.07, 0.01, 0.14);
   trimParts.forEach((p) => p.dispose());
@@ -241,6 +263,22 @@ function createSliceVehicleGeos(): {
 
   const vehRimGeo = new THREE.CylinderGeometry(0.01, 0.01, 0.0145, 10);
   vehRimGeo.computeBoundingSphere();
+
+  const canopyParts = [
+    new THREE.BoxGeometry(0.056, 0.008, 0.072).translate(0, 0.073, -0.017),
+    new THREE.CylinderGeometry(0.007, 0.007, 0.012, 8)
+      .rotateX(Math.PI * 0.5)
+      .translate(0, 0.042, -0.078),
+    ...wheelPositions.map(([wx, wz]) =>
+      new THREE.CylinderGeometry(0.01, 0.01, 0.0145, 10)
+        .rotateZ(Math.PI * 0.5)
+        .translate(wx, 0.017, wz)
+    ),
+  ];
+  const vehCanopyGeo =
+    mergeGeometries(canopyParts, false) ?? new THREE.BoxGeometry(0.056, 0.008, 0.072);
+  canopyParts.forEach((p) => p.dispose());
+  vehCanopyGeo.computeBoundingSphere();
 
   const hullShape = new THREE.Shape();
   hullShape.moveTo(-0.28, -0.49);
@@ -267,7 +305,7 @@ function createSliceVehicleGeos(): {
   boatHullGeo.computeVertexNormals();
   boatHullGeo.computeBoundingSphere();
 
-  return { vehBodyGeo, vehGlassGeo, vehTrimGeo, vehRimGeo, boatHullGeo };
+  return { vehBodyGeo, vehGlassGeo, vehTrimGeo, vehRimGeo, vehCanopyGeo, boatHullGeo };
 }
 
 export function createSliceSharedAssets(
@@ -298,12 +336,13 @@ export function createSliceSharedAssets(
   const rockGeo = createSculptedRockGeo();
   const boxGeo = new THREE.BoxGeometry(1, 1, 1);
   const coneGeo = new THREE.ConeGeometry(1, 1, 8);
-  const sphereGeo = new THREE.SphereGeometry(1, 18, 14);
+  const sphereGeo = new THREE.SphereGeometry(1, 12, 10);
   const cylinderGeo = new THREE.CylinderGeometry(1, 1, 1, 14);
   const gableRoofGeo = createGableRoofGeo();
   const flowerGeo = new THREE.DodecahedronGeometry(1, 0);
   const mistPlaneGeo = new THREE.PlaneGeometry(1, 1);
-  const { vehBodyGeo, vehGlassGeo, vehTrimGeo, vehRimGeo, boatHullGeo } = createSliceVehicleGeos();
+  const { vehBodyGeo, vehGlassGeo, vehTrimGeo, vehRimGeo, vehCanopyGeo, boatHullGeo } =
+    createSliceVehicleGeos();
   const vehGlassMat = new THREE.MeshPhysicalMaterial({
     color: '#152230',
     roughness: 0.05,
@@ -335,6 +374,7 @@ export function createSliceSharedAssets(
     vehGlassGeo,
     vehTrimGeo,
     vehRimGeo,
+    vehCanopyGeo,
     boatHullGeo,
     vehGlassMat,
     waterTopMats,
@@ -357,6 +397,7 @@ export function createSliceSharedAssets(
       vehGlassGeo.dispose();
       vehTrimGeo.dispose();
       vehRimGeo.dispose();
+      vehCanopyGeo.dispose();
       boatHullGeo.dispose();
       vehGlassMat.dispose();
     },

@@ -2448,12 +2448,10 @@ export function drift(
   };
 }
 
+let birdBodyVcGeo: THREE.BufferGeometry | null = null;
 let birdBeakGeo: THREE.BufferGeometry | null = null;
-let birdTailGeo: THREE.BufferGeometry | null = null;
-let birdWingLGeo: THREE.BufferGeometry | null = null;
-let birdWingRGeo: THREE.BufferGeometry | null = null;
-let birdWingTipLGeo: THREE.BufferGeometry | null = null;
-let birdWingTipRGeo: THREE.BufferGeometry | null = null;
+let birdWingLVcGeo: THREE.BufferGeometry | null = null;
+let birdWingRVcGeo: THREE.BufferGeometry | null = null;
 
 function makeExtrudedWingGeo(points: readonly [number, number][]): THREE.BufferGeometry {
   const s = new THREE.Shape();
@@ -2472,22 +2470,64 @@ function makeExtrudedWingGeo(points: readonly [number, number][]): THREE.BufferG
     .rotateX(-Math.PI / 2);
 }
 
+function paintBirdPart(source: THREE.BufferGeometry, hex: string): THREE.BufferGeometry {
+  const g = source.index ? source.toNonIndexed() : source.clone();
+  if (!g.attributes.normal) g.computeVertexNormals();
+  g.deleteAttribute('uv');
+  g.deleteAttribute('uv1');
+  const col = new THREE.Color(hex);
+  const count = g.attributes.position.count;
+  const colors = new Float32Array(count * 3);
+  for (let i = 0; i < count; i++) {
+    colors[i * 3] = col.r;
+    colors[i * 3 + 1] = col.g;
+    colors[i * 3 + 2] = col.b;
+  }
+  g.setAttribute('color', new THREE.BufferAttribute(colors, 3));
+  return g;
+}
+
 export function bird(): THREE.Group {
   const b = new THREE.Group();
   b.userData.animatedProp = true;
-  const wh = M('#f4f4f2', 0.6);
-  const gy = M('#bfc5cf', 0.58, 0, THREE.DoubleSide);
-  const tipMat = M('#32373e', 0.72);
-  const or = M('#e8903a', 0.5);
-  const eyeMat = M('#16181c', 0.35);
-  if (!birdBeakGeo) {
+  let plumageMat = matCache['bird_plumage_vc'];
+  if (!plumageMat) {
+    plumageMat = new THREE.MeshStandardMaterial({
+      vertexColors: true,
+      roughness: 0.72,
+      metalness: 0,
+      side: THREE.DoubleSide,
+    });
+    plumageMat.userData.naturalSurface = true;
+    matCache['bird_plumage_vc'] = plumageMat;
+  }
+  const beakMat = M('#e8903a', 0.34);
+  if (!birdBodyVcGeo) {
+    const bodyParts = [
+      paintBirdPart(new THREE.SphereGeometry(0.05, 10, 8).scale(0.8, 0.7, 1.9), '#f4f4f2'),
+      paintBirdPart(new THREE.SphereGeometry(0.03, 10, 8).translate(0, 0.015, 0.1), '#f4f4f2'),
+      paintBirdPart(
+        new THREE.ConeGeometry(0.032, 0.095, 5)
+          .rotateX(-Math.PI / 2)
+          .scale(1, 0.28, 1)
+          .translate(0, 0, -0.12),
+        '#eceae2'
+      ),
+      paintBirdPart(
+        new THREE.SphereGeometry(0.0055, 5, 4).translate(0.019, 0.022, 0.118),
+        '#16181c'
+      ),
+      paintBirdPart(
+        new THREE.SphereGeometry(0.0055, 5, 4).translate(-0.019, 0.022, 0.118),
+        '#16181c'
+      ),
+    ];
+    const bodyMerged = mergeGeometries(bodyParts, false);
+    for (const p of bodyParts) p.dispose();
+    birdBodyVcGeo = cacheGeo('bird_body_vc', bodyMerged ?? new THREE.SphereGeometry(0.05, 10, 8));
     birdBeakGeo = cacheGeo(
       'bird_beak',
-      new THREE.ConeGeometry(0.012, 0.05, 6).rotateX(Math.PI / 2)
-    );
-    birdTailGeo = cacheGeo(
-      'bird_tail',
-      new THREE.ConeGeometry(0.032, 0.095, 5).rotateX(-Math.PI / 2)
+      new THREE.ConeGeometry(0.012, 0.05, 6).rotateX(Math.PI / 2).translate(0, 0.012, 0.14)
     );
     const wingPts: [number, number][] = [
       [0, -0.048],
@@ -2503,32 +2543,34 @@ export function bird(): THREE.Group {
       [0.218, 0.036],
       [0.166, 0.032],
     ];
-    birdWingLGeo = cacheGeo('bird_wing_l', makeExtrudedWingGeo(wingPts));
-    birdWingRGeo = cacheGeo(
-      'bird_wing_r',
-      makeExtrudedWingGeo([...wingPts].reverse().map(([px, py]) => [-px, py]))
-    );
-    birdWingTipLGeo = cacheGeo('bird_tip_l', makeExtrudedWingGeo(tipPts));
-    birdWingTipRGeo = cacheGeo(
-      'bird_tip_r',
-      makeExtrudedWingGeo([...tipPts].reverse().map(([px, py]) => [-px, py]))
+    const lInner = makeExtrudedWingGeo(wingPts);
+    const lTip = makeExtrudedWingGeo(tipPts);
+    const rInner = makeExtrudedWingGeo([...wingPts].reverse().map(([px, py]) => [-px, py]));
+    const rTip = makeExtrudedWingGeo([...tipPts].reverse().map(([px, py]) => [-px, py]));
+    const lParts = [paintBirdPart(lInner, '#bfc5cf'), paintBirdPart(lTip, '#32373e')];
+    const rParts = [paintBirdPart(rInner, '#bfc5cf'), paintBirdPart(rTip, '#32373e')];
+    lInner.dispose();
+    lTip.dispose();
+    rInner.dispose();
+    rTip.dispose();
+    const lMerged = mergeGeometries(lParts, false);
+    const rMerged = mergeGeometries(rParts, false);
+    for (const p of lParts) p.dispose();
+    for (const p of rParts) p.dispose();
+    birdWingLVcGeo = cacheGeo('bird_wing_vc_l', lMerged ?? makeExtrudedWingGeo(wingPts));
+    birdWingRVcGeo = cacheGeo(
+      'bird_wing_vc_r',
+      rMerged ?? makeExtrudedWingGeo([...wingPts].reverse().map(([px, py]) => [-px, py]))
     );
   }
-  add(b, sphereGeo(0.05, 10, 8), wh, 0, 0, 0).scale.set(0.8, 0.7, 1.9);
-  add(b, sphereGeo(0.03, 10, 8), wh, 0, 0.015, 0.1);
-  add(b, birdBeakGeo, or, 0, 0.012, 0.14);
-  const eyeGeo = sphereGeo(0.0055, 5, 4);
-  for (const s of [-1, 1]) {
-    add(b, eyeGeo, eyeMat, s * 0.019, 0.022, 0.118);
-  }
-  add(b, birdTailGeo!, wh, 0, 0, -0.12).scale.set(1, 0.28, 1);
+  add(b, birdBodyVcGeo, plumageMat);
+  add(b, birdBeakGeo!, beakMat);
 
   for (const side of [1, -1] as const) {
     const wingPivot = new THREE.Group();
     wingPivot.position.set(0, 0.01, 0);
     wingPivot.userData.s = side;
-    add(wingPivot, side > 0 ? birdWingLGeo! : birdWingRGeo!, gy);
-    add(wingPivot, side > 0 ? birdWingTipLGeo! : birdWingTipRGeo!, tipMat);
+    add(wingPivot, side > 0 ? birdWingLVcGeo! : birdWingRVcGeo!, plumageMat);
     b.add(wingPivot);
   }
   return b;
