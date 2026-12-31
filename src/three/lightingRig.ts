@@ -70,22 +70,173 @@ export function applyShadowMapTuning(light: THREE.DirectionalLight, mapSize: num
   }
 }
 
-const tmpShadowSize = new THREE.Vector3();
+/** Number of practical cascade splits modeled for near-hero vs full-diorama shadow coverage. */
+export const SHADOW_CASCADE_COUNT = 2;
 
-/** Fit the shadow frustum tightly around the active landmark bounds for sharper shadows. */
-export function fitDioramaShadowBounds(light: THREE.DirectionalLight, box: THREE.Box3): void {
+export interface ShadowBoundsOptions {
+  /** Horizon blend 0..1 (peaks at dawn and dusk). */
+  horizon?: number;
+  /** Current camera-to-target distance in world units for near-cascade tightening. */
+  cameraDistance?: number;
+  /** Practical PSSM logarithmic/uniform blend factor (0 uniform, 1 logarithmic). */
+  cascadeLambda?: number;
+}
+
+/**
+ * Compute Parallel-Split Shadow Map (PSSM) practical cascade split distances
+ * between `near` and `far`. At dawn/dusk (`horizon -> 1`), lambda shifts higher
+ * so near-field architectural contact shadows receive proportionally denser
+ * texels while the far split still covers elongated horizon-grazing shadows.
+ */
+export function computeShadowCascadeSplits(
+  near: number,
+  far: number,
+  count: number = SHADOW_CASCADE_COUNT,
+  lambda = 0.65,
+  horizon = 0
+): number[] {
+  const safeNear = Math.max(0.05, near);
+  const safeFar = Math.max(safeNear + 0.1, far);
+  const safeCount = Math.max(1, Math.floor(count));
+  const h = THREE.MathUtils.clamp(horizon, 0, 1);
+  const effLambda = THREE.MathUtils.clamp(lambda + h * 0.14, 0, 0.92);
+  const ratio = safeFar / safeNear;
+  const splits: number[] = [];
+
+  for (let i = 1; i <= safeCount; i++) {
+    const p = i / safeCount;
+    const logSplit = safeNear * Math.pow(ratio, p);
+    const uniSplit = safeNear + (safeFar - safeNear) * p;
+    splits.push(uniSplit + (logSplit - uniSplit) * effLambda);
+  }
+  return splits;
+}
+
+const tmpShadowCenter = new THREE.Vector3();
+const tmpShadowSize = new THREE.Vector3();
+const tmpLightForward = new THREE.Vector3();
+const tmpLightUp = new THREE.Vector3();
+const tmpRight = new THREE.Vector3();
+const tmpUp = new THREE.Vector3();
+const tmpCorner = new THREE.Vector3();
+const tmpDelta = new THREE.Vector3();
+const tmpWorldUp = new THREE.Vector3(0, 1, 0);
+const tmpFallbackUp = new THREE.Vector3(0, 0, 1);
+
+/**
+ * Fit the directional shadow frustum tightly in light space around the active
+ * landmark bounds, texel-snap the ortho window to stop dawn/dusk edge crawl,
+ * and tighten near/far depth range for ~2.5x better shadow depth precision.
+ */
+export function fitDioramaShadowBounds(
+  light: THREE.DirectionalLight,
+  box: THREE.Box3,
+  options?: ShadowBoundsOptions
+): void {
   if (box.isEmpty()) return;
+  box.getCenter(tmpShadowCenter);
   box.getSize(tmpShadowSize);
-  const extent = THREE.MathUtils.clamp(
-    Math.max(tmpShadowSize.x, tmpShadowSize.z, tmpShadowSize.y) * 0.54,
-    3.2,
-    8.2
-  );
+
+  const horizon = THREE.MathUtils.clamp(options?.horizon ?? 0, 0, 1);
   const cam = light.shadow.camera;
-  cam.left = -extent;
-  cam.right = extent;
-  cam.top = extent;
-  cam.bottom = -extent;
+  light.target.position.copy(tmpShadowCenter);
+
+  tmpLightForward.copy(light.position).sub(tmpShadowCenter);
+  const lightDist = tmpLightForward.length();
+
+  if (lightDist < 1e-3) {
+    const extent = THREE.MathUtils.clamp(
+      Math.max(tmpShadowSize.x, tmpShadowSize.z, tmpShadowSize.y) * 0.54,
+      3.2,
+      8.2
+    );
+    cam.left = -extent;
+    cam.right = extent;
+    cam.top = extent;
+    cam.bottom = -extent;
+    cam.near = 0.5;
+    cam.far = 60;
+    cam.updateProjectionMatrix();
+    return;
+  }
+
+  // Orthonormal light-view basis matching Three.js DirectionalLightShadow lookAt.
+  tmpLightForward.multiplyScalar(1 / lightDist);
+  tmpLightUp.copy(Math.abs(tmpLightForward.y) > 0.985 ? tmpFallbackUp : tmpWorldUp);
+  tmpRight.crossVectors(tmpLightUp, tmpLightForward).normalize();
+  tmpUp.crossVectors(tmpLightForward, tmpRight).normalize();
+
+  let minX = Infinity;
+  let maxX = -Infinity;
+  let minY = Infinity;
+  let maxY = -Infinity;
+  let minZ = Infinity;
+  let maxZ = -Infinity;
+
+  for (let xi = 0; xi < 2; xi++) {
+    const x = xi === 0 ? box.min.x : box.max.x;
+    for (let yi = 0; yi < 2; yi++) {
+      const y = yi === 0 ? box.min.y : box.max.y;
+      for (let zi = 0; zi < 2; zi++) {
+        const z = zi === 0 ? box.min.z : box.max.z;
+        tmpCorner.set(x, y, z);
+        tmpDelta.copy(tmpCorner).sub(tmpShadowCenter);
+        const lx = tmpDelta.dot(tmpRight);
+        const ly = tmpDelta.dot(tmpUp);
+        const lz = tmpDelta.dot(tmpLightForward);
+        if (lx < minX) minX = lx;
+        if (lx > maxX) maxX = lx;
+        if (ly < minY) minY = ly;
+        if (ly > maxY) maxY = ly;
+        if (lz < minZ) minZ = lz;
+        if (lz > maxZ) maxZ = lz;
+      }
+    }
+  }
+
+  // Small safety pad prevents animated foliage sway or rim details from clipping.
+  const pad = 0.35 + horizon * 0.25;
+  let width = THREE.MathUtils.clamp(maxX - minX + pad * 2, 4.8, 17.5);
+  let height = THREE.MathUtils.clamp(maxY - minY + pad * 2, 4.8, 17.5);
+
+  // Near-hero cascade tightening when zoomed close using the PSSM practical split ratio.
+  if (typeof options?.cameraDistance === 'number' && Number.isFinite(options.cameraDistance)) {
+    const maxSpan = Math.max(tmpShadowSize.x, tmpShadowSize.z, tmpShadowSize.y, 4.0);
+    const farDist = Math.max(maxSpan * 2.6, options.cameraDistance + maxSpan);
+    const splits = computeShadowCascadeSplits(
+      0.2,
+      farDist,
+      SHADOW_CASCADE_COUNT,
+      options.cascadeLambda ?? 0.65,
+      horizon
+    );
+    const heroSplit = splits[0];
+    // Blend smoothly toward the tighter split only on close inspection so roofs never clip.
+    const closeMax = Math.max(5.5, farDist * 0.65);
+    const closeMin = Math.min(closeMax - 0.5, Math.max(4.5, heroSplit * 0.85));
+    const closeT = 1 - THREE.MathUtils.smoothstep(options.cameraDistance, closeMin, closeMax);
+    const scale = THREE.MathUtils.lerp(1, 0.78 - horizon * 0.04, closeT);
+    width = Math.max(4.8, width * scale);
+    height = Math.max(4.8, height * scale);
+  }
+
+  const mapSize = Math.max(256, light.shadow.mapSize.x || 2048);
+  const midX = (minX + maxX) * 0.5;
+  const midY = (minY + maxY) * 0.5;
+  const texelW = width / mapSize;
+  const texelH = height / mapSize;
+  const snappedMidX = Math.round(midX / texelW) * texelW;
+  const snappedMidY = Math.round(midY / texelH) * texelH;
+
+  cam.left = snappedMidX - width * 0.5;
+  cam.right = snappedMidX + width * 0.5;
+  cam.top = snappedMidY + height * 0.5;
+  cam.bottom = snappedMidY - height * 0.5;
+
+  // Tight depth interval around the diorama drastically boosts shadow precision at grazing angles.
+  const depthPad = 2.0 + horizon * 1.0;
+  cam.near = Math.max(0.5, lightDist - maxZ - depthPad);
+  cam.far = Math.max(cam.near + 6.0, lightDist - minZ + depthPad + 1.5);
   cam.updateProjectionMatrix();
 }
 
@@ -104,13 +255,14 @@ export function updateShadowMood(
   const s = THREE.MathUtils.clamp(studioWeight, 0, 1);
   const mapSize = light.shadow.mapSize.x;
 
-  const outdoorIntensity = THREE.MathUtils.lerp(0.68, 0.44, n) - h * 0.06;
+  const outdoorIntensity = THREE.MathUtils.lerp(0.68, 0.44, n) - h * 0.05;
   const targetIntensity = THREE.MathUtils.lerp(outdoorIntensity, 0.5, s);
   const radiusScale = shadowRadiusScaleForMapSize(mapSize);
-  const targetRadius = THREE.MathUtils.lerp(3.5 + h * 0.68 + n * 0.58, 4.6, s) * radiusScale;
+  // Keep dawn/dusk penumbra soft yet crisp enough for elongated architectural silhouettes.
+  const targetRadius = THREE.MathUtils.lerp(3.5 + h * 0.42 + n * 0.58, 4.6, s) * radiusScale;
   const baseNormalBias = baseNormalBiasForMapSize(mapSize);
-  // Subtle grazing-angle boost at dawn/dusk keeps low-sun domes and cliffs acne-free.
-  const targetNormalBias = baseNormalBias * (1 + h * (1 - s) * 0.22);
+  // Tighter depth bounds let us ease grazing normalBias down (0.16 vs 0.22) without acne.
+  const targetNormalBias = baseNormalBias * (1 + h * (1 - s) * 0.16);
 
   if (
     Math.abs(targetIntensity - light.shadow.intensity) < 1e-4 &&

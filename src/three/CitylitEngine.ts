@@ -959,6 +959,7 @@ export class CitylitEngine {
       this.renderer.shadowMap.bindLight?.(this.keyLight.shadow);
     }
     this.scene.add(this.keyLight);
+    this.scene.add(this.keyLight.target);
 
     this.fillLight = new THREE.DirectionalLight('#7298c8', 0.95);
     this.fillLight.position.set(-12, 8, -10);
@@ -4563,7 +4564,10 @@ export class CitylitEngine {
     this.hoverBoundsSphere.radius = Math.max(2.5, this.hoverBoundsSphere.radius + 0.6);
     this.frameCurrentLandmark(smoothCamera);
     if (!this.isSoftwareGl && !this.isStudio()) {
-      fitDioramaShadowBounds(this.keyLight, mountedBounds);
+      fitDioramaShadowBounds(this.keyLight, mountedBounds, {
+        horizon: WU.sunHor.value,
+        cameraDistance: this.camera.position.distanceTo(this.controls.target),
+      });
     }
     this.updateLods(this.camera, true);
     if (!this.isSoftwareGl) {
@@ -6301,7 +6305,12 @@ export class CitylitEngine {
     this.computeResponsiveFraming();
     const box = this.computeDioramaBounds(group);
     if (box.isEmpty()) return;
-    if (!this.isSoftwareGl) fitDioramaShadowBounds(this.keyLight, box);
+    if (!this.isSoftwareGl) {
+      fitDioramaShadowBounds(this.keyLight, box, {
+        horizon: WU.sunHor.value,
+        cameraDistance: this.camera.position.distanceTo(this.controls.target),
+      });
+    }
 
     const size = box.getSize(this.fitSizeTmp);
     const center = box.getCenter(this.fitCenterTmp);
@@ -6458,7 +6467,12 @@ export class CitylitEngine {
     this.computeResponsiveFraming();
     const box = this.computeDioramaBounds(group);
     if (box.isEmpty()) return;
-    if (!this.isSoftwareGl) fitDioramaShadowBounds(this.keyLight, box);
+    if (!this.isSoftwareGl) {
+      fitDioramaShadowBounds(this.keyLight, box, {
+        horizon: WU.sunHor.value,
+        cameraDistance: this.camera.position.distanceTo(this.controls.target),
+      });
+    }
 
     const size = box.getSize(this.fitSizeTmp);
     const center = box.getCenter(this.fitCenterTmp);
@@ -8461,6 +8475,12 @@ export class CitylitEngine {
               this.motionScale > 0 &&
               this.shadowFrameCounter++ % stride === 0;
             if (forceShadow || animateShadows) {
+              if (forceShadow && !this.lastMountedBounds.isEmpty() && !this.isStudio()) {
+                fitDioramaShadowBounds(this.keyLight, this.lastMountedBounds, {
+                  horizon: WU.sunHor.value,
+                  cameraDistance: this.camera.position.distanceTo(this.controls.target),
+                });
+              }
               this.renderer.shadowMap.needsUpdate = true;
               this.lastShadowKeyPos.copy(this.keyLight.position);
             }

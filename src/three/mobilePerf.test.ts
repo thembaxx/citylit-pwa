@@ -309,6 +309,40 @@ test('resolveQualityPassPolicy enforces mobile TBDR savings and desktop fidelity
   assert.equal(desktopCine.shadowMapSize, 4096);
   assert.equal(desktopCine.shadowStride, 4);
   assert.equal(desktopCine.maxAnisotropyCap, 16);
+
+  const desktopBalanced = resolveQualityPassPolicy({
+    qualityIndex: 1,
+    qualitySetting: 'balanced',
+    isSoftwareGl: false,
+    cinematic: false,
+    studioWeight: 0,
+    mobileProfile: desktopProfile,
+    devicePixelRatio: 2,
+    motionActive: false,
+    hasAoPass: false,
+  });
+  assert.equal(desktopBalanced.shadowMapSize, 2048);
+
+  const midPhoneProfile = resolveMobileProfile({
+    innerWidth: 412,
+    innerHeight: 915,
+    devicePixelRatio: 2.75,
+    coarsePointer: true,
+    hardwareConcurrency: 8,
+    deviceMemory: 8,
+  });
+  const midPhoneBalanced = resolveQualityPassPolicy({
+    qualityIndex: 1,
+    qualitySetting: 'balanced',
+    isSoftwareGl: false,
+    cinematic: false,
+    studioWeight: 0,
+    mobileProfile: midPhoneProfile,
+    devicePixelRatio: 2.75,
+    motionActive: false,
+    hasAoPass: false,
+  });
+  assert.equal(midPhoneBalanced.shadowMapSize, 1024);
 });
 
 test('every quality tier resolves to a finite basePixelRatio', () => {

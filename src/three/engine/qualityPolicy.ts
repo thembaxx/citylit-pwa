@@ -78,7 +78,7 @@ export function resolveQualityPassPolicy(input: QualityPolicyInput): QualityPass
   const shadowsOn = !isSoftwareGl && idx < 2;
   const shadowMapSize = cinematicDesktop
     ? 4096
-    : idx === 0
+    : idx === 0 || !mobileProfile.isMobileGpu
       ? mobileProfile.shadowMapSize
       : Math.min(1024, mobileProfile.shadowMapSize);
   const shadowStride = mobileProfile.isMobileGpu ? (motionActive ? 12 : 8) : motionActive ? 6 : 4;
