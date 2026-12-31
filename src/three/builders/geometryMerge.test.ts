@@ -3,7 +3,25 @@ import test from 'node:test';
 import * as THREE from 'three';
 import { mergeByMaterial, mergeDescendantMeshesByMaterial } from './geometryMerge.ts';
 
-const BOX_VERTEX_COUNT = 36; // BoxGeometry indexed -> 24 unique vertices, 36 after toNonIndexed().
+function assertMappedMerge(geometry: THREE.BufferGeometry): void {
+  // Both sources are indexed. UVs belong to the unique vertices, while the
+  // index buffer retains every triangle and offsets the tube past the box.
+  const box = new THREE.BoxGeometry();
+  const boxVertices = box.attributes.position.count;
+  const uv = geometry.getAttribute('uv');
+  assert.ok(uv, 'the merged geometry should carry UVs');
+  assert.equal(uv.count, geometry.attributes.position.count);
+  assert.equal(uv.count, boxVertices + 3);
+  assert.deepEqual(Array.from(uv.array), [...box.attributes.uv.array, 0, 0, 0, 0, 0, 0]);
+  assert.ok(geometry.index);
+  assert.deepEqual(Array.from(geometry.index.array), [
+    ...box.index!.array,
+    boxVertices,
+    boxVertices + 1,
+    boxVertices + 2,
+  ]);
+  box.dispose();
+}
 
 function bareTube(): THREE.BufferGeometry {
   const geo = new THREE.BufferGeometry();
@@ -56,15 +74,7 @@ test('mergeByMaterial gives UV-less tube geometry a zero UV layer under mapped m
 
   const mesh = singleMesh(merged);
   const geometry = mesh.geometry as THREE.BufferGeometry;
-  const uv = geometry.attributes.uv as THREE.BufferAttribute | undefined;
-  assert.ok(uv, 'the merged geometry should carry UVs');
-  assert.equal(uv.count, geometry.attributes.position.count);
-  assert.equal(uv.count, BOX_VERTEX_COUNT + 3);
-
-  for (let i = BOX_VERTEX_COUNT; i < uv.count; i++) {
-    assert.equal(uv.getX(i), 0);
-    assert.equal(uv.getY(i), 0);
-  }
+  assertMappedMerge(geometry);
   geometry.dispose();
 });
 
@@ -82,9 +92,7 @@ test('mergeDescendantMeshesByMaterial repairs mixed UV sets too', () => {
 
   const mesh = singleMesh(merged);
   const geometry = mesh.geometry as THREE.BufferGeometry;
-  const uv = geometry.attributes.uv as THREE.BufferAttribute | undefined;
-  assert.ok(uv);
-  assert.equal(uv.count, BOX_VERTEX_COUNT + 3);
+  assertMappedMerge(geometry);
   geometry.dispose();
 });
 
