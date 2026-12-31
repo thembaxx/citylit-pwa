@@ -72,6 +72,7 @@ export interface ComputeSnowOptions {
 }
 
 export interface WebGPUParticleComputeController {
+  readonly ambientReady: Promise<void>;
   readonly budget: ComputeParticleBudget;
   readonly ambientPoints: THREE.Points;
   readonly coastalPoints: THREE.Points;
@@ -1023,10 +1024,18 @@ export function createWebGPUParticleCompute(
   snowPoints.userData.cannotReceiveAO = true;
   scene.add(snowPoints);
 
-  // Initialize storage buffers once on GPU.
-  raw.compute(ambientInit);
-  raw.compute(coastalInit);
-  raw.compute(snowInit);
+  // Independent storage buffers can share one compute pass. Start compiling
+  // the always-used simulation while the landmark and scene shaders load.
+  raw.compute([ambientInit, coastalInit, snowInit]);
+  const ambientReady = raw.compileComputeAsync(ambientUpdate).catch(() => {
+    // Normal dispatch can still compile synchronously on unsupported drivers.
+  });
+  // Reuse a stable node list per active combination. Three keys its compute
+  // pass state on the list, and allocating one per frame defeats that cache.
+  const updates = [ambientUpdate, coastalUpdate, snowUpdate];
+  const batches = Array.from({ length: 8 }, (_, mask) =>
+    updates.filter((_node, index) => (mask & (1 << index)) !== 0)
+  );
 
   let hidden = false;
   let activeBiome: LandmarkBiome = 'mountain';
@@ -1044,6 +1053,7 @@ export function createWebGPUParticleCompute(
 
   return {
     budget,
+    ambientReady,
     ambientPoints,
     coastalPoints,
     snowPoints,
@@ -1194,18 +1204,10 @@ export function createWebGPUParticleCompute(
       snowDirty = true;
     },
     dispatch() {
-      if (ambientDirty) {
-        raw.compute(ambientUpdate);
-        ambientDirty = false;
-      }
-      if (coastalDirty) {
-        raw.compute(coastalUpdate);
-        coastalDirty = false;
-      }
-      if (snowDirty) {
-        raw.compute(snowUpdate);
-        snowDirty = false;
-      }
+      const mask = (ambientDirty ? 1 : 0) | (coastalDirty ? 2 : 0) | (snowDirty ? 4 : 0);
+      if (!mask) return;
+      raw.compute(batches[mask]);
+      ambientDirty = coastalDirty = snowDirty = false;
     },
     dispose() {
       scene.remove(ambientPoints);

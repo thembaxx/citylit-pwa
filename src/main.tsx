@@ -6,26 +6,37 @@ import { retryImport } from './lib/retryImport';
 import { loadRustWasm } from './lib/rustWasmBridge';
 import './index.css';
 
-const root = document.getElementById('root')!;
-const lab = new URLSearchParams(window.location.search).get('lab');
+function mount() {
+  const root = document.getElementById('root')!;
+  const lab = new URLSearchParams(window.location.search).get('lab');
 
-// Dev-only creature Lab. The dynamic import keeps it out of the production
-// bundle entirely; the app's normal boot is untouched.
-if (import.meta.env.DEV && lab === 'creatures') {
-  void retryImport(() => import('./lab/creaturesLab')).then((module) =>
-    module.mountCreaturesLab(root)
-  );
-} else {
-  // Warm the optional Rust/Wasm kernels in parallel with UI/engine chunks.
-  void loadRustWasm();
-  createRoot(root).render(
-    <StrictMode>
-      <LazyMotion
-        features={() => retryImport(() => import('./lib/motionFeatures')).then((m) => m.default)}
-        strict
-      >
-        <App />
-      </LazyMotion>
-    </StrictMode>
-  );
+  // Dev-only creature Lab. The dynamic import keeps it out of the production
+  // bundle entirely; the app's normal boot is untouched.
+  if (import.meta.env.DEV && lab === 'creatures') {
+    void retryImport(() => import('./lab/creaturesLab')).then((module) =>
+      module.mountCreaturesLab(root)
+    );
+  } else {
+    // Begin fetching the engine before React mounts its effects. The browser
+    // shares the module with App's retryImport, which still owns initialization
+    // and error recovery. No renderer or GPU context is created here.
+    void import('./three/CitylitEngine').catch(() => {});
+    // Warm the optional Rust/Wasm kernels in parallel with UI/engine chunks.
+    void loadRustWasm();
+    createRoot(root).render(
+      <StrictMode>
+        <LazyMotion
+          features={() => retryImport(() => import('./lib/motionFeatures')).then((m) => m.default)}
+          strict
+        >
+          <App />
+        </LazyMotion>
+      </StrictMode>
+    );
+  }
 }
+
+// Vite emits the async entry in the head. Cached modules may execute before
+// the parser has created the mount point on slow or streamed responses.
+if (document.getElementById('root')) mount();
+else document.addEventListener('DOMContentLoaded', mount, { once: true });

@@ -8,8 +8,26 @@ export default defineConfig(({ command, mode }) => {
   if (command === 'build' && mode === 'production') {
     process.env.NODE_ENV = 'production';
   }
+  const startup = new Set<string>();
   return {
   plugins: [
+    {
+      name: 'citylit-startup-modules',
+      apply: 'build',
+      buildEnd() {
+        // Follow static imports only. Dynamic engine, landmark and panel
+        // imports keep their own loading boundaries and service-worker keys.
+        startup.clear();
+        for (const id of this.getModuleIds()) {
+          if (id.endsWith('/src/main.tsx')) startup.add(id);
+        }
+        for (const id of startup) {
+          for (const dep of this.getModuleInfo(id)?.importedIds ?? []) {
+            if (!dep.includes('node_modules') && !dep.startsWith('\0')) startup.add(dep);
+          }
+        }
+      },
+    },
     react(),
     tailwindcss(),
     VitePWA({
@@ -146,7 +164,12 @@ export default defineConfig(({ command, mode }) => {
         // cached independently when the UI changes.
         manualChunks(id) {
           const path = id.replace(/\\/g, '/');
-          if (!path.includes('node_modules')) return;
+          if (!path.includes('node_modules')) {
+            if (startup.has(id) && /\.tsx?$/.test(path)) return 'app-shell';
+            return;
+          }
+          if (path.includes('/@phosphor-icons/react/')) return 'icons';
+          if (/\/(framer-motion|motion-dom|motion-utils|motion)\//.test(path)) return 'motion';
           // The WebGPU/TSL stack is reached only through the dynamic imports in
           // createRenderer.ts. Match it BEFORE the generic `/three/` rule:
           // folding these builds into the eager `three` chunk makes every

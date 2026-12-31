@@ -181,6 +181,15 @@ async function run(device, backend) {
           marks,
           pipelines: window.bootTrace.pipelines,
           nav: performance.getEntriesByType('navigation')[0]?.toJSON(),
+          resources: performance
+            .getEntriesByType('resource')
+            .filter((entry) => entry.startTime < marks.dom)
+            .map(({ name, startTime, responseEnd, workerStart }) => ({
+              name,
+              startTime,
+              responseEnd,
+              workerStart,
+            })),
           adapter: e.renderer.adapterProfile,
           scenePasses: e.renderer.postFX?.activePasses?.length,
           attachments: e.renderer.postFX?.activePasses?.[0]?.renderTarget?.textures?.map(

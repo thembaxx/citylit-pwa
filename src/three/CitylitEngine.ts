@@ -3640,7 +3640,10 @@ export class CitylitEngine {
       await Promise.all([groupWarm, sceneWarm, fadeWarm, shadowWarm]);
       if (!this.disposed && this.currentGroup && this.renderer.prepareFirstPass) {
         try {
-          await this.renderer.prepareFirstPass(this.scene, this.camera);
+          await Promise.all([
+            this.renderer.prepareFirstPass(this.scene, this.camera),
+            this.gpuParticles?.ambientReady,
+          ]);
         } catch {
           // Drivers without async compilation can still compile at draw time.
         }
