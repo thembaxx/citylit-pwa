@@ -7536,6 +7536,8 @@ export class CitylitEngine {
     o.scene = this.scene;
     o.renderer = this.renderer;
     o.camera = this.camera;
+    o.pixelRatio = this.renderer.getPixelRatio();
+    o.viewportHeight = this.renderer.domElement.clientHeight || window.innerHeight;
     o.onThunder = this.onThunder;
     return o;
   }

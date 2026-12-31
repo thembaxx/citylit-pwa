@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { fetchLiveWeather } from './weatherData.ts';
+import { fetchLiveWeather, liveWeatherVisual, scalePrecipitationIntensity } from './weatherData.ts';
 
 test('live weather reports upstream HTTP failures', async (t) => {
   const originalFetch = globalThis.fetch;
@@ -73,4 +73,37 @@ test('live weather timeout errors propagate so callers can keep their fallback s
   });
 
   await assert.rejects(fetchLiveWeather(0), { name: 'TimeoutError' });
+});
+
+test('scalePrecipitationIntensity keeps drizzle visible and differentiates showers from downpours', () => {
+  assert.equal(scalePrecipitationIntensity(0), 0);
+  assert.equal(scalePrecipitationIntensity(-2), 0);
+  assert.equal(scalePrecipitationIntensity(Number.NaN), 0);
+
+  const drizzle = scalePrecipitationIntensity(0.2);
+  const light = scalePrecipitationIntensity(1.0);
+  const moderate = scalePrecipitationIntensity(3.0);
+  const heavy = scalePrecipitationIntensity(6.0);
+  const downpour = scalePrecipitationIntensity(12.0);
+  const extreme = scalePrecipitationIntensity(25.0);
+
+  assert.ok(drizzle > 0.08 && drizzle < light, 'drizzle should remain subtly visible');
+  assert.ok(light < moderate && moderate < heavy && heavy < downpour);
+  assert.equal(downpour, 1);
+  assert.equal(extreme, 1);
+
+  const sample = liveWeatherVisual({
+    temp: 16,
+    feelsLike: 15,
+    humidity: 88,
+    precipitation: 3.0,
+    cloudCover: 90,
+    windSpeed: 12,
+    windDirection: 220,
+    windGusts: 18,
+    code: 61,
+    isDay: true,
+    observedAt: '2026-01-01T10:00',
+  });
+  assert.equal(sample.rain, moderate);
 });

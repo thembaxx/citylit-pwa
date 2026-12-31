@@ -976,8 +976,9 @@ export function createWebGPUCompat(webgpu: WebGPUModule, tsl: TSLModule): WebGPU
       )
     );
     const activeParticle = sliceMatch
-      .and(intensity.greaterThanEqual(0.02))
-      .and(aSeed.lessThanEqual(intensity.mul(1.15)));
+      .and(intensity.greaterThanEqual(0.015))
+      .and(aSeed.lessThanEqual(intensity.mul(1.18)));
+    const seedFade = tsl.smoothstep(intensity.mul(1.18), intensity.mul(0.68), aSeed);
 
     const boxW = tsl.select(aIsGlobal.greaterThan(0.5), tsl.float(8.6), tsl.float(3.8));
     const boxH = tsl.select(aIsGlobal.greaterThan(0.5), tsl.float(5.6), tsl.float(3.9));
@@ -1019,12 +1020,15 @@ export function createWebGPUCompat(webgpu: WebGPUModule, tsl: TSLModule): WebGPU
       )
       .sub(halfW);
 
-    const rainFall = tsl.mod(local.y.sub(time.mul(aSeed.mul(3.6).add(6.4))), boxH);
+    const rainFall = tsl.mod(
+      local.y.sub(time.mul(rainInt.mul(4.2).add(4.8).add(aSeed.mul(3.1)))),
+      boxH
+    );
     const rainX = tsl
-      .mod(local.x.add(time.mul(gust.mul(2.15).add(0.85))).add(halfW), boxW)
+      .mod(local.x.add(time.mul(gust.mul(rainInt.mul(1.05).add(1.4)).add(0.68))).add(halfW), boxW)
       .sub(halfW);
     const rainZ = tsl
-      .mod(local.z.add(time.mul(gust.mul(0.85).add(0.34))).add(halfW), boxW)
+      .mod(local.z.add(time.mul(gust.mul(rainInt.mul(0.42).add(0.55)).add(0.28))).add(halfW), boxW)
       .sub(halfW);
 
     const simY = tsl.select(isSnowBool, snowFall, rainFall);
@@ -1083,6 +1087,7 @@ export function createWebGPUCompat(webgpu: WebGPUModule, tsl: TSLModule): WebGPU
     material.positionNode = finalPos;
     material.colorNode = tsl.select(isSnowBool, snowCol, rainCol);
     material.opacityNode = activeAlpha
+      .mul(seedFade)
       .mul(mask)
       .mul(fadeBot)
       .mul(fadeTop)
@@ -1149,14 +1154,25 @@ export function createWebGPUCompat(webgpu: WebGPUModule, tsl: TSLModule): WebGPU
       return null;
     }
 
-    const ptDist = tsl.uv().sub(0.5).length();
-    const softDot = tsl.float(1).sub(tsl.smoothstep(0.1, 0.5, ptDist));
+    const pointScale = uniformNumber(src, u.uPointScale, 1);
+    const ptQ = tsl.uv().sub(0.5);
+    const ptR2 = tsl.dot(ptQ, ptQ).mul(4);
+    const core = tsl.exp(ptR2.mul(-4.2));
+    const halo = tsl
+      .float(1)
+      .sub(tsl.smoothstep(0, 1, ptR2))
+      .mul(0.42);
+    const softDot = tsl.clamp(core.add(halo), 0, 1);
 
     const material = new webgpu.PointsNodeMaterial();
     material.positionNode = position;
     material.colorNode = color;
     material.opacityNode = opacity.mul(fade).mul(softDot);
-    material.sizeNode = isRain ? tsl.float(3.2) : tsl.float(3.0);
+    material.sizeNode = tsl.clamp(
+      (isRain ? tsl.float(3.2) : tsl.float(2.85)).mul(pointScale),
+      2.0,
+      8.5
+    );
     material.transparent = src.transparent;
     material.depthWrite = src.depthWrite;
     material.blending = src.blending;

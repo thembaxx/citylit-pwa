@@ -310,13 +310,23 @@ export interface LiveWeatherVisual {
 }
 
 /**
+ * Map meteorological rainfall (mm/h) onto a perceptual 0–1 intensity curve so
+ * light drizzle (0.1–0.5 mm/h) renders visibly instead of rounding to zero,
+ * while distinguishing moderate showers (3–6 mm/h) from heavy downpours (12+ mm/h).
+ */
+export function scalePrecipitationIntensity(mmPerHour: number): number {
+  if (!Number.isFinite(mmPerHour) || mmPerHour <= 0) return 0;
+  return clamp01(Math.pow(mmPerHour / 12, 0.58));
+}
+
+/**
  * Translate real measurements into the 0–1 parameters the Three.js weather
  * scene already interpolates. Keeping this continuous is what lets a light
  * drizzle look different from a downpour, or 40% cloud differ from 90%.
  */
 export function liveWeatherVisual(sample: LiveWeatherSample): LiveWeatherVisual {
   const cloud = clamp01(sample.cloudCover / 100);
-  const wet = clamp01(sample.precipitation / 6);
+  const wet = scalePrecipitationIntensity(sample.precipitation);
   const humid = clamp01((sample.humidity - 78) / 20);
   const windFast = clamp01(sample.windSpeed / 30);
   const gust = clamp01((sample.windGusts - sample.windSpeed) / 25);

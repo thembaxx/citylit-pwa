@@ -348,3 +348,35 @@ test('time-of-day sky, cloud, foliage, and fog shaders avoid redundant normalize
   assert.doesNotMatch(water, /normalize\(normalize\(uVolSunDir\)/);
   assert.doesNotMatch(water, /pow\(max\(dot\(wallN, wallH\), 0\.0\), 96\.0\)/);
 });
+
+test('precipitation particles use smooth tip/halo blending, intensity scaling, and viewport-aware sizing', () => {
+  const weather = read('./weatherScene.ts');
+  assert.match(weather, /export function computeParticleViewportScale\(/);
+  assert.match(weather, /export function computeViewportDensityFactor\(/);
+  assert.match(weather, /varying float vTip;/);
+  assert.match(weather, /uRainIntensity/);
+  assert.match(weather, /float core = exp\(-r2 \* 4\.2\);/);
+  assert.match(weather, /uPointScale: \{ value: 1 \}/);
+
+  const places = read('./placesShaders.ts');
+  assert.match(
+    places,
+    /float seedFade = smoothstep\(intensity \* 1\.18, intensity \* 0\.68, aSeed\);/
+  );
+  assert.match(places, /float halo = exp\(-r \* r \* 3\.0\) \* 0\.42;/);
+  assert.match(
+    places,
+    /float rainLenScale = 0\.78 \+ clamp\(uRainIntensity, 0\.0, 1\.0\) \* 0\.36;/
+  );
+
+  const compat = read('./renderer/webgpuCompat.ts');
+  assert.match(compat, /const seedFade = tsl\.smoothstep\(/);
+  assert.match(compat, /const pointScale = uniformNumber\(src, u\.uPointScale, 1\);/);
+
+  const wind = read('./windParticles.ts');
+  assert.match(wind, /float softRadial = radial \* radial;/);
+  assert.match(
+    wind,
+    /const dprScale = Math\.min\(1\.6, Math\.max\(1, window\.devicePixelRatio \|\| 1\)\);/
+  );
+});

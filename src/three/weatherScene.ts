@@ -45,6 +45,10 @@ export interface WeatherUpdateOptions {
   motionScale: number;
   /** Software GL skips the extra night-sky astronomy maths and events. */
   lowDetail?: boolean;
+  /** Active renderer pixel ratio for consistent particle sizing across viewports. */
+  pixelRatio?: number;
+  /** Active viewport height in CSS pixels for density & particle sizing. */
+  viewportHeight?: number;
   keyLight: THREE.DirectionalLight;
   fillLight: THREE.DirectionalLight;
   hemiLight: THREE.HemisphereLight;
@@ -53,6 +57,19 @@ export interface WeatherUpdateOptions {
   /** Used to keep the eclipse disc aligned between camera and sun. */
   camera: THREE.Camera;
   onThunder?: () => void;
+}
+
+/** Scale precipitation point sizes smoothly across phone, desktop, and HiDPI viewports. */
+export function computeParticleViewportScale(viewportHeight = 720, pixelRatio = 1): number {
+  const safeH = Number.isFinite(viewportHeight) && viewportHeight > 0 ? viewportHeight : 720;
+  const safeDpr = Number.isFinite(pixelRatio) && pixelRatio > 0 ? pixelRatio : 1;
+  return THREE.MathUtils.clamp(safeH / 720, 0.72, 1.4) * THREE.MathUtils.clamp(safeDpr, 1, 2);
+}
+
+/** Normalize precipitation particle count density smoothly across viewport heights. */
+export function computeViewportDensityFactor(viewportHeight = 720): number {
+  const safeH = Number.isFinite(viewportHeight) && viewportHeight > 0 ? viewportHeight : 720;
+  return THREE.MathUtils.clamp(Math.sqrt(safeH / 720), 0.72, 1.15);
 }
 
 export interface WeatherSceneController {
@@ -680,6 +697,7 @@ export function createWeatherScene(scene: THREE.Scene): WeatherSceneController {
       uOpacity: { value: 0 },
       uWind: { value: 0 },
       uWindDir: WU.windDir,
+      uPointScale: { value: 1 },
       uColor: { value: new THREE.Color('#f2f6ff') },
     },
     vertexShader: /* glsl */ `
@@ -687,15 +705,20 @@ export function createWeatherScene(scene: THREE.Scene): WeatherSceneController {
       uniform float uTime;
       uniform float uWind;
       uniform vec2 uWindDir;
+      uniform float uPointScale;
       varying float vFade;
+      varying float vSoft;
       void main() {
-        float fall = mod(aSeed.y - uTime * 2.2, 20.0);
-        float drift = sin(uTime * 0.45 + aSeed.z * 0.7) * 0.8;
-        float driftZ = sin(uTime * 0.37 + aSeed.x * 0.6) * 0.5;
-        vec2 push = uWindDir * uWind * 0.14;
+        float depthJitter = fract(aSeed.z * 7.31);
+        float fallSpeed = 1.7 + depthJitter * 1.1;
+        float fall = mod(aSeed.y - uTime * fallSpeed, 20.0);
+        float drift = sin(uTime * (0.4 + depthJitter * 0.16) + aSeed.z * 0.7) * 0.85;
+        float driftZ = sin(uTime * (0.34 + depthJitter * 0.12) + aSeed.x * 0.6) * 0.55;
+        vec2 push = uWindDir * uWind * (0.12 + depthJitter * 0.08);
         vec3 p = vec3(aSeed.x + drift + push.x, fall, aSeed.z + driftZ + push.y);
-        vFade = smoothstep(0.0, 1.0, fall) * (1.0 - smoothstep(17.0, 20.0, fall));
-        gl_PointSize = 2.4;
+        vFade = smoothstep(0.0, 1.4, fall) * (1.0 - smoothstep(16.6, 20.0, fall));
+        vSoft = 0.7 + depthJitter * 0.3;
+        gl_PointSize = clamp((2.1 + depthJitter * 1.55) * uPointScale, 2.0, 8.5);
         gl_Position = projectionMatrix * modelViewMatrix * vec4(p, 1.0);
       }
     `,
@@ -703,10 +726,16 @@ export function createWeatherScene(scene: THREE.Scene): WeatherSceneController {
       uniform float uOpacity;
       uniform vec3 uColor;
       varying float vFade;
+      varying float vSoft;
       void main() {
-        float d = length(gl_PointCoord - 0.5);
-        float a = (1.0 - smoothstep(0.1, 0.5, d));
-        gl_FragColor = vec4(uColor, a * uOpacity * vFade);
+        vec2 q = gl_PointCoord - 0.5;
+        float r2 = dot(q, q) * 4.0;
+        if (r2 > 1.0) discard;
+        float core = exp(-r2 * 4.2);
+        float halo = (1.0 - smoothstep(0.0, 1.0, r2)) * 0.42;
+        float a = clamp(core + halo, 0.0, 1.0) * uOpacity * vFade * vSoft;
+        if (a < 0.008) discard;
+        gl_FragColor = vec4(uColor, a);
       }
     `,
   });
@@ -913,6 +942,7 @@ export function createWeatherScene(scene: THREE.Scene): WeatherSceneController {
       uTime: { value: 0 },
       uWind: { value: 1 },
       uWindDir: WU.windDir,
+      uRainIntensity: { value: 0 },
       uOpacity: { value: 0 },
       uColor: { value: new THREE.Color('#bcd4ff') },
     },
@@ -921,19 +951,25 @@ export function createWeatherScene(scene: THREE.Scene): WeatherSceneController {
       uniform float uTime;
       uniform float uWind;
       uniform vec2 uWindDir;
+      uniform float uRainIntensity;
       varying float vFade;
+      varying float vTip;
       void main() {
-        float fall = mod(aSeed.y - uTime * 19.0, 18.0);
+        float intensity = clamp(uRainIntensity, 0.0, 1.0);
+        float fallSpeed = 13.5 + intensity * 7.5;
+        float fall = mod(aSeed.y - uTime * fallSpeed, 18.0);
         // Drift along the eased live wind bearing so rain slants with the visible wind.
-        vec2 drift = uWindDir * (uTime * uWind * 1.4);
+        vec2 drift = uWindDir * (uTime * uWind * (1.05 + intensity * 0.65));
         float driftX = mod(aSeed.x + drift.x + 14.0, 28.0) - 14.0;
         float driftZ = mod(aSeed.z + drift.y + 14.0, 28.0) - 14.0;
         vec3 p = vec3(driftX, fall, driftZ);
+        float streakLen = 0.38 + intensity * 0.54;
         if (aSeed.w > 0.5) {
-          p.xz += uWindDir * uWind * 0.08;
-          p.y -= 0.65;
+          p.xz += uWindDir * uWind * (0.045 + intensity * 0.065);
+          p.y -= streakLen;
         }
-        vFade = smoothstep(0.0, 1.5, fall) * (1.0 - smoothstep(15.5, 18.0, fall));
+        vTip = aSeed.w;
+        vFade = smoothstep(0.0, 1.8, fall) * (1.0 - smoothstep(14.8, 18.0, fall));
         gl_Position = projectionMatrix * modelViewMatrix * vec4(p, 1.0);
       }
     `,
@@ -941,8 +977,13 @@ export function createWeatherScene(scene: THREE.Scene): WeatherSceneController {
       uniform float uOpacity;
       uniform vec3 uColor;
       varying float vFade;
+      varying float vTip;
       void main() {
-        gl_FragColor = vec4(uColor, uOpacity * vFade);
+        // Soft tapered drop streak: bright falling head fading gracefully into its tail.
+        float tipFade = smoothstep(0.0, 0.24, vTip) * (1.0 - smoothstep(0.76, 1.0, vTip) * 0.72);
+        float a = uOpacity * vFade * mix(0.28, 1.0, tipFade);
+        if (a < 0.006) discard;
+        gl_FragColor = vec4(uColor, a);
       }
     `,
   });
@@ -1223,6 +1264,8 @@ export function createWeatherScene(scene: THREE.Scene): WeatherSceneController {
       qualityIndex,
       motionScale,
       lowDetail = false,
+      pixelRatio,
+      viewportHeight,
       keyLight,
       fillLight,
       hemiLight,
@@ -1703,18 +1746,31 @@ export function createWeatherScene(scene: THREE.Scene): WeatherSceneController {
     hemiLight.groundColor.lerp(seasonHemiGroundTmp, lightLerp);
     hemiLight.intensity += (hemiTarget - hemiLight.intensity) * lightLerp;
 
-    const rainCount = Math.floor((qualityIndex > 1 ? 150 : RN) * current.rain);
+    const viewportH = viewportHeight ?? (typeof window !== 'undefined' ? window.innerHeight : 720);
+    const viewportDpr =
+      pixelRatio ?? (typeof window !== 'undefined' ? window.devicePixelRatio || 1 : 1);
+    const densityScale = computeViewportDensityFactor(viewportH);
+    const pointScale = computeParticleViewportScale(viewportH, viewportDpr);
+
+    const baseRainMax = qualityIndex > 1 ? 150 : RN;
+    const rainCount = Math.min(
+      RN,
+      Math.floor(baseRainMax * densityScale * Math.pow(Math.max(0, current.rain), 0.85))
+    );
     rainGeo.setDrawRange(0, rainCount * 2);
-    const rainTargetOpacity = current.rain * 0.42 * (1 - wStudio);
+    const rainTargetOpacity =
+      Math.pow(Math.max(0, current.rain), 0.82) * (0.38 + current.storm * 0.14) * (1 - wStudio);
     rainMat.uniforms.uOpacity.value +=
       (rainTargetOpacity - rainMat.uniforms.uOpacity.value) * skyLerp;
+    rainMat.uniforms.uRainIntensity.value +=
+      (current.rain - rainMat.uniforms.uRainIntensity.value) * skyLerp;
     rainMat.uniforms.uWind.value += (current.wind - rainMat.uniforms.uWind.value) * skyLerp;
     rainTargetCol
       .copy(rainNightCol)
       .lerp(rainDayCol, day)
       .lerp(sunGlowTmp, hor * 0.25 * (1 - wStudio));
     rainMat.uniforms.uColor.value.lerp(rainTargetCol, skyLerp);
-    rainLines.visible = wStudio < 0.995 && rainMat.uniforms.uOpacity.value > 0.008;
+    rainLines.visible = wStudio < 0.995 && rainMat.uniforms.uOpacity.value > 0.006;
     if (rainLines.visible) {
       rainMat.uniforms.uTime.value = animTime;
     }
@@ -1731,13 +1787,17 @@ export function createWeatherScene(scene: THREE.Scene): WeatherSceneController {
         : 0;
     const snowOpacity = snowStrength * (1 - wStudio);
     snowMat.uniforms.uOpacity.value += (snowOpacity - snowMat.uniforms.uOpacity.value) * skyLerp;
+    snowMat.uniforms.uPointScale.value = pointScale;
     snowMat.uniforms.uTime.value = animTime;
     snowMat.uniforms.uWind.value = current.wind;
     snowGeo.setDrawRange(
       0,
-      Math.floor(SNOW_COUNT * Math.min(1, snowMat.uniforms.uOpacity.value * 1.6))
+      Math.min(
+        SNOW_COUNT,
+        Math.floor(SNOW_COUNT * densityScale * Math.min(1, snowMat.uniforms.uOpacity.value * 1.45))
+      )
     );
-    snowPoints.visible = snowMat.uniforms.uOpacity.value > 0.008;
+    snowPoints.visible = snowMat.uniforms.uOpacity.value > 0.006;
 
     const targetSun = day * (1 - current.cover * 0.65);
     const targetSunHor = hor * (1 - wStudio);

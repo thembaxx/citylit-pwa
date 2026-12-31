@@ -213,10 +213,11 @@ export function createWindParticles(scene: THREE.Scene): WindParticlesController
         float s = sin(vSpin);
         vec2 rotUv = mat2(c, -s, s, c) * p + 0.5;
         vec4 tex = texture2D(uMap, rotUv);
-        float radial = 1.0 - smoothstep(0.1, 0.5, length(p));
+        float radial = 1.0 - smoothstep(0.08, 0.5, length(p));
+        float softRadial = radial * radial;
         // Blend between leaf cutout and soft mist/dust mote silhouette by biome mode.
-        float mistAlpha = mix(tex.a, radial * 0.72, uBiomeMode > 0.5 ? 0.68 : 0.22);
-        if (mistAlpha < 0.04) discard;
+        float mistAlpha = mix(tex.a, softRadial * 0.78, uBiomeMode > 0.5 ? 0.68 : 0.24);
+        if (mistAlpha < 0.03) discard;
 
         vec3 col = mix(uColA, uColB, vMix);
         // Sunlit golden pollen / petal shimmer in clear daytime botanical/highland biomes.
@@ -309,7 +310,9 @@ export function createWindParticles(scene: THREE.Scene): WindParticlesController
     mat.uniforms.uStorm.value = opts.storm;
     mat.uniforms.uNight.value = opts.night;
     mat.uniforms.uOpacity.value += (weatherVisibility - mat.uniforms.uOpacity.value) * k;
-    mat.uniforms.uPointScale.value = Math.min(260, Math.max(95, window.innerHeight * 0.22));
+    const dprScale = Math.min(1.6, Math.max(1, window.devicePixelRatio || 1));
+    mat.uniforms.uPointScale.value =
+      Math.min(240, Math.max(95, window.innerHeight * 0.22)) * dprScale;
   };
 
   const dispose = () => {

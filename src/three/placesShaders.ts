@@ -908,8 +908,8 @@ void main() {
     intensity = clamp(0.18 + uRainIntensity * 0.92, 0.0, 1.0);
   }
 
-  // Cull inactive particles cleanly outside clip space
-  if (intensity < 0.02 || aSeed > intensity * 1.15) {
+  // Cull inactive particles cleanly outside clip space while fading boundary seeds smoothly.
+  if (intensity < 0.015 || aSeed > intensity * 1.18) {
     vAlpha = 0.0;
     vStreakAngle = 0.0;
     vWorldPos = vec3(0.0);
@@ -917,6 +917,7 @@ void main() {
     gl_PointSize = 0.0;
     return;
   }
+  float seedFade = smoothstep(intensity * 1.18, intensity * 0.68, aSeed);
 
   float boxW = aIsGlobal > 0.5 ? 8.6 : 3.8;
   float boxH = aIsGlobal > 0.5 ? 5.6 : 3.9;
@@ -931,7 +932,7 @@ void main() {
   vec3 velWorld;
 
   if (isSnow > 0.5) {
-    float fallSpd = 0.48 + 0.44 * aSeed;
+    float fallSpd = (0.44 + 0.38 * aSeed) * (0.85 + intensity * 0.35);
     localPos.y = mod(localPos.y - uTime * fallSpd, boxH);
     float swirlX = sin(uTime * 1.45 + aSeed * 21.0 + localPos.y * 1.55) * 0.20;
     float swirlZ = cos(uTime * 1.15 + aSeed * 15.0 + localPos.y * 1.25) * 0.18;
@@ -941,25 +942,26 @@ void main() {
     localPos.z = mod(localPos.z + driftZ + halfW, boxW) - halfW;
     velWorld = vec3(0.45 + gust * 0.65, -fallSpd, 0.20 + gust * 0.3);
   } else {
-    float fallSpd = 6.4 + 3.6 * aSeed;
+    float rainMix = clamp(uRainIntensity, 0.0, 1.0);
+    float fallSpd = (4.8 + rainMix * 4.2) + 3.1 * aSeed;
     localPos.y = mod(localPos.y - uTime * fallSpd, boxH);
-    float driftX = uTime * (0.85 + gust * 2.15);
-    float driftZ = uTime * (0.34 + gust * 0.85);
+    float driftX = uTime * (0.68 + gust * (1.4 + rainMix * 1.05));
+    float driftZ = uTime * (0.28 + gust * (0.55 + rainMix * 0.42));
     localPos.x = mod(localPos.x + driftX + halfW, boxW) - halfW;
     localPos.z = mod(localPos.z + driftZ + halfW, boxW) - halfW;
-    velWorld = vec3(1.15 + gust * 2.25, -fallSpd, 0.45 + gust * 0.9);
+    velWorld = vec3(0.95 + gust * (1.5 + rainMix * 1.1), -fallSpd, 0.38 + gust * 0.85);
   }
 
   vec3 wp = localPos;
   vWorldPos = wp;
 
   // Soft vertical & radial entry/exit fade so localized slice weather hugs mountains organically
-  float fadeBot = smoothstep(0.0, 0.42, localPos.y);
-  float fadeTop = 1.0 - smoothstep(boxH - 0.65, boxH, localPos.y);
+  float fadeBot = smoothstep(0.0, 0.48, localPos.y);
+  float fadeTop = 1.0 - smoothstep(boxH - 0.75, boxH, localPos.y);
   float radialFade = aIsGlobal > 0.5 ? 1.0 : (1.0 - smoothstep(1.1, halfW * 1.02, length(localPos.xz)));
-  float densFade = smoothstep(0.02, 0.28, intensity);
+  float densFade = smoothstep(0.015, 0.32, intensity);
   float localScale = aIsGlobal > 0.5 ? 1.0 : 0.78;
-  vAlpha = fadeBot * fadeTop * radialFade * densFade * (isSnow > 0.5 ? (aIsGlobal > 0.5 ? 0.88 : 0.68) : 0.64);
+  vAlpha = fadeBot * fadeTop * radialFade * densFade * seedFade * (isSnow > 0.5 ? (aIsGlobal > 0.5 ? 0.86 : 0.66) : (0.46 + clamp(uRainIntensity, 0.0, 1.0) * 0.24));
 
   // Project wind-slanted velocity into camera view-plane for crisp rain streak alignment
   vec3 viewVel = (viewMatrix * vec4(velWorld, 0.0)).xyz;
@@ -967,8 +969,9 @@ void main() {
 
   vec4 mvPosition = viewMatrix * vec4(wp, 1.0);
   float viewDist = max(2.8, -mvPosition.z);
-  float basePx = (isSnow > 0.5 ? mix(5.0, 10.5, aSeed) : mix(10.5, 18.5, aSeed)) * localScale;
-  float maxPx = isSnow > 0.5 ? 15.0 : 24.0;
+  float rainLenScale = 0.78 + clamp(uRainIntensity, 0.0, 1.0) * 0.36;
+  float basePx = (isSnow > 0.5 ? mix(4.8, 10.2, aSeed) : mix(10.0, 17.5, aSeed) * rainLenScale) * localScale;
+  float maxPx = isSnow > 0.5 ? 15.0 : 25.0;
   gl_PointSize = clamp(basePx * uPixelRatio * (14.0 / viewDist), 2.0, maxPx);
   gl_Position = projectionMatrix * mvPosition;
 }`,
@@ -985,7 +988,7 @@ varying vec3 vWorldPos;
 ${PLACES_VOLUMETRIC_FOG_GLSL}
 
 void main() {
-  if (vAlpha < 0.01) discard;
+  if (vAlpha < 0.008) discard;
   vec2 uv = gl_PointCoord - 0.5;
   float mask = 0.0;
   vec3 baseCol;
@@ -996,25 +999,25 @@ void main() {
     if (r > 1.0) discard;
     float ang = atan(uv.y, uv.x) + vSeed * 6.28;
     float crystal = 0.65 + 0.35 * cos(ang * 6.0);
-    float core = 1.0 - smoothstep(0.18, 0.85 * crystal, r);
-    float halo = (1.0 - smoothstep(0.0, 1.0, r)) * 0.45;
-    mask = clamp(core + halo, 0.0, 1.0);
+    float core = 1.0 - smoothstep(0.14, 0.82 * crystal, r);
+    float halo = exp(-r * r * 3.0) * 0.42;
+    mask = clamp(core * 0.88 + halo, 0.0, 1.0);
     baseCol = mix(vec3(0.84, 0.91, 1.0), vec3(1.0, 0.99, 0.97), uSun);
   } else {
     // Rotate sprite UV along projected wind-gust velocity vector
     float ca = cos(vStreakAngle);
     float sa = sin(vStreakAngle);
     vec2 ruv = vec2(ca * uv.x - sa * uv.y, sa * uv.x + ca * uv.y);
-    float width = smoothstep(0.15, 0.025, abs(ruv.x));
-    float lengthFade = (1.0 - smoothstep(0.06, 0.48, abs(ruv.y))) * smoothstep(-0.48, 0.35, ruv.y);
+    float width = smoothstep(0.15, 0.02, abs(ruv.x));
+    float lengthFade = (1.0 - smoothstep(0.08, 0.48, abs(ruv.y))) * smoothstep(-0.48, 0.38, ruv.y);
     mask = width * lengthFade;
-    if (mask < 0.02) discard;
+    if (mask < 0.015) discard;
     baseCol = mix(vec3(0.55, 0.72, 0.90), mix(uSky * 1.15, vec3(0.88, 0.95, 1.0), 0.55), 0.6 + 0.4 * uSun);
   }
 
   vec3 litCol = plApplyVolumetricFog(baseCol, vWorldPos);
   float alpha = mask * vAlpha;
-  if (alpha < 0.015) discard;
+  if (alpha < 0.01) discard;
   gl_FragColor = vec4(litCol, alpha);
   #include <tonemapping_fragment>
   #include <colorspace_fragment>
