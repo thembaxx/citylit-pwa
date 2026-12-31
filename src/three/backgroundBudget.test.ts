@@ -100,3 +100,22 @@ test('automatic landmark staging requires sustained rendered frames, not fast RA
   budget.rendered(6000, true);
   assert.equal(budget.canStageNeighbor, false);
 });
+
+test('WebGPU thumbnail work requires sustained headroom or a paused gallery', () => {
+  const budget = new BackgroundBudget();
+  for (let now = 50; now <= 3000; now += 50) {
+    budget.begin(50, true);
+    budget.rendered(now, false);
+  }
+  assert.equal(budget.canCaptureThumbnail(true, false, 30), false);
+  assert.equal(budget.canCaptureThumbnail(false, false, 30), true);
+  assert.equal(budget.canCaptureThumbnail(true, true, 1), true);
+  for (let now = 3016; now <= 5500; now += 16) {
+    budget.begin(16, true);
+    budget.rendered(now, false);
+  }
+  assert.equal(budget.canCaptureThumbnail(true, false, 15), false);
+  assert.equal(budget.canCaptureThumbnail(true, false, 30), true);
+  budget.rendered(5600, false);
+  assert.equal(budget.canCaptureThumbnail(true, false, 30), false);
+});

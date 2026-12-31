@@ -23,9 +23,28 @@ const makeUniforms = (tsl: TSL) => ({
 });
 type Uniforms = ReturnType<typeof makeUniforms>;
 
+// Match the transparent queue in Three's RenderList, including refraction.
+export function writesSurfaceNormal(material: THREE.Material | null): boolean {
+  const m = material as
+    | (THREE.Material & {
+        transmission?: number;
+        transmissionNode?: { isNode?: boolean };
+        backdropNode?: { isNode?: boolean };
+      })
+    | null;
+  return (
+    !!m &&
+    !m.transparent &&
+    !(m.transmission && m.transmission > 0) &&
+    !m.transmissionNode?.isNode &&
+    !m.backdropNode?.isNode
+  );
+}
+
 /** TSL counterpart of the WebGL miniature/post chain, in linear HDR. */
 export class WebGPUPostFX {
   private readonly pipeline: RenderPipeline;
+  private readonly webgpu: WebGPUModule;
   private readonly renderer: WebGPURenderer;
   private readonly tsl: TSL;
   private readonly bloomModule: BloomModule;
@@ -35,7 +54,7 @@ export class WebGPUPostFX {
   private camera: THREE.Camera | null = null;
   private qualityIndex = 1;
   private readonly u: Uniforms;
-  private activePasses: { dispose(): void }[] = [];
+  private activePasses: ReturnType<TSL['pass']>[] = [];
 
   constructor(
     webgpu: WebGPUModule,
@@ -45,6 +64,7 @@ export class WebGPUPostFX {
     ssaoModule?: SSAOModule,
     dofModule?: DOFModule
   ) {
+    this.webgpu = webgpu;
     this.renderer = renderer;
     this.tsl = tsl;
     this.bloomModule = bloomModule;
@@ -79,6 +99,13 @@ export class WebGPUPostFX {
     // Wider miniature aperture (lower f-number) means a softer bokeh disc.
     this.u.bokeh.value = THREE.MathUtils.clamp(0.18 + aperture * 0.42, 0.1, 1.2);
     this.u.focalLength.value = THREE.MathUtils.clamp(0.6 + aperture * 0.6, 0.4, 1.6);
+  }
+
+  async prepare(scene: THREE.Object3D, camera: THREE.Camera): Promise<void> {
+    if (scene !== this.scene || camera !== this.camera) this.rebuild(scene, camera);
+    // Compile the actual HDR pass, with its sample count, target formats
+    // and MRT layout. An unconfigured canvas compile cannot reuse these pipelines.
+    await this.activePasses[0]?.compileAsync(this.renderer);
   }
 
   render(scene: THREE.Object3D, camera: THREE.Camera): void {
@@ -144,12 +171,26 @@ export class WebGPUPostFX {
 
     if (highFx && this.ssaoModule) {
       const depth = scenePass.getTextureNode('depth');
-      const normalPass = tsl.pass(scene, camera, { type: THREE.HalfFloatType });
-      // Transparent water/particles/clouds should not overwrite solid surface normals.
-      normalPass.transparent = false;
-      normalPass.setMRT(tsl.mrt({ output: tsl.vec4(tsl.normalView, 1) }));
-      this.activePasses.push(normalPass);
-      const normal = normalPass.getTextureNode('output');
+      const backend = this.renderer.backend as { compatibilityMode?: boolean };
+      let normal;
+      if (backend.compatibilityMode === false) {
+        // Resolve normals with the same samples as beauty. Only the normal
+        // attachment uses source alpha as coverage, independent of color blending.
+        const surface = tsl.Fn((builder) =>
+          writesSurfaceNormal(builder.material) ? tsl.vec4(tsl.normalView, 1) : tsl.vec4(0, 0, 0, 0)
+        )();
+        const targets = tsl.mrt({ output: tsl.output, normal: surface });
+        targets.setBlendMode('normal', new this.webgpu.BlendMode(THREE.NormalBlending));
+        scenePass.setMRT(targets);
+        normal = scenePass.getTextureNode('normal');
+      } else {
+        // Compatibility adapters cannot blend attachments independently.
+        const normalPass = tsl.pass(scene, camera, { type: THREE.HalfFloatType });
+        normalPass.transparent = false;
+        normalPass.setMRT(tsl.mrt({ output: tsl.vec4(tsl.normalView, 1) }));
+        this.activePasses.push(normalPass);
+        normal = normalPass.getTextureNode('output');
+      }
       const ao = this.ssaoModule.ssao(depth, normal, camera);
       const aoValue = ao.getTextureNode().sample(tsl.screenUV).r;
       const aoMix = tsl.float(1).sub(this.u.aoIntensity).add(aoValue.mul(this.u.aoIntensity));

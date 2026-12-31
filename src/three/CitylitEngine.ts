@@ -23,6 +23,7 @@ import { getEraMorphStage } from '../lib/atmosphereMoods';
 import { advanceSweep, frameThrottleMs, nextFrameStamp, stageQuiet } from '../lib/framePacing';
 import { detectMobileProfile, type MobileRenderProfile } from '../lib/mobileProfile';
 import { loadSkyHdr } from '../lib/skyHdrLoader';
+import type { DecodedHdr } from '../lib/hdrCodec';
 import { SLICE_HALF } from '../data/placeSliceSpecs';
 import { prefetchFbm2Grid } from '../lib/terrainWorkerClient';
 import skyHdrUrl from '../assets/env/sky.hdr?url';
@@ -257,7 +258,11 @@ import {
   writeCachedBenchmark,
 } from '../lib/qualityBenchmark';
 import { detectSoftwareGl as detectSoftwareGlBackend } from './renderer/detectSoftwareGl';
-import { createWebGLRendererSelection, selectRenderer } from './renderer/createRenderer';
+import {
+  createWebGLRendererSelection,
+  prefersGpuProbe,
+  selectRenderer,
+} from './renderer/createRenderer';
 import { createSceneRenderer } from './renderer/SceneRenderer';
 import { applyMicroDetail, setMicroDetailEnabled, setMicroDetailQuality } from './detailPass';
 import {
@@ -797,7 +802,17 @@ export class CitylitEngine {
     callbacks: EngineCallbacks = {},
     options?: { initialLandmarkIndex?: number }
   ): Promise<CitylitEngine> {
-    const softwareGl = detectSoftwareGlBackend();
+    // Do not allocate a throwaway WebGL context on the WebGPU path.
+    const probeGpu = prefersGpuProbe();
+    const softwareGl = probeGpu ? undefined : detectSoftwareGlBackend();
+    let sky: DecodedHdr | undefined;
+    if (probeGpu)
+      void loadSkyHdr(skyHdrUrl).then(
+        (value) => {
+          sky = value;
+        },
+        () => {}
+      );
     const nav =
       typeof navigator !== 'undefined'
         ? (navigator as Navigator & { deviceMemory?: number })
@@ -836,7 +851,7 @@ export class CitylitEngine {
     if (selection.backend === 'webgl' && !instance.isSoftwareGl) {
       await instance.prepareEnvironmentAsync();
     } else {
-      instance.initEnvironment();
+      instance.initEnvironment(undefined, selection.backend === 'webgpu' ? sky : undefined);
       instance.setPaused(false);
     }
     if (new URLSearchParams(window.location.search).get('overdraw') === '1') {
@@ -859,7 +874,7 @@ export class CitylitEngine {
     // Handle for browser evals and perf measurements.
     (window as { citylitEngine?: CitylitEngine }).citylitEngine = this;
 
-    this.isSoftwareGl = detectSoftwareGlBackend();
+    this.isSoftwareGl = selection?.software ?? detectSoftwareGlBackend();
     const resolved =
       selection ?? createWebGLRendererSelection(this.isSoftwareGl, 'default WebGL renderer');
     this.renderer = createSceneRenderer(resolved);
@@ -1387,8 +1402,44 @@ export class CitylitEngine {
     }
   }
 
-  /** Build the daylight environment map and start loading the sky HDRI. */
-  private initEnvironment(domeMaterial?: THREE.ShaderMaterial): void {
+  /** Bake the decoded linear HDR sky into the daylight environment map. */
+  private createHdrEnvironment(decoded: DecodedHdr): THREE.Texture {
+    const hdrTex = new THREE.DataTexture(
+      decoded.data,
+      decoded.width,
+      decoded.height,
+      THREE.RGBAFormat,
+      THREE.HalfFloatType
+    );
+    hdrTex.colorSpace = THREE.LinearSRGBColorSpace;
+    hdrTex.minFilter = THREE.LinearFilter;
+    hdrTex.magFilter = THREE.LinearFilter;
+    hdrTex.wrapS = THREE.ClampToEdgeWrapping;
+    hdrTex.wrapT = THREE.ClampToEdgeWrapping;
+    hdrTex.generateMipmaps = false;
+    hdrTex.flipY = true;
+    hdrTex.needsUpdate = true;
+    try {
+      attachEquirect(hdrTex);
+      return this.pmrem.fromEquirectangular(hdrTex).texture;
+    } finally {
+      hdrTex.dispose();
+    }
+  }
+
+  private initEnvironment(domeMaterial?: THREE.ShaderMaterial, sky?: DecodedHdr): void {
+    // When decoding finished during device startup, bake only the final probe.
+    if (sky) {
+      try {
+        this.dayEnvTex = this.createHdrEnvironment(sky);
+        this.usingSkyHdr = true;
+        this.scene.environment = this.envTex = this.dayEnvTex;
+        this.scene.environmentIntensity = 0.6;
+        return;
+      } catch {
+        // Keep the procedural fallback on unsupported adapters.
+      }
+    }
     this.dayEnvTex = this.createProceduralSkyEnv(
       '#5c95d6',
       '#cce2f2',
@@ -1409,26 +1460,9 @@ export class CitylitEngine {
         if (this.disposed) return;
         window.setTimeout(() => {
           if (this.disposed) return;
-          const hdrTex = new THREE.DataTexture(
-            decoded.data,
-            decoded.width,
-            decoded.height,
-            THREE.RGBAFormat,
-            THREE.HalfFloatType
-          );
-          hdrTex.colorSpace = THREE.LinearSRGBColorSpace;
-          hdrTex.minFilter = THREE.LinearFilter;
-          hdrTex.magFilter = THREE.LinearFilter;
-          hdrTex.wrapS = THREE.ClampToEdgeWrapping;
-          hdrTex.wrapT = THREE.ClampToEdgeWrapping;
-          hdrTex.generateMipmaps = false;
-          hdrTex.flipY = true;
-          hdrTex.needsUpdate = true;
-          attachEquirect(hdrTex);
           const prevDay = this.dayEnvTex;
           try {
-            const pmremOut = this.pmrem.fromEquirectangular(hdrTex);
-            this.dayEnvTex = pmremOut.texture;
+            this.dayEnvTex = this.createHdrEnvironment(decoded);
             this.usingSkyHdr = true;
             if (this.envTex === prevDay) {
               this.envTex = this.dayEnvTex;
@@ -1439,8 +1473,6 @@ export class CitylitEngine {
             }
           } catch {
             // Keep procedural sky PMREM fallback on constrained drivers.
-          } finally {
-            hdrTex.dispose();
           }
         }, 0);
       })
@@ -3564,6 +3596,7 @@ export class CitylitEngine {
   private initialShaderWarmPromise: Promise<void> | null = null;
   private initialShaderWarmComplete = false;
 
+  private firstSubmissionPending = false;
   private finishFirstFrame: (() => void) | null = null;
   private readonly firstFrame = new Promise<void>((resolve) => {
     this.finishFirstFrame = resolve;
@@ -3604,6 +3637,13 @@ export class CitylitEngine {
           : undefined;
       const shadowWarm = this.warmShadowCaster();
       await Promise.all([groupWarm, sceneWarm, fadeWarm, shadowWarm]);
+      if (!this.disposed && this.currentGroup && this.renderer.prepareFirstPass) {
+        try {
+          await this.renderer.prepareFirstPass(this.scene, this.camera);
+        } catch {
+          // Drivers without async compilation can still compile at draw time.
+        }
+      }
       this.initialShaderWarmComplete = true;
     })();
     return this.initialShaderWarmPromise;
@@ -6581,8 +6621,11 @@ export class CitylitEngine {
         !document.hidden &&
         !this.isUserOrbiting &&
         this.dissolvePhase === 0 &&
-        this.elapsed - this.lastInteractAt > 18 &&
-        this.backgroundBudget.remaining > 0 &&
+        this.backgroundBudget.canCaptureThumbnail(
+          this.renderer.isWebGPU,
+          this.paused,
+          this.elapsed - this.lastInteractAt
+        ) &&
         this.pendingShaderPrograms.size === 0 &&
         this.deferredBakeJobs.size === 0,
       warmGroupShaders: (group, target) => {
@@ -7395,7 +7438,7 @@ export class CitylitEngine {
   }
 
   private scheduleNextFrame(): void {
-    if (this.disposed || this.paused) return;
+    if (this.disposed || this.paused || this.firstSubmissionPending) return;
     this.rafId = requestAnimationFrame(this.frame);
   }
 
@@ -7590,11 +7633,11 @@ export class CitylitEngine {
         (this.wakeStrengthTarget - WU.wakeStrength.value) * Math.min(1, dt * 8);
 
       // Skip hero frames until the active landmark's shader programs are linked.
-      // three's first draw queries ACTIVE_UNIFORMS synchronously, which stalls
-      // the main thread for seconds per program while ANGLE/D3D11 compiles it.
+      // WebGL needs linked uniforms, WebGPU needs the actual scene pipelines
+      // ready before the first draw can submit without a synchronous compile.
       const waitForHeroShaders =
-        this.rendererBackend === 'webgl' &&
-        !this.isSoftwareGl &&
+        ((this.rendererBackend === 'webgl' && !this.isSoftwareGl) ||
+          (this.renderer.isWebGPU && !this.initialShaderWarmComplete)) &&
         !this.globe.isOpen &&
         !this.places.isOpen;
       if (
@@ -8428,6 +8471,14 @@ export class CitylitEngine {
           ) {
             this.finishFirstFrame();
             this.finishFirstFrame = null;
+            const submitted = this.renderer.firstSubmissionDone?.();
+            if (submitted) {
+              this.firstSubmissionPending = true;
+              void submitted.then(() => {
+                this.firstSubmissionPending = false;
+                this.scheduleNextFrame();
+              });
+            }
           }
           if (this.handoff.active) {
             this.handoff.present(this.renderer.raw as THREE.WebGLRenderer, performance.now());

@@ -18,6 +18,8 @@ const profiles = {
 // Pin the hero weather for comparable runs or use live conditions.
 const weather = process.env.CITYLIT_WEATHER ?? 'cloud';
 if (!['cloud', 'sun', 'rain', 'live'].includes(weather)) throw Error('Unsupported weather');
+// CITYLIT_IDLE_ONLY=1 runs three settled samples without a reload in between.
+const idleOnly = process.env.CITYLIT_IDLE_ONLY === '1';
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
 async function run(device, backend) {
@@ -44,6 +46,27 @@ async function run(device, backend) {
       const q = (window.bootTrace = { marks: {}, draws: [], costs: [] });
       const now = () => performance.now();
       let engine;
+      // Attribute navigation stalls separately from app construction and submission.
+      for (const [proto, key] of [
+        [window.GPU?.prototype, 'requestAdapter'],
+        [window.GPUAdapter?.prototype, 'requestDevice'],
+        [HTMLCanvasElement.prototype, 'getContext'],
+      ]) {
+        if (!proto?.[key]) continue;
+        const original = proto[key];
+        proto[key] = function (...args) {
+          const name = key === 'getContext' ? 'context-' + args[0] : key;
+          const start = now();
+          q.marks[name] ??= start;
+          const result = original.apply(this, args);
+          const done = () => {
+            q.marks[name + 'Done'] = now();
+          };
+          if (result?.then) result.then(done, done);
+          else if (q.marks[name] === start) done();
+          return result;
+        };
+      }
       Object.defineProperty(window, 'citylitEngine', {
         configurable: true,
         get: () => engine,
@@ -51,6 +74,12 @@ async function run(device, backend) {
           engine = e;
           if (!e) return;
           q.marks.engine = now();
+          const build = e.landmarkBuildSteps;
+          if (build)
+            e.landmarkBuildSteps = function (...args) {
+              if (args[1] && args[2]) q.marks.firstDeferredBuild ??= now();
+              return build.apply(this, args);
+            };
           if (condition !== 'live') {
             const apply = e.setWeather.bind(e, condition, false, 12);
             e.setWeather = e.setLiveWeather = apply;
@@ -71,7 +100,16 @@ async function run(device, backend) {
               if (key === 'renderCurrentPass') {
                 q.draws.push(start);
                 q.costs.push(now() - start);
-                if (e.currentGroup) q.marks.firstScene ??= now();
+                if (e.currentGroup && !q.marks.firstScene) {
+                  q.marks.firstScene = now();
+                  e.renderer.raw.backend?.device?.queue?.onSubmittedWorkDone().then(
+                    () => {
+                      q.marks.gpuDone = now();
+                    },
+                    () => {}
+                  );
+                }
+                if (q.draws.length === 30) q.marks.draw30 ??= now();
               }
               if (!q.marks[key + 'Done']) {
                 const done = () => {
@@ -102,7 +140,8 @@ async function run(device, backend) {
         attributeFilter: ['class'],
       });
     }, weather);
-    for (let pass = 0; pass < 3; pass++) {
+    for (let pass = 0; pass < (idleOnly ? 1 : 3); pass++) {
+      const navigationStart = performance.now();
       if (!pass)
         await page.goto(origin + '?renderer=' + backend, {
           waitUntil: 'domcontentloaded',
@@ -119,6 +158,11 @@ async function run(device, backend) {
         const result = {
           marks,
           adapter: e.renderer.adapterProfile,
+          scenePasses: e.renderer.postFX?.activePasses?.length,
+          attachments: e.renderer.postFX?.activePasses?.[0]?.renderTarget?.textures?.map(
+            (t) => t.name
+          ),
+          hdr: e.usingSkyHdr,
           backend: e.rendererBackend,
           webgpu: e.renderer.raw.backend?.isWebGPUBackend === true,
           mobile: e.mobileProfile.isMobileGpu,
@@ -130,56 +174,74 @@ async function run(device, backend) {
         if (result.bootTier !== 0) throw Error('Expected High quality');
         return result;
       });
+      row.wallMs = performance.now() - navigationStart;
       rows.push(row);
       console.log(id, pass, JSON.stringify(row));
       if (row.backend !== backend || (backend === 'webgpu' && !row.webgpu))
         throw Error('Unexpected renderer');
-      if (!pass) {
+      if (!pass && !idleOnly) {
         await sleep(3500);
         continue;
       }
-      await sleep(3000);
-      await page.waitForFunction(() => window.bootTrace.draws.length >= 30, { timeout: 150000 });
-      await page.evaluate(() => {
-        const q = window.bootTrace;
-        q.draws = [];
-        q.costs = [];
-        q.start = performance.now();
-      });
-      await sleep(10000);
-      row.idle = await page.evaluate(() => {
-        const e = window.citylitEngine,
-          q = window.bootTrace;
-        const elapsed = performance.now() - q.start;
-        const gaps = q.draws
-          .slice(1)
-          .map((x, i) => x - q.draws[i])
-          .sort((a, b) => a - b);
-        let meshes = 0,
-          vertices = 0;
-        e.currentGroup.traverse((m) => {
-          if (m.isMesh) {
-            meshes++;
-            vertices += m.geometry.attributes.position.count;
-          }
+      if (idleOnly) {
+        await page.waitForFunction(
+          () =>
+            window.bootTrace.draws.length >= 60 &&
+            (!window.citylitEngine.renderer.isWebGPU || window.bootTrace.marks.gpuDone),
+          { timeout: 180000 }
+        );
+        await sleep(5000);
+        row.windows = [];
+      } else {
+        await sleep(3000);
+        await page.waitForFunction(() => window.bootTrace.draws.length >= 30, { timeout: 210000 });
+      }
+      for (let n = 0; n < (idleOnly ? 3 : 1); n++) {
+        await page.evaluate(() => {
+          const q = window.bootTrace;
+          q.draws = [];
+          q.costs = [];
+          q.start = performance.now();
         });
-        return {
-          frames: q.draws.length,
-          ms: elapsed,
-          fps: (1000 * q.draws.length) / elapsed,
-          p95: gaps[Math.ceil(0.95 * gaps.length) - 1],
-          gaps50: gaps.filter((x) => x > 50).length,
-          cpu: q.costs.reduce((a, b) => a + b, 0) / q.costs.length,
-          ratio: e.renderer.getPixelRatio(),
-          tier: e.qualityIndex,
-          meshes,
-          vertices,
-          sceneCache: e.landmarkCache.size,
-        };
-      });
-      if (row.idle.frames < 20) throw Error('Insufficient rendered frames');
-      console.log(id, pass, JSON.stringify(row.idle));
-      if (pass === 2) await page.screenshot({ path: path.join(out, id + '.png') });
+        await sleep(10000);
+        row.idle = await page.evaluate(() => {
+          const e = window.citylitEngine,
+            q = window.bootTrace;
+          const elapsed = performance.now() - q.start;
+          const gaps = q.draws
+            .slice(1)
+            .map((x, i) => x - q.draws[i])
+            .sort((a, b) => a - b);
+          let meshes = 0,
+            vertices = 0;
+          e.currentGroup.traverse((m) => {
+            if (m.isMesh) {
+              meshes++;
+              vertices += m.geometry.attributes.position.count;
+            }
+          });
+          return {
+            firstDeferredBuild: q.marks.firstDeferredBuild,
+            gpuDone: q.marks.gpuDone,
+            draw30: q.marks.draw30,
+            frames: q.draws.length,
+            ms: elapsed,
+            fps: (1000 * q.draws.length) / elapsed,
+            p95: gaps[Math.ceil(0.95 * gaps.length) - 1],
+            gaps50: gaps.filter((x) => x > 50).length,
+            cpu: q.costs.reduce((a, b) => a + b, 0) / q.costs.length,
+            ratio: e.renderer.getPixelRatio(),
+            tier: e.qualityIndex,
+            meshes,
+            vertices,
+            sceneCache: e.landmarkCache.size,
+          };
+        });
+        if (row.idle.frames < 20) throw Error('Insufficient rendered frames');
+        console.log(id, pass, JSON.stringify(row.idle));
+        if (idleOnly) row.windows.push(row.idle);
+      }
+      if (idleOnly || pass === 2) await page.screenshot({ path: path.join(out, id + '.png') });
     }
   } catch (error) {
     errors.push(String(error));

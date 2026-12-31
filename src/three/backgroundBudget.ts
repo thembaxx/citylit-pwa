@@ -19,6 +19,12 @@ export class BackgroundBudget {
   get canStageNeighbor() {
     return this.cadence < 28 && this.lastDraw - this.steadySince >= 1800;
   }
+  // WebGPU thumbnails need their own offscreen pipelines and readback.
+  // A spare millisecond on one frame cannot pay for that work.
+  canCaptureThumbnail(webgpu: boolean, paused: boolean, idleSeconds: number) {
+    if (webgpu && paused) return true;
+    return idleSeconds > 18 && this.remaining > 0 && (!webgpu || this.canStageNeighbor);
+  }
   begin(frameMs: number, idle: boolean) {
     const stalled = frameMs > this.cadence * 1.6;
     this.cadence += 0.12 * (Math.min(100, frameMs) - this.cadence);

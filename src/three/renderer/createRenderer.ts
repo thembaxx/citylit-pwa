@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { detectSoftwareGl } from './detectSoftwareGl.ts';
 import { detectMobileProfile } from '../../lib/mobileProfile.ts';
 import type {
   RendererBackend,
@@ -29,6 +30,7 @@ interface GPUCapableNavigator {
 
 interface GPUAdapterLike {
   readonly info?: {
+    readonly isFallbackAdapter?: boolean;
     readonly vendor?: string;
     readonly architecture?: string;
     readonly device?: string;
@@ -149,15 +151,23 @@ export function createWebGLRendererSelection(
   return { backend: 'webgl', renderer, reason };
 }
 
-/**
- * Preferred path: a real WebGPU backend. Anything less (no `navigator.gpu`,
- * no adapter, failed init, three silently falling back to its WebGL2 backend)
- * returns the untouched WebGLRenderer stack.
- */
-export async function selectRenderer(softwareGl: boolean): Promise<RendererSelection> {
+/** Start HDR decoding alongside the GPU probe and defer WebGL detection until fallback. */
+export function prefersGpuProbe(): boolean {
+  const preference = readRendererPreference();
+  return (
+    preference !== 'webgl' &&
+    !!(navigator as GPUCapableNavigator).gpu &&
+    !shouldSkipWebGpuProbe(preference, detectMobileProfile().isMobileGpu)
+  );
+}
+
+export async function selectRenderer(softwareGl?: boolean): Promise<RendererSelection> {
   const preference = readRendererPreference();
   if (shouldSkipWebGpuProbe(preference, detectMobileProfile().isMobileGpu)) {
-    return createWebGLRendererSelection(softwareGl, 'mobile profile prefers WebGL2');
+    return createWebGLRendererSelection(
+      softwareGl ?? detectSoftwareGl(),
+      'mobile profile prefers WebGL2'
+    );
   }
   const gpu = (navigator as GPUCapableNavigator).gpu;
 
@@ -168,7 +178,7 @@ export async function selectRenderer(softwareGl: boolean): Promise<RendererSelec
       hasAdapter: false,
       webgpuReady: false,
     });
-    return createWebGLRendererSelection(softwareGl, decision.reason);
+    return createWebGLRendererSelection(softwareGl ?? detectSoftwareGl(), decision.reason);
   }
 
   let candidate: import('three/webgpu').WebGPURenderer | null = null;
@@ -181,7 +191,7 @@ export async function selectRenderer(softwareGl: boolean): Promise<RendererSelec
         hasAdapter: false,
         webgpuReady: false,
       });
-      return createWebGLRendererSelection(softwareGl, decision.reason);
+      return createWebGLRendererSelection(softwareGl ?? detectSoftwareGl(), decision.reason);
     }
 
     const [webgpu, tsl, bloomModule, ssaoModule, dofModule] = await Promise.all([
@@ -192,7 +202,7 @@ export async function selectRenderer(softwareGl: boolean): Promise<RendererSelec
       import('three/addons/tsl/display/DepthOfFieldNode.js'),
     ]);
     candidate = new webgpu.WebGPURenderer({
-      antialias: !softwareGl && wantsMsaa(),
+      antialias: !(adapter as GPUAdapterLike).info?.isFallbackAdapter && wantsMsaa(),
       alpha: false,
       powerPreference: 'high-performance',
       trackTimestamp: true,
@@ -208,12 +218,13 @@ export async function selectRenderer(softwareGl: boolean): Promise<RendererSelec
     });
     if (decision.backend === 'webgl') {
       candidate.dispose();
-      return createWebGLRendererSelection(softwareGl, decision.reason);
+      return createWebGLRendererSelection(softwareGl ?? detectSoftwareGl(), decision.reason);
     }
 
     const adapterProfile = readAdapterProfile(adapter);
     return {
       backend: 'webgpu',
+      software: (adapter as GPUAdapterLike).info?.isFallbackAdapter === true,
       renderer: candidate,
       reason: decision.reason,
       adapterProfile,
@@ -233,6 +244,6 @@ export async function selectRenderer(softwareGl: boolean): Promise<RendererSelec
       webgpuReady: false,
       error: message,
     });
-    return createWebGLRendererSelection(softwareGl, decision.reason);
+    return createWebGLRendererSelection(softwareGl ?? detectSoftwareGl(), decision.reason);
   }
 }

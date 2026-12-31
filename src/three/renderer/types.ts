@@ -19,6 +19,7 @@ export interface WebGPUAdapterProfile {
 }
 
 export interface RendererSelection {
+  software?: boolean;
   backend: RendererBackend;
   renderer: AnyRenderer;
   /** Human-readable explanation, logged once for diagnostics. */
@@ -129,6 +130,8 @@ export interface SceneRenderer {
   /** Bind shared live dissolve sweep uniform sources for WebGPU PBR parity. No-op on WebGL. */
   setDissolveSource?(dy: { value: number }, color: { value: THREE.Color }): void;
   /** Quality tier for the WebGPU TSL post chain. No-op on WebGL. */
+  prepareFirstPass?(scene: THREE.Scene, camera: THREE.Camera): Promise<void>;
+  firstSubmissionDone?(): Promise<void> | undefined;
   setPostFXQuality(index: number): void;
   /** Grade knobs for the WebGPU TSL post chain. No-op on WebGL. */
   setPostFXGrade(grade: MiniatureGradeOptions, vignette?: number): void;

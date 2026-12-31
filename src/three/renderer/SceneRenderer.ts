@@ -284,6 +284,7 @@ class WebGPUSceneRenderer implements SceneRenderer {
   private readonly tslModule: NonNullable<RendererSelection['tslModule']>;
   private readonly adapterProfile: RendererSelection['adapterProfile'];
   private postFX: WebGPUPostFX | null = null;
+  private firstSubmission?: Promise<void>;
   private lastGpuMs: number | null = null;
   private timestampPending = false;
   private gpuTimer: { begin(): void; end(): Promise<{ delta: number } | null> } | null = null;
@@ -384,8 +385,24 @@ class WebGPUSceneRenderer implements SceneRenderer {
     // The adapter caches conversions per material, so this traversal is cheap.
     this.compat.adaptScene(scene);
     this.compat.syncUniforms();
-    if (postFX && this.postFX) this.postFX.render(scene, camera);
-    else this.raw.render(scene, camera);
+    if (postFX && this.postFX) {
+      this.postFX.render(scene, camera);
+      // During first-use pipeline compilation the CPU can submit several
+      // seconds of duplicate work. Drain only the first submission.
+      if (!this.firstSubmission) {
+        const backend = this.raw.backend as { device?: GPUDevice };
+        this.firstSubmission =
+          backend.device?.queue.onSubmittedWorkDone().catch(() => {}) ?? Promise.resolve();
+      }
+    } else this.raw.render(scene, camera);
+  }
+  async prepareFirstPass(scene: THREE.Scene, camera: THREE.Camera) {
+    this.compat.adaptScene(scene);
+    this.compat.syncUniforms();
+    await this.postFX?.prepare(scene, camera);
+  }
+  firstSubmissionDone() {
+    return this.firstSubmission;
   }
   compile(scene: THREE.Object3D, camera: THREE.Camera, targetScene?: THREE.Scene) {
     this.compat.adaptScene(scene);
