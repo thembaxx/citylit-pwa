@@ -85,6 +85,8 @@ test('daylight birds and weather sun shafts use InstancedMesh batches to reduce 
   assert.doesNotMatch(birds, /new THREE\.Mesh\(/);
 
   const weather = read('./weatherScene.ts');
+  // Rain and snow consume the vec2 uniform directly, without a nested value.
+  assert.equal(weather.match(/uWindDir: WU\.windDir,/g)?.length, 2);
   assert.match(
     weather,
     /new THREE\.InstancedMesh\(sunShaftGeo,\s*sunShaftMat,\s*shaftSpecs\.length\)/

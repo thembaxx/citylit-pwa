@@ -658,7 +658,7 @@ export function createWeatherScene(scene: THREE.Scene): WeatherSceneController {
       uTime: { value: 0 },
       uOpacity: { value: 0 },
       uWind: { value: 0 },
-      uWindDir: { value: WU.windDir },
+      uWindDir: WU.windDir,
       uColor: { value: new THREE.Color('#f2f6ff') },
     },
     vertexShader: /* glsl */ `
@@ -891,7 +891,7 @@ export function createWeatherScene(scene: THREE.Scene): WeatherSceneController {
     uniforms: {
       uTime: { value: 0 },
       uWind: { value: 1 },
-      uWindDir: { value: WU.windDir },
+      uWindDir: WU.windDir,
       uOpacity: { value: 0 },
       uColor: { value: new THREE.Color('#bcd4ff') },
     },

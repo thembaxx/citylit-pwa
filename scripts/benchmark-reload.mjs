@@ -15,6 +15,9 @@ const profiles = {
   desktop: { width: 1280, height: 800, deviceScaleFactor: 1 },
   mobile: { width: 390, height: 844, deviceScaleFactor: 3, isMobile: true, hasTouch: true },
 };
+// Pin the hero weather for comparable runs or use live conditions.
+const weather = process.env.CITYLIT_WEATHER ?? 'cloud';
+if (!['cloud', 'sun', 'rain', 'live'].includes(weather)) throw Error('Unsupported weather');
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
 async function run(device, backend) {
@@ -23,6 +26,7 @@ async function run(device, backend) {
     headless: backend === 'webgpu' ? true : 'shell',
     args: ['--use-gl=angle', '--use-angle=d3d11', '--enable-gpu'],
   });
+  const version = await browser.version();
   const rows = [],
     errors = [];
   try {
@@ -35,7 +39,7 @@ async function run(device, backend) {
       }
     });
     await page.setViewport(profiles[device]);
-    await page.evaluateOnNewDocument(() => {
+    await page.evaluateOnNewDocument((condition) => {
       localStorage.setItem('cl-st', JSON.stringify({ quality: 'high', fpsCap: 'auto' }));
       const q = (window.bootTrace = { marks: {}, draws: [], costs: [] });
       const now = () => performance.now();
@@ -47,6 +51,11 @@ async function run(device, backend) {
           engine = e;
           if (!e) return;
           q.marks.engine = now();
+          if (condition !== 'live') {
+            const apply = e.setWeather.bind(e, condition, false, 12);
+            e.setWeather = e.setLiveWeather = apply;
+            queueMicrotask(apply);
+          }
           for (const key of [
             'prepareEnvironmentAsync',
             'showLandmarkImmediate',
@@ -92,7 +101,7 @@ async function run(device, backend) {
         attributes: true,
         attributeFilter: ['class'],
       });
-    });
+    }, weather);
     for (let pass = 0; pass < 3; pass++) {
       if (!pass)
         await page.goto(origin + '?renderer=' + backend, {
@@ -176,13 +185,13 @@ async function run(device, backend) {
     errors.push(String(error));
     console.error(id, String(error));
   } finally {
-    const data = { id, viewport: profiles[device], browser: await browser.version(), rows, errors };
+    const data = { id, viewport: profiles[device], browser: version, weather, rows, errors };
     await writeFile(path.join(out, id + '.json'), JSON.stringify(data, null, 2));
     if (errors.length) {
       console.error(id, errors.slice(0, 2));
       process.exitCode = 1;
     }
-    await browser.close();
+    if (browser.connected) await browser.close();
   }
 }
 try {
