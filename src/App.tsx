@@ -101,7 +101,6 @@ import { useCitylitBackup } from './hooks/useCitylitBackup';
 import { useViewportChrome } from './hooks/useViewportChrome';
 import { formatCoordinates } from './lib/formatCoordinates';
 import type { CitylitEngine } from './three/CitylitEngine';
-import { loadCachedThumbnails, saveCachedThumbnails } from './three/thumbnailCache';
 import type { PlacesSelectionInfo, PlacesWeatherMode } from './three/placesScene';
 import type {
   CitylitSettings,
@@ -193,7 +192,6 @@ export function App() {
   );
   const effectiveTheme: ResolvedTheme =
     settings.theme === 'auto' ? autoResolvedTheme : resolveTheme(settings.theme);
-  const [thumbnails, setThumbnails] = useState<Record<number, string>>({});
 
   const [soundOn, setSoundOn] = useState(false);
   const [todOpen, setTodOpen] = useState(false);
@@ -518,8 +516,6 @@ export function App() {
     let unmounted = false;
     const initialOsmAbort = new AbortController();
     let engine: CitylitEngine | null = null;
-    let cancelThumbs: (() => void) | null = null;
-    let thumbTimer = 0;
     let prewarmTimer = 0;
 
     const onVisibility = () => {
@@ -667,33 +663,6 @@ export function App() {
         prewarmTimer = window.setTimeout(() => {
           if (!unmounted) instance.prewarmShaders();
         }, 700);
-
-        void loadCachedThumbnails(initialTheme).then((cached) => {
-          if (unmounted) return;
-          const accumulated: Record<number, string> = cached ? { ...cached } : {};
-          if (cached && Object.keys(cached).length > 0) {
-            setThumbnails(cached);
-          }
-          if (cached && Object.keys(cached).length >= LANDMARKS.length) {
-            return;
-          }
-          thumbTimer = window.setTimeout(() => {
-            if (unmounted) return;
-            // Fill missing thumbnails only after a long idle spell, sliced and shader-gated.
-            cancelThumbs = instance.generateThumbnailsAsync(
-              (batch) => {
-                Object.assign(accumulated, batch);
-                setThumbnails((prev) => ({ ...prev, ...batch }));
-              },
-              () => {
-                if (!unmounted) {
-                  void saveCachedThumbnails(initialTheme, accumulated);
-                }
-              },
-              { background: true }
-            );
-          }, 2200);
-        });
       })
       .catch((error: unknown) => {
         if (!unmounted) {
@@ -706,9 +675,7 @@ export function App() {
     return () => {
       unmounted = true;
       initialOsmAbort.abort();
-      window.clearTimeout(thumbTimer);
       window.clearTimeout(prewarmTimer);
-      cancelThumbs?.();
       document.removeEventListener('visibilitychange', onVisibility);
       engine?.dispose();
       engineRef.current = null;
@@ -2304,7 +2271,6 @@ export function App() {
           <SearchSheet
             open={searchOpen}
             activeIndex={index}
-            thumbnails={thumbnails}
             visited={visited}
             favorites={favorites}
             reducedMotion={reducedMotion}
@@ -2422,7 +2388,6 @@ export function App() {
               engineRef.current?.requestTiltPermission() ?? Promise.resolve(false)
             }
             onCachePruned={(result) => {
-              if (result.mode === 'purge-3d') setThumbnails({});
               if (result.removedItems > 0) showToast('Offline 3D & tile cache pruned');
             }}
             onBackupRestored={handleBackupRestored}

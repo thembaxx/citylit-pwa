@@ -20,7 +20,6 @@ import { Sheet } from './ui/Sheet';
 interface SearchSheetProps {
   open: boolean;
   activeIndex: number;
-  thumbnails: Record<number, string>;
   visited: Set<number>;
   favorites: Set<number>;
   reducedMotion: boolean;
@@ -41,7 +40,6 @@ interface SearchSheetProps {
 export function SearchSheet({
   open,
   activeIndex,
-  thumbnails,
   visited,
   favorites,
   reducedMotion,
@@ -295,7 +293,6 @@ export function SearchSheet({
             activeIndex={activeIndex}
             favorites={favorites}
             visited={visited}
-            thumbnails={thumbnails}
             reducedMotion={reducedMotion}
             onPick={pick}
           />
@@ -305,7 +302,6 @@ export function SearchSheet({
             activeIndex={activeIndex}
             favorites={favorites}
             visited={visited}
-            thumbnails={thumbnails}
             reducedMotion={reducedMotion}
             query={query}
             selectedTag={selectedTag}

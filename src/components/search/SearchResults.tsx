@@ -2,13 +2,13 @@ import { CheckCircle, Heart } from '@phosphor-icons/react';
 import { AnimatePresence, m } from 'motion/react';
 import type { IndexedLandmark } from '../../lib/landmarkSearch';
 import { PRESS_SCALE, SPRING, revealItem, revealVariants } from '../../lib/motion';
+import { LandmarkPhotoThumb } from './LandmarkPhotoThumb';
 
 export function SearchResults({
   results,
   activeIndex,
   favorites,
   visited,
-  thumbnails,
   reducedMotion,
   query,
   selectedTag,
@@ -23,7 +23,6 @@ export function SearchResults({
   activeIndex: number;
   favorites: ReadonlySet<number>;
   visited: ReadonlySet<number>;
-  thumbnails: Record<string, string>;
   reducedMotion: boolean;
   query: string;
   selectedTag: string;
@@ -70,16 +69,12 @@ export function SearchResults({
               />
               <div className="pointer-events-none relative">
                 <div className="relative w-full shrink-0 aspect-[3/2] bg-[#141721] overflow-hidden">
-                  {thumbnails[i] ? (
-                    <img
-                      src={thumbnails[i]}
-                      alt={lm.k}
-                      loading="lazy"
-                      className="w-full h-full object-cover block transition-transform duration-300 ease-out group-hover:scale-[1.04]"
-                    />
-                  ) : (
-                    <div className="w-full h-full shimmer-bg" />
-                  )}
+                  <LandmarkPhotoThumb
+                    name={lm.k}
+                    alt={lm.k}
+                    className="w-full h-full"
+                    imgClassName="group-hover:scale-[1.04]"
+                  />
                   {isVisited && (
                     <m.span
                       initial={{ scale: 0.4, opacity: 0 }}

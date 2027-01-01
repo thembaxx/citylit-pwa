@@ -4,13 +4,13 @@ import { ERA_CHAPTERS, LANDMARK_ERAS, type LandmarkEra } from '../data/landmarkE
 import { groupLandmarksByEra, type EraTimelineEntry } from '../lib/eraTimeline';
 import type { IndexedLandmark } from '../lib/landmarkSearch';
 import { SPRING } from '../lib/motion';
+import { LandmarkPhotoThumb } from './search/LandmarkPhotoThumb';
 
 interface EraResultsProps {
   results: readonly IndexedLandmark[];
   activeIndex: number;
   favorites: ReadonlySet<number>;
   visited: ReadonlySet<number>;
-  thumbnails: Record<number, string>;
   reducedMotion: boolean;
   onPick: (index: number) => void;
 }
@@ -25,7 +25,6 @@ export function EraResults({
   activeIndex,
   favorites,
   visited,
-  thumbnails,
   reducedMotion,
   onPick,
 }: EraResultsProps) {
@@ -77,7 +76,6 @@ export function EraResults({
                   active={entry.result.i === activeIndex}
                   favorite={favorites.has(entry.result.i)}
                   visited={visited.has(entry.result.i)}
-                  thumbnail={thumbnails[entry.result.i]}
                   onPick={onPick}
                 />
               </li>
@@ -94,11 +92,10 @@ interface EraRowProps {
   active: boolean;
   favorite: boolean;
   visited: boolean;
-  thumbnail?: string;
   onPick: (index: number) => void;
 }
 
-function EraRow({ entry, active, favorite, visited, thumbnail, onPick }: EraRowProps) {
+function EraRow({ entry, active, favorite, visited, onPick }: EraRowProps) {
   const { era, result } = entry;
   const { lm, i } = result;
 
@@ -114,19 +111,13 @@ function EraRow({ entry, active, favorite, visited, thumbnail, onPick }: EraRowP
       }`}
     >
       <EraRail era={era} active={active} visited={visited} />
-      <span className="relative h-11 w-11 shrink-0 overflow-hidden rounded-lg border border-white/[0.06] bg-[#141721]">
-        {thumbnail ? (
-          <img
-            src={thumbnail}
-            alt=""
-            loading="lazy"
-            decoding="async"
-            className="block h-full w-full object-cover transition-transform duration-300 ease-out group-hover:scale-[1.06]"
-          />
-        ) : (
-          <span className="block h-full w-full shimmer-bg" aria-hidden="true" />
-        )}
-      </span>
+      <LandmarkPhotoThumb
+        name={lm.k}
+        alt=""
+        iconSize={16}
+        className="h-11 w-11 shrink-0 rounded-lg border border-white/[0.06]"
+        imgClassName="group-hover:scale-[1.06]"
+      />
       <span className="min-w-0 flex-1">
         <span className="flex items-center gap-1.5">
           <span className="truncate font-serif-display text-[15px] leading-tight text-[#f3efe6]">

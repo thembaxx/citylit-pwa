@@ -125,6 +125,15 @@ export default defineConfig(({ command, mode }) => {
               cacheableResponse: { statuses: [0, 200] },
             },
           },
+          {
+            urlPattern: /^https:\/\/(thumb|upload)\.wikimedia\.org\/wikipedia\/commons\//,
+            handler: 'CacheFirst',
+            options: {
+              cacheName: 'citylit-landmark-photos',
+              expiration: { maxEntries: 120, maxAgeSeconds: 60 * 60 * 24 * 30 },
+              cacheableResponse: { statuses: [0, 200] },
+            },
+          },
         ],
       },
       // A dev service worker precaches Vite's optimized dependencies. When the
