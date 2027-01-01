@@ -143,25 +143,61 @@ float dFastSingle(vec3 p, vec3 n){
   vec4 s = texture2D(uDetailTex, uv);
   return 0.62 * s.a + 0.38 * s.b;
 }
+vec3 dPomRaymarch(vec3 worldPos, vec3 worldNorm, vec3 viewDir, float depthScale, out float occ) {
+  float ndotv = max(abs(dot(worldNorm, viewDir)), 0.22);
+  vec3 tangentDir = viewDir - worldNorm * dot(viewDir, worldNorm);
+  float tLen = length(tangentDir);
+  vec3 stepDir = tLen > 1e-4 ? (tangentDir / tLen) * (depthScale / ndotv) : vec3(0.0);
+  float layerDepth = 0.0;
+  float layerStep = 0.2; // 5 uniform depth slices
+  vec3 currPos = worldPos;
+  float currH = 1.0 - dTriplanar(currPos, worldNorm);
+  float prevH = currH;
+  for (int i = 0; i < 5; i++) {
+    if (layerDepth >= currH) break;
+    prevH = currH;
+    currPos -= stepDir * layerStep;
+    layerDepth += layerStep;
+    currH = 1.0 - dTriplanar(currPos, worldNorm);
+  }
+  // Single binary refinement step interpolates the exact silhouette intersection.
+  float afterD = currH - layerDepth;
+  float beforeD = prevH - (layerDepth - layerStep);
+  float w = clamp(afterD / max(abs(afterD - beforeD), 1e-4), 0.0, 1.0);
+  vec3 pomPos = currPos + stepDir * (layerStep * w);
+  float hitDepth = mix(layerDepth, max(0.0, layerDepth - layerStep), w);
+  occ = clamp(1.0 - hitDepth * 0.34, 0.72, 1.0);
+  return pomPos;
+}
 `;
 
 const FRAGMENT_BODY = `
 #include <normal_fragment_maps>
 {
+  vec3 wN = normalize(vDetailNormal);
+  vec3 wView = normalize(cameraPosition - vDetailPos);
+  vec3 sampleWorldPos = vDetailPos * uDetailScale;
+  float pomOcc = 1.0;
   float detail;
   if (uDetailQuality < 0.75) {
     // Mobile/Balanced/Low fast path: 1 precomputed FBM + high-frequency grain fetch instead of up to 6 triplanar fetches.
-    detail = dFastSingle(vDetailPos * uDetailScale, vDetailNormal);
+    detail = dFastSingle(sampleWorldPos, wN);
   } else {
-    float d0 = dTriplanar(vDetailPos * uDetailScale, vDetailNormal);
+    if (vDetailDist < 16.0 && uDetailBump > 0.04) {
+      float pomFade = 1.0 - smoothstep(8.0, 16.0, vDetailDist);
+      float pomDepth = clamp(uDetailBump * 0.14, 0.008, 0.036) * pomFade;
+      sampleWorldPos = dPomRaymarch(sampleWorldPos, wN, wView, pomDepth, pomOcc);
+    }
+    float d0 = dTriplanar(sampleWorldPos, wN);
     detail = d0;
     if (vDetailDist < 26.0) {
-      float d1 = dTriplanar(vDetailPos * uDetailScale * 0.41 + vec3(3.1, 1.7, 9.3), vDetailNormal);
+      float d1 = dTriplanar(sampleWorldPos * 0.41 + vec3(3.1, 1.7, 9.3), wN);
       detail = mix(d0, d1, 0.45);
     }
   }
-  diffuseColor.rgb *= mix(1.0, 0.78 + 0.46 * detail, uDetailAlbedo);
+  diffuseColor.rgb *= mix(1.0, 0.78 + 0.46 * detail, uDetailAlbedo) * pomOcc;
   roughnessFactor = clamp(roughnessFactor * mix(1.0, 0.76 + 0.50 * detail, uDetailRough), 0.03, 1.0);
+  vec3 pomWorldN = wN;
   float bumpMaxDist = uDetailQuality < 0.75 ? 14.0 : 26.0;
   if (uDetailQuality > 0.35 && vDetailDist < bumpMaxDist) {
     // Mikkelsen screen-space derivative bump (no tangents needed) preserving curved shading.
@@ -169,7 +205,6 @@ const FRAGMENT_BODY = `
     vec3 dpdy = dFdy(vDetailPos);
     float dhx = dFdx(detail);
     float dhy = dFdy(detail);
-    vec3 wN = normalize(vDetailNormal);
     vec3 r1 = cross(dpdy, wN);
     vec3 r2 = cross(wN, dpdx);
     float det = dot(dpdx, r1);
@@ -180,8 +215,23 @@ const FRAGMENT_BODY = `
       float fadeStart = uDetailQuality < 0.75 ? 9.5 : 18.0;
       float fade = 1.0 - smoothstep(fadeStart, bumpMaxDist, vDetailDist);
       float bumpGain = uDetailQuality < 0.75 ? 0.86 : 0.72;
-      normal = normalize(normal - (viewMatrix * vec4(surfGrad, 0.0)).xyz * (uDetailBump * bumpGain * fade));
+      float bumpWeight = uDetailBump * bumpGain * fade;
+      pomWorldN = normalize(wN - surfGrad * bumpWeight);
+      normal = normalize(normal - (viewMatrix * vec4(surfGrad, 0.0)).xyz * bumpWeight);
     }
+  }
+  // Dynamic normal-map reflections: reflect view vector off the POM-perturbed normal
+  // so ridges, pores, and masonry catch live grazing sky/horizon sheen.
+  if (uDetailQuality > 0.35 && vDetailDist < 24.0) {
+    vec3 pomRefl = reflect(-wView, pomWorldN);
+    float ndv = clamp(dot(pomWorldN, wView), 0.0, 1.0);
+    float oneMinus = 1.0 - ndv;
+    float fres = oneMinus * oneMinus * oneMinus * oneMinus;
+    float glossMask = smoothstep(0.72, 0.14, roughnessFactor);
+    float reflFade = 1.0 - smoothstep(12.0, 24.0, vDetailDist);
+    vec3 envSky = mix(vec3(0.42, 0.38, 0.32), vec3(0.72, 0.84, 0.98), clamp(pomRefl.y * 0.5 + 0.5, 0.0, 1.0));
+    float reflGain = fres * glossMask * reflFade * pomOcc * 0.28;
+    diffuseColor.rgb = mix(diffuseColor.rgb, envSky, reflGain);
   }
 }
 `;

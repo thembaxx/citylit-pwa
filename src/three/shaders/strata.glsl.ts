@@ -265,16 +265,38 @@ export const STRATA_NORMAL_FRAGMENT = /* glsl */ `
     float horizCoord = abs(vPlaceNorm.x) > abs(vPlaceNorm.z) ? vPlacePos.z : vPlacePos.x;
     float baseY = -0.55;
     float span = max(0.5, vTopY - baseY);
+    vec3 wN = normalize(vPlaceNorm);
+    vec3 wV = normalize(cameraPosition - vPlacePos);
+    float tvH = dot(wV, horizAxis) / max(abs(dot(wV, wN)), 0.25);
+    float tvY = wV.y / max(abs(dot(wV, wN)), 0.25);
+    float pH = horizCoord;
+    float pY = vPlacePos.y;
+    float layerD = 0.0;
+    float curH = 1.0 - clamp(plStrataRelief(pH, pY, vTopY, span, vPlacePos.xz) * 2.2 + 0.5, 0.0, 1.0);
+    for (int i = 0; i < 4; i++) {
+      if (layerD >= curH) break;
+      pH -= tvH * 0.008;
+      pY -= tvY * 0.008;
+      layerD += 0.25;
+      curH = 1.0 - clamp(plStrataRelief(pH, pY, vTopY, span, vPlacePos.xz) * 2.2 + 0.5, 0.0, 1.0);
+    }
     float eps = 0.008;
-
-    float h0 = plStrataRelief(horizCoord, vPlacePos.y, vTopY, span, vPlacePos.xz);
-    float hx = plStrataRelief(horizCoord + eps, vPlacePos.y, vTopY, span, vPlacePos.xz + horizAxis.xz * eps);
-    float hy = plStrataRelief(horizCoord, vPlacePos.y + eps, vTopY, span, vPlacePos.xz);
+    float h0 = plStrataRelief(pH, pY, vTopY, span, vPlacePos.xz);
+    float hx = plStrataRelief(pH + eps, pY, vTopY, span, vPlacePos.xz + horizAxis.xz * eps);
+    float hy = plStrataRelief(pH, pY + eps, vTopY, span, vPlacePos.xz);
 
     vec3 worldGrad = horizAxis * ((hx - h0) / eps) + vec3(0.0, (hy - h0) / eps, 0.0);
     float gLen = length(worldGrad);
     worldGrad = worldGrad / (1.0 + 0.30 * gLen);
-    normal = normalize(normal - (viewMatrix * vec4(worldGrad, 0.0)).xyz * 0.118);
+    vec3 pertWorldN = normalize(wN - worldGrad * 0.125);
+    normal = normalize(normal - (viewMatrix * vec4(worldGrad, 0.0)).xyz * 0.125);
+    // Dynamic normal-map reflection on damp seepage rims and quartz facets
+    vec3 strataRefl = reflect(-wV, pertWorldN);
+    float sFres = pow(1.0 - clamp(dot(pertWorldN, wV), 0.0, 1.0), 4.0);
+    float strataGloss = smoothstep(0.68, 0.14, roughnessFactor);
+    vec3 strataEnv = mix(vec3(0.28, 0.26, 0.24), vec3(0.76, 0.87, 0.99), clamp(strataRefl.y * 0.5 + 0.5, 0.0, 1.0));
+    diffuseColor.rgb = mix(diffuseColor.rgb, strataEnv, sFres * strataGloss * 0.32);
+    diffuseColor.rgb *= clamp(1.0 - layerD * 0.16, 0.82, 1.0);
   } else {
     float slopeHint = clamp(1.0 - vPlaceNorm.y, 0.0, 1.0);
     float cliffMask = smoothstep(0.16, 0.44, slopeHint);
@@ -302,7 +324,16 @@ export const STRATA_NORMAL_FRAGMENT = /* glsl */ `
     float reliefWeight = mix(0.084, 0.128, cliffMask) * (1.0 - wetFlatten);
     float gLen = length(worldGrad);
     worldGrad = worldGrad / (1.0 + 0.24 * gLen);
+    vec3 pertTopN = normalize(normalize(vPlaceNorm) - worldGrad * reliefWeight);
     normal = normalize(normal - (viewMatrix * vec4(worldGrad, 0.0)).xyz * reliefWeight);
+    // Live grazing reflection off perturbed wet rock and shoreline stone normals
+    if (wetFlatten > 0.04 || cliffMask > 0.2) {
+      vec3 wV = normalize(cameraPosition - vPlacePos);
+      vec3 topRefl = reflect(-wV, pertTopN);
+      float tFres = pow(1.0 - clamp(dot(pertTopN, wV), 0.0, 1.0), 4.0);
+      vec3 skyRefl = mix(vec3(0.32, 0.34, 0.36), vec3(0.76, 0.88, 1.0), clamp(topRefl.y * 0.5 + 0.5, 0.0, 1.0));
+      diffuseColor.rgb = mix(diffuseColor.rgb, skyRefl, tFres * max(wetFlatten * 0.34, cliffMask * 0.1));
+    }
   }
 }
 `;

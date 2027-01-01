@@ -32,6 +32,9 @@ test('applyMicroDetail fixes triplanar Z sampling, instanced normal matrix order
     assert.ok(shader.vertexShader.includes('mat3(modelMatrix) * mat3(instanceMatrix)'));
     assert.ok(shader.fragmentShader.includes('cross(dpdy, wN)'));
     assert.equal(shader.fragmentShader.includes('normalize(cross(dpdx, dpdy))'), false);
+    assert.ok(shader.fragmentShader.includes('dPomRaymarch'));
+    assert.ok(shader.fragmentShader.includes('pomRefl = reflect(-wView, pomWorldN)'));
+    assert.ok(shader.fragmentShader.includes('pomOcc'));
 
     // When disabled (WebGPU path), metadata is still recorded without GLSL onBeforeCompile.
     setMicroDetailEnabled(false);
@@ -123,6 +126,9 @@ test('strata, water, sky, botanical, cascade, and window shaders wire PBR normal
   assert.ok(strataSrc.includes('mineralRough'));
   assert.ok(strataSrc.includes('#include <normal_fragment_maps>'));
   assert.ok(strataSrc.includes('#include <roughnessmap_fragment>'));
+  assert.ok(strataSrc.includes('strataRefl = reflect(-wV, pertWorldN)'));
+  assert.ok(strataSrc.includes('topRefl = reflect(-wV, pertTopN)'));
+  assert.ok(strataSrc.includes('tvH'));
 
   const waterSrc = readFileSync(new URL('./shaders/water.glsl.ts', import.meta.url), 'utf8');
   assert.ok(waterSrc.includes('fresnelSchlick'));
@@ -152,6 +158,7 @@ test('strata, water, sky, botanical, cascade, and window shaders wire PBR normal
   const plinthSrc = readFileSync(new URL('./builders/plinthKit.ts', import.meta.url), 'utf8');
   assert.ok(plinthSrc.includes('heroStrataRelief'));
   assert.ok(plinthSrc.includes('reflect(-V, N)'));
+  assert.ok(plinthSrc.includes('heroRefl = reflect(-wV, pertWorldN)'));
 
   const cloudSrc = readFileSync(new URL('./shaders/cloud.glsl.ts', import.meta.url), 'utf8');
   assert.ok(cloudSrc.includes('silverLining'));
