@@ -178,7 +178,7 @@ test('bakeGroupSurfaces caches cavity field across sharedResource clones without
 
 test('PLACE_SLICE_SPECS and createLazyPlacesController expose metadata synchronously without scene bundle', () => {
   assert.equal(SLICE_HALF, 1.5);
-  assert.equal(PLACE_SLICE_SPECS.length, 24);
+  assert.equal(PLACE_SLICE_SPECS.length, 28);
   for (const spec of PLACE_SLICE_SPECS) {
     assert.ok(
       spec.landmarkIndex >= 0 && spec.landmarkIndex < LANDMARKS.length,
@@ -188,7 +188,7 @@ test('PLACE_SLICE_SPECS and createLazyPlacesController expose metadata synchrono
 
   const dummyDom = {} as HTMLElement;
   const lazyPlaces = createLazyPlacesController(dummyDom, 16 / 9, false);
-  assert.equal(lazyPlaces.sliceCount, 24);
+  assert.equal(lazyPlaces.sliceCount, 28);
   assert.equal(lazyPlaces.getCachedSliceCount(), 0);
 
   // Immediately queryable selection before dynamic placesScene module finishes loading

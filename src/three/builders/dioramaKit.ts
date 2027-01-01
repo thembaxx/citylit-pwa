@@ -811,6 +811,89 @@ const SITE_PROFILES: Record<string, SiteProfile> = {
       density: 0.85,
     }
   ),
+  "God's Window": sp(
+    'mountain',
+    ['#546b4c', '#7c8f68', '#425641', '#26342b'],
+    ['#68715e', '#9da58c'],
+    {
+      plants: ['#3d6b42', '#648d4c'],
+      count: [14, 16],
+      ring: [4, 1, 0.72],
+      species: ['yellowwood'],
+      fx: ['mist', 'ridgeFog'],
+      pan: -0.14,
+      events: ['shorebird', 'cicada'],
+      density: 1.0,
+    }
+  ),
+  'Modjadji Cycad Forest': sp(
+    'savannah',
+    ['#5d7343', '#84935c', '#455936', '#283326'],
+    ['#786958', '#a8967c'],
+    {
+      plants: ['#38693b', '#5d8b46'],
+      count: [12, 14],
+      ring: [4, 1, 0.7],
+      fx: ['mist', 'haze'],
+      pan: 0.14,
+      events: ['cicada'],
+      density: 0.95,
+    }
+  ),
+  'Clarens Village Square': sp(
+    'mountain',
+    ['#8d7c58', '#b89c6c', '#695c44', '#3d3428'],
+    ['#9e845c', '#d1b07b'],
+    {
+      plants: ['#677c40', '#8fa352'],
+      count: [8, 10],
+      ring: [0, 0, 0],
+      fx: ['haze'],
+      pan: 0.1,
+      density: 0.9,
+    }
+  ),
+  'Naval Hill & Mandela Statue': sp(
+    'urban',
+    ['#6e7b49', '#99895e', '#52573c', '#31322a'],
+    ['#7a7164', '#aa9e8c'],
+    {
+      plants: ['#5b7039', '#7d8a4b'],
+      count: [8, 10],
+      ring: [0, 0, 0],
+      fx: ['dust'],
+      pan: 0.16,
+      density: 0.85,
+    }
+  ),
+  'Magoebaskloof Canopy': sp(
+    'waterfall',
+    ['#486346', '#6e8462', '#354b38', '#223129'],
+    ['#636e5d', '#929e83'],
+    {
+      plants: ['#38643e', '#5c8549'],
+      count: [16, 18],
+      ring: [5, 1, 0.78],
+      species: ['yellowwood'],
+      fx: ['mist', 'ridgeFog'],
+      pan: -0.18,
+      events: ['shorebird', 'cicada'],
+      density: 1.05,
+    }
+  ),
+  'Taung Skull Site': sp(
+    'desert',
+    ['#a68b67', '#cbb38f', '#7d684d', '#473c30'],
+    ['#bfa986', '#e0cfa8'],
+    {
+      plants: ['#6c7844', '#8f8c50'],
+      count: [8, 10],
+      ring: [0, 0, 0],
+      fx: ['dust', 'haze'],
+      pan: 0.18,
+      density: 0.85,
+    }
+  ),
 };
 
 const FALLBACK_PROFILE: SiteProfile = sp(

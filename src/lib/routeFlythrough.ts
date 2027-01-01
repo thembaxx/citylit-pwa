@@ -57,6 +57,12 @@ const SITE_ELEVATIONS_M: Readonly<Record<string, number>> = {
   'Map of Africa Viewpoint': 215,
   Hogsback: 1320,
   'Valley of Desolation': 1420,
+  'God’s Window': 1730,
+  'Modjadji Cycad Forest': 820,
+  'Clarens Village Square': 1800,
+  'Naval Hill & Mandela Statue': 1500,
+  'Magoebaskloof Canopy': 1250,
+  'Taung Skull Site': 1140,
 };
 
 export function getLandmarkElevationM(key: string): number {

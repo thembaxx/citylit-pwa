@@ -5021,6 +5021,637 @@ export function orlando(): THREE.Group {
   return g;
 }
 
+export function godsWindow(): THREE.Group {
+  const g = new THREE.Group();
+  const ridgeGrass = M('#4f6b41', 0.96);
+  const lowveld = M('#6c804e', 0.98);
+  const cliffDark = MStone('#5c5347', 0.92);
+  const cliffWarm = MStone('#87745c', 0.88);
+  const timber = MWood('#7c5a3c', 0.84);
+  const railSteel = M('#3f4852', 0.42, 0.72);
+
+  // Lower Lowveld floor + stepped escarpment cliff shelf
+  add(g, C(5.3, 5.5, 0.18, 64), lowveld, 0, 0.09, 0);
+  add(g, CB(7.8, 1.45, 3.3, 0.14), cliffDark, 0, 0.82, -1.65);
+  add(g, CB(7.3, 0.24, 3.05, 0.08), ridgeGrass, 0, 1.62, -1.55);
+  add(g, CB(3.6, 0.8, 2.0, 0.12), cliffWarm, -2.0, 1.98, -1.95);
+  add(g, CB(3.25, 0.18, 1.75, 0.06), ridgeGrass, -2.0, 2.42, -1.95);
+
+  // Dramatic sheer quartzite buttresses along the escarpment drop
+  for (let i = 0; i < 6; i++) {
+    const bx = -3.8 + i * 1.5;
+    rock(g, 1.05, 1.15 + (i % 2) * 0.45, 0.9, bx, -0.35, '#595046', '#8d7a60', 0.16, 0.45);
+  }
+  for (let i = 0; i < 5; i++) {
+    const bx = -3.2 + i * 1.6;
+    rock(g, 0.9, 0.8 + (i % 3) * 0.22, 0.72, bx, -2.55, '#665b4d', '#928168', 0.16, 1.35);
+  }
+
+  // Cantilevered panoramic timber cliff balcony & straight steel balustrade
+  const deckY = 1.76;
+  const deck = add(g, CB(2.35, 0.1, 1.3, 0.02), timber, 0.35, deckY, -0.02);
+  deck.castShadow = true;
+  for (const px of [-0.62, 1.32]) {
+    const strut = add(g, C(0.055, 0.075, 1.6, 6), timber, px, 1.0, 0.42);
+    strut.rotation.x = -0.32;
+  }
+  const railGroup = new THREE.Group();
+  const railBaseY = deckY + 0.05;
+  add(railGroup, CB(2.3, 0.035, 0.04, 0.008), railSteel, 0.35, railBaseY + 0.28, 0.6);
+  add(railGroup, CB(2.3, 0.022, 0.025, 0.005), railSteel, 0.35, railBaseY + 0.15, 0.6);
+  for (let i = 0; i < 6; i++) {
+    const px = -0.75 + i * 0.44;
+    add(railGroup, C(0.022, 0.024, 0.28, 6), railSteel, px, railBaseY + 0.14, 0.6);
+  }
+  for (const sx of [-0.8, 1.5]) {
+    add(railGroup, CB(0.04, 0.035, 1.24, 0.008), railSteel, sx, railBaseY + 0.28, -0.02);
+    add(railGroup, C(0.022, 0.024, 0.28, 6), railSteel, sx, railBaseY + 0.14, -0.58);
+  }
+  g.add(mergeByMaterial(railGroup));
+
+  // Stepped stone path leading from upper forest ledge to balcony
+  const stepGroup = new THREE.Group();
+  for (let i = 0; i < 5; i++) {
+    add(
+      stepGroup,
+      CB(0.76, 0.12, 0.38, 0.02),
+      cliffWarm,
+      -0.95 + i * 0.22,
+      2.34 - i * 0.14,
+      -1.35 + i * 0.22
+    );
+  }
+  g.add(mergeByMaterial(stepGroup));
+
+  const bench = benchProp();
+  bench.position.set(0.85, deckY + 0.05, -0.34);
+  bench.rotation.y = -0.18;
+  g.add(bench);
+
+  const sign = interpretiveSign('#5b8f67', ["God's Window", '700 m escarpment drop']);
+  sign.position.set(-0.42, deckY + 0.05, 0.15);
+  sign.scale.setScalar(0.32);
+  sign.rotation.y = 0.25;
+  g.add(sign);
+
+  person(g, 0.32, deckY + 0.05, 0.22, 0.85, 0.2);
+  person(g, -0.05, deckY + 0.05, 0.18, 0.82, -0.35);
+
+  // Mistbelt yellowwood trees crowning upper plateau and Lowveld floor
+  for (const [x, y, z, s] of [
+    [-3.1, 2.48, -2.05, 1.15],
+    [-1.4, 2.48, -2.4, 0.95],
+    [2.5, 1.68, -1.9, 1.1],
+    [3.1, 1.68, -1.15, 0.92],
+    [-3.2, 0.15, 2.1, 1.12],
+    [2.9, 0.15, 2.25, 1.0],
+    [0.8, 0.15, 2.9, 0.95],
+  ] as const) {
+    yellowwood(g, x, y, z, s);
+  }
+
+  const mistDrift = drift(
+    g,
+    38,
+    '#e4eff5',
+    0.18,
+    (i, t) => [
+      -3.4 + R(i * 3) * 6.8 + Math.sin(t * 0.28 + i) * 0.45,
+      0.42 + ((R(i * 7) * 1.1 + t * 0.12) % 1.35),
+      0.65 + R(i * 11) * 2.2,
+    ],
+    0.34
+  );
+  g.userData.tick = (t: number) => {
+    mistDrift(t);
+  };
+  return g;
+}
+
+export function modjadjiCycadForest(): THREE.Group {
+  const g = new THREE.Group();
+  const soil = M('#7d5e43', 0.96);
+  const moss = M('#526a3b', 0.96);
+  const stone = MStone('#7d7567', 0.9);
+  const trunkMat = MBark('#6c5742', 0.94);
+  const frondDark = M('#2d5a34', 0.86);
+  const frondLight = M('#45783d', 0.84);
+  const coneMat = M('#d9842b', 0.72);
+  const timber = MWood('#7b5a3c', 0.85);
+  const railTimber = MWood('#4d4034', 0.82);
+
+  add(g, C(5.3, 5.5, 0.18, 64), soil, 0, 0.09, 0);
+  // Gently terraced Balobedu hillside rising to the back
+  add(g, C(4.4, 4.9, 0.42, 48), moss, -0.25, 0.34, -0.55);
+  add(g, C(3.1, 3.65, 0.56, 40), moss, -0.45, 0.78, -1.05);
+  add(g, C(1.85, 2.35, 0.52, 32), moss, -0.65, 1.24, -1.45);
+
+  // Hero Modjadji cycads (Encephalartos transvenosus): stout ringed trunk + radiating frond whorls
+  const cycadGroup = new THREE.Group();
+  const frondGeo = new THREE.ConeGeometry(0.11, 0.88, 5);
+  frondGeo.rotateX(Math.PI * 0.5);
+  frondGeo.translate(0, 0, 0.44);
+  const cycadSpecs: Array<[number, number, number, number, boolean]> = [
+    [-0.65, 1.48, -1.35, 1.25, true],
+    [0.55, 1.04, -1.15, 1.05, true],
+    [-1.65, 1.04, -0.75, 0.95, false],
+    [-2.45, 0.56, 0.45, 0.92, true],
+    [1.65, 0.56, -0.1, 1.1, true],
+    [2.35, 0.56, 1.05, 0.86, false],
+    [-0.95, 0.56, 1.45, 0.88, false],
+    [0.35, 0.56, 1.1, 1.0, true],
+    [-1.5, 0.56, 2.3, 0.76, false],
+    [1.25, 0.18, 2.35, 0.82, false],
+    [-3.1, 0.18, 1.75, 0.74, false],
+    [2.9, 0.18, -1.25, 0.9, false],
+  ];
+  for (let idx = 0; idx < cycadSpecs.length; idx++) {
+    const [cx, cy, cz, s, hasCone] = cycadSpecs[idx];
+    const h = 0.88 * s + (idx % 3) * 0.24;
+    const tr = add(cycadGroup, C(0.12 * s, 0.17 * s, h, 8), trunkMat, cx, cy + h * 0.5, cz);
+    tr.rotation.z = (R(idx * 5) - 0.5) * 0.12;
+    const topY = cy + h;
+    // Two radial tiers of arching fronds
+    for (let tier = 0; tier < 2; tier++) {
+      const count = tier === 0 ? 8 : 6;
+      const pitch = tier === 0 ? 0.28 : -0.22;
+      const fMat = tier === 0 ? frondDark : frondLight;
+      for (let f = 0; f < count; f++) {
+        const ang = (f / count) * Math.PI * 2 + tier * 0.4 + idx * 0.3;
+        const frond = add(cycadGroup, frondGeo, fMat, cx, topY - tier * 0.04, cz);
+        frond.scale.set(0.85 * s, 0.24 * s, (tier === 0 ? 1.05 : 0.78) * s);
+        frond.rotation.order = 'YXZ';
+        frond.rotation.y = ang;
+        frond.rotation.x = pitch;
+      }
+    }
+    if (hasCone) {
+      add(
+        cycadGroup,
+        new THREE.ConeGeometry(0.11 * s, 0.26 * s, 7),
+        coneMat,
+        cx,
+        topY + 0.14 * s,
+        cz
+      );
+    }
+  }
+  g.add(mergeByMaterial(cycadGroup));
+
+  // Dry-stone trail ascending toward timber viewing deck
+  const trailGroup = new THREE.Group();
+  for (let i = 0; i < 8; i++) {
+    const t = i / 7;
+    const sx = 1.95 - t * 2.2;
+    const sz = 2.65 - t * 2.8;
+    const sy = 0.2 + t * 0.85;
+    add(trailGroup, C(0.28, 0.34, 0.09, 8), stone, sx, sy, sz);
+  }
+  g.add(mergeByMaterial(trailGroup));
+
+  add(g, CB(1.45, 0.1, 1.0, 0.02), timber, 0.9, 0.64, 0.45);
+  const deckRail = new THREE.Group();
+  add(deckRail, CB(1.4, 0.035, 0.04, 0.008), railTimber, 0.9, 0.92, 0.92);
+  for (const px of [0.25, 0.68, 1.12, 1.55]) {
+    add(deckRail, C(0.024, 0.026, 0.24, 6), railTimber, px, 0.8, 0.92);
+  }
+  g.add(mergeByMaterial(deckRail));
+
+  const sign = interpretiveSign('#d9842b', ['Modjadji Cycads', 'Balobedu Rain Queen reserve']);
+  sign.position.set(1.38, 0.69, 0.15);
+  sign.scale.setScalar(0.32);
+  sign.rotation.y = -0.5;
+  g.add(sign);
+  person(g, 0.72, 0.69, 0.55, 0.85, -0.4);
+
+  const rockScatter: InstanceTransform[] = [];
+  for (let i = 0; i < 16; i++) {
+    const a = R(i + 4) * 6.28;
+    const r = 1.8 + R(i + 15) * 2.8;
+    rockScatter.push({
+      x: Math.cos(a) * r,
+      y: 0.24,
+      z: Math.sin(a) * r,
+      sx: 0.32 + R(i) * 0.18,
+      sy: 0.18,
+      sz: 0.28,
+      ry: a,
+    });
+  }
+  scatterRocks(g, rockScatter, '#6e6556', '#988c77');
+
+  const mist = drift(
+    g,
+    24,
+    '#e4f2eb',
+    0.15,
+    (i, t) => [
+      Math.sin(t * 0.2 + i * 1.4) * 3.1,
+      0.7 + ((R(i * 5) * 1.2 + t * 0.1) % 1.3),
+      -1.8 + R(i * 9) * 3.0,
+    ],
+    0.26
+  );
+  g.userData.tick = (t: number) => mist(t);
+  return g;
+}
+
+export function clarensVillageSquare(): THREE.Group {
+  const g = new THREE.Group();
+  const grass = M('#647e42', 0.95);
+  const paving = MStone('#c8b796', 0.86);
+  const sandstone = MStone('#d3b178', 0.88);
+  const creamWall = MPlaster('#ece0c6', 0.88);
+  const roofTerra = M('#9f523b', 0.84);
+  const roofSlate = M('#455059', 0.8);
+  const winMat = G('#ffd58e', 0.85);
+  const waterMat = MWater('#5cb4c4', 0.2, 0.28, 0.9, { x: 0.4, z: 0.5, speed: 0.6 });
+
+  add(g, C(5.3, 5.5, 0.18, 64), grass, 0, 0.09, 0);
+  // Central village green promenade paving
+  add(g, CB(3.4, 0.06, 2.8, 0.02), paving, 0, 0.2, 0.75);
+  add(g, CB(2.3, 0.04, 1.75, 0.02), grass, 0, 0.22, 0.75);
+
+  // Towering golden Clarens sandstone cliffs framing the northern skyline
+  for (let i = 0; i < 5; i++) {
+    const cx = -3.3 + i * 1.65;
+    rock(g, 1.3, 1.65 + (i % 2) * 0.55, 1.05, cx, -2.85, '#c48f50', '#e3bf7c', 0.14, 0.28);
+  }
+
+  // Five golden sandstone cottages/galleries framing the square
+  const cottageSpecs: Array<
+    [number, number, number, number, number, number, THREE.Material, THREE.Material]
+  > = [
+    [-2.55, 0.05, 1.4, 1.05, 1.05, 0.45, sandstone, roofTerra],
+    [-2.45, 1.65, 1.25, 0.95, 0.95, 0.95, creamWall, roofSlate],
+    [2.55, 0.15, 1.35, 1.05, 1.05, -0.45, sandstone, roofSlate],
+    [2.45, 1.75, 1.2, 0.92, 0.95, -0.95, creamWall, roofTerra],
+    [0.0, -1.25, 1.6, 1.28, 1.12, 0.0, sandstone, roofTerra],
+  ];
+  const cottages = new THREE.Group();
+  for (const [x, z, w, h, d, ry, wall, roof] of cottageSpecs) {
+    const c = new THREE.Group();
+    c.position.set(x, 0.18, z);
+    c.rotation.y = ry;
+    add(c, CB(w, h, d, 0.03), wall, 0, h * 0.5, 0);
+    add(c, gableRoofGeo(d + 0.16, w + 0.18, 0.48), roof, 0, h, 0).rotation.y = Math.PI * 0.5;
+    add(c, CB(0.24, 0.32, 0.06, 0.01), winMat, -w * 0.24, h * 0.52, d * 0.51);
+    add(c, CB(0.24, 0.32, 0.06, 0.01), winMat, w * 0.24, h * 0.52, d * 0.51);
+    add(c, CB(0.22, 0.48, 0.06, 0.01), MWood('#5c412c', 0.85), 0, 0.24, d * 0.51);
+    add(c, CB(0.14, 0.34, 0.14, 0.01), sandstone, w * 0.28, h + 0.28, -d * 0.16);
+    cottages.add(c);
+  }
+  g.add(cottages);
+
+  // Small gallery steeple bell-tower on the rear sandstone church/hall
+  add(g, CB(0.46, 0.72, 0.46, 0.02), sandstone, 0, 1.88, -1.55);
+  add(g, new THREE.ConeGeometry(0.36, 0.62, 4), roofSlate, 0, 2.55, -1.55).rotation.y =
+    Math.PI * 0.25;
+
+  // Village green octagonal stone fountain
+  add(g, C(0.68, 0.76, 0.22, 8), sandstone, 0, 0.33, 0.75);
+  add(g, C(0.56, 0.56, 0.06, 16), waterMat, 0, 0.43, 0.75);
+  add(g, C(0.1, 0.15, 0.44, 12), sandstone, 0, 0.62, 0.75);
+  add(g, C(0.24, 0.14, 0.09, 12), sandstone, 0, 0.82, 0.75);
+
+  const b1 = benchProp();
+  b1.position.set(-0.95, 0.23, 0.75);
+  b1.rotation.y = Math.PI * 0.5;
+  const b2 = benchProp();
+  b2.position.set(0.95, 0.23, 0.75);
+  b2.rotation.y = -Math.PI * 0.5;
+  g.add(b1, b2);
+
+  // Slender golden-autumn poplar & oak trees framing the green
+  for (const [x, z, s, k] of [
+    [-1.4, -0.55, 0.95, 1],
+    [1.4, -0.55, 0.98, 2],
+    [-1.65, 2.55, 0.88, 1],
+    [1.65, 2.55, 0.9, 2],
+  ] as const) {
+    tree(g, x, z, s, k, 0.18);
+  }
+
+  person(g, -0.45, 0.24, 1.25, 0.85, 0.4);
+  person(g, 0.55, 0.24, 1.32, 0.82, -0.8);
+  const car = createDetailedVehicle('sedan', '#5a7384', 0.54, false);
+  car.position.set(-0.65, 0.22, 2.55);
+  car.rotation.y = Math.PI * 0.48;
+  g.add(car);
+  attachVehicleLights(g, [car]);
+
+  addStreetLampSet(g, [
+    { x: -1.35, y: 0.22, z: 1.55, kind: 'lantern', scale: 0.8, color: '#ffd994', poolRadius: 0.95 },
+    { x: 1.35, y: 0.22, z: 1.55, kind: 'lantern', scale: 0.8, color: '#ffd994', poolRadius: 0.95 },
+    {
+      x: -1.15,
+      y: 0.22,
+      z: -0.15,
+      kind: 'lantern',
+      scale: 0.8,
+      color: '#ffd994',
+      poolRadius: 0.95,
+    },
+    { x: 1.15, y: 0.22, z: -0.15, kind: 'lantern', scale: 0.8, color: '#ffd994', poolRadius: 0.95 },
+  ]);
+
+  const fountainMist = drift(
+    g,
+    14,
+    '#e8f6ff',
+    0.06,
+    (i, t) => {
+      const k = (t * 0.9 + R(i * 7)) % 1;
+      return [
+        Math.sin(i * 2.1) * 0.16 * k,
+        0.86 + Math.sin(k * Math.PI) * 0.26,
+        0.75 + Math.cos(i * 1.7) * 0.16 * k,
+      ];
+    },
+    0.4
+  );
+  g.userData.tick = (t: number) => fountainMist(t);
+  return g;
+}
+
+export function navalHill(): THREE.Group {
+  const g = new THREE.Group();
+  const redEarth = M('#9a6946', 0.96);
+  const plateauGrass = M('#6c7f42', 0.95);
+  const dolerite = MStone('#4f4a45', 0.92);
+  const granite = MStone('#9b958b', 0.82);
+  const bronze = M('#5e4c36', 0.34, 0.82);
+  const domeWhite = M('#ecece6', 0.36, 0.25);
+  const slitDark = M('#22262d', 0.65, 0.4);
+  const chalkWhite = M('#f0eee6', 0.92);
+
+  add(g, C(5.3, 5.5, 0.18, 64), redEarth, 0, 0.09, 0);
+  // Flat-topped dolerite tabletop hill rising over Bloemfontein
+  add(g, C(3.9, 4.7, 0.72, 48), dolerite, 0, 0.48, -0.15);
+  add(g, C(3.65, 3.85, 0.18, 48), plateauGrass, 0, 0.9, -0.15);
+
+  // Iconic White Horse chalk hillside figure on the front-east flank
+  const horse = new THREE.Group();
+  horse.position.set(2.35, 0.56, 2.95);
+  horse.rotation.set(-0.55, 0.62, 0);
+  add(horse, CB(0.88, 0.05, 0.28, 0.01), chalkWhite, 0, 0, 0);
+  add(horse, CB(0.28, 0.05, 0.2, 0.01), chalkWhite, 0.52, 0, -0.1);
+  add(horse, CB(0.1, 0.05, 0.32, 0.01), chalkWhite, -0.34, 0, 0.26);
+  add(horse, CB(0.1, 0.05, 0.32, 0.01), chalkWhite, 0.28, 0, 0.26);
+  g.add(horse);
+
+  // Circular paved plaza & stepped granite plinth for the 8 m Nelson Mandela bronze statue
+  add(g, C(1.75, 1.85, 0.08, 36), granite, -0.35, 1.01, 0.25);
+  add(g, C(0.62, 0.74, 0.46, 24), granite, -0.35, 1.24, 0.25);
+  add(g, C(0.68, 0.68, 0.06, 24), M('#b89242', 0.32, 0.86), -0.35, 1.48, 0.25);
+
+  // Sculpted bronze Nelson Mandela figure facing east with raised welcoming right arm
+  const statue = new THREE.Group();
+  statue.position.set(-0.35, 1.5, 0.25);
+  statue.rotation.y = 0.55;
+  add(statue, C(0.11, 0.14, 0.82, 10), bronze, -0.14, 0.41, 0);
+  add(statue, C(0.11, 0.14, 0.82, 10), bronze, 0.14, 0.41, 0);
+  add(statue, CB(0.54, 0.88, 0.34, 0.08), bronze, 0, 1.24, 0);
+  const armL = add(statue, C(0.085, 0.095, 0.68, 8), bronze, -0.34, 1.26, 0.04);
+  armL.rotation.z = 0.18;
+  const armR = add(statue, C(0.085, 0.095, 0.74, 8), bronze, 0.35, 1.52, 0.14);
+  armR.rotation.z = -0.58;
+  armR.rotation.x = -0.35;
+  add(statue, new THREE.SphereGeometry(0.19, 14, 12), bronze, 0, 1.9, 0.02);
+  g.add(mergeByMaterial(statue));
+
+  // Historic Lamont-Hussey Observatory dome on the north-east plateau
+  add(g, C(0.95, 1.0, 0.08, 24), granite, 1.95, 1.01, -1.25);
+  add(g, C(0.68, 0.74, 0.76, 24), domeWhite, 1.95, 1.4, -1.25);
+  const dome = add(
+    g,
+    new THREE.SphereGeometry(0.7, 24, 16, 0, Math.PI * 2, 0, Math.PI * 0.5),
+    domeWhite,
+    1.95,
+    1.76,
+    -1.25
+  );
+  dome.castShadow = true;
+  add(g, CB(0.18, 0.52, 0.24, 0.02), slitDark, 1.95, 2.08, -0.72).rotation.x = -0.58;
+
+  // Plateau acacia trees & low plaza parapet
+  for (const [x, z, s, k] of [
+    [-2.15, -0.85, 1.0, 0],
+    [-2.05, 1.25, 0.9, 0],
+    [1.6, 1.2, 0.88, 0],
+    [0.25, -2.05, 1.05, 0],
+  ] as const) {
+    tree(g, x, z, s, k, 0.98);
+  }
+  const railMat = M('#4a4a4c', 0.45, 0.65);
+  railing(g, 1.72, -0.35, 1.04, 0.25, railMat, 14, 0.2, 0.018);
+  person(g, -0.95, 1.05, 1.25, 0.85, 0.6);
+  person(g, 0.45, 1.05, 1.15, 0.82, -0.5);
+
+  addStreetLampSet(g, [
+    {
+      x: -1.15,
+      y: 1.05,
+      z: 0.95,
+      kind: 'uplight',
+      scale: 1.05,
+      color: '#ffd080',
+      coneHeight: 2.35,
+    },
+    { x: 0.45, y: 1.05, z: 0.95, kind: 'uplight', scale: 1.05, color: '#ffd080', coneHeight: 2.35 },
+    {
+      x: -0.35,
+      y: 1.05,
+      z: -0.85,
+      kind: 'uplight',
+      scale: 1.05,
+      color: '#a8ceff',
+      coneHeight: 2.25,
+    },
+  ]);
+
+  const rockScatter: InstanceTransform[] = [];
+  for (let i = 0; i < 14; i++) {
+    const a = R(i + 9) * 6.28;
+    const r = 3.2 + R(i + 2) * 1.1;
+    rockScatter.push({
+      x: Math.cos(a) * r,
+      y: 0.2,
+      z: Math.sin(a) * r,
+      sx: 0.35,
+      sy: 0.22,
+      sz: 0.32,
+      ry: a,
+    });
+  }
+  scatterRocks(g, rockScatter, '#58514a', '#7c7268');
+  return g;
+}
+
+export function magoebaskloofCanopy(): THREE.Group {
+  const g = new THREE.Group();
+  const forestFloor = M('#425937', 0.96);
+  const cliffRock = MStone('#5c6154', 0.92);
+  const waterMat = MWater('#3e98a6', 0.2, 0.32, 1.1, { x: 0.5, z: 0.9, speed: 1.1 });
+  const cascadeMat = MCascade('#edf7fc', 0.88);
+  const timber = MWood('#825c39', 0.82);
+  const cableSteel = M('#384048', 0.38, 0.78);
+
+  add(g, C(5.3, 5.5, 0.18, 64), forestFloor, 0, 0.09, 0);
+  // Twin forested gorge cliffs flanking a cascading river channel
+  add(g, CB(2.6, 2.35, 3.8, 0.16), cliffRock, -2.55, 1.25, -0.55);
+  add(g, CB(2.55, 2.05, 3.6, 0.16), cliffRock, 2.55, 1.1, -0.45);
+  add(g, CB(2.8, 1.55, 1.5, 0.14), cliffRock, 0.0, 0.85, -2.15);
+
+  // Waterfall plunge down the back headwall + turquoise gorge stream
+  add(g, CB(0.68, 1.55, 0.14, 0.02), cascadeMat, 0.0, 0.96, -1.42).rotation.x = 0.2;
+  add(g, CB(1.55, 0.08, 4.4, 0.02), waterMat, 0.0, 0.2, 0.72);
+
+  // Elevated hexagonal timber canopy platforms perched on opposite cliffs
+  add(g, C(0.88, 0.92, 0.12, 6), timber, -1.78, 2.48, -0.15);
+  add(g, C(0.88, 0.92, 0.12, 6), timber, 1.78, 2.18, 0.15);
+
+  // Suspension cable walkway bridging the gorge above the waterfall
+  const steps = 16;
+  const bridgeGroup = new THREE.Group();
+  for (let i = 0; i <= steps; i++) {
+    const t = i / steps;
+    const bx = -1.02 + t * 2.04;
+    const bz = -0.05 + t * 0.12;
+    const sag = Math.sin(t * Math.PI) * 0.22;
+    const by = 2.46 - t * 0.28 - sag;
+    add(bridgeGroup, CB(0.11, 0.04, 0.44, 0.008), timber, bx, by, bz);
+  }
+  g.add(mergeByMaterial(bridgeGroup));
+  catenaryTube(g, [-1.06, 2.86, -0.26], [1.06, 2.58, -0.14], 0.26, 0.018, cableSteel, 18, 6);
+  catenaryTube(g, [-1.06, 2.86, 0.16], [1.06, 2.58, 0.28], 0.26, 0.018, cableSteel, 18, 6);
+
+  // Timber anchor posts
+  for (const [px, py, pz] of [
+    [-1.06, 2.7, -0.26],
+    [-1.06, 2.7, 0.16],
+    [1.06, 2.42, -0.14],
+    [1.06, 2.42, 0.28],
+  ] as const) {
+    add(g, C(0.05, 0.06, 0.56, 6), timber, px, py, pz);
+  }
+
+  for (const [x, y, z, s] of [
+    [-2.75, 2.42, -1.55, 1.2],
+    [-2.65, 2.42, 0.85, 1.0],
+    [2.75, 2.12, -1.3, 1.15],
+    [2.4, 2.12, 0.95, 0.95],
+    [-2.2, 0.18, 2.55, 1.05],
+    [2.1, 0.18, 2.55, 1.0],
+  ] as const) {
+    yellowwood(g, x, y, z, s);
+  }
+
+  person(g, -1.78, 2.55, -0.05, 0.85, 1.4);
+  const mist = drift(
+    g,
+    28,
+    '#eaf6fc',
+    0.13,
+    (i, t) => {
+      const k = (t * 0.55 + R(i * 7)) % 1;
+      return [Math.sin(i * 1.9) * 0.72, 0.28 + Math.sin(k * Math.PI) * 0.55, -0.85 + k * 1.2];
+    },
+    0.4
+  );
+  g.userData.tick = (t: number) => mist(t);
+  return g;
+}
+
+export function taungSkullSite(): THREE.Group {
+  const g = new THREE.Group();
+  const earth = M('#b59065', 0.96);
+  const tufaLight = MStone('#dfd1b2', 0.88);
+  const tufaBand = MStone('#c3ab86', 0.9);
+  const plazaStone = MStone('#b5a385', 0.86);
+  const steel = M('#3f4852', 0.4, 0.78);
+  const bronze = M('#7c5a34', 0.34, 0.82);
+  const cavernGlow = G('#ffb96a', 0.45);
+
+  add(g, C(5.3, 5.5, 0.18, 64), earth, 0, 0.09, 0);
+
+  // Stepped pale Buxton limeworks tufa quarry cliff in banded horizontal benches
+  add(g, CB(7.4, 1.05, 3.0, 0.1), tufaBand, 0, 0.65, -1.55);
+  add(g, CB(6.6, 0.95, 2.15, 0.1), tufaLight, -0.2, 1.58, -1.85);
+  add(g, CB(5.2, 0.75, 1.35, 0.1), tufaBand, -0.3, 2.38, -2.15);
+
+  // Recessed fossil-bearing cavern alcove glowing softly at night
+  add(g, CB(1.35, 0.85, 0.24, 0.04), cavernGlow, 0.1, 1.25, -0.78);
+  add(g, CB(1.65, 0.18, 0.42, 0.03), tufaLight, 0.1, 1.72, -0.74);
+
+  // Interpretive heritage plaza & curved steel shade canopy
+  add(g, C(2.1, 2.2, 0.08, 36), plazaStone, 0, 0.22, 1.15);
+  add(g, C(0.42, 0.52, 0.42, 16), tufaLight, 0, 0.44, 1.15);
+  add(g, new THREE.IcosahedronGeometry(0.24, 2), bronze, 0, 0.86, 1.15);
+
+  // Shade pavilion canopy resting on slender steel columns
+  add(g, CB(2.35, 0.08, 1.1, 0.02), M('#6f5842', 0.84), 0, 1.48, 2.15).rotation.x = 0.08;
+  for (const px of [-0.95, 0.95]) {
+    add(g, C(0.04, 0.045, 1.28, 8), steel, px, 0.84, 2.15);
+  }
+  const sign = interpretiveSign('#b89460', ['Taung Skull Site', 'Discovered 1924']);
+  sign.position.set(1.25, 0.26, 0.65);
+  sign.scale.setScalar(0.32);
+  sign.rotation.y = -0.35;
+  g.add(sign);
+
+  person(g, -0.68, 0.26, 1.05, 0.85, 0.7);
+  person(g, 0.58, 0.26, 1.38, 0.82, -0.6);
+
+  for (const [x, z, s] of [
+    [-3.15, 0.95, 0.95],
+    [3.05, 0.75, 0.92],
+    [-2.4, 2.75, 0.84],
+  ] as const) {
+    tree(g, x, z, s, 0, 0.18);
+  }
+
+  const scree: InstanceTransform[] = [];
+  for (let i = 0; i < 20; i++) {
+    scree.push({
+      x: -3.2 + R(i * 3) * 6.4,
+      y: 0.22,
+      z: -0.15 + R(i * 5) * 1.1,
+      sx: 0.24 + R(i) * 0.16,
+      sy: 0.14,
+      sz: 0.22,
+      ry: i * 0.8,
+    });
+  }
+  scatterRocks(g, scree, '#c5b08a', '#e3d5b8');
+  grassTufts(
+    g,
+    Array.from({ length: 42 }, (_, i) => ({
+      x: -3.8 + R(i * 7 + 3) * 7.6,
+      y: 0.18,
+      z: 1.6 + R(i * 11 + 5) * 2.4,
+      ry: R(i * 13) * 6.28,
+      sy: 0.65 + R(i * 17) * 0.35,
+    })),
+    ['#8d9152', '#a89f5d', '#737a43']
+  );
+
+  const dust = drift(
+    g,
+    24,
+    '#d9c19c',
+    0.07,
+    (i, t) => [
+      Math.sin(t * 0.16 + i * 1.8) * 3.2,
+      0.35 + ((R(i * 9) * 1.2 + t * 0.1) % 1.4),
+      Math.cos(t * 0.12 + i * 1.3) * 2.4,
+    ],
+    0.34
+  );
+  g.userData.tick = (t: number) => dust(t);
+  return g;
+}
+
 const RAW_BUILDERS: Record<string, () => THREE.Group> = {
   'Table Mountain': table,
   'Union Buildings': union,
@@ -5077,6 +5708,12 @@ const RAW_BUILDERS: Record<string, () => THREE.Group> = {
   'Pilgrim’s Rest': pilgrimsRest,
   'Map of Africa Viewpoint': mapOfAfricaViewpoint,
   Hogsback: hogsback,
+  'God’s Window': godsWindow,
+  'Modjadji Cycad Forest': modjadjiCycadForest,
+  'Clarens Village Square': clarensVillageSquare,
+  'Naval Hill & Mandela Statue': navalHill,
+  'Magoebaskloof Canopy': magoebaskloofCanopy,
+  'Taung Skull Site': taungSkullSite,
 };
 
 /**

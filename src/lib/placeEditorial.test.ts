@@ -43,7 +43,7 @@ describe('place editorial grammar', () => {
   });
 
   it('provides bespoke focus coordinates for every Places slice', () => {
-    assert.equal(PLACE_SLICE_SPECS.length, 24);
+    assert.equal(PLACE_SLICE_SPECS.length, 28);
     for (const spec of PLACE_SLICE_SPECS) {
       const bespoke = SLICE_HIGHLIGHT_MAP[spec.landmarkName];
       assert.ok(bespoke, `missing SLICE_HIGHLIGHT_MAP entry for ${spec.landmarkName}`);

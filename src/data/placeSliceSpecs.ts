@@ -12,7 +12,7 @@ export interface PlaceSliceSpec {
 }
 
 /**
- * 24 curated South African isometric cutaway place slices spaced generously (~5.4+ units
+ * 28 curated South African isometric cutaway place slices spaced generously (~5.4+ units
  * apart for 3.0×3.0 blocks, leaving >= 2.4 units of clear negative space around every island).
  */
 export const PLACE_SLICE_SPECS: readonly PlaceSliceSpec[] = (() => {
@@ -53,6 +53,11 @@ export const PLACE_SLICE_SPECS: readonly PlaceSliceSpec[] = (() => {
       sub: 'Walker Bay cliffside cottages & breaching whales',
     },
     {
+      name: 'Cape Agulhas Lighthouse',
+      pos: [-3.8, 19.0],
+      sub: 'Red-and-white Pharos beacon & two-ocean southern reef',
+    },
+    {
       name: 'Knysna Heads',
       pos: [1.8, 12.8],
       sub: 'Twin lagoon cliffs & turquoise marina sailboats',
@@ -70,6 +75,11 @@ export const PLACE_SLICE_SPECS: readonly PlaceSliceSpec[] = (() => {
       sub: 'Orange River granite gorge & plunging canyon spray',
     },
     {
+      name: 'Taung Skull Site',
+      pos: [-9.8, -13.8],
+      sub: 'Tufa limestone quarry cliff, fossil alcove & heritage plaza',
+    },
+    {
       name: 'The Big Hole',
       pos: [-4.2, -2.0],
       sub: 'Stepped kimberlite diamond crater, headframe & emerald lake',
@@ -85,6 +95,11 @@ export const PLACE_SLICE_SPECS: readonly PlaceSliceSpec[] = (() => {
       name: 'Golden Gate Highlands',
       pos: [7.0, 1.8],
       sub: 'Fluted golden sandstone spires & cliffside lookout',
+    },
+    {
+      name: 'Clarens Village Square',
+      pos: [18.4, 7.2],
+      sub: 'Sandstone gallery cottages, green & Maluti backdrop',
     },
     {
       name: 'Palace of the Lost City',
@@ -143,6 +158,11 @@ export const PLACE_SLICE_SPECS: readonly PlaceSliceSpec[] = (() => {
       name: 'Three Rondavels',
       pos: [13.4, -7.8],
       sub: 'Blyde Canyon quartzite huts & emerald gorge river',
+    },
+    {
+      name: 'God’s Window',
+      pos: [18.8, -12.4],
+      sub: 'Escarpment cliff balcony, cloud forest & Lowveld mist',
     },
     {
       name: 'Kruger National Park',

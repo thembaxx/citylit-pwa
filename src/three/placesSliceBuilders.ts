@@ -5793,6 +5793,280 @@ export function buildPlaceSlice(
       );
       addLocalMistPlume(0, 0.88, 0.42, 0.95, 0.48, '#eefaff', 0.44, -0.25, 0.5);
     });
+  } else if (name === 'God’s Window') {
+    const heightAt = (x: number, z: number) => {
+      const cliffEdge = smoothstep(-0.18, 0.36, -z + Math.sin(x * 1.4) * 0.14);
+      const ridge = smoothstep(0.15, 0.85, -x - z * 0.35) * 0.36;
+      return 0.48 + cliffEdge * 0.92 + ridge + fbm2(x * 2.2, z * 2.2) * 0.08;
+    };
+    terrainCfg = {
+      strataTopColor: '#7a6c55',
+      strataBottomColor: '#3f3830',
+      heightAt,
+      topColorAt: (_x, _z, h, slope, out) => {
+        if (slope > 0.32) out.set('#696050');
+        else if (h > 1.25) out.set('#3d6139');
+        else out.set('#557343');
+      },
+    };
+    postDecorators.push((hFn) => {
+      const timberM = trackMat(
+        new THREE.MeshStandardMaterial({ color: '#7b583a', roughness: 0.85 })
+      );
+      const steelM = trackMat(
+        new THREE.MeshStandardMaterial({ color: '#3b444c', metalness: 0.72, roughness: 0.38 })
+      );
+      const dy = hFn(0.15, -0.02) + 0.04;
+      const deck = new THREE.Mesh(shared.boxGeo, timberM);
+      deck.scale.set(0.68, 0.04, 0.42);
+      deck.position.set(0.15, dy, 0.04);
+      deck.castShadow = true;
+      root.add(deck);
+      const rail = new THREE.Mesh(shared.boxGeo, steelM);
+      rail.scale.set(0.68, 0.08, 0.02);
+      rail.position.set(0.15, dy + 0.08, 0.24);
+      root.add(rail);
+      for (const sx of [-0.14, 0.44]) {
+        const strut = new THREE.Mesh(shared.boxGeo, timberM);
+        strut.scale.set(0.04, 0.48, 0.04);
+        strut.position.set(sx, dy - 0.24, 0.16);
+        strut.rotation.x = -0.35;
+        root.add(strut);
+      }
+      addInstancedTrees(
+        root,
+        shared,
+        [
+          { x: -0.92, y: hFn(-0.92, -0.78), z: -0.78, scale: 0.14, color: '#3f6b3a', style: 'oak' },
+          { x: -0.45, y: hFn(-0.45, -1.02), z: -1.02, scale: 0.12, color: '#4d7c42', style: 'oak' },
+          { x: 0.82, y: hFn(0.82, -0.72), z: -0.72, scale: 0.13, color: '#3b6637', style: 'oak' },
+          { x: 1.05, y: hFn(1.05, 0.72), z: 0.72, scale: 0.11, color: '#587840', style: 'bush' },
+          { x: -0.82, y: hFn(-0.82, 0.88), z: 0.88, scale: 0.12, color: '#4d6f3d', style: 'bush' },
+        ],
+        localMaterials
+      );
+      addLocalMistPlume(0.1, 0.92, 0.62, 1.55, 0.62, '#eaf4f7', 0.42, -0.25, 0.1);
+    });
+  } else if (name === 'Clarens Village Square') {
+    const heightAt = (x: number, z: number) => {
+      const cliff = smoothstep(-0.35, -1.05, z) * 0.72 * (0.75 + 0.25 * Math.sin(x * 2.1));
+      return 0.84 + cliff + fbm2(x * 1.9, z * 1.9) * 0.05;
+    };
+    terrainCfg = {
+      strataTopColor: '#cfa568',
+      strataBottomColor: '#7a5c3a',
+      heightAt,
+      topColorAt: (x, z, _h, slope, out) => {
+        if (slope > 0.3) out.set('#d1a05d');
+        else if (Math.abs(x) < 0.78 && z > -0.15 && z < 0.95) out.set('#7ea052');
+        else out.set('#668041');
+      },
+    };
+    postDecorators.push((hFn) => {
+      const sandM = trackMat(new THREE.MeshStandardMaterial({ color: '#d7b57d', roughness: 0.88 }));
+      const creamM = trackMat(
+        new THREE.MeshStandardMaterial({ color: '#eee2c8', roughness: 0.86 })
+      );
+      const terraM = trackMat(
+        new THREE.MeshStandardMaterial({ color: '#a0533c', roughness: 0.84 })
+      );
+      const slateM = trackMat(
+        new THREE.MeshStandardMaterial({ color: '#455059', roughness: 0.78 })
+      );
+      const fountWater = trackMat(
+        new THREE.MeshStandardMaterial({ color: '#58b4c4', roughness: 0.16, metalness: 0.15 })
+      );
+      const specs: Array<[number, number, number, THREE.Material, THREE.Material]> = [
+        [-0.78, 0.12, 0.22, sandM, terraM],
+        [-0.68, 0.76, 0.85, creamM, slateM],
+        [0.78, 0.15, -0.22, sandM, slateM],
+        [0.68, 0.78, -0.85, creamM, terraM],
+        [0.0, -0.22, 0.0, sandM, terraM],
+      ];
+      for (const [cx, cz, ry, wM, rM] of specs) {
+        root.add(
+          makeGabledHouse(
+            shared,
+            wM,
+            rM,
+            warmWindowMat,
+            0.36,
+            0.24,
+            0.28,
+            cx,
+            hFn(cx, cz),
+            cz,
+            ry,
+            true
+          )
+        );
+      }
+      const fy = hFn(0, 0.42);
+      const fBase = new THREE.Mesh(shared.cylinderGeo, sandM);
+      fBase.scale.set(0.22, 0.06, 0.22);
+      fBase.position.set(0, fy + 0.03, 0.42);
+      const fPool = new THREE.Mesh(shared.cylinderGeo, fountWater);
+      fPool.scale.set(0.18, 0.07, 0.18);
+      fPool.position.set(0, fy + 0.035, 0.42);
+      root.add(fBase, fPool);
+      addInstancedTrees(
+        root,
+        shared,
+        [
+          {
+            x: -0.45,
+            y: hFn(-0.45, -0.05),
+            z: -0.05,
+            scale: 0.095,
+            color: '#7b9442',
+            style: 'oak',
+          },
+          { x: 0.45, y: hFn(0.45, -0.05), z: -0.05, scale: 0.095, color: '#7b9442', style: 'oak' },
+          { x: -1.06, y: hFn(-1.06, 0.92), z: 0.92, scale: 0.085, color: '#69853b', style: 'oak' },
+          { x: 1.06, y: hFn(1.06, 0.92), z: 0.92, scale: 0.085, color: '#69853b', style: 'oak' },
+        ],
+        localMaterials
+      );
+    });
+  } else if (name === 'Taung Skull Site') {
+    const heightAt = (x: number, z: number) => {
+      const bench1 = smoothstep(0.15, -0.15, z) * 0.42;
+      const bench2 = smoothstep(-0.45, -0.82, z) * 0.42;
+      return 0.72 + bench1 + bench2 + fbm2(x * 2.1, z * 2.1) * 0.05;
+    };
+    terrainCfg = {
+      strataTopColor: '#dfd1b2',
+      strataBottomColor: '#8d7553',
+      heightAt,
+      topColorAt: (_x, _z, h, slope, out) => {
+        if (slope > 0.28 || h > 1.05) out.set('#d8c7a3');
+        else out.set('#b49164');
+      },
+    };
+    postDecorators.push((hFn) => {
+      const tufaM = trackMat(new THREE.MeshStandardMaterial({ color: '#e2d5b8', roughness: 0.88 }));
+      const plazaM = trackMat(
+        new THREE.MeshStandardMaterial({ color: '#b8a586', roughness: 0.86 })
+      );
+      const bronzeM = trackMat(
+        new THREE.MeshStandardMaterial({ color: '#7e5a34', metalness: 0.82, roughness: 0.34 })
+      );
+      const steelM = trackMat(
+        new THREE.MeshStandardMaterial({ color: '#404952', metalness: 0.76, roughness: 0.38 })
+      );
+      const alcoveGlow = trackGlowMat('#ffb868', '#ff9d42', 0.9);
+      const alcove = new THREE.Mesh(shared.boxGeo, alcoveGlow);
+      alcove.scale.set(0.42, 0.22, 0.14);
+      alcove.position.set(0.05, hFn(0.05, -0.12) + 0.08, -0.16);
+      const lintel = new THREE.Mesh(shared.boxGeo, tufaM);
+      lintel.scale.set(0.56, 0.08, 0.24);
+      lintel.position.set(0.05, hFn(0.05, -0.12) + 0.22, -0.16);
+      root.add(alcove, lintel);
+
+      const py = hFn(0, 0.48);
+      const plaza = new THREE.Mesh(shared.cylinderGeo, plazaM);
+      plaza.scale.set(0.58, 0.04, 0.58);
+      plaza.position.set(0, py + 0.015, 0.48);
+      const ped = new THREE.Mesh(shared.cylinderGeo, tufaM);
+      ped.scale.set(0.14, 0.18, 0.14);
+      ped.position.set(0, py + 0.11, 0.48);
+      const skull = new THREE.Mesh(shared.sphereGeo, bronzeM);
+      skull.scale.set(0.095, 0.095, 0.095);
+      skull.position.set(0, py + 0.27, 0.48);
+      root.add(plaza, ped, skull);
+
+      const roof = new THREE.Mesh(shared.boxGeo, steelM);
+      roof.scale.set(0.76, 0.03, 0.36);
+      roof.position.set(0, py + 0.44, 0.92);
+      roof.rotation.x = 0.08;
+      root.add(roof);
+      for (const px of [-0.3, 0.3]) {
+        const post = new THREE.Mesh(shared.cylinderGeo, steelM);
+        post.scale.set(0.018, 0.42, 0.018);
+        post.position.set(px, py + 0.22, 0.92);
+        root.add(post);
+      }
+      addInstancedTrees(
+        root,
+        shared,
+        [
+          {
+            x: -0.96,
+            y: hFn(-0.96, 0.42),
+            z: 0.42,
+            scale: 0.085,
+            color: '#6b793e',
+            style: 'acacia',
+          },
+          { x: 0.95, y: hFn(0.95, 0.35), z: 0.35, scale: 0.08, color: '#6e7c42', style: 'acacia' },
+        ],
+        localMaterials
+      );
+    });
+  } else if (name === 'Cape Agulhas Lighthouse') {
+    const heightAt = (x: number, z: number) => {
+      const point = 1 - smoothstep(0.38, 1.15, Math.hypot(x * 0.95, (z + 0.45) * 0.85));
+      const reef = smoothstep(0.0, 0.55, -z) * 0.16;
+      return 0.44 + point * 0.72 + reef + fbm2(x * 2.3, z * 2.3) * 0.06;
+    };
+    terrainCfg = {
+      strataTopColor: '#9c927d',
+      strataBottomColor: '#4e4841',
+      heightAt,
+      waterLevel: 0.76,
+      waterPalette: oceanWater,
+      shoreSand: '#e3d5b2',
+      topColorAt: (_x, _z, h, slope, out) => {
+        if (h < 0.78) out.set('#7a705d');
+        else if (slope > 0.3) out.set('#968b76');
+        else out.set('#5c733d');
+      },
+    };
+    postDecorators.push((hFn) => {
+      const redM = trackMat(new THREE.MeshStandardMaterial({ color: '#c84236', roughness: 0.58 }));
+      const whiteM = trackMat(
+        new THREE.MeshStandardMaterial({ color: '#f2efe6', roughness: 0.62 })
+      );
+      const bronzeM = trackMat(
+        new THREE.MeshStandardMaterial({ color: '#6b5336', metalness: 0.8, roughness: 0.34 })
+      );
+      const beaconMat = trackGlowMat('#fff0b5', '#ffd166', 1.5);
+      const lx = -0.15;
+      const lz = -0.35;
+      const ly = hFn(lx, lz);
+      // Iconic red-and-white horizontal-banded Pharos lighthouse
+      for (let b = 0; b < 4; b++) {
+        const seg = new THREE.Mesh(shared.cylinderGeo, b % 2 === 0 ? whiteM : redM);
+        const r = 0.14 - b * 0.014;
+        seg.scale.set(r, 0.18, r);
+        seg.position.set(lx, ly + 0.09 + b * 0.18, lz);
+        seg.castShadow = true;
+        root.add(seg);
+      }
+      const lantern = new THREE.Mesh(shared.cylinderGeo, beaconMat);
+      lantern.scale.set(0.08, 0.12, 0.08);
+      lantern.position.set(lx, ly + 0.84, lz);
+      const cap = new THREE.Mesh(shared.coneGeo, redM);
+      cap.scale.set(0.11, 0.14, 0.11);
+      cap.position.set(lx, ly + 0.96, lz);
+      root.add(lantern, cap);
+      // Southernmost tip monument cairn overlooking the reef
+      const my = hFn(0.45, 0.42);
+      const cairn = new THREE.Mesh(shared.boxGeo, whiteM);
+      cairn.scale.set(0.16, 0.12, 0.16);
+      cairn.position.set(0.45, my + 0.06, 0.42);
+      const plaque = new THREE.Mesh(shared.cylinderGeo, bronzeM);
+      plaque.scale.set(0.07, 0.04, 0.07);
+      plaque.position.set(0.45, my + 0.13, 0.42);
+      root.add(cairn, plaque);
+      const timberM = trackMat(
+        new THREE.MeshStandardMaterial({ color: '#7d5b3e', roughness: 0.85 })
+      );
+      root.add(
+        buildBoardwalkSection(kit, timberM, 0.18, hFn(0.18, 0.05) + 0.02, 0.05, 0.68, 0.12, 0.72)
+      );
+      addLocalMistPlume(0.15, 0.8, 0.95, 1.3, 0.34, '#e6f6ff', 0.34, -0.35, 0.25);
+    });
   } else {
     // Mapungubwe Hill
     const heightAt = (x: number, z: number) => {
@@ -6278,7 +6552,7 @@ export function buildPlaceSlice(
     }
   }
 
-  // Invisible bounding hit-box for fast, crisp raycast picking across all 24 islands
+  // Invisible bounding hit-box for fast, crisp raycast picking across all 28 islands
   const hitGeo = new THREE.BoxGeometry(3.15, 2.75, 3.32);
   localGeometries.push(hitGeo);
   const hitMat = trackMat(new THREE.MeshBasicMaterial({ visible: false }));

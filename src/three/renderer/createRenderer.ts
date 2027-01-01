@@ -157,16 +157,17 @@ export async function selectRenderer(softwareGl?: boolean): Promise<RendererSele
     );
     device = await adapter.requestDevice({ requiredFeatures });
     const fallbackAdapter = (adapter as GPUAdapterLike).info?.isFallbackAdapter === true;
-    candidate = new webgpu.WebGPURenderer({
+    const renderer = new webgpu.WebGPURenderer({
       device,
       antialias: wantsMsaa() && !fallbackAdapter,
       alpha: false,
       powerPreference: 'high-performance',
       trackTimestamp: true,
     });
-    await candidate.init();
+    candidate = renderer;
+    await renderer.init();
 
-    const backend = candidate.backend as { isWebGPUBackend?: boolean };
+    const backend = renderer.backend as { isWebGPUBackend?: boolean };
     const decision = decideRendererBackend({
       preference,
       hasGpu: true,
@@ -174,7 +175,7 @@ export async function selectRenderer(softwareGl?: boolean): Promise<RendererSele
       webgpuReady: !!backend.isWebGPUBackend,
     });
     if (decision.backend === 'webgl') {
-      candidate.dispose();
+      renderer.dispose();
       device?.destroy();
       return createWebGLRendererSelection(softwareGl ?? detectSoftwareGl(), decision.reason);
     }
@@ -183,7 +184,7 @@ export async function selectRenderer(softwareGl?: boolean): Promise<RendererSele
     return {
       backend: 'webgpu',
       software: fallbackAdapter,
-      renderer: candidate,
+      renderer,
       ownedDevice: device,
       reason: decision.reason,
       adapterProfile,

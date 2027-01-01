@@ -183,6 +183,26 @@ export const SLICE_HIGHLIGHT_MAP: Record<
     [0.72, 1.38, 0.45],
     [-0.48, 1.48, 0.02],
   ],
+  'God’s Window': [
+    [0.15, 1.56, 0.04],
+    [-0.65, 1.72, -0.68],
+    [0.62, 0.98, 0.64],
+  ],
+  'Clarens Village Square': [
+    [0.0, 1.02, 0.42],
+    [0.0, 1.24, -0.22],
+    [-0.42, 1.58, -0.92],
+  ],
+  'Taung Skull Site': [
+    [0.05, 1.32, -0.16],
+    [0.0, 1.04, 0.48],
+    [0.0, 1.22, 0.92],
+  ],
+  'Cape Agulhas Lighthouse': [
+    [-0.15, 1.98, -0.35],
+    [0.45, 0.96, 0.42],
+    [0.18, 0.92, 0.05],
+  ],
 };
 
 /** Resolve the three highlight marker positions for a landmark or coordinate slice. */

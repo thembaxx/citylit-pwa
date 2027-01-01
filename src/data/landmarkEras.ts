@@ -111,9 +111,13 @@ export const LANDMARK_ERAS: readonly LandmarkEra[] = [
   { key: 'Kgalagadi Red Dunes', chapter: 'deep-time', year: -2_600_000, when: 'Quaternary' },
   { key: 'Hogsback', chapter: 'deep-time', year: null, when: 'Ancient' },
   { key: 'Map of Africa Viewpoint', chapter: 'deep-time', year: null, when: 'Ancient' },
+  { key: 'God’s Window', chapter: 'deep-time', year: null, when: 'Ancient' },
+  { key: 'Magoebaskloof Canopy', chapter: 'deep-time', year: null, when: 'Ancient' },
 
   // First peoples and early kingdoms.
   { key: 'Cradle of Humankind', chapter: 'first-peoples', year: -2_500_000, when: '~2.5 Ma' },
+  { key: 'Taung Skull Site', chapter: 'first-peoples', year: -2_500_000, when: '~2.5 Ma' },
+  { key: 'Modjadji Cycad Forest', chapter: 'first-peoples', year: -200_000, when: '~200 ka' },
   { key: 'Richtersveld', chapter: 'first-peoples', year: 0, when: '2,000+ yrs' },
   { key: 'Baobab', chapter: 'first-peoples', year: 525, when: '~1,500 yrs' },
   { key: 'Mapungubwe Hill', chapter: 'first-peoples', year: 1075, when: '1075' },
@@ -133,6 +137,7 @@ export const LANDMARK_ERAS: readonly LandmarkEra[] = [
 
   // Union and industry.
   { key: 'Union Buildings', chapter: 'union', year: 1910, when: '1910' },
+  { key: 'Clarens Village Square', chapter: 'union', year: 1912, when: '1912' },
   { key: 'Sani Pass', chapter: 'union', year: 1913, when: '1913' },
   { key: 'Chapman’s Peak Drive', chapter: 'union', year: 1915, when: '1915' },
   { key: 'Hartbeespoort Dam', chapter: 'union', year: 1918, when: '1918' },
@@ -160,5 +165,6 @@ export const LANDMARK_ERAS: readonly LandmarkEra[] = [
   { key: 'Constitution Hill', chapter: 'democracy', year: 2004, when: '2004' },
   { key: 'SALT Telescope', chapter: 'democracy', year: 2005, when: '2005' },
   { key: 'Moses Mabhida Stadium', chapter: 'democracy', year: 2009, when: '2009' },
+  { key: 'Naval Hill & Mandela Statue', chapter: 'democracy', year: 2012, when: '2012' },
   { key: 'Namaqualand Wildflowers', chapter: 'democracy', year: null, when: 'Every spring' },
 ];

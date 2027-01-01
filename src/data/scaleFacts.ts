@@ -318,6 +318,36 @@ export const SCALE_FACTS: Readonly<Record<string, ScaleFact>> = {
     measure: 'height',
     label: 'dolerite column height',
   },
+  'God’s Window': {
+    magnitudeM: 700,
+    measure: 'depth',
+    label: 'escarpment drop to the Lowveld',
+  },
+  'Modjadji Cycad Forest': {
+    magnitudeM: 13,
+    measure: 'height',
+    label: 'mature Modjadji cycad height',
+  },
+  'Clarens Village Square': {
+    magnitudeM: null,
+    measure: 'length',
+    label: 'village square frontage',
+  },
+  'Naval Hill & Mandela Statue': {
+    magnitudeM: 8,
+    measure: 'height',
+    label: 'bronze statue height',
+  },
+  'Magoebaskloof Canopy': {
+    magnitudeM: 30,
+    measure: 'height',
+    label: 'canopy bridge height above the gorge',
+  },
+  'Taung Skull Site': {
+    magnitudeM: null,
+    measure: 'depth',
+    label: 'limestone tufa quarry face',
+  },
 };
 
 /**

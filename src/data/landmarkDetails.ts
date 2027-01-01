@@ -559,4 +559,64 @@ export const LANDMARK_DETAILS: Record<string, LandmarkDetail> = {
     architecture:
       'Hard dolerite intrusions weather into tall, narrow columns above softer sedimentary rock. Viewpoints along the escarpment open across the basin and surrounding Karoo landscape.',
   },
+  'God’s Window': {
+    era: 'Proterozoic quartzite escarpment · Panorama Route viewpoint',
+    architectOrOrigin: 'Eastern Great Escarpment overlooking the Lowveld basin',
+    styleOrType: 'Sheer cliffside lookout and mistbelt rainforest',
+    scale: '~700 m vertical drop into the Lowveld valley',
+    history:
+      'Named for the vast sweep of green cliffs and distant Kruger plains visible through gaps in the escarpment, God’s Window is one of the defining viewpoints of Mpumalanga’s Panorama Route.',
+    architecture:
+      'Stepped stone paths and timber viewing balconies hug fractured quartzite ledges above sheer forested walls, ascending into cool moss-draped Afromontane cloud forest.',
+  },
+  'Modjadji Cycad Forest': {
+    era: 'Prehistoric cycad lineage · Reserve proclaimed 1936',
+    architectOrOrigin: 'Protected sacred grove of the Balobedu Rain Queen',
+    styleOrType: 'Subtropical ridge forest of giant cycads',
+    scale: 'Mature Encephalartos transvenosus palms up to 13 m tall',
+    history:
+      'Revered by the Balobedu people and safeguarded by generations of Rain Queens, these misty foothills shelter the largest single-species natural cycad forest on Earth.',
+    architecture:
+      'Stout fibrous trunks crowned with arching leathery fronds step across granite hillside terraces, linked by dry-stone trails and timber viewing platforms.',
+  },
+  'Clarens Village Square': {
+    era: 'Founded 1912 · Named after Clarens, Switzerland',
+    architectOrOrigin: 'Free State sandstone builders & Maluti valley settlers',
+    styleOrType: 'Golden sandstone village square and arts precinct',
+    scale: 'Tree-shaded central green framed by sandstone galleries',
+    history:
+      'Laid out in 1912 and named after the Swiss lakeside town where President Paul Kruger spent his final months, Clarens grew into a thriving retreat of studios, galleries and mountain hikers.',
+    architecture:
+      'Quarried honey-gold Clarens sandstone gives churches, cottages and colonnaded storefronts a warm cohesive tone against soaring red-and-ochre foothills.',
+  },
+  'Naval Hill & Mandela Statue': {
+    era: '1900s naval camp · Observatory 1927 · Statue unveiled 2012',
+    architectOrOrigin: 'Kobus Hattingh (Mandela statue) · Franklin Game Reserve',
+    styleOrType: 'Urban plateau reserve, bronze monument & observatory',
+    scale: '8 m bronze statue atop a ~1,500 m dolerite flat-top hill',
+    history:
+      'First fortified as a British naval gun emplacement in 1900, Naval Hill later hosted the Lamont-Hussey Observatory and Franklin Game Reserve before the monumental bronze statue of Nelson Mandela was unveiled facing east toward his birthplace.',
+    architecture:
+      'A dark dolerite plateau cradles whitewashed steel observatory domes, sweeping stone viewing terraces and the tall eastern-facing bronze figure rising cleanly above acacia grassland.',
+  },
+  'Magoebaskloof Canopy': {
+    era: 'Ancient Great Escarpment mistbelt gorge',
+    architectOrOrigin: 'Letaba River tributaries & indigenous cloud forest',
+    styleOrType: 'Forested gorge pass, waterfalls & suspension walkways',
+    scale: 'Canopy platforms strung up to ~30 m above the gorge floor',
+    history:
+      'Linking Polokwane and the misty Tzaneen valley, Magoebaskloof winds through steep Afromontane forest named after the 19th-century Kgosi Makgoba, whose stronghold lay in these wooded cliffs.',
+    architecture:
+      'Timber decks wrapped around towering yellowwoods and cliff faces link together with light steel-cable suspension bridges spanning clear cascading mountain pools.',
+  },
+  'Taung Skull Site': {
+    era: 'Fossil ~2.8 Ma · Discovered 1924 · UNESCO World Heritage extension 2005',
+    architectOrOrigin: 'Buxton limeworks tufa cascade & spring-deposited limestone',
+    styleOrType: 'Pale travertine quarry cliff & fossil heritage monument',
+    scale: 'Cliff face excavated along ancient limestone tufa deposits',
+    history:
+      'In 1924, quarrymen at the Buxton limeworks blasted free a fossilised juvenile skull that anatomist Raymond Dart identified as Australopithecus africanus—landmark evidence that human ancestry began in Africa.',
+    architecture:
+      'Pale horizontal bands of porous tufa limestone step down in quarry benches toward an interpretive plaza, sculptural bronze monument and shaded steel-and-stone viewing pavilion.',
+  },
 };
