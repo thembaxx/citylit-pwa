@@ -38,6 +38,18 @@ import {
   buildXhosaRondavel,
   type KitTrackers,
 } from './placesDioramaKit';
+import {
+  buildCliffScreeFan,
+  buildCoastalSurfBreak,
+  buildCutawayStrataOutcrops,
+  buildCutawaySubsurfaceDetails,
+  buildKarooWindpump,
+  buildRooftopMicroClutter,
+  buildStoneArchFootbridge,
+  buildStreetMicroProps,
+  buildTimberJettyAndKayak,
+  buildWarmPortalHalo,
+} from './placesDioramaExtras';
 import { applyMicroDetail } from './detailPass';
 import {
   getBrushedNormalTexture,
@@ -6510,6 +6522,176 @@ export function buildPlaceSlice(
       );
       root.add(builtBreeze.mesh);
       sliceTicks.push(builtBreeze.tick);
+    }
+
+    // --- Extreme-detail diorama layer: protruding cutaway geology, footings,
+    // coastal surf rollers, jetties/kayaks, Karoo windpumps, stone bridges,
+    // rooftop HVAC clutter, street props, talus scree, and warm portal halos ---
+    const outcropSlices = new Set([
+      'Table Mountain',
+      'Golden Gate Highlands',
+      'Drakensberg Amphitheatre',
+      'Cradle of Humankind',
+      'Taung Skull Site',
+      'Three Rondavels',
+      'God’s Window',
+      'Augrabies Falls',
+      'Mapungubwe Hill',
+      'Sani Pass',
+    ]);
+    if (outcropSlices.has(name)) {
+      const outcrops = buildCutawayStrataOutcrops(
+        kit,
+        SLICE_HALF,
+        baseY,
+        terrainHeightAt,
+        terrainCfg.waterLevel,
+        terrainCfg.strataBottomColor
+      );
+      if (outcrops) root.add(outcrops);
+    }
+
+    const withFootings = pipeSlices.has(name) || name === 'Groot Constantia';
+    if (withFootings || outcropSlices.has(name) || name === 'Storms River Mouth') {
+      root.add(
+        buildCutawaySubsurfaceDetails(
+          kit,
+          SLICE_HALF,
+          baseY,
+          terrainHeightAt,
+          terrainCfg.waterLevel,
+          withFootings
+        )
+      );
+    }
+
+    if (name === 'Orlando Towers' || name === 'The Big Hole') {
+      const along = 0.56;
+      const rimY = terrainHeightAt(along, SLICE_HALF - 0.05);
+      if (rimY > wlCheck + 0.14) {
+        const hy = baseY + Math.max(0.14, (rimY - baseY) * 0.34) + 0.03;
+        root.add(buildWarmPortalHalo(kit, along, hy, SLICE_HALF + 0.042, '#ffbe66', 0.24));
+      }
+    }
+
+    const coastalSurfSlices = new Set([
+      'Cape Point Lighthouse',
+      'Cape Agulhas Lighthouse',
+      'Hermanus Whale Watching',
+      'Hole in the Wall',
+      'iSimangaliso Wetland Park',
+      'Boulders Beach',
+      'Knysna Heads',
+      'Robben Island',
+    ]);
+    if (terrainCfg.waterLevel !== undefined && coastalSurfSlices.has(name)) {
+      const surf = buildCoastalSurfBreak(kit, SLICE_HALF, terrainCfg.waterLevel, terrainHeightAt);
+      if (surf) {
+        root.add(surf.mesh);
+        sliceTicks.push(surf.tick);
+      }
+    }
+
+    const windpumpCoords: Record<string, readonly [number, number, number]> = {
+      Richtersveld: [-1.06, -0.82, 0.85],
+      'Gariep Dam': [1.08, -0.96, 0.78],
+      'Taung Skull Site': [1.06, -0.84, 0.8],
+      'Mapungubwe Hill': [-1.08, 0.78, 0.76],
+    };
+    const wp = windpumpCoords[name];
+    if (wp && terrainHeightAt(wp[0], wp[1]) > wlCheck + 0.06) {
+      const wy = terrainHeightAt(wp[0], wp[1]);
+      const builtWp = buildKarooWindpump(kit, wp[0], wy - 0.01, wp[1], wp[2]);
+      root.add(builtWp.group);
+      sliceTicks.push(builtWp.tick);
+    }
+
+    const bridgeCoords: Record<string, readonly [number, number, number, number]> = {
+      'Clarens Village Square': [0.58, 0.74, 0.38, 0.4],
+      'Storms River Mouth': [-0.62, 0.56, 0.44, -0.5],
+      'Union Buildings': [-0.74, 0.62, 0.42, 0.12],
+    };
+    const br = bridgeCoords[name];
+    if (br) {
+      const by = Math.max(terrainHeightAt(br[0], br[1]), wlCheck + 0.02);
+      root.add(buildStoneArchFootbridge(kit, br[0], by - 0.015, br[1], br[2], 0.15, br[3]));
+    }
+
+    const jettySlices = new Set([
+      'Knysna Heads',
+      'Boulders Beach',
+      'Storms River Mouth',
+      'iSimangaliso Wetland Park',
+      'Hermanus Whale Watching',
+      'Robben Island',
+    ]);
+    if (terrainCfg.waterLevel !== undefined && jettySlices.has(name)) {
+      const wl = terrainCfg.waterLevel;
+      let jSpot: [number, number] | null = null;
+      for (let i = 0; i < 64 && !jSpot; i++) {
+        const a = i * 2.39996 + 0.8;
+        const r = 0.25 + (i / 64) * (SLICE_HALF - 0.48);
+        const jx = Math.cos(a) * r;
+        const jz = Math.sin(a) * r;
+        const h = terrainHeightAt(jx, jz);
+        if (h < wl - 0.045 && h > wl - 0.38) {
+          jSpot = [jx, jz];
+        }
+      }
+      if (jSpot) {
+        const jetty = buildTimberJettyAndKayak(kit, jSpot[0], wl, jSpot[1], 0.4);
+        root.add(jetty.group);
+        sliceTicks.push(jetty.tick);
+      }
+    }
+
+    const clutterSpots: Record<string, readonly [number, number, number]> = {
+      'Orlando Towers': [0.88, -0.86, 0.82],
+      'Union Buildings': [-0.92, -0.96, 0.78],
+      'Robben Island': [0.86, -0.82, 0.76],
+      'The Big Hole': [-0.92, -0.88, 0.8],
+      'Clarens Village Square': [-0.96, -0.88, 0.72],
+    };
+    const cs = clutterSpots[name];
+    if (cs && terrainHeightAt(cs[0], cs[1]) > wlCheck + 0.06) {
+      const cy = terrainHeightAt(cs[0], cs[1]);
+      root.add(buildRooftopMicroClutter(kit, cs[0], cy - 0.006, cs[1], cs[2]));
+    }
+
+    const streetSpots: Record<string, readonly [number, number, number, boolean]> = {
+      'Clarens Village Square': [0.18, 0.94, 0.22, true],
+      'Orlando Towers': [0.22, 0.86, -0.18, true],
+      'Union Buildings': [0.46, 0.78, 0.0, false],
+      'Cape Agulhas Lighthouse': [-0.36, 0.72, 0.35, false],
+      'Palace of the Lost City': [0.44, 0.68, -0.25, true],
+      'Groot Constantia': [-0.42, 0.82, 0.14, true],
+    };
+    const sp = streetSpots[name];
+    if (sp && terrainHeightAt(sp[0], sp[1]) > wlCheck + 0.05) {
+      const sy = terrainHeightAt(sp[0], sp[1]);
+      root.add(buildStreetMicroProps(kit, sp[0], sy - 0.004, sp[1], sp[2], sp[3]));
+    }
+
+    const screeSlices = new Set([
+      'Table Mountain',
+      'Drakensberg Amphitheatre',
+      'Golden Gate Highlands',
+      'Augrabies Falls',
+      'God’s Window',
+      'Taung Skull Site',
+      'Three Rondavels',
+      'Hole in the Wall',
+    ]);
+    if (screeSlices.has(name)) {
+      const scree = buildCliffScreeFan(
+        kit,
+        SLICE_HALF,
+        terrainHeightAt,
+        terrainCfg.waterLevel,
+        terrainCfg.strataBottomColor,
+        26
+      );
+      if (scree) root.add(scree);
     }
   } finally {
     // Clear module-level sinks even if a slice decorator throws so subsequent

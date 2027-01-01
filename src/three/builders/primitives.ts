@@ -2184,6 +2184,23 @@ export function rondavel(
   winPane.rotation.y = wry;
   const winSill = add(rd, CB(0.13, 0.018, 0.042, 0.005), stonePlinth, wx, 0.272, wz);
   winSill.rotation.y = wry;
+  // Painted chevron lintel trim above door + stacked firewood & terracotta water pots
+  add(rd, CB(0.19, 0.022, 0.036, 0.004), MPlaster('#d99b43', 0.84), 0, 0.34, 0.372);
+  const potMat = M('#b56944', 0.84);
+  add(rd, sphereGeo(0.042, 8, 6), potMat, -0.26, 0.092, 0.32).scale.set(1, 1.12, 1);
+  add(rd, sphereGeo(0.032, 8, 6), potMat, -0.33, 0.082, 0.28).scale.set(1, 1.08, 1);
+  const logMat = MBark('#543d29', 0.94);
+  for (let l = 0; l < 3; l++) {
+    const log = add(
+      rd,
+      C(0.014, 0.016, 0.14, 5),
+      logMat,
+      0.28,
+      0.072 + l * 0.018,
+      0.34 - l * 0.012
+    );
+    log.rotation.z = Math.PI * 0.5;
+  }
   mergeByMaterial(rd);
   g.add(rd);
   return rd;
@@ -2274,6 +2291,13 @@ export function colonialHouse(
   const chimY = y0 + h + h * 0.22;
   add(grp, CB(0.16, 0.34, 0.16, 0.02), MStone('#8d7660', 0.9), w * 0.28, chimY, -d * 0.2);
   add(grp, CB(0.21, 0.05, 0.21, 0.01), stoneMat, w * 0.28, chimY + 0.19, -d * 0.2);
+  // Twin terracotta flue pots + copper corner downspout & stone splash block
+  const flueMat = M('#b86842', 0.82);
+  add(grp, C(0.032, 0.038, 0.09, 8), flueMat, w * 0.24, chimY + 0.25, -d * 0.2);
+  add(grp, C(0.032, 0.038, 0.09, 8), flueMat, w * 0.32, chimY + 0.25, -d * 0.2);
+  const downspoutMat = M('#7c5a44', 0.48, 0.62);
+  add(grp, C(0.014, 0.014, h + 0.04, 6), downspoutMat, -w * 0.49, y0 + h * 0.5, fz - 0.01);
+  add(grp, CB(0.08, 0.03, 0.11, 0.006), stoneMat, -w * 0.49, 0.115, fz + 0.04);
 
   if (capeDutch) {
     add(grp, capeDutchGableGeo(w * 0.5, h * 0.62, 0.05), trimMat, 0, y0 + h, fz + 0.005);
@@ -2309,6 +2333,8 @@ export function colonialHouse(
     y0 + h * 0.24,
     fz + 0.05
   );
+  // Warm entry porch sconce flanking the front door
+  add(grp, CB(0.028, 0.048, 0.028, 0.006), G('#ffcf78', 0.9), -w * 0.15, y0 + h * 0.42, fz + 0.028);
 
   // Glowing sash windows with mullions, sills and louvred shutters.
   for (const sx of [-w * 0.28, w * 0.28]) {
