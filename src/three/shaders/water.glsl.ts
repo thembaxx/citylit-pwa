@@ -480,15 +480,18 @@ void main() {
   vec3 fishCol = mix(uDeep * 0.5, vec3(0.76, 0.84, 0.88), 0.55) * mix(0.35, 1.0, uSun);
   col = mix(col, fishCol, clamp(fishA + fishB, 0.0, 1.0) * 0.38);
 
-  // Crisp glossy meniscus at the waterline, then darker sandy bed below.
+  // Crisp white surf-crest rim at the waterline, then darker sandy bed below.
+  float surfWave = 0.5 + 0.5 * sin(vUv.x * 34.0 + uTime * 2.1 + wwNoise(vec2(vUv.x * 12.0, uTime * 0.4)) * 4.2);
+  float surfRim = smoothstep(0.915 - surfWave * 0.025, 0.992, vUv.y);
   float meniscus = smoothstep(0.935, 1.0, vUv.y);
-  col = mix(col, mix(uSky, vec3(0.92, 0.99, 1.0), 0.78), meniscus * (0.58 + 0.22 * nightMoon));
+  col = mix(col, mix(uShallow * 1.24, vec3(0.96, 0.99, 1.0), 0.65), surfRim * 0.55);
+  col = mix(col, mix(uSky, vec3(0.95, 1.0, 1.0), 0.86), meniscus * (0.68 + 0.20 * nightMoon));
   float bed = (1.0 - smoothstep(0.0, 0.16, vUv.y));
-  col = mix(col, mix(vec3(0.74, 0.66, 0.48), uShallow * 0.42, 0.35), bed * 0.34);
+  col = mix(col, mix(vec3(0.74, 0.66, 0.48), uShallow * 0.42, 0.35), bed * 0.36);
 
   // Clearer upper water pane lets submerged terrain & basin edges show right through.
-  float alpha = mix(0.30, 0.78, depthMix) * (1.10 - uClarity * 0.34);
-  alpha = clamp(max(alpha, max(meniscus * 0.72, wallFres * 0.28)), 0.26, 0.86);
+  float alpha = mix(0.32, 0.82, pow(depthMix, 0.88)) * (1.10 - uClarity * 0.34);
+  alpha = clamp(max(alpha, max(surfRim * 0.66, max(meniscus * 0.78, wallFres * 0.28))), 0.26, 0.88);
 
   col = plApplyVolumetricFog(col, vWorldPos);
 

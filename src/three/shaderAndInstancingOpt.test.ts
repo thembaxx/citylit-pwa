@@ -97,7 +97,7 @@ test('daylight birds and weather sun shafts use InstancedMesh batches to reduce 
 test('placesDioramaKit merges static multi-part assemblies by material while preserving animated ones', () => {
   const kit = read('./placesDioramaKit.ts');
   const calls = kit.match(/return mergeKitGroup\(kit, g\);/g) ?? [];
-  assert.equal(calls.length, 5, 'expected 5 static kit builders to batch by material');
+  assert.equal(calls.length, 10, 'expected 10 static kit builders to batch by material');
   assert.match(kit, /kit\.localGeometries\.push\(child\.geometry\);/);
   assert.match(kit, /g\.userData\.animate = \(t: number\) => \{/);
 });

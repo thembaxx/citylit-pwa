@@ -21,13 +21,19 @@ import { createCloudPuffMesh } from './placesClouds';
 import {
   buildAnimatedCascade,
   buildBaobabTree,
+  buildBareWinterTree,
   buildBoardwalkSection,
   buildCapeDutchManor,
+  buildCutawayPipesAndCulverts,
   buildDetailedHouse,
   buildEdgePebbleCollar,
+  buildLayeredConifer,
   buildLilyPadCluster,
   buildNileCrocodile,
   buildOverhangingRimTufts,
+  buildPowerPoleLine,
+  buildRimBreezeParticles,
+  buildRooftopWaterTower,
   buildSuspensionBridge,
   buildXhosaRondavel,
   type KitTrackers,
@@ -6378,6 +6384,132 @@ export function buildPlaceSlice(
           root.add(buildLilyPadCluster(kit, lilySpot[0], wl, lilySpot[1], 7, 0.22));
         }
       }
+    }
+
+    // Add 16-mini-worlds inspired cutaway infrastructure, utility lines, water towers,
+    // seasonal tree variety, and rim-breaking ambient breeze particles.
+    const pipeSlices = new Set([
+      'Union Buildings',
+      'Orlando Towers',
+      'Clarens Village Square',
+      'Gariep Dam',
+      'The Big Hole',
+      'Robben Island',
+      'Palace of the Lost City',
+      'Cape Agulhas Lighthouse',
+    ]);
+    const wlCheck = terrainCfg.waterLevel ?? -99;
+    const baseY = terrainCfg.baseY ?? 0;
+    if (pipeSlices.has(name)) {
+      const frontDry = terrainHeightAt(-0.45, SLICE_HALF - 0.06) > wlCheck + 0.14;
+      const rightDry = terrainHeightAt(SLICE_HALF - 0.06, -0.45) > wlCheck + 0.14;
+      if (frontDry || rightDry) {
+        const useCulvert =
+          name === 'Union Buildings' ||
+          name === 'Orlando Towers' ||
+          name === 'Gariep Dam' ||
+          name === 'The Big Hole';
+        root.add(
+          buildCutawayPipesAndCulverts(kit, SLICE_HALF, baseY, terrainHeightAt, {
+            culvert: useCulvert,
+            warmGlow: name === 'Orlando Towers' || name === 'The Big Hole',
+            face: frontDry ? 'front' : 'right',
+          })
+        );
+      }
+    }
+
+    const poleLines: Record<string, ReadonlyArray<readonly [number, number]>> = {
+      'Clarens Village Square': [
+        [-1.32, 1.18],
+        [-0.55, 1.12],
+        [0.45, 1.08],
+        [1.32, 1.04],
+      ],
+      'Orlando Towers': [
+        [-1.3, 0.96],
+        [-0.4, 0.92],
+        [0.52, 0.88],
+        [1.3, 0.84],
+      ],
+      'Sani Pass': [
+        [-1.24, 0.8],
+        [-0.4, 0.42],
+        [0.48, -0.1],
+      ],
+      'Cape Agulhas Lighthouse': [
+        [-1.2, 0.55],
+        [-0.42, 0.45],
+        [0.35, 0.35],
+      ],
+    };
+    const polePts = poleLines[name];
+    if (polePts) {
+      const dryPts = polePts.filter(([px, pz]) => terrainHeightAt(px, pz) > wlCheck + 0.05);
+      if (dryPts.length >= 2) {
+        root.add(buildPowerPoleLine(kit, dryPts, terrainHeightAt, 0.34));
+      }
+    }
+
+    const towerCoords: Record<string, readonly [number, number, number]> = {
+      'Orlando Towers': [-1.02, -0.78, 0.88],
+      'Robben Island': [-0.95, -0.72, 0.78],
+      'The Big Hole': [1.02, -0.82, 0.84],
+      'Clarens Village Square': [1.06, -0.92, 0.72],
+    };
+    const towerSpot = towerCoords[name];
+    if (towerSpot && terrainHeightAt(towerSpot[0], towerSpot[1]) > wlCheck + 0.08) {
+      const ty = terrainHeightAt(towerSpot[0], towerSpot[1]);
+      root.add(buildRooftopWaterTower(kit, towerSpot[0], ty - 0.01, towerSpot[1], towerSpot[2]));
+    }
+
+    if (
+      name === 'Golden Gate Highlands' ||
+      name === 'Sani Pass' ||
+      name === 'Drakensberg Amphitheatre' ||
+      name === 'Clarens Village Square'
+    ) {
+      const frosted = name === 'Sani Pass' || name === 'Drakensberg Amphitheatre';
+      for (const [tx, tz, sc] of [
+        [-1.12, -0.98, 0.95],
+        [-0.86, -1.16, 0.82],
+        [1.14, -1.04, 0.9],
+      ] as const) {
+        const ty = terrainHeightAt(tx, tz);
+        if (ty <= wlCheck + 0.05) continue;
+        root.add(buildLayeredConifer(kit, tx, ty - 0.01, tz, sc, frosted));
+      }
+      const bx = name === 'Clarens Village Square' ? -1.16 : 0.96;
+      const bz = name === 'Clarens Village Square' ? 0.42 : 0.96;
+      const by = terrainHeightAt(bx, bz);
+      if (by > wlCheck + 0.05) {
+        root.add(buildBareWinterTree(kit, bx, by - 0.01, bz, 0.9, frosted));
+      }
+    }
+
+    const breezeConfigs: Record<
+      string,
+      { color: string; count: number; liftY: number; size: number }
+    > = {
+      'Table Mountain': { color: '#eef5fb', count: 16, liftY: 1.55, size: 0.026 },
+      'Cape Point Lighthouse': { color: '#e3f4ff', count: 16, liftY: 1.02, size: 0.022 },
+      'Clarens Village Square': { color: '#e2a856', count: 18, liftY: 0.92, size: 0.026 },
+      'Augrabies Falls': { color: '#e8f8ff', count: 18, liftY: 0.96, size: 0.024 },
+      'Drakensberg Amphitheatre': { color: '#f0f7fc', count: 18, liftY: 1.62, size: 0.026 },
+      'Orlando Towers': { color: '#edd4a6', count: 14, liftY: 0.95, size: 0.02 },
+    };
+    const breeze = breezeConfigs[name];
+    if (breeze) {
+      const builtBreeze = buildRimBreezeParticles(
+        kit,
+        SLICE_HALF,
+        breeze.liftY,
+        breeze.count,
+        breeze.color,
+        breeze.size
+      );
+      root.add(builtBreeze.mesh);
+      sliceTicks.push(builtBreeze.tick);
     }
   } finally {
     // Clear module-level sinks even if a slice decorator throws so subsequent

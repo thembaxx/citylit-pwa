@@ -1325,3 +1325,482 @@ export function buildEdgePebbleCollar(
   mesh.computeBoundingSphere();
   return mesh;
 }
+
+/**
+ * Exposed storm-drain pipe cross-sections and optional recessed masonry culvert
+ * arch embedded flush into the geological cutaway wall.
+ */
+export function buildCutawayPipesAndCulverts(
+  kit: KitTrackers,
+  half: number,
+  baseY: number,
+  heightAt: (x: number, z: number) => number,
+  opts: { culvert?: boolean; warmGlow?: boolean; face?: 'front' | 'right' } = {}
+): THREE.Group {
+  const g = new THREE.Group();
+  const concreteMat = new THREE.MeshStandardMaterial({
+    color: '#9b968a',
+    roughness: 0.9,
+    metalness: 0.04,
+  });
+  const ironMat = new THREE.MeshStandardMaterial({
+    color: '#5a4d42',
+    roughness: 0.72,
+    metalness: 0.48,
+  });
+  const boreMat = new THREE.MeshStandardMaterial({
+    color: '#17191d',
+    roughness: 0.96,
+    metalness: 0.05,
+  });
+  const glowMat = opts.warmGlow ? new THREE.MeshBasicMaterial({ color: '#ffbe66' }) : null;
+  kit.localMaterials.push(concreteMat, ironMat, boreMat);
+  if (glowMat) kit.localMaterials.push(glowMat);
+
+  const faceRight = opts.face === 'right';
+  const placeOnFace = (m: THREE.Object3D, along: number, y: number, out = 0.014) => {
+    if (faceRight) {
+      m.position.set(half + out, y, along);
+      m.rotation.z = -Math.PI / 2;
+    } else {
+      m.position.set(along, y, half + out);
+      m.rotation.x = Math.PI / 2;
+    }
+  };
+
+  // Twin parallel underground service mains (one concrete storm pipe, one iron water main)
+  const pipeSpecs: Array<{ along: number; r: number; t: number; mat: THREE.Material }> = [
+    { along: -0.58, r: 0.058, t: 0.36, mat: concreteMat },
+    { along: -0.4, r: 0.036, t: 0.42, mat: ironMat },
+  ];
+  for (const spec of pipeSpecs) {
+    const rimY = faceRight ? heightAt(half - 0.05, spec.along) : heightAt(spec.along, half - 0.05);
+    const py = baseY + Math.max(0.12, (rimY - baseY) * spec.t);
+    const sleeveGeo = new THREE.CylinderGeometry(spec.r, spec.r, 0.044, 16);
+    const flangeGeo = new THREE.CylinderGeometry(spec.r * 1.18, spec.r * 1.18, 0.014, 16);
+    const boreGeo = new THREE.CylinderGeometry(spec.r * 0.72, spec.r * 0.72, 0.048, 14);
+    kit.localGeometries.push(sleeveGeo, flangeGeo, boreGeo);
+    const sleeve = new THREE.Mesh(sleeveGeo, spec.mat);
+    const flange = new THREE.Mesh(flangeGeo, spec.mat);
+    const bore = new THREE.Mesh(boreGeo, boreMat);
+    placeOnFace(sleeve, spec.along, py, 0.014);
+    placeOnFace(flange, spec.along, py, 0.022);
+    placeOnFace(bore, spec.along, py, 0.017);
+    sleeve.castShadow = true;
+    flange.castShadow = true;
+    sleeve.receiveShadow = true;
+    g.add(sleeve, flange, bore);
+  }
+
+  // Optional arched masonry culvert / service tunnel portal with subtle interior warmth
+  if (opts.culvert) {
+    const along = 0.56;
+    const rimY = faceRight ? heightAt(half - 0.05, along) : heightAt(along, half - 0.05);
+    const cy = baseY + Math.max(0.14, (rimY - baseY) * 0.34);
+    const archGeo = new THREE.CylinderGeometry(0.115, 0.115, 0.042, 16, 1, false, 0, Math.PI);
+    const boreGeo = new THREE.CylinderGeometry(0.088, 0.088, 0.048, 14, 1, false, 0, Math.PI);
+    const sillGeo = new THREE.BoxGeometry(0.26, 0.022, 0.052);
+    kit.localGeometries.push(archGeo, boreGeo, sillGeo);
+
+    const arch = new THREE.Mesh(archGeo, concreteMat);
+    const bore = new THREE.Mesh(boreGeo, boreMat);
+    const sill = new THREE.Mesh(sillGeo, concreteMat);
+    if (faceRight) {
+      arch.position.set(half + 0.014, cy, along);
+      arch.rotation.set(Math.PI / 2, 0, -Math.PI / 2);
+      bore.position.set(half + 0.018, cy, along);
+      bore.rotation.set(Math.PI / 2, 0, -Math.PI / 2);
+      sill.position.set(half + 0.016, cy - 0.008, along);
+      sill.rotation.y = Math.PI / 2;
+    } else {
+      arch.position.set(along, cy, half + 0.014);
+      arch.rotation.set(Math.PI / 2, 0, 0);
+      bore.position.set(along, cy, half + 0.018);
+      bore.rotation.set(Math.PI / 2, 0, 0);
+      sill.position.set(along, cy - 0.008, half + 0.016);
+    }
+    arch.castShadow = true;
+    arch.receiveShadow = true;
+    sill.castShadow = true;
+    g.add(arch, bore, sill);
+
+    if (glowMat) {
+      const lampGeo = new THREE.SphereGeometry(0.018, 8, 6);
+      kit.localGeometries.push(lampGeo);
+      const lamp = new THREE.Mesh(lampGeo, glowMat);
+      placeOnFace(lamp, along, cy + 0.036, 0.028);
+      g.add(lamp);
+    }
+  }
+
+  g.traverse((o) => {
+    o.userData.noGroundHit = true;
+  });
+  return mergeKitGroup(kit, g);
+}
+
+/**
+ * Slender timber utility pole line with crossarms, ceramic insulators, and
+ * sagging catenary wires running cleanly across a diorama.
+ */
+export function buildPowerPoleLine(
+  kit: KitTrackers,
+  points: ReadonlyArray<readonly [number, number]>,
+  heightAt: (x: number, z: number) => number,
+  poleHeight = 0.38
+): THREE.Group {
+  const g = new THREE.Group();
+  const woodMat = new THREE.MeshStandardMaterial({
+    color: '#5b4532',
+    roughness: 0.9,
+    metalness: 0.0,
+  });
+  const wireMat = new THREE.MeshStandardMaterial({
+    color: '#1e2228',
+    roughness: 0.52,
+    metalness: 0.65,
+  });
+  const insulatorMat = new THREE.MeshStandardMaterial({
+    color: '#cfd8dc',
+    roughness: 0.25,
+    metalness: 0.08,
+  });
+  kit.localMaterials.push(woodMat, wireMat, insulatorMat);
+
+  const anchors: Array<{
+    base: THREE.Vector3;
+    top: THREE.Vector3;
+    left: THREE.Vector3;
+    right: THREE.Vector3;
+  }> = [];
+  for (let i = 0; i < points.length; i++) {
+    const [px, pz] = points[i];
+    const py = heightAt(px, pz);
+    const next = points[Math.min(i + 1, points.length - 1)];
+    const prev = points[Math.max(i - 1, 0)];
+    const dirX = next[0] - prev[0];
+    const dirZ = next[1] - prev[1];
+    const yaw = Math.atan2(dirX, dirZ);
+    const perpX = Math.cos(yaw);
+    const perpZ = -Math.sin(yaw);
+
+    const poleGeo = new THREE.CylinderGeometry(0.011, 0.016, poleHeight, 6);
+    const armGeo = new THREE.BoxGeometry(0.14, 0.014, 0.014);
+    kit.localGeometries.push(poleGeo, armGeo);
+
+    const pole = new THREE.Mesh(poleGeo, woodMat);
+    pole.position.set(px, py + poleHeight * 0.5 - 0.02, pz);
+    pole.castShadow = true;
+    g.add(pole);
+
+    const armY = py + poleHeight - 0.055;
+    const arm = new THREE.Mesh(armGeo, woodMat);
+    arm.position.set(px, armY, pz);
+    arm.rotation.y = yaw;
+    arm.castShadow = true;
+    g.add(arm);
+
+    const left = new THREE.Vector3(px - perpX * 0.055, armY + 0.014, pz - perpZ * 0.055);
+    const right = new THREE.Vector3(px + perpX * 0.055, armY + 0.014, pz + perpZ * 0.055);
+    const insGeo = new THREE.CylinderGeometry(0.006, 0.007, 0.016, 6);
+    kit.localGeometries.push(insGeo);
+    for (const pt of [left, right]) {
+      const ins = new THREE.Mesh(insGeo, insulatorMat);
+      ins.position.copy(pt);
+      g.add(ins);
+    }
+    anchors.push({
+      base: new THREE.Vector3(px, py, pz),
+      top: new THREE.Vector3(px, armY + 0.014, pz),
+      left,
+      right,
+    });
+  }
+
+  for (let i = 0; i < anchors.length - 1; i++) {
+    const a = anchors[i];
+    const b = anchors[i + 1];
+    for (const pair of [
+      [a.left, b.left],
+      [a.right, b.right],
+    ] as const) {
+      const mid = pair[0].clone().lerp(pair[1], 0.5);
+      mid.y -= 0.055;
+      const curve = new THREE.QuadraticBezierCurve3(pair[0], mid, pair[1]);
+      const tubeGeo = new THREE.TubeGeometry(curve, 12, 0.0028, 4, false);
+      kit.localGeometries.push(tubeGeo);
+      const wire = new THREE.Mesh(tubeGeo, wireMat);
+      g.add(wire);
+    }
+  }
+
+  g.traverse((o) => {
+    o.userData.noGroundHit = true;
+  });
+  return mergeKitGroup(kit, g);
+}
+
+/**
+ * Classic miniature wooden stave water tower on braced stilts with iron hoops
+ * and conical cap for urban, mining, and village skyline detail.
+ */
+export function buildRooftopWaterTower(
+  kit: KitTrackers,
+  x: number,
+  y: number,
+  z: number,
+  scale = 1
+): THREE.Group {
+  const g = new THREE.Group();
+  g.position.set(x, y, z);
+  g.scale.setScalar(scale);
+
+  const staveMat = new THREE.MeshStandardMaterial({
+    color: '#8c6b4b',
+    roughness: 0.88,
+    metalness: 0.02,
+  });
+  const roofMat = new THREE.MeshStandardMaterial({
+    color: '#5a6066',
+    roughness: 0.72,
+    metalness: 0.35,
+  });
+  const steelMat = new THREE.MeshStandardMaterial({
+    color: '#343a40',
+    roughness: 0.48,
+    metalness: 0.72,
+  });
+  kit.localMaterials.push(staveMat, roofMat, steelMat);
+
+  const legGeo = new THREE.CylinderGeometry(0.006, 0.008, 0.14, 5);
+  const deckGeo = new THREE.CylinderGeometry(0.072, 0.072, 0.012, 12);
+  const tankGeo = new THREE.CylinderGeometry(0.062, 0.062, 0.11, 14);
+  const coneGeo = new THREE.ConeGeometry(0.072, 0.058, 14);
+  const hoopGeo = new THREE.TorusGeometry(0.063, 0.003, 5, 16);
+  hoopGeo.rotateX(Math.PI / 2);
+  kit.localGeometries.push(legGeo, deckGeo, tankGeo, coneGeo, hoopGeo);
+
+  for (const [lx, lz] of [
+    [-0.044, -0.044],
+    [0.044, -0.044],
+    [-0.044, 0.044],
+    [0.044, 0.044],
+  ]) {
+    const leg = new THREE.Mesh(legGeo, steelMat);
+    leg.position.set(lx, 0.07, lz);
+    leg.castShadow = true;
+    g.add(leg);
+  }
+  const deck = new THREE.Mesh(deckGeo, steelMat);
+  deck.position.y = 0.142;
+  const tank = new THREE.Mesh(tankGeo, staveMat);
+  tank.position.y = 0.203;
+  tank.castShadow = true;
+  tank.receiveShadow = true;
+  const cap = new THREE.Mesh(coneGeo, roofMat);
+  cap.position.y = 0.285;
+  cap.castShadow = true;
+  g.add(deck, tank, cap);
+
+  for (const hy of [0.168, 0.202, 0.238]) {
+    const hoop = new THREE.Mesh(hoopGeo, steelMat);
+    hoop.position.y = hy;
+    g.add(hoop);
+  }
+  return mergeKitGroup(kit, g);
+}
+
+/**
+ * Multi-branch bare seasonal tree skeleton (optionally lightly frosted) breaking
+ * up uniform rounded green canopies in highland and dry-season dioramas.
+ */
+export function buildBareWinterTree(
+  kit: KitTrackers,
+  x: number,
+  y: number,
+  z: number,
+  scale = 1,
+  frosted = false
+): THREE.Group {
+  const g = new THREE.Group();
+  g.position.set(x, y, z);
+  g.scale.setScalar(scale);
+
+  const barkMat = new THREE.MeshStandardMaterial({
+    color: frosted ? '#6c727a' : '#4a3d33',
+    roughness: 0.94,
+    metalness: 0,
+  });
+  kit.localMaterials.push(barkMat);
+
+  const trunkGeo = new THREE.CylinderGeometry(0.012, 0.024, 0.22, 6);
+  trunkGeo.translate(0, 0.11, 0);
+  const bGeo = new THREE.CylinderGeometry(0.004, 0.01, 0.14, 5);
+  bGeo.translate(0, 0.07, 0);
+  kit.localGeometries.push(trunkGeo, bGeo);
+
+  const trunk = new THREE.Mesh(trunkGeo, barkMat);
+  trunk.castShadow = true;
+  g.add(trunk);
+
+  for (let i = 0; i < 6; i++) {
+    const a = i * 1.047 + x * 2.1;
+    const h = 0.12 + (i % 3) * 0.038;
+    const limb = new THREE.Mesh(bGeo, barkMat);
+    limb.position.set(0, h, 0);
+    limb.rotation.set(0.45 + (i % 2) * 0.18, a, 0.12);
+    limb.scale.setScalar(0.82 + (i % 3) * 0.16);
+    limb.castShadow = true;
+    g.add(limb);
+
+    const twig = new THREE.Mesh(bGeo, barkMat);
+    twig.position.set(Math.sin(a) * 0.06, h + 0.08, Math.cos(a) * 0.06);
+    twig.rotation.set(0.65, a + 0.7, -0.2);
+    twig.scale.setScalar(0.55);
+    g.add(twig);
+  }
+
+  if (frosted) {
+    const frostMat = new THREE.MeshStandardMaterial({
+      color: '#eaf1f7',
+      roughness: 0.82,
+      metalness: 0,
+    });
+    kit.localMaterials.push(frostMat);
+    for (let i = 0; i < 5; i++) {
+      const a = i * 1.25 + 0.4;
+      const puff = new THREE.Mesh(kit.foliageGeo, frostMat);
+      puff.position.set(Math.cos(a) * 0.065, 0.24 + (i % 2) * 0.05, Math.sin(a) * 0.065);
+      puff.scale.setScalar(0.055);
+      g.add(puff);
+    }
+  }
+  g.traverse((o) => {
+    o.userData.noGroundHit = true;
+  });
+  return mergeKitGroup(kit, g);
+}
+
+/**
+ * Stepped dark highland conifer tree with irregular radial tiers and optional
+ * pale slope-top frost/snow dusting.
+ */
+export function buildLayeredConifer(
+  kit: KitTrackers,
+  x: number,
+  y: number,
+  z: number,
+  scale = 1,
+  snowDust = false
+): THREE.Group {
+  const g = new THREE.Group();
+  g.position.set(x, y, z);
+  g.scale.setScalar(scale);
+
+  const barkMat = new THREE.MeshStandardMaterial({ color: '#4d3a2c', roughness: 0.94 });
+  const pineMat = new THREE.MeshStandardMaterial({ color: '#27422c', roughness: 0.9 });
+  const snowMat = snowDust
+    ? new THREE.MeshStandardMaterial({ color: '#e8eff5', roughness: 0.84 })
+    : null;
+  kit.localMaterials.push(barkMat, pineMat);
+  if (snowMat) kit.localMaterials.push(snowMat);
+
+  const trunkGeo = new THREE.CylinderGeometry(0.011, 0.018, 0.14, 6);
+  trunkGeo.translate(0, 0.07, 0);
+  kit.localGeometries.push(trunkGeo);
+  const trunk = new THREE.Mesh(trunkGeo, barkMat);
+  trunk.castShadow = true;
+  g.add(trunk);
+
+  const tiers = [
+    { y: 0.12, r: 0.095, h: 0.12 },
+    { y: 0.19, r: 0.078, h: 0.11 },
+    { y: 0.255, r: 0.058, h: 0.1 },
+    { y: 0.31, r: 0.038, h: 0.085 },
+  ];
+  tiers.forEach((tier, idx) => {
+    const cg = new THREE.ConeGeometry(tier.r, tier.h, 7);
+    kit.localGeometries.push(cg);
+    const m = new THREE.Mesh(cg, pineMat);
+    m.position.y = tier.y;
+    m.rotation.y = idx * 0.65 + x * 1.4;
+    m.castShadow = true;
+    m.receiveShadow = true;
+    g.add(m);
+    if (snowMat) {
+      const sg = new THREE.ConeGeometry(tier.r * 0.68, tier.h * 0.42, 7);
+      kit.localGeometries.push(sg);
+      const sm = new THREE.Mesh(sg, snowMat);
+      sm.position.y = tier.y + tier.h * 0.28;
+      sm.rotation.y = m.rotation.y;
+      g.add(sm);
+    }
+  });
+  g.traverse((o) => {
+    o.userData.noGroundHit = true;
+  });
+  return mergeKitGroup(kit, g);
+}
+
+/**
+ * Lightweight instanced drifting micro-particles (autumn leaves, sea spray, or
+ * warm dust motes) that rise past the rigid diorama cube rim for living motion.
+ */
+export function buildRimBreezeParticles(
+  kit: KitTrackers,
+  half: number,
+  baseY: number,
+  count: number,
+  colorHex: string,
+  size = 0.022,
+  speed = 0.24
+): { mesh: THREE.InstancedMesh; tick: (elapsed: number) => void } {
+  const geo = new THREE.PlaneGeometry(size, size * 0.72);
+  kit.localGeometries.push(geo);
+  const mat = new THREE.MeshBasicMaterial({
+    color: colorHex,
+    transparent: true,
+    opacity: 0.78,
+    side: THREE.DoubleSide,
+    depthWrite: false,
+  });
+  kit.localMaterials.push(mat);
+
+  const mesh = new THREE.InstancedMesh(geo, mat, count);
+  mesh.userData.noGroundHit = true;
+  mesh.userData.isMist = true;
+  mesh.userData.noShadow = true;
+  mesh.renderOrder = 5;
+
+  const seeds = Array.from({ length: count }, (_, i) => ({
+    ax: Math.sin(i * 12.9898 + 1.1) * (half * 0.86),
+    az: Math.cos(i * 78.233 + 2.3) * (half * 0.86),
+    phase: (i * 0.37) % 1,
+    lift: 0.55 + ((i * 17) % 11) * 0.09,
+    spin: 1.2 + ((i * 13) % 7) * 0.35,
+  }));
+  const dummy = new THREE.Object3D();
+
+  const update = (elapsed: number) => {
+    for (let i = 0; i < count; i++) {
+      const s = seeds[i];
+      const p = (s.phase + elapsed * speed * 0.22) % 1;
+      const swayX = Math.sin(elapsed * 0.9 + i * 1.4) * 0.16;
+      const swayZ = Math.cos(elapsed * 0.75 + i * 1.9) * 0.14;
+      dummy.position.set(
+        s.ax + swayX + (p - 0.5) * 0.42,
+        baseY + p * s.lift,
+        s.az + swayZ + (p - 0.5) * 0.18
+      );
+      dummy.rotation.set(elapsed * s.spin, elapsed * s.spin * 0.7 + i, i * 0.5);
+      const fade = Math.sin(p * Math.PI);
+      dummy.scale.setScalar(0.55 + fade * 0.75);
+      dummy.updateMatrix();
+      mesh.setMatrixAt(i, dummy.matrix);
+    }
+    mesh.instanceMatrix.needsUpdate = true;
+  };
+  update(0);
+  mesh.computeBoundingSphere();
+  return { mesh, tick: update };
+}

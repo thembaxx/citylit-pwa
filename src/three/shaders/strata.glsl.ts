@@ -216,33 +216,38 @@ export const STRATA_COLOR_FRAGMENT = /* glsl */ `
     float sprinkle = clNoise2(vPlacePos.xz * 92.0);
     float slopeHint = clamp(1.0 - vPlaceNorm.y, 0.0, 1.0);
     float cliffMask = smoothstep(0.16, 0.44, slopeHint);
+    float steepRock = smoothstep(0.28, 0.58, slopeHint);
 
-    diffuseColor.rgb *= 0.88 + 0.22 * broad + (fine - 0.5) * 0.11 + (micro - 0.5) * 0.06;
-    // Sandy pale patches and darker damp soil mottle the ground plane.
+    diffuseColor.rgb *= 0.87 + 0.23 * broad + (fine - 0.5) * 0.12 + (micro - 0.5) * 0.065;
+    // Worn dry straw-gold patches and darker damp earth pockets break up uniform green planes.
     if (cliffMask < 0.99) {
-      float sandPatches = smoothstep(0.60, 0.85, clFbm2(vPlacePos.xz * 5.1 + 4.0));
-      diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb * vec3(1.17, 1.11, 0.90), sandPatches * 0.36 * (1.0 - cliffMask));
+      float dryField = smoothstep(0.56, 0.84, clFbm2(vPlacePos.xz * 4.4 + 4.0));
+      float dampHollow = smoothstep(0.60, 0.88, clFbm2(vPlacePos.xz * 6.2 - 7.3));
+      diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb * vec3(1.19, 1.12, 0.84), dryField * 0.40 * (1.0 - cliffMask));
+      diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb * vec3(0.76, 0.72, 0.62), dampHollow * 0.24 * (1.0 - cliffMask));
     }
-    // Exposed sedimentary rock shelves, bedding ledges & fracture shadow on steep cliff slopes.
+    // Exposed sedimentary rock shelves, dark vertical granite faces & pale scree ledges.
     if (cliffMask > 0.01) {
       float rockBand = 0.5 + 0.5 * sin(vPlacePos.y * 26.0 + clNoise2(vPlacePos.xz * 2.4) * 5.2);
-      float rockFracture = smoothstep(0.80, 0.97, clNoise2(vec2(vPlacePos.x * 6.8 + vPlacePos.z * 5.9, vPlacePos.y * 2.5)));
+      float rockFracture = smoothstep(0.78, 0.96, clNoise2(vec2(vPlacePos.x * 6.8 + vPlacePos.z * 5.9, vPlacePos.y * 2.5)));
       float rockScree = clNoise2(vPlacePos.xz * 24.0 + vPlacePos.y * 10.0);
-      vec3 weatheredRock = diffuseColor.rgb * mix(0.85, 1.15, rockBand) * (0.90 + rockScree * 0.22);
-      weatheredRock *= 1.0 - rockFracture * 0.24;
-      // Subtle sun-baked warm sandstone/lichen highlights on upward-facing cliff ledges.
-      float lichen = smoothstep(0.70, 0.93, clNoise2(vPlacePos.xz * 11.5 + vPlacePos.y * 4.2));
-      weatheredRock = mix(weatheredRock, weatheredRock * vec3(1.14, 1.07, 0.90), lichen * 0.38);
+      vec3 weatheredRock = diffuseColor.rgb * mix(0.78, 1.16, rockBand) * (0.88 + rockScree * 0.24);
+      weatheredRock *= 1.0 - rockFracture * 0.30;
+      // Darken steep vertical rock facets while keeping gentler ledges pale sun-baked scree/lichen.
+      weatheredRock = mix(weatheredRock, weatheredRock * vec3(0.72, 0.75, 0.82), steepRock * 0.42);
+      float ledgeMask = clamp((1.0 - steepRock) * 0.85 + smoothstep(0.68, 0.92, rockBand) * 0.35, 0.0, 1.0);
+      float lichen = smoothstep(0.68, 0.92, clNoise2(vPlacePos.xz * 11.5 + vPlacePos.y * 4.2));
+      weatheredRock = mix(weatheredRock, weatheredRock * vec3(1.18, 1.12, 0.94), lichen * 0.44 * ledgeMask);
       diffuseColor.rgb = mix(diffuseColor.rgb, weatheredRock, cliffMask);
     }
-    diffuseColor.rgb *= 1.0 - slopeHint * 0.12 * (1.0 - fine);
-    diffuseColor.rgb *= 1.0 - (sprinkle - 0.5) * 0.065;
+    diffuseColor.rgb *= 1.0 - slopeHint * 0.14 * (1.0 - fine);
+    diffuseColor.rgb *= 1.0 - (sprinkle - 0.5) * 0.07;
     // Capillary damp shoreline band hugging the water level darkens sand & stone organically.
     float shoreWet = plShoreWetness(vPlacePos);
-    diffuseColor.rgb *= 1.0 - shoreWet * 0.28;
-    diffuseColor.rgb *= 1.0 - uRN * 0.14;
+    diffuseColor.rgb *= 1.0 - shoreWet * 0.32;
+    diffuseColor.rgb *= 1.0 - uRN * 0.16;
     // Seasonally morph the living ground cover while steep cliffs & underwater sand stay geological.
-    float foliageMask = clamp((1.0 - cliffMask * 0.85) * (1.0 - shoreWet * 0.75), 0.12, 1.0);
+    float foliageMask = clamp((1.0 - cliffMask * 0.88) * (1.0 - shoreWet * 0.78), 0.12, 1.0);
     diffuseColor.rgb = clSeasonMorph(diffuseColor.rgb, 0.7 * foliageMask);
   }
 }

@@ -1339,7 +1339,8 @@ float wpMask(vec2 p,float r){
         `#include <color_fragment>
 {
   float pd=wpMask(vWD.xz,uPuddleRain)*step(0.08,vWD.y);
-  diffuseColor.rgb*=1.0-0.25*pd;
+  diffuseColor.rgb*=1.0-0.34*pd;
+  diffuseColor.rgb=mix(diffuseColor.rgb,diffuseColor.rgb*vec3(0.90,0.96,1.08),pd*0.42);
 }`
       );
     applyDissolveToShader(shader, mat);

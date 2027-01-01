@@ -942,16 +942,16 @@ export class CitylitEngine {
     // 1 cubemap convolution instead of 4.
     if (!deferEnv) this.initEnvironment();
 
-    this.hemiLight = new THREE.HemisphereLight('#d9e7ff', '#3a2d20', 0.7);
+    this.hemiLight = new THREE.HemisphereLight('#c4dafb', '#382c22', 0.72);
     this.scene.add(this.hemiLight);
 
     // Faint pure blue-sky overhead bounce. Near-zero ground colour so it only
     // affects upward-facing surfaces (eaves, table tops, rock overhangs), adding
     // the characteristic sky-blue reflection visible on South African midday surfaces.
-    this.skyFillLight = new THREE.HemisphereLight('#c8d8f8', '#000000', 0.0);
+    this.skyFillLight = new THREE.HemisphereLight('#bcd2f8', '#000000', 0.0);
     this.scene.add(this.skyFillLight);
 
-    this.keyLight = new THREE.DirectionalLight('#fff5dd', 3.1);
+    this.keyLight = new THREE.DirectionalLight('#fff0d2', 3.18);
     this.keyLight.position.set(12, 18, 10);
     if (!this.isSoftwareGl) {
       this.keyLight.castShadow = true;
@@ -961,7 +961,7 @@ export class CitylitEngine {
     this.scene.add(this.keyLight);
     this.scene.add(this.keyLight.target);
 
-    this.fillLight = new THREE.DirectionalLight('#7298c8', 0.95);
+    this.fillLight = new THREE.DirectionalLight('#648fc9', 1.04);
     this.fillLight.position.set(-12, 8, -10);
     this.scene.add(this.fillLight);
 
@@ -4814,18 +4814,18 @@ export class CitylitEngine {
       this.baseAperture = 0.7;
       this.miniaturePass.applyTuning({
         blur: 0.7,
-        vignette: 0.03,
+        vignette: 0.05,
         aperture: 0.7,
         focusRange: 0.34,
         focusY: 0.5,
       });
       this.miniaturePass.setGrade({
-        contrast: 1.0,
-        saturation: 1.05,
+        contrast: 1.04,
+        saturation: 1.06,
         shadowLift: 0,
-        shadowTint: [1, 1, 1],
-        highlightTint: [1, 1, 1],
-        clarity: 0.14,
+        shadowTint: [0.95, 0.97, 1.06],
+        highlightTint: [1.05, 1.01, 0.94],
+        clarity: 0.16,
         nightFactor: 0,
       });
       this.n8aoPass?.configuration.color.set('#141820');
@@ -4840,12 +4840,12 @@ export class CitylitEngine {
         focusY: 0.5,
       });
       this.miniaturePass.setGrade({
-        contrast: g.contrast,
+        contrast: Math.min(1.14, g.contrast + 0.02),
         saturation: g.saturation,
         shadowLift: 0.004,
         shadowTint: g.shadowTint,
         highlightTint: g.highlightTint,
-        clarity: g.clarity,
+        clarity: Math.min(0.28, g.clarity + 0.02),
       });
       this.n8aoPass?.configuration.color.set(this.activeSiteVisual.aoShadowColor);
     } else {

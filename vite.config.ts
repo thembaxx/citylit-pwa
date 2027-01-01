@@ -97,6 +97,7 @@ export default defineConfig(({ command, mode }) => {
         maximumFileSizeToCacheInBytes: 5 * 1024 * 1024,
         globIgnores: [
           '**/wasm/citylit_wasm.wasm',
+          '**/assets/aistudio/**',
           '**/assets/three-webgpu-*.js',
           '**/assets/three.webgpu-*.js',
           '**/assets/three.tsl-*.js',
