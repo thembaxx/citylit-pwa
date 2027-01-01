@@ -1029,7 +1029,7 @@ export class CitylitEngine {
     this.ringMat = new THREE.MeshPhysicalMaterial({
       color: '#dfb057',
       emissive: '#e8b04a',
-      emissiveIntensity: 0.12,
+      emissiveIntensity: 0.06,
       roughness: 0.34,
       metalness: 0.72,
       anisotropy: 0.55,
@@ -5420,12 +5420,12 @@ export class CitylitEngine {
 
     if (resolvedTheme === 'daylight') {
       this.targetRingCol.set(this.activeSiteVisual.plinthRingDay);
-      this.targetRingEmissive = 0.04;
+      this.targetRingEmissive = 0.02;
       this.targetBloomThreshold = 0.98;
       this.targetBloomStrength = 0.16;
     } else {
       this.targetRingCol.set(this.activeSiteVisual.plinthRingNight);
-      this.targetRingEmissive = 0.16;
+      this.targetRingEmissive = 0.07;
       this.targetBloomThreshold = 0.78;
       this.targetBloomStrength = 0.25;
     }
@@ -8295,8 +8295,8 @@ export class CitylitEngine {
           this.ringMat.emissive.lerp(this.targetRingCol, themeLerp);
           this.ringMat.emissiveIntensity +=
             (this.targetRingEmissive +
-              this.hoverRimBoost * 0.18 +
-              this.ringTransitionBoost * 0.55 -
+              this.hoverRimBoost * 0.08 +
+              this.ringTransitionBoost * 0.22 -
               this.ringMat.emissiveIntensity) *
             themeLerp;
           const nightBloomMix = THREE.MathUtils.smoothstep(nightVal, 0.15, 0.8);

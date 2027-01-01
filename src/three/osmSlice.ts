@@ -609,9 +609,9 @@ export function createOsmSlice(
   const ringMat = new THREE.MeshStandardMaterial({
     color: '#e8b04a',
     emissive: '#e8b04a',
-    emissiveIntensity: 0.45,
+    emissiveIntensity: 0.12,
     transparent: true,
-    opacity: 0.55,
+    opacity: 0.22,
     side: THREE.DoubleSide,
     depthWrite: false,
     polygonOffset: true,

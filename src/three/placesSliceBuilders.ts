@@ -6885,7 +6885,7 @@ export function buildPlaceSlice(
     new THREE.MeshStandardMaterial({
       color: '#e8b04a',
       emissive: '#e8b04a',
-      emissiveIntensity: 0.4,
+      emissiveIntensity: 0.12,
       transparent: true,
       opacity: 0.0,
       depthWrite: false,

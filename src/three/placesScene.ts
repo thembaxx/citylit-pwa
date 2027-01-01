@@ -1243,8 +1243,8 @@ export function createPlacesScene(
       rimMat.color.copy(rimCol);
       rimMat.emissive.copy(rimCol);
     }
-    const targetOpacity = isHovered ? 0.72 : isVisited ? 0.45 : 0.55;
-    const targetEmissive = isHovered ? 0.62 : isVisited ? 0.36 : 0.45;
+    const targetOpacity = isHovered ? 0.34 : isVisited ? 0.18 : 0.22;
+    const targetEmissive = isHovered ? 0.22 : isVisited ? 0.1 : 0.12;
     const ringLerp = motionScale === 0 ? 1 : 1 - Math.exp(-dt * 10.0);
     if (Math.abs(targetOpacity - rimMat.opacity) > 2e-4) {
       rimMat.opacity += (targetOpacity - rimMat.opacity) * ringLerp;
