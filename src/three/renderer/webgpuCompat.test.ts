@@ -506,3 +506,16 @@ test('createWebGPUCompat converts dissolveDust, placesWeatherParticles, weatherS
   compat.syncUniforms();
   compat.dispose();
 });
+
+test('MSAA color retention follows in-place refraction changes on cached materials', async () => {
+  const compat = createWebGPUCompat(await import('three/webgpu'), await import('three/tsl'));
+  const glass = new THREE.MeshPhysicalMaterial({ transparent: true });
+  const mesh = new THREE.Mesh(new THREE.BoxGeometry(), [new THREE.MeshStandardMaterial(), glass]);
+  assert.equal(compat.adaptScene(mesh, true), true);
+  assert.equal(compat.adaptScene(mesh, true, true), false);
+  glass.transmission = 0.5;
+  assert.equal(compat.adaptScene(mesh, true, true), true);
+  glass.transmission = 0;
+  assert.equal(compat.adaptScene(mesh, true, true), false);
+  compat.dispose();
+});

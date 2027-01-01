@@ -65,12 +65,8 @@ export function prefersGpuProbe(): boolean {
 
 async function probeWebGPU(gpu: NonNullable<GPUCapableNavigator['gpu']>) {
   return Promise.all([
-    // Three requests its own adapter at init. On high-DPR screens the canvas
-    // MSAA decision is independent of adapter type, so use the actual device's
-    // profile when available and avoid a second trip to the GPU process.
-    !wantsMsaa() && typeof GPUDevice !== 'undefined' && 'adapterInfo' in GPUDevice.prototype
-      ? undefined
-      : gpu.requestAdapter({ powerPreference: 'high-performance', featureLevel: 'compatibility' }),
+    // Start one adapter request alongside module loading at every display density.
+    gpu.requestAdapter({ powerPreference: 'high-performance', featureLevel: 'compatibility' }),
     import('three/webgpu'),
     import('three/tsl'),
     import('three/addons/tsl/display/BloomNode.js'),

@@ -9,9 +9,18 @@ interface UniformLink {
   owner: THREE.Material;
 }
 
+export function needsSceneColor(material: THREE.Material): boolean {
+  const m = material as THREE.Material & {
+    transmission?: number;
+    transmissionNode?: { isNode?: boolean };
+    backdropNode?: { isNode?: boolean };
+  };
+  return (m.transmission ?? 0) > 0 || !!m.transmissionNode?.isNode || !!m.backdropNode?.isNode;
+}
+
 export interface WebGPUCompat {
-  /** Convert GLSL-only materials on `root` into node materials three's WebGPU renderer can draw. */
-  adaptScene(root: THREE.Object3D, visibleOnly?: boolean): void;
+  /** Adapt GLSL materials and report whether MSAA color must be retained. */
+  adaptScene(root: THREE.Object3D, visibleOnly?: boolean, checkColorStore?: boolean): boolean;
   /** Bind shared live dissolve sweep uniform sources (e.g. WU.dy and WU.dissolveColor). */
   setDissolveSource(dy: { value: number }, color: { value: THREE.Color }): void;
   /** Push animated uniform values into the node uniforms created by adaptScene. */
@@ -1748,7 +1757,8 @@ export function createWebGPUCompat(webgpu: WebGPUModule, tsl: TSLModule): WebGPU
   }
 
   return {
-    adaptScene(root, visibleOnly = false) {
+    adaptScene(root, visibleOnly = false, checkColorStore = false) {
+      let preserveColor = !checkColorStore;
       traverseStack.length = 0;
       traverseStack.push(root);
       while (traverseStack.length > 0) {
@@ -1763,6 +1773,9 @@ export function createWebGPUCompat(webgpu: WebGPUModule, tsl: TSLModule): WebGPU
         const candidate = object as THREE.Mesh;
         const mat = candidate.material;
         if (!mat) continue;
+        // Refraction may be toggled in place on an already-adapted material.
+        if (!preserveColor)
+          preserveColor = Array.isArray(mat) ? mat.some(needsSceneColor) : needsSceneColor(mat);
         ensureGeometryUvs(candidate.geometry, mat);
         if (adaptedMaterialOf.get(object) === mat) continue;
 
@@ -1778,6 +1791,7 @@ export function createWebGPUCompat(webgpu: WebGPUModule, tsl: TSLModule): WebGPU
           adaptedMaterialOf.set(object, next);
         }
       }
+      return preserveColor;
     },
     setDissolveSource(dy, color) {
       dissolveDySource = dy;

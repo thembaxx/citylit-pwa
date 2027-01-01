@@ -151,25 +151,22 @@ export async function selectRenderer(softwareGl?: boolean): Promise<RendererSele
       return createWebGLRendererSelection(softwareGl ?? detectSoftwareGl(), decision.reason);
     }
 
-    // Desktop needs the adapter before construction for the MSAA decision.
-    // Reuse that exact adapter with the same feature set as Three's backend.
-    if (adapter) {
-      const requiredFeatures = rendererFeatures(
-        adapter.features,
-        Object.values(constants.GPUFeatureName)
-      );
-      device = await adapter.requestDevice({ requiredFeatures });
-    }
+    const requiredFeatures = rendererFeatures(
+      adapter.features,
+      Object.values(constants.GPUFeatureName)
+    );
+    device = await adapter.requestDevice({ requiredFeatures });
+    const fallbackAdapter = (adapter as GPUAdapterLike).info?.isFallbackAdapter === true;
     candidate = new webgpu.WebGPURenderer({
       device,
-      antialias: !!adapter && wantsMsaa() && !(adapter as GPUAdapterLike).info?.isFallbackAdapter,
+      antialias: wantsMsaa() && !fallbackAdapter,
       alpha: false,
       powerPreference: 'high-performance',
       trackTimestamp: true,
     });
     await candidate.init();
 
-    const backend = candidate.backend as { isWebGPUBackend?: boolean; device?: GPUDevice };
+    const backend = candidate.backend as { isWebGPUBackend?: boolean };
     const decision = decideRendererBackend({
       preference,
       hasGpu: true,
@@ -182,14 +179,10 @@ export async function selectRenderer(softwareGl?: boolean): Promise<RendererSele
       return createWebGLRendererSelection(softwareGl ?? detectSoftwareGl(), decision.reason);
     }
 
-    const profileSource = (adapter as GPUAdapterLike | undefined) ?? {
-      info: backend.device?.adapterInfo,
-      limits: backend.device?.limits,
-    };
-    const adapterProfile = readAdapterProfile(profileSource);
+    const adapterProfile = readAdapterProfile(adapter);
     return {
       backend: 'webgpu',
-      software: profileSource.info?.isFallbackAdapter === true,
+      software: fallbackAdapter,
       renderer: candidate,
       ownedDevice: device,
       reason: decision.reason,

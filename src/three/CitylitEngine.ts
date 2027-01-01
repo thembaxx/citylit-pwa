@@ -7665,6 +7665,19 @@ export class CitylitEngine {
           (this.renderer.isWebGPU && !this.initialShaderWarmComplete)) &&
         !this.globe.isOpen &&
         !this.places.isOpen;
+      // A lazy builder can still be importing when boot requests shader warmup.
+      // A draw without the landmark would compile a second pipeline layout and
+      // consume the first-submission fence before the scene is ready.
+      if (
+        waitForHeroShaders &&
+        this.renderer.isWebGPU &&
+        !this.currentGroup &&
+        this.initialShaderWarmPromise
+      ) {
+        this.lastTick = now;
+        this.scheduleNextFrame();
+        return;
+      }
       if (
         waitForHeroShaders &&
         this.currentGroup &&

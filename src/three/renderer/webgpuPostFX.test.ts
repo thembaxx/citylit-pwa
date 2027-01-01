@@ -58,7 +58,7 @@ test('warmup compiles the configured 4x HDR target and preserves the compatibili
       },
       RenderPipeline: class extends webgpu.RenderPipeline {
         override render() {
-          assert.ok(target);
+          if (!target) return;
           assert.equal(target.width, 1);
           assert.equal(target.height, 1);
           assert.notEqual(passes[0].scene, scene);
@@ -100,6 +100,15 @@ test('warmup compiles the configured 4x HDR target and preserves the compatibili
     assert.equal(passes[0].renderTarget.texture.type, THREE.HalfFloatType);
     assert.equal(passes.length, compatibilityMode ? 2 : 1);
     if (compatibilityMode) assert.equal(passes[1].transparent, false);
+    const camera = passes[0].camera;
+    fx.render(scene, camera, false);
+    assert.equal(passes[0].renderTarget.storeMultisampledColorBuffer, false);
+    assert.equal(passes[0].renderTarget.storeMultisampledDepthBuffer, true);
+    fx.render(scene, camera, true);
+    assert.equal(passes[0].renderTarget.storeMultisampledColorBuffer, true);
+    passes[0].autoClearColor = false;
+    fx.render(scene, camera, false);
+    assert.equal(passes[0].renderTarget.storeMultisampledColorBuffer, true);
     fx.dispose();
   }
 });

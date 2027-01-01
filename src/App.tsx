@@ -1,3 +1,4 @@
+import { prefetchLandmarkBuilder } from './three/builders/lazyLandmarkBuilders';
 import {
   useCallback,
   useEffect,
@@ -527,6 +528,10 @@ export function App() {
     };
     document.addEventListener('visibilitychange', onVisibility);
 
+    // Start only the selected builder alongside the engine. Its loader shares
+    // the pending import with Engine.create and retries on demand after failure.
+    const initialIdx = readInitialLandmarkIndex();
+    prefetchLandmarkBuilder(LANDMARKS[initialIdx].k);
     void retryImport(() => import('./three/CitylitEngine'))
       .then(async ({ CitylitEngine: Engine }) => {
         if (unmounted) return;
@@ -590,7 +595,7 @@ export function App() {
               selectLandmark(pickedIndex, { cinematic: true });
             },
           },
-          { initialLandmarkIndex: readInitialLandmarkIndex() }
+          { initialLandmarkIndex: initialIdx }
         );
         engine = instance;
         engineRef.current = instance;
@@ -604,7 +609,6 @@ export function App() {
         setCutawaySupported(instance.rendererBackend !== 'webgpu');
         instance.setPaused(document.hidden || galleryOpenRef.current);
 
-        const initialIdx = readInitialLandmarkIndex();
         const initialTheme = resolveTheme(readSettings().theme);
         document.documentElement.dataset.theme = initialTheme;
         instance.setTheme(initialTheme, true);

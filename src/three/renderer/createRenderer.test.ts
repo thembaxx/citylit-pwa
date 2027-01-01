@@ -7,7 +7,7 @@ import {
   shouldSkipWebGpuProbe,
 } from './createRenderer.ts';
 
-test('desktop device requests only Three features supported by the selected adapter', async () => {
+test('WebGPU device requests only Three features supported by the selected adapter', async () => {
   const { GPUFeatureName } = await import('three/src/renderers/webgpu/utils/WebGPUConstants.js');
   const names = Object.values(GPUFeatureName);
   const supported = new Set([
@@ -199,6 +199,13 @@ test('boot shares one adapter probe and a remount requests a fresh adapter', asy
     },
   };
   const previous = Object.getOwnPropertyDescriptor(navigator, 'gpu');
+  const dpr = Object.getOwnPropertyDescriptor(globalThis, 'devicePixelRatio');
+  const device = Object.getOwnPropertyDescriptor(globalThis, 'GPUDevice');
+  Object.defineProperty(globalThis, 'devicePixelRatio', { value: 3, configurable: true });
+  Object.defineProperty(globalThis, 'GPUDevice', {
+    value: { prototype: { adapterInfo: {} } },
+    configurable: true,
+  });
   Object.defineProperty(navigator, 'gpu', { value: gpu, configurable: true });
   try {
     withWindow('?renderer=webgl', {}, () => warmWebGPU());
@@ -213,6 +220,10 @@ test('boot shares one adapter probe and a remount requests a fresh adapter', asy
     await takeWebGPUProbe(gpu);
     assert.equal(requests, 2);
   } finally {
+    if (device) Object.defineProperty(globalThis, 'GPUDevice', device);
+    else Reflect.deleteProperty(globalThis, 'GPUDevice');
+    if (dpr) Object.defineProperty(globalThis, 'devicePixelRatio', dpr);
+    else Reflect.deleteProperty(globalThis, 'devicePixelRatio');
     if (previous) Object.defineProperty(navigator, 'gpu', previous);
     else Reflect.deleteProperty(navigator, 'gpu');
   }

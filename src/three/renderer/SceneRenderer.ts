@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { detectMobileProfile } from '../../lib/mobileProfile';
 import type { WebGPURenderer } from 'three/webgpu';
 import { createWebGPUCompat, type WebGPUCompat } from './webgpuCompat';
 import { WebGPUPostFX } from './webgpuPostFX';
@@ -286,6 +287,8 @@ class WebGPUSceneRenderer implements SceneRenderer {
   private readonly adapterProfile: RendererSelection['adapterProfile'];
   private postFX: WebGPUPostFX | null = null;
   private firstSubmission?: Promise<void>;
+  private shadowWarmFrame?: number;
+  private readonly mobileGpu = detectMobileProfile().isMobileGpu;
   private lastGpuMs: number | null = null;
   private timestampPending = false;
   private timerActive = false;
@@ -395,10 +398,10 @@ class WebGPUSceneRenderer implements SceneRenderer {
     // WebGPU validation rejects empty swapchain and depthBuffer textures (e.g. collapsed iframe/tab).
     if (this.domElement.width < 1 || this.domElement.height < 1) return;
     // GLSL materials may be added at any time (landmark swaps, weather rigs).
-    this.compat.adaptScene(scene, true);
+    const preserveColor = this.compat.adaptScene(scene, true, this.mobileGpu && postFX);
     this.compat.syncUniforms();
     if (postFX && this.postFX) {
-      this.postFX.render(scene, camera);
+      this.postFX.render(scene, camera, preserveColor);
       // During first-use pipeline compilation the CPU can submit several
       // seconds of duplicate work. Drain only the first submission.
       if (!this.firstSubmission) {
@@ -411,7 +414,56 @@ class WebGPUSceneRenderer implements SceneRenderer {
   async prepareFirstPass(scene: THREE.Scene, camera: THREE.Camera) {
     this.compat.adaptScene(scene);
     this.compat.syncUniforms();
-    await this.postFX?.prepare(scene, camera);
+    const sun = scene.children.find(
+      (object): object is THREE.DirectionalLight =>
+        object instanceof THREE.DirectionalLight && object.visible && object.castShadow
+    );
+    if (!sun || !this.shadowMap.enabled || sun.shadow.shadowNode || !this.postFX) {
+      await this.postFX?.prepare(scene, camera);
+      return;
+    }
+    // Three skips shadow draws during compileAsync. Use its normal directional
+    // shadow node as soon as the first receiver allocates the actual map.
+    const node = new this.module.ShadowNode(sun);
+    sun.shadow.shadowNode = node;
+
+    const prepareShadow = () => {
+      if (!sun.shadow.map) {
+        this.shadowWarmFrame = requestAnimationFrame(prepareShadow);
+        return;
+      }
+      const context = new this.module.NodeFrame();
+      context.renderer = this.raw;
+      context.camera = camera;
+      context.scene = scene;
+      this.shadowWarmFrame = undefined;
+      // Leave needsUpdate intact so moving geometry is refreshed on first draw.
+      const utils = this.module.RendererUtils;
+      const rendererState = utils.saveRendererState(this.raw);
+      const sceneState = utils.saveSceneState(scene);
+      const { name, matrixWorldAutoUpdate } = scene;
+      const layers = sun.shadow.camera.layers.mask;
+      try {
+        node.updateShadow(context);
+      } catch {
+        // A failed speculative pass must not leave the visible scene in
+        // shadow mode. Three will retry normally on the first scene draw.
+        utils.restoreRendererState(this.raw, rendererState);
+        utils.restoreSceneState(scene, sceneState);
+        scene.name = name;
+        scene.matrixWorldAutoUpdate = matrixWorldAutoUpdate;
+        sun.shadow.camera.layers.mask = layers;
+        sun.shadow.needsUpdate = true;
+      }
+    };
+    this.shadowWarmFrame = requestAnimationFrame(prepareShadow);
+    try {
+      await this.postFX.prepare(scene, camera);
+    } finally {
+      if (this.shadowWarmFrame !== undefined) cancelAnimationFrame(this.shadowWarmFrame);
+      this.shadowWarmFrame = undefined;
+      if (sun.shadow.shadowNode === node) sun.shadow.shadowNode = null;
+    }
   }
   firstSubmissionDone() {
     return this.firstSubmission;
@@ -447,6 +499,7 @@ class WebGPUSceneRenderer implements SceneRenderer {
     return null;
   }
   dispose() {
+    if (this.shadowWarmFrame !== undefined) cancelAnimationFrame(this.shadowWarmFrame);
     this.postFX?.dispose();
     this.compat.dispose();
     this.raw.dispose();

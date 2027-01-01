@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { needsSceneColor } from './webgpuCompat.ts';
 import type { RenderPipeline, WebGPURenderer } from 'three/webgpu';
 import type { MiniatureGradeOptions } from '../postfx';
 
@@ -25,20 +26,7 @@ type Uniforms = ReturnType<typeof makeUniforms>;
 
 // Match the transparent queue in Three's RenderList, including refraction.
 export function writesSurfaceNormal(material: THREE.Material | null): boolean {
-  const m = material as
-    | (THREE.Material & {
-        transmission?: number;
-        transmissionNode?: { isNode?: boolean };
-        backdropNode?: { isNode?: boolean };
-      })
-    | null;
-  return (
-    !!m &&
-    !m.transparent &&
-    !(m.transmission && m.transmission > 0) &&
-    !m.transmissionNode?.isNode &&
-    !m.backdropNode?.isNode
-  );
+  return !!material && !material.transparent && !needsSceneColor(material);
 }
 
 /** TSL counterpart of the WebGL miniature/post chain, in linear HDR. */
@@ -143,10 +131,18 @@ export class WebGPUPostFX {
     }
   }
 
-  render(scene: THREE.Object3D, camera: THREE.Camera): void {
+  render(scene: THREE.Object3D, camera: THREE.Camera, preserveColor = true): void {
     const canvas = this.renderer.domElement;
     if (canvas && (canvas.width < 1 || canvas.height < 1)) return;
     if (scene !== this.scene || camera !== this.camera) this.rebuild(scene, camera);
+    // Resolve every sample into HDR color and normals before discarding the
+    // multisample attachments. AO and depth of field still read MSAA depth.
+    const pass = this.activePasses[0];
+    pass.renderTarget.storeMultisampledColorBuffer =
+      preserveColor ||
+      !pass.autoClear ||
+      !pass.autoClearColor ||
+      !pass.renderTarget.resolveColorBuffer;
     // Beauty and SSAO normals render the same scene with the same transforms.
     if (this.activePasses.length < 2 || !scene.matrixWorldAutoUpdate) {
       this.pipeline.render();
