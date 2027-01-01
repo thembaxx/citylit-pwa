@@ -89,33 +89,43 @@ export class WebGPUPostFX {
     this.u.focalLength.value = THREE.MathUtils.clamp(0.6 + aperture * 0.6, 0.4, 1.6);
   }
 
-  async prepare(scene: THREE.Object3D, camera: THREE.Camera): Promise<void> {
+  async prepare(scene: THREE.Object3D, camera: THREE.Camera, mobileGpu = false): Promise<void> {
     if (scene !== this.scene || camera !== this.camera) this.rebuild(scene, camera);
     // Compile the actual HDR pass, with its sample count, target formats
     // and MRT layout. An unconfigured canvas compile cannot reuse these pipelines.
     const pass = this.activePasses[0];
     if (!pass) return;
     const renderer = this.renderer;
-    // PassNode captures its scene synchronously. While the driver compiles
-    // it, initialize the full-resolution effects using an empty scene. Only
-    // the final composite goes to a disposable pixel, never the canvas.
+    // PassNode captures its scene synchronously. Warm effects while it compiles.
+    // Mobile benefits from matching the visible canvas format and depth.
+    // Desktop avoids allocating a second full-size multisampled canvas.
     const compiling = pass.compileAsync(renderer);
     try {
       if (this.qualityIndex === 0 && this.activePasses.length === 1 && renderer.domElement) {
         renderer.getContext();
         const state = this.webgpu.RendererUtils.saveRendererState(renderer);
         const xrEnabled = renderer.xr.enabled;
-        const scratch = new this.webgpu.RenderTarget(1, 1, { depthBuffer: false });
+        const previousCanvas = renderer.getCanvasTarget();
+        const canvas = mobileGpu ? renderer.domElement.ownerDocument.createElement('canvas') : null;
+        if (canvas) {
+          canvas.width = renderer.domElement.width;
+          canvas.height = renderer.domElement.height;
+        }
+        const scratch = canvas
+          ? new this.webgpu.CanvasTarget(canvas)
+          : new this.webgpu.RenderTarget(1, 1, { depthBuffer: false });
         const original = pass.scene;
         try {
           pass.scene = new THREE.Scene();
-          renderer.setRenderTarget(scratch);
+          if (scratch instanceof this.webgpu.CanvasTarget) renderer.setCanvasTarget(scratch);
+          else renderer.setRenderTarget(scratch);
           this.pipeline.render();
         } catch (error) {
           // A failed effect can leave the renderer inside a nested pass.
           this.webgpu.RendererUtils.restoreRendererState(renderer, state);
           throw error;
         } finally {
+          if (canvas) renderer.setCanvasTarget(previousCanvas);
           pass.scene = original;
           renderer.xr.enabled = xrEnabled;
           renderer.setRenderTarget(
@@ -124,6 +134,7 @@ export class WebGPUPostFX {
             state.activeMipmapLevel
           );
           scratch.dispose();
+          canvas?.getContext('webgpu')?.unconfigure();
         }
       }
     } finally {

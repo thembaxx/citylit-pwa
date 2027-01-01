@@ -419,7 +419,7 @@ class WebGPUSceneRenderer implements SceneRenderer {
         object instanceof THREE.DirectionalLight && object.visible && object.castShadow
     );
     if (!sun || !this.shadowMap.enabled || sun.shadow.shadowNode || !this.postFX) {
-      await this.postFX?.prepare(scene, camera);
+      await this.postFX?.prepare(scene, camera, this.mobileGpu);
       return;
     }
     // Three skips shadow draws during compileAsync. Use its normal directional
@@ -458,7 +458,7 @@ class WebGPUSceneRenderer implements SceneRenderer {
     };
     this.shadowWarmFrame = requestAnimationFrame(prepareShadow);
     try {
-      await this.postFX.prepare(scene, camera);
+      await this.postFX.prepare(scene, camera, this.mobileGpu);
     } finally {
       if (this.shadowWarmFrame !== undefined) cancelAnimationFrame(this.shadowWarmFrame);
       this.shadowWarmFrame = undefined;

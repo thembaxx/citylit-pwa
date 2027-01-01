@@ -26,7 +26,11 @@ test('warmup compiles the configured 4x HDR target and preserves the compatibili
     import('three/addons/tsl/display/BloomNode.js'),
     import('three/addons/tsl/display/SSAONode.js'),
   ]);
-  for (const compatibilityMode of [false, true]) {
+  for (const [compatibilityMode, mobile] of [
+    [false, false],
+    [false, true],
+    [true, true],
+  ]) {
     const passes: ReturnType<typeof tsl.pass>[] = [];
     let compiled = 0;
     const instrumented = {
@@ -47,6 +51,19 @@ test('warmup compiles the configured 4x HDR target and preserves the compatibili
     };
     const scene = new THREE.Scene();
     let target: THREE.RenderTarget | null = null;
+    let released = 0;
+    const scratch = {
+      width: 0,
+      height: 0,
+      getContext: () => ({
+        unconfigure: () => {
+          released++;
+        },
+      }),
+    };
+    const display = { width: 1280, height: 800, ownerDocument: { createElement: () => scratch } };
+    const visible = new webgpu.CanvasTarget(display as unknown as HTMLCanvasElement);
+    let canvasTarget = visible;
     let warmed = 0;
     let disposed = 0;
     const instrumentedGPU = {
@@ -58,20 +75,35 @@ test('warmup compiles the configured 4x HDR target and preserves the compatibili
       },
       RenderPipeline: class extends webgpu.RenderPipeline {
         override render() {
-          if (!target) return;
-          assert.equal(target.width, 1);
-          assert.equal(target.height, 1);
+          if (!target && canvasTarget === visible) return;
           assert.notEqual(passes[0].scene, scene);
-          target.addEventListener('dispose', () => {
+          const onDispose = () => {
             disposed++;
-          });
+          };
+          if (mobile) {
+            assert.equal(target, null);
+            assert.equal(canvasTarget.domElement, scratch);
+            assert.equal(scratch.width, display.width);
+            assert.equal(scratch.height, display.height);
+            canvasTarget.addEventListener('dispose', onDispose);
+          } else {
+            assert.equal(canvasTarget, visible);
+            assert.ok(target);
+            assert.equal(target.width, 1);
+            assert.equal(target.height, 1);
+            target.addEventListener('dispose', onDispose);
+          }
           warmed++;
         }
       },
     };
     const renderer = {
       backend: { compatibilityMode },
-      domElement: { width: 1280, height: 800 },
+      domElement: display,
+      getCanvasTarget: () => canvasTarget,
+      setCanvasTarget(value: typeof visible) {
+        canvasTarget = value;
+      },
       xr: { enabled: false },
       getContext() {},
       setRenderTarget(value: THREE.RenderTarget | null) {
@@ -88,9 +120,11 @@ test('warmup compiles the configured 4x HDR target and preserves the compatibili
       },
     });
     fx.setQualityIndex(0);
-    await fx.prepare(scene, new THREE.PerspectiveCamera());
+    await fx.prepare(scene, new THREE.PerspectiveCamera(), mobile);
     assert.equal(warmed, compatibilityMode ? 0 : 1);
     assert.equal(disposed, warmed);
+    assert.equal(released, mobile ? warmed : 0);
+    assert.equal(canvasTarget, visible);
     assert.equal(passes[0].scene, scene);
     assert.equal(target, null);
     assert.equal(compiled, 1);
