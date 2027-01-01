@@ -156,6 +156,29 @@ void main() {
     N = normalize(N + vec3(wakeGrad * wdir.x * 0.035, 0.0, wakeGrad * wdir.y * 0.035));
   }
 
+  // Localized concentric ripple rings anchored to gentle entry/disturbance points.
+  float ringFoam = 0.0;
+  vec2 rc0 = q - vec2(-0.34, 0.16);
+  float rd0 = length(rc0);
+  float rEnv0 = exp(-rd0 * 3.8) * (0.45 + 0.55 * clamp(uTurbulence, 0.0, 1.0));
+  if (rEnv0 > 0.02) {
+    float ph0 = rd0 * 38.0 - uTime * 4.4;
+    vec2 dir0 = rd0 > 0.0001 ? rc0 / rd0 : vec2(0.0);
+    float rg0 = cos(ph0) * rEnv0 * 0.065;
+    N = normalize(N + vec3(dir0.x * rg0, 0.0, dir0.y * rg0));
+    ringFoam += smoothstep(0.72, 0.96, sin(ph0)) * rEnv0 * 0.24;
+  }
+  vec2 rc1 = q - vec2(0.42, -0.22);
+  float rd1 = length(rc1);
+  float rEnv1 = exp(-rd1 * 4.2) * (0.38 + 0.62 * clamp(uTurbulence, 0.0, 1.0));
+  if (rEnv1 > 0.02) {
+    float ph1 = rd1 * 42.0 - uTime * 4.9 + 1.9;
+    vec2 dir1 = rd1 > 0.0001 ? rc1 / rd1 : vec2(0.0);
+    float rg1 = cos(ph1) * rEnv1 * 0.055;
+    N = normalize(N + vec3(dir1.x * rg1, 0.0, dir1.y * rg1));
+    ringFoam += smoothstep(0.74, 0.97, sin(ph1)) * rEnv1 * 0.20;
+  }
+
   vec3 V = normalize(cameraPosition - vWorldPos);
   vec3 L = normalize(uSunDir);
   float nDotL = max(dot(N, L), 0.0);
@@ -264,7 +287,7 @@ void main() {
 
   float foam = clamp(
     (surfA + surfB * 0.85 + shoreLip * 1.05 + lacyFoam + whitecaps + rainRipples
-      + confFoam + wakeFoam)
+      + confFoam + wakeFoam + ringFoam)
       * uFoamStrength,
     0.0,
     1.0
@@ -440,14 +463,32 @@ void main() {
   float datumTick = smoothstep(0.016, 0.0, abs(vUv.y - 0.82)) * 0.20;
   col += vec3(0.74, 0.94, 1.0) * datumTick;
 
-  // Sandy pale meniscus at the waterline, then deeper blue below.
-  float meniscus = smoothstep(0.935, 1.0, vUv.y);
-  col = mix(col, mix(uSky, vec3(0.90, 0.99, 1.0), 0.72), meniscus * (0.48 + 0.24 * nightMoon));
-  float bed = (1.0 - smoothstep(0.0, 0.16, vUv.y));
-  col = mix(col, mix(vec3(0.82, 0.76, 0.58), uShallow * 0.5, 0.35), bed * 0.28);
+  // Submerged swaying kelp/reed silhouettes & drifting fish inside the clear cut pane.
+  float sway = sin(vUv.x * 16.0 + uTime * 1.35 + vUv.y * 4.5) * 0.025 * vUv.y;
+  float frondField = wwNoise(vec2((vUv.x + sway) * 22.0, vUv.y * 3.8));
+  float frondMask = smoothstep(0.62, 0.90, frondField) * (1.0 - smoothstep(0.18, 0.72, vUv.y));
+  vec3 kelpCol = mix(uDeep * 0.35, vec3(0.10, 0.24, 0.16), 0.65) * mix(0.45, 1.0, uSun);
+  col = mix(col, kelpCol, frondMask * 0.42 * uClarity);
 
-  float alpha = mix(0.40, 0.82, depthMix) * (1.12 - uClarity * 0.30);
-  alpha = clamp(max(alpha, max(meniscus * 0.64, wallFres * 0.24)), 0.32, 0.88);
+  // Subtle horizontal fish silhouettes gliding cleanly through mid-water depth.
+  float fTrackA = fract(vUv.x + uTime * 0.045 + 0.18);
+  vec2 fdA = (vec2(fTrackA - 0.5, vUv.y - 0.48 - sin(uTime * 1.1) * 0.02)) * vec2(1.0, 2.8);
+  float fishA = (1.0 - smoothstep(0.022, 0.042, length(fdA))) * smoothstep(0.16, 0.26, uClarity);
+  float fTrackB = fract(1.0 - vUv.x + uTime * 0.032 + 0.64);
+  vec2 fdB = (vec2(fTrackB - 0.5, vUv.y - 0.62 + sin(uTime * 0.85 + 2.0) * 0.018)) * vec2(1.0, 3.0);
+  float fishB = (1.0 - smoothstep(0.018, 0.034, length(fdB))) * smoothstep(0.16, 0.26, uClarity);
+  vec3 fishCol = mix(uDeep * 0.5, vec3(0.76, 0.84, 0.88), 0.55) * mix(0.35, 1.0, uSun);
+  col = mix(col, fishCol, clamp(fishA + fishB, 0.0, 1.0) * 0.38);
+
+  // Crisp glossy meniscus at the waterline, then darker sandy bed below.
+  float meniscus = smoothstep(0.935, 1.0, vUv.y);
+  col = mix(col, mix(uSky, vec3(0.92, 0.99, 1.0), 0.78), meniscus * (0.58 + 0.22 * nightMoon));
+  float bed = (1.0 - smoothstep(0.0, 0.16, vUv.y));
+  col = mix(col, mix(vec3(0.74, 0.66, 0.48), uShallow * 0.42, 0.35), bed * 0.34);
+
+  // Clearer upper water pane lets submerged terrain & basin edges show right through.
+  float alpha = mix(0.30, 0.78, depthMix) * (1.10 - uClarity * 0.34);
+  alpha = clamp(max(alpha, max(meniscus * 0.72, wallFres * 0.28)), 0.26, 0.86);
 
   col = plApplyVolumetricFog(col, vWorldPos);
 

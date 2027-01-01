@@ -24,7 +24,10 @@ import {
   buildBoardwalkSection,
   buildCapeDutchManor,
   buildDetailedHouse,
+  buildEdgePebbleCollar,
+  buildLilyPadCluster,
   buildNileCrocodile,
+  buildOverhangingRimTufts,
   buildSuspensionBridge,
   buildXhosaRondavel,
   type KitTrackers,
@@ -6296,6 +6299,85 @@ export function buildPlaceSlice(
 
     for (const dec of postDecorators) {
       dec(terrainHeightAt);
+    }
+
+    // Soften cutaway rims with overhanging tufts tinted from the slice's own
+    // surface palette, nestle damp stone collars along shorelines, and float
+    // notched lily pads on calm inland water slices.
+    const rimSampleColor = new THREE.Color();
+    let rimDryCount = 0;
+    let rimR = 0;
+    let rimG = 0;
+    let rimB = 0;
+    const rimProbe = SLICE_HALF - 0.14;
+    for (const [px, pz] of [
+      [-rimProbe, -rimProbe],
+      [rimProbe, -rimProbe],
+      [-rimProbe, rimProbe],
+      [rimProbe, rimProbe],
+      [0, -rimProbe],
+      [0, rimProbe],
+      [-rimProbe, 0],
+      [rimProbe, 0],
+    ]) {
+      const py = terrainHeightAt(px, pz);
+      if (terrainCfg.waterLevel !== undefined && py <= terrainCfg.waterLevel + 0.03) continue;
+      terrainCfg.topColorAt(px, pz, py, 0, rimSampleColor);
+      rimR += rimSampleColor.r;
+      rimG += rimSampleColor.g;
+      rimB += rimSampleColor.b;
+      rimDryCount++;
+    }
+    if (rimDryCount > 0) {
+      rimSampleColor.setRGB(rimR / rimDryCount, rimG / rimDryCount, rimB / rimDryCount);
+      // Skip pale sandy/ice rims and keep overhanging tufts for vegetated or earthy slices.
+      const rimHsl = { h: 0, s: 0, l: 0 };
+      rimSampleColor.getHSL(rimHsl);
+      const isVegetatedOrEarthy = rimHsl.l < 0.72 && (rimHsl.s > 0.12 || rimHsl.l < 0.48);
+      if (isVegetatedOrEarthy && name !== 'The Big Hole' && name !== 'Richtersveld') {
+        const tufts = buildOverhangingRimTufts(
+          kit,
+          SLICE_HALF,
+          terrainHeightAt,
+          terrainCfg.waterLevel,
+          `#${rimSampleColor.getHexString()}`
+        );
+        if (tufts) root.add(tufts);
+      }
+    }
+
+    if (terrainCfg.waterLevel !== undefined) {
+      const collar = buildEdgePebbleCollar(
+        kit,
+        SLICE_HALF,
+        terrainHeightAt,
+        terrainCfg.waterLevel,
+        28
+      );
+      if (collar) root.add(collar);
+
+      if (
+        name === 'iSimangaliso Wetland Park' ||
+        name === 'Gariep Dam' ||
+        name === 'Clarens Village Square' ||
+        name === 'Palace of the Lost City' ||
+        name === 'Union Buildings'
+      ) {
+        const wl = terrainCfg.waterLevel;
+        let lilySpot: [number, number] | null = null;
+        for (let i = 0; i < 48 && !lilySpot; i++) {
+          const a = i * 2.39996;
+          const r = 0.18 + (i / 48) * (SLICE_HALF - 0.55);
+          const lx = Math.cos(a) * r;
+          const lz = Math.sin(a) * r;
+          if (terrainHeightAt(lx, lz) < wl - 0.035) {
+            lilySpot = [lx, lz];
+          }
+        }
+        if (lilySpot) {
+          root.add(buildLilyPadCluster(kit, lilySpot[0], wl, lilySpot[1], 7, 0.22));
+        }
+      }
     }
   } finally {
     // Clear module-level sinks even if a slice decorator throws so subsequent

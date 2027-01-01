@@ -59,6 +59,7 @@ import {
   halfmensTree,
   hippo,
   instancedMeshes,
+  lilyPadCluster,
   M,
   markNoGroundHit,
   MBark,
@@ -81,6 +82,7 @@ import {
   rondavel,
   scatterRocks,
   sea,
+  seatedPerson,
   silverTree,
   surfaceDetail,
   tint,
@@ -5096,6 +5098,7 @@ export function godsWindow(): THREE.Group {
 
   person(g, 0.32, deckY + 0.05, 0.22, 0.85, 0.2);
   person(g, -0.05, deckY + 0.05, 0.18, 0.82, -0.35);
+  seatedPerson(g, 0.78, deckY + 0.05, 0.14, 0.82, 0.12, { holdingBook: true });
 
   // Mistbelt yellowwood trees crowning upper plateau and Lowveld floor
   for (const [x, y, z, s] of [
@@ -5223,6 +5226,7 @@ export function modjadjiCycadForest(): THREE.Group {
   sign.rotation.y = -0.5;
   g.add(sign);
   person(g, 0.72, 0.69, 0.55, 0.85, -0.4);
+  seatedPerson(g, 0.42, 0.69, 0.22, 0.82, 0.65, { holdingBook: true });
 
   const rockScatter: InstanceTransform[] = [];
   for (let i = 0; i < 16; i++) {
@@ -5311,6 +5315,7 @@ export function clarensVillageSquare(): THREE.Group {
   // Village green octagonal stone fountain
   add(g, C(0.68, 0.76, 0.22, 8), sandstone, 0, 0.33, 0.75);
   add(g, C(0.56, 0.56, 0.06, 16), waterMat, 0, 0.43, 0.75);
+  lilyPadCluster(g, 0, 0.46, 0.75, 6, 0.36);
   add(g, C(0.1, 0.15, 0.44, 12), sandstone, 0, 0.62, 0.75);
   add(g, C(0.24, 0.14, 0.09, 12), sandstone, 0, 0.82, 0.75);
 
@@ -5334,6 +5339,7 @@ export function clarensVillageSquare(): THREE.Group {
 
   person(g, -0.45, 0.24, 1.25, 0.85, 0.4);
   person(g, 0.55, 0.24, 1.32, 0.82, -0.8);
+  seatedPerson(g, 0.0, 0.44, 1.38, 0.78, 0.0, { holdingBook: true });
   const car = createDetailedVehicle('sedan', '#5a7384', 0.54, false);
   car.position.set(-0.65, 0.22, 2.55);
   car.rotation.y = Math.PI * 0.48;
@@ -5506,6 +5512,7 @@ export function magoebaskloofCanopy(): THREE.Group {
   // Waterfall plunge down the back headwall + turquoise gorge stream
   add(g, CB(0.68, 1.55, 0.14, 0.02), cascadeMat, 0.0, 0.96, -1.42).rotation.x = 0.2;
   add(g, CB(1.55, 0.08, 4.4, 0.02), waterMat, 0.0, 0.2, 0.72);
+  lilyPadCluster(g, 0.36, 0.24, 1.35, 8, 0.4);
 
   // Elevated hexagonal timber canopy platforms perched on opposite cliffs
   add(g, C(0.88, 0.92, 0.12, 6), timber, -1.78, 2.48, -0.15);

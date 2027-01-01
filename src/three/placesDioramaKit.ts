@@ -971,19 +971,53 @@ float pcNoise(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);float a=fract(s
   splashRing.userData.noGroundHit = true;
   mesh.add(splashRing);
 
+  // Dual staggered expanding concentric ripple rings radiating from the plunge point
+  const rippleGeo = new THREE.RingGeometry(width * 0.42, width * 0.5, 28);
+  rippleGeo.rotateX(-Math.PI / 2);
+  kit.localGeometries.push(rippleGeo);
+  const rippleMatA = new THREE.MeshBasicMaterial({
+    color: '#dff7ff',
+    transparent: true,
+    opacity: 0.52,
+    depthWrite: false,
+    side: THREE.DoubleSide,
+  });
+  const rippleMatB = rippleMatA.clone();
+  kit.localMaterials.push(rippleMatA, rippleMatB);
+  const rippleA = new THREE.Mesh(rippleGeo, rippleMatA);
+  const rippleB = new THREE.Mesh(rippleGeo, rippleMatB);
+  rippleA.position.set(0, -height * 0.472, depthBend * 0.96);
+  rippleB.position.set(0, -height * 0.472, depthBend * 0.96);
+  rippleA.renderOrder = 4;
+  rippleB.renderOrder = 4;
+  rippleA.userData.isMist = true;
+  rippleB.userData.isMist = true;
+  rippleA.userData.noGroundHit = true;
+  rippleB.userData.noGroundHit = true;
+  mesh.add(rippleA, rippleB);
+
   const tick = (elapsed: number) => {
     tex.offset.y = (elapsed * 0.95) % 1;
     texInner.offset.y = (elapsed * 1.28) % 1;
     const pulse = 1 + 0.14 * Math.sin(elapsed * 5.2);
     splashRing.scale.set(pulse, 1, pulse * 0.85);
     splashMat.opacity = 0.46 + 0.18 * Math.sin(elapsed * 4.4);
+    const pA = (elapsed * 0.45) % 1;
+    const pB = (elapsed * 0.45 + 0.5) % 1;
+    const sA = 0.72 + pA * 2.15;
+    const sB = 0.72 + pB * 2.15;
+    rippleA.scale.set(sA, 1, sA * 0.88);
+    rippleB.scale.set(sB, 1, sB * 0.88);
+    rippleMatA.opacity = (1 - pA) * (1 - pA) * 0.48;
+    rippleMatB.opacity = (1 - pB) * (1 - pB) * 0.48;
   };
   return { mesh, tick };
 }
 
 /**
- * Watertight merged timber boardwalk pier deck with staggered pier posts and wooden side rails
- * (replaces bare ribbon paths over Boulders Beach & Augrabies gorge rims).
+ * Watertight merged slatted timber boardwalk pier deck with individual plank gaps
+ * (casting crisp striped shadows onto underlying joists and terrain), twin
+ * longitudinal stringers, staggered pier posts, and wooden side rails.
  */
 export function buildBoardwalkSection(
   kit: KitTrackers,
@@ -1000,15 +1034,28 @@ export function buildBoardwalkSection(
   g.rotation.y = rotY;
 
   const parts: THREE.BufferGeometry[] = [];
-  const deck = new THREE.BoxGeometry(width, 0.016, length);
-  deck.translate(0, 0.04, 0);
-  parts.push(deck);
+  // Individual transverse timber planks with crisp daylight gaps between slats
+  const slatPitch = 0.028;
+  const slatCount = Math.max(4, Math.floor(length / slatPitch));
+  const slatDepth = (length / slatCount) * 0.72;
+  for (let i = 0; i < slatCount; i++) {
+    const pz = -length * 0.5 + (i + 0.5) * (length / slatCount);
+    const plank = new THREE.BoxGeometry(width, 0.011, slatDepth);
+    plank.translate(0, 0.042, pz);
+    parts.push(plank);
+  }
+  // Twin longitudinal stringers carrying the slatted deck
+  for (const sx of [-width * 0.34, width * 0.34]) {
+    const stringer = new THREE.BoxGeometry(0.011, 0.014, length * 0.98);
+    stringer.translate(sx, 0.032, 0);
+    parts.push(stringer);
+  }
 
   const railSteps = Math.max(2, Math.floor(length / 0.16));
   for (let i = 0; i <= railSteps; i++) {
     const rz = -length * 0.46 + (i / railSteps) * length * 0.92;
     const joist = new THREE.BoxGeometry(width * 1.06, 0.01, 0.012);
-    joist.translate(0, 0.028, rz);
+    joist.translate(0, 0.022, rz);
     parts.push(joist);
     for (const sx of [-width * 0.45, width * 0.45]) {
       const post = new THREE.BoxGeometry(0.01, 0.088, 0.01);
@@ -1033,4 +1080,248 @@ export function buildBoardwalkSection(
     g.add(m);
   }
   return g;
+}
+
+/**
+ * Instanced grass/fynbos tufts leaning organically over the exposed cutaway rim
+ * so turf curls past the sharp edge into the dark humus layer instead of ending
+ * in a razor-straight box cut.
+ */
+export function buildOverhangingRimTufts(
+  kit: KitTrackers,
+  half: number,
+  heightAt: (x: number, z: number) => number,
+  waterY: number | undefined,
+  colorHex = '#4f6e34'
+): THREE.InstancedMesh | null {
+  const bladeParts: THREE.BufferGeometry[] = [];
+  for (let i = 0; i < 3; i++) {
+    const b = new THREE.ConeGeometry(0.012, 0.062 + (i % 2) * 0.018, 4, 1);
+    b.translate(0, 0.031, 0);
+    b.rotateZ((i - 1) * 0.28);
+    b.rotateX(0.32 + (i % 2) * 0.14);
+    b.translate((i - 1) * 0.011, 0, 0);
+    bladeParts.push(b);
+  }
+  const geo = mergeGeometries(bladeParts, false);
+  bladeParts.forEach((p) => p.dispose());
+  if (!geo) return null;
+  kit.localGeometries.push(geo);
+
+  const mat = new THREE.MeshStandardMaterial({
+    color: colorHex,
+    roughness: 0.9,
+    metalness: 0,
+  });
+  mat.userData.naturalSurface = true;
+  kit.localMaterials.push(mat);
+
+  const samples: Array<{ x: number; y: number; z: number; ry: number; s: number }> = [];
+  const step = 0.22;
+  const edge = half - 0.035;
+  let idx = 0;
+  for (let t = -edge + 0.12; t <= edge - 0.12; t += step) {
+    const sides: Array<[number, number, number]> = [
+      [t, edge, 0],
+      [t, -edge, Math.PI],
+      [edge, t, Math.PI * 0.5],
+      [-edge, t, -Math.PI * 0.5],
+    ];
+    for (const [sx, sz, ry] of sides) {
+      idx++;
+      const jitter = Math.sin(idx * 12.9898) * 0.5;
+      const px = sx + (Math.abs(Math.cos(ry)) > 0.5 ? jitter * 0.05 : 0);
+      const pz = sz + (Math.abs(Math.sin(ry)) > 0.5 ? jitter * 0.05 : 0);
+      const y = heightAt(px, pz);
+      if (waterY !== undefined && y <= waterY + 0.025) continue;
+      if (idx % 3 === 0) continue; // irregular natural gaps
+      samples.push({
+        x: px,
+        y: y - 0.008,
+        z: pz,
+        ry: ry + jitter * 0.45,
+        s: 0.78 + Math.abs(Math.sin(idx * 7.3)) * 0.65,
+      });
+    }
+  }
+  if (!samples.length) return null;
+
+  const mesh = new THREE.InstancedMesh(geo, mat, samples.length);
+  const dummy = new THREE.Object3D();
+  const c = new THREE.Color(colorHex);
+  const tint = new THREE.Color();
+  samples.forEach((p, i) => {
+    dummy.position.set(p.x, p.y, p.z);
+    dummy.rotation.set(0, p.ry, 0);
+    dummy.scale.setScalar(p.s);
+    dummy.updateMatrix();
+    mesh.setMatrixAt(i, dummy.matrix);
+    const v = 0.84 + ((i * 19) % 11) * 0.03;
+    tint.copy(c).multiplyScalar(v);
+    mesh.setColorAt(i, tint);
+  });
+  mesh.instanceMatrix.needsUpdate = true;
+  if (mesh.instanceColor) mesh.instanceColor.needsUpdate = true;
+  mesh.castShadow = true;
+  mesh.receiveShadow = true;
+  mesh.userData.noGroundHit = true;
+  mesh.computeBoundingSphere();
+  return mesh;
+}
+
+/**
+ * Floating notched lily pads with delicate cream/pink lotus blossoms for calm
+ * wetland, fountain, and garden water surfaces.
+ */
+export function buildLilyPadCluster(
+  kit: KitTrackers,
+  cx: number,
+  waterY: number,
+  cz: number,
+  count = 8,
+  spread = 0.24
+): THREE.Group {
+  const g = new THREE.Group();
+  const padGeo = new THREE.CylinderGeometry(
+    0.036,
+    0.036,
+    0.004,
+    12,
+    1,
+    false,
+    0.28,
+    Math.PI * 1.82
+  );
+  kit.localGeometries.push(padGeo);
+  const padMat = new THREE.MeshStandardMaterial({
+    color: '#4e7d3c',
+    roughness: 0.62,
+    metalness: 0.04,
+  });
+  const petalMat = new THREE.MeshStandardMaterial({
+    color: '#fff4f0',
+    roughness: 0.5,
+    metalness: 0.02,
+  });
+  const coreMat = new THREE.MeshStandardMaterial({
+    color: '#f2c14e',
+    roughness: 0.65,
+    metalness: 0.02,
+  });
+  kit.localMaterials.push(padMat, petalMat, coreMat);
+
+  const pads = new THREE.InstancedMesh(padGeo, padMat, count);
+  const dummy = new THREE.Object3D();
+  const tint = new THREE.Color();
+  for (let i = 0; i < count; i++) {
+    const a = i * 2.39996 + 0.5;
+    const r = Math.sqrt((i + 0.5) / count) * spread;
+    const px = cx + Math.cos(a) * r;
+    const pz = cz + Math.sin(a) * r;
+    const s = 0.68 + ((i * 13) % 7) * 0.09;
+    dummy.position.set(px, waterY + 0.005, pz);
+    dummy.rotation.set(0, a * 1.7, 0);
+    dummy.scale.setScalar(s);
+    dummy.updateMatrix();
+    pads.setMatrixAt(i, dummy.matrix);
+    tint.set(i % 2 === 0 ? '#55843f' : '#3f6e33');
+    pads.setColorAt(i, tint);
+
+    if (i % 3 === 0) {
+      const blossom = new THREE.Group();
+      blossom.position.set(px, waterY + 0.011, pz);
+      for (let p = 0; p < 5; p++) {
+        const pa = (p / 5) * Math.PI * 2;
+        const petal = new THREE.Mesh(kit.sphereGeo, petalMat);
+        petal.scale.set(0.011, 0.005, 0.018);
+        petal.position.set(Math.cos(pa) * 0.012, 0.002, Math.sin(pa) * 0.012);
+        petal.rotation.set(-0.25, -pa, 0);
+        blossom.add(petal);
+      }
+      const core = new THREE.Mesh(kit.sphereGeo, coreMat);
+      core.scale.setScalar(0.008);
+      core.position.y = 0.006;
+      blossom.add(core);
+      g.add(mergeKitGroup(kit, blossom));
+    }
+  }
+  pads.instanceMatrix.needsUpdate = true;
+  if (pads.instanceColor) pads.instanceColor.needsUpdate = true;
+  pads.receiveShadow = true;
+  pads.userData.noGroundHit = true;
+  pads.computeBoundingSphere();
+  g.add(pads);
+  return g;
+}
+
+/**
+ * Nestled shoreline stone & damp pebble collar softening land-to-water transitions.
+ */
+export function buildEdgePebbleCollar(
+  kit: KitTrackers,
+  half: number,
+  heightAt: (x: number, z: number) => number,
+  waterY: number,
+  count = 26
+): THREE.InstancedMesh | null {
+  const stoneGeo = new THREE.DodecahedronGeometry(0.036, 0);
+  kit.localGeometries.push(stoneGeo);
+  const stoneMat = new THREE.MeshStandardMaterial({
+    color: '#8f8474',
+    roughness: 0.72,
+    metalness: 0.04,
+  });
+  kit.localMaterials.push(stoneMat);
+
+  const pts: Array<{
+    x: number;
+    y: number;
+    z: number;
+    sx: number;
+    sy: number;
+    sz: number;
+    ry: number;
+    wet: boolean;
+  }> = [];
+  for (let i = 0; i < count * 5 && pts.length < count; i++) {
+    const a = i * 2.39996;
+    const r = (0.18 + ((i * 37) % 100) / 130) * (half * 0.96);
+    const px = Math.cos(a) * r;
+    const pz = Math.sin(a) * r;
+    if (Math.abs(px) > half - 0.08 || Math.abs(pz) > half - 0.08) continue;
+    const y = heightAt(px, pz);
+    if (y >= waterY - 0.03 && y <= waterY + 0.075) {
+      pts.push({
+        x: px,
+        y: y + 0.002,
+        z: pz,
+        sx: 0.75 + ((i * 17) % 9) * 0.14,
+        sy: 0.36 + ((i * 7) % 5) * 0.06,
+        sz: 0.72 + ((i * 23) % 8) * 0.13,
+        ry: a * 1.3,
+        wet: y <= waterY + 0.025,
+      });
+    }
+  }
+  if (!pts.length) return null;
+  const mesh = new THREE.InstancedMesh(stoneGeo, stoneMat, pts.length);
+  const dummy = new THREE.Object3D();
+  const c = new THREE.Color();
+  pts.forEach((p, i) => {
+    dummy.position.set(p.x, p.y, p.z);
+    dummy.rotation.set(0, p.ry, 0);
+    dummy.scale.set(p.sx, p.sy, p.sz);
+    dummy.updateMatrix();
+    mesh.setMatrixAt(i, dummy.matrix);
+    // Darken wet shoreline stones near water level like the reference basin lip
+    c.set(p.wet ? '#4e4942' : '#9c907f');
+    mesh.setColorAt(i, c);
+  });
+  mesh.instanceMatrix.needsUpdate = true;
+  if (mesh.instanceColor) mesh.instanceColor.needsUpdate = true;
+  mesh.castShadow = true;
+  mesh.receiveShadow = true;
+  mesh.userData.noGroundHit = true;
+  mesh.computeBoundingSphere();
+  return mesh;
 }

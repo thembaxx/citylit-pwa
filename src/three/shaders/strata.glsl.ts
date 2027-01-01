@@ -183,9 +183,24 @@ export const STRATA_COLOR_FRAGMENT = /* glsl */ `
     float cornerProx = 1.0 - smoothstep(0.0, 0.055, abs(abs(vPlacePos.x) - abs(vPlacePos.z)));
     strataCol *= 1.0 - cornerProx * 0.08;
 
-    // Thin dark humus and root overhang directly under the grass rim.
-    float humusBand = 1.0 - smoothstep(0.010, 0.055, depthBelow);
-    strataCol = mix(strataCol, diffuseColor.rgb * vec3(0.24, 0.20, 0.15), humusBand * 0.92);
+    // Thin dark humus and fine pale dangling rootlets directly under the grass rim.
+    float humusBand = 1.0 - smoothstep(0.012, 0.068, depthBelow);
+    float rootStrand = smoothstep(
+      0.76,
+      0.95,
+      clNoise2(vec2(horizCoord * 36.0 + clNoise2(vec2(horizCoord * 6.0, depthBelow * 9.0)) * 2.2, depthBelow * 3.2))
+    );
+    float rootMask = rootStrand * (1.0 - smoothstep(0.015, 0.135, depthBelow)) * smoothstep(0.002, 0.016, depthBelow);
+    strataCol = mix(strataCol, diffuseColor.rgb * vec3(0.20, 0.16, 0.11), humusBand * 0.94);
+    strataCol = mix(strataCol, vec3(0.76, 0.70, 0.56), rootMask * 0.52);
+
+    // Capillary damp seepage rim where the water table intersects the cutaway wall.
+    if (uWaterY > -5.0) {
+      float relWater = vPlacePos.y - uWaterY;
+      float wallWet = (1.0 - smoothstep(-0.01, 0.14, max(0.0, relWater)))
+                    * smoothstep(-0.55, -0.02, relWater);
+      strataCol *= 1.0 - wallWet * 0.34;
+    }
 
     // Ground contact shadow, with a cool reflected tint at the block base.
     float baseAO = smoothstep(-0.05, 0.60, vPlacePos.y);
@@ -253,8 +268,8 @@ export const STRATA_NORMAL_FRAGMENT = /* glsl */ `
 
     vec3 worldGrad = horizAxis * ((hx - h0) / eps) + vec3(0.0, (hy - h0) / eps, 0.0);
     float gLen = length(worldGrad);
-    worldGrad = worldGrad / (1.0 + 0.32 * gLen);
-    normal = normalize(normal - (viewMatrix * vec4(worldGrad, 0.0)).xyz * 0.088);
+    worldGrad = worldGrad / (1.0 + 0.30 * gLen);
+    normal = normalize(normal - (viewMatrix * vec4(worldGrad, 0.0)).xyz * 0.118);
   } else {
     float slopeHint = clamp(1.0 - vPlaceNorm.y, 0.0, 1.0);
     float cliffMask = smoothstep(0.16, 0.44, slopeHint);
@@ -304,10 +319,20 @@ export const STRATA_ROUGHNESS_FRAGMENT = /* glsl */ `
     float quartz = smoothstep(0.90, 0.99, 0.5 + 0.5 * sin(
       layer * 90.0 + clNoise2(vec2(horizCoord * 3.0, vPlacePos.y * 2.5)) * 3.4
     ));
-    // Compact lower bedrock & damp shale read slightly satin; upper sand stays chalk-matte.
-    float baseRough = mix(0.96, 0.70, smoothstep(0.52, 0.92, layer));
-    float mineralRough = mix(baseRough, 0.36, quartz * 0.68);
-    roughnessFactor = mix(roughnessFactor, mineralRough, 0.74);
+    // Distinct physical contrast: fibrous matte humus/chalk sand (0.95-0.98),
+    // compact damp shale/bedrock (0.56-0.68), bright quartz veins (0.22),
+    // and satin-glossy moisture seepage near the water table (0.14).
+    float humusMatte = 1.0 - smoothstep(0.015, 0.075, depthBelow);
+    float baseRough = mix(0.96, 0.60, smoothstep(0.46, 0.90, layer));
+    float mineralRough = mix(baseRough, 0.22, quartz * 0.76);
+    mineralRough = mix(mineralRough, 0.98, humusMatte * 0.92);
+    if (uWaterY > -5.0) {
+      float relWater = vPlacePos.y - uWaterY;
+      float wallWet = (1.0 - smoothstep(-0.01, 0.14, max(0.0, relWater)))
+                    * smoothstep(-0.55, -0.02, relWater);
+      mineralRough = mix(mineralRough, 0.14, wallWet * 0.85);
+    }
+    roughnessFactor = mix(roughnessFactor, mineralRough, 0.84);
   } else {
     float grain = clNoise2(vPlacePos.xz * 19.5);
     float slopeHint = clamp(1.0 - vPlaceNorm.y, 0.0, 1.0);

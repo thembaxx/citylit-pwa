@@ -3817,6 +3817,135 @@ export function person(
   return h;
 }
 
+/**
+ * Seated storytelling figure (e.g., resting on a deck, stone wall, or bench)
+ * with bent legs, relaxed leaning torso, and optional open field journal.
+ */
+export function seatedPerson(
+  g: THREE.Object3D,
+  x: number,
+  y: number,
+  z: number,
+  sc = 1,
+  ry = 0,
+  opts: { holdingBook?: boolean } = {}
+): THREE.Group {
+  const effectiveScale = (sc > 0 ? sc : 1) * PERSON_HEIGHT_SCALE;
+  const h = kitHolder(g, x, y, z, effectiveScale, ry);
+  const seed = Math.abs(x * 29.3 + z * 19.7 + sc * 73.1 + ry * 11.3);
+  const vi = Math.floor(seed) % 6;
+  const u = Math.floor(seed * 0.41);
+  const skinMat = M(PERSON_SKINS[vi % PERSON_SKINS.length], 0.72);
+  const coatMat = M(PERSON_COATS[vi], 0.88);
+  const trouserMat = M(PERSON_TROUSERS[u % PERSON_TROUSERS.length], 0.9);
+  const shoeMat = M('#17181a', 0.55);
+  const hairMat = M(PERSON_HAIRS[(vi + u) % PERSON_HAIRS.length], 0.82);
+
+  // Pelvis & bent torso leaning subtly forward
+  add(h, CB(0.26, 0.16, 0.22, 0.045), trouserMat, 0, 0.09, 0);
+  const torso = new THREE.Group();
+  torso.position.set(0, 0.16, 0.02);
+  torso.rotation.x = opts.holdingBook ? 0.24 : 0.08;
+  h.add(torso);
+  add(torso, C(0.155, 0.195, 0.36, 10), coatMat, 0, 0.2, 0);
+  add(torso, sphereGeo(0.195, 12, 8), coatMat, 0, 0.38, 0).scale.set(1, 0.48, 0.72);
+  add(torso, C(0.046, 0.05, 0.09, 8), skinMat, 0, 0.46, 0.01);
+  const head = new THREE.Group();
+  head.position.set(0, 0.57, 0.02);
+  head.rotation.x = opts.holdingBook ? 0.36 : 0.06;
+  torso.add(head);
+  add(head, sphereGeo(0.098, 12, 10), skinMat, 0, 0, 0).scale.set(0.92, 1.08, 0.98);
+  add(head, sphereGeo(0.096, 12, 9), hairMat, 0, 0.016, -0.016).scale.set(1.01, 0.92, 1.02);
+
+  // Bent legs extending forward and resting flush along the deck
+  for (const side of [-1, 1]) {
+    add(h, CB(0.1, 0.1, 0.42, 0.03), trouserMat, side * 0.095, 0.08, 0.21).rotation.y =
+      side * -0.14;
+    add(h, CB(0.095, 0.125, 0.068, 0.024), shoeMat, side * 0.125, 0.045, 0.44).rotation.y =
+      side * 0.08;
+
+    const arm = new THREE.Group();
+    arm.position.set(side * 0.19, 0.34, 0.02);
+    arm.rotation.x = opts.holdingBook ? -0.95 : -0.45;
+    arm.rotation.z = side * -0.12;
+    torso.add(arm);
+    add(arm, C(0.046, 0.038, 0.32, 8), coatMat, 0, -0.16, 0);
+    add(arm, sphereGeo(0.042, 8, 6), skinMat, 0, -0.33, 0);
+  }
+
+  if (opts.holdingBook) {
+    const cover = M('#3f6278', 0.84);
+    const page = M('#f4eedc', 0.92);
+    const book = new THREE.Group();
+    book.position.set(0, 0.24, 0.3);
+    book.rotation.x = -0.62;
+    h.add(book);
+    add(book, CB(0.26, 0.016, 0.19, 0.004), cover, 0, 0, 0);
+    add(book, CB(0.115, 0.012, 0.17, 0.002), page, -0.062, 0.01, 0);
+    add(book, CB(0.115, 0.012, 0.17, 0.002), page, 0.062, 0.01, 0);
+  }
+
+  h.name = 'seatedPerson';
+  markGrounded(h, 'seatedPerson', [
+    { x: 0, y: 0, z: 0 },
+    { x: -0.12, y: 0, z: 0.25 },
+    { x: 0.12, y: 0, z: 0.25 },
+  ]);
+  return h;
+}
+
+/**
+ * Floating notched lily pads with delicate cream/pink lotus blossoms for calm
+ * pools, fountains, and wetland dioramas.
+ */
+export function lilyPadCluster(
+  g: THREE.Object3D,
+  cx: number,
+  y: number,
+  cz: number,
+  count = 10,
+  spread = 0.65
+): THREE.Group {
+  const cluster = new THREE.Group();
+  const padMat = M('#4a7a3a', 0.62, 0.04);
+  const padDark = M('#3a6630', 0.65, 0.04);
+  const petalMat = M('#fff4ef', 0.52);
+  const coreMat = M('#f2c14e', 0.65);
+  const padGeo = new THREE.CylinderGeometry(0.14, 0.14, 0.012, 14, 1, false, 0.3, Math.PI * 1.82);
+
+  for (let i = 0; i < count; i++) {
+    const a = i * 2.39996 + cx * 1.7 + cz * 0.9;
+    const r = Math.sqrt((i + 0.5) / count) * spread;
+    const px = cx + Math.cos(a) * r;
+    const pz = cz + Math.sin(a) * r;
+    const sc = 0.72 + R(i * 11.3 + 4.1) * 0.48;
+    const pad = add(cluster, padGeo, i % 2 === 0 ? padMat : padDark, px, y + 0.006, pz);
+    pad.rotation.y = a * 1.3;
+    pad.scale.setScalar(sc);
+
+    if (i % 3 === 0) {
+      for (let p = 0; p < 5; p++) {
+        const pa = (p / 5) * Math.PI * 2;
+        const pet = add(
+          cluster,
+          sphereGeo(0.032, 8, 6),
+          petalMat,
+          px + Math.cos(pa) * 0.038,
+          y + 0.022,
+          pz + Math.sin(pa) * 0.038
+        );
+        pet.scale.set(0.85, 0.35, 1.35);
+        pet.rotation.set(-0.22, -pa, 0);
+      }
+      add(cluster, sphereGeo(0.026, 8, 6), coreMat, px, y + 0.032, pz);
+    }
+  }
+  const merged = mergeByMaterial(cluster);
+  markNoGroundHit(merged);
+  g.add(merged);
+  return merged;
+}
+
 function finishFlora(h: THREE.Group, extraHideMat?: THREE.Material): THREE.Group {
   const built = mergeByMaterial(h);
   if (extraHideMat && !isSpeciesBlooming(getSeasonMonth(), 'jacaranda')) {
