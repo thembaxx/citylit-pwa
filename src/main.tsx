@@ -1,3 +1,4 @@
+import { warmWebGPU } from './three/renderer/webgpuProbe';
 import { StrictMode } from 'react';
 import { createRoot } from 'react-dom/client';
 import { LazyMotion } from 'motion/react';
@@ -26,9 +27,8 @@ function mount() {
     // Both renderers use this cached decode. Start it before device setup so
     // the first scene can use the final environment without a fallback bake.
     void loadSkyHdr(skyHdrUrl).catch(() => {});
-    void import('./three/renderer/createRenderer')
-      .then(({ warmWebGPU }) => warmWebGPU())
-      .catch(() => {});
+    // Probe while Three and the engine load. Device creation stays with selectRenderer.
+    warmWebGPU();
     // Warm the optional Rust/Wasm kernels in parallel with UI/engine chunks.
     void loadRustWasm();
     createRoot(root).render(

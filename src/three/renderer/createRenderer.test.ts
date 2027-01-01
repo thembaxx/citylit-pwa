@@ -188,3 +188,32 @@ test('decideRendererBackend falls back to WebGL when init fails or three downgra
     { backend: 'webgl', reason: 'WebGPURenderer fell back to WebGL2' }
   );
 });
+
+test('boot shares one adapter probe and a remount requests a fresh adapter', async () => {
+  const { warmWebGPU, takeWebGPUProbe } = await import('./webgpuProbe.ts');
+  let requests = 0;
+  const gpu = {
+    requestAdapter: async () => {
+      requests++;
+      return null;
+    },
+  };
+  const previous = Object.getOwnPropertyDescriptor(navigator, 'gpu');
+  Object.defineProperty(navigator, 'gpu', { value: gpu, configurable: true });
+  try {
+    withWindow('?renderer=webgl', {}, () => warmWebGPU());
+    assert.equal(requests, 0);
+    withWindow('?renderer=webgpu', {}, () => {
+      warmWebGPU();
+      warmWebGPU();
+    });
+    assert.equal(requests, 1);
+    assert.equal((await takeWebGPUProbe(gpu))[0], null);
+    assert.equal(requests, 1);
+    await takeWebGPUProbe(gpu);
+    assert.equal(requests, 2);
+  } finally {
+    if (previous) Object.defineProperty(navigator, 'gpu', previous);
+    else Reflect.deleteProperty(navigator, 'gpu');
+  }
+});

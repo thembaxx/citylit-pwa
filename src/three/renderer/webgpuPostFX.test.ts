@@ -45,11 +45,41 @@ test('warmup compiles the configured 4x HDR target and preserves the compatibili
         return p;
       },
     };
-    const renderer = { backend: { compatibilityMode } } as unknown as InstanceType<
-      typeof webgpu.WebGPURenderer
-    >;
+    const scene = new THREE.Scene();
+    let target: THREE.RenderTarget | null = null;
+    let warmed = 0;
+    let disposed = 0;
+    const instrumentedGPU = {
+      ...webgpu,
+      RendererUtils: {
+        ...webgpu.RendererUtils,
+        saveRendererState: () =>
+          ({ renderTarget: target }) as ReturnType<typeof webgpu.RendererUtils.saveRendererState>,
+      },
+      RenderPipeline: class extends webgpu.RenderPipeline {
+        override render() {
+          assert.ok(target);
+          assert.equal(target.width, 1);
+          assert.equal(target.height, 1);
+          assert.notEqual(passes[0].scene, scene);
+          target.addEventListener('dispose', () => {
+            disposed++;
+          });
+          warmed++;
+        }
+      },
+    };
+    const renderer = {
+      backend: { compatibilityMode },
+      domElement: { width: 1280, height: 800 },
+      xr: { enabled: false },
+      getContext() {},
+      setRenderTarget(value: THREE.RenderTarget | null) {
+        target = value;
+      },
+    } as unknown as InstanceType<typeof webgpu.WebGPURenderer>;
     const effects: ReturnType<typeof ssao.ssao>[] = [];
-    const fx = new WebGPUPostFX(webgpu, renderer, instrumented, bloom, {
+    const fx = new WebGPUPostFX(instrumentedGPU, renderer, instrumented, bloom, {
       ...ssao,
       ssao: (...args: Parameters<typeof ssao.ssao>) => {
         const effect = ssao.ssao(...args);
@@ -58,7 +88,11 @@ test('warmup compiles the configured 4x HDR target and preserves the compatibili
       },
     });
     fx.setQualityIndex(0);
-    await fx.prepare(new THREE.Scene(), new THREE.PerspectiveCamera());
+    await fx.prepare(scene, new THREE.PerspectiveCamera());
+    assert.equal(warmed, compatibilityMode ? 0 : 1);
+    assert.equal(disposed, warmed);
+    assert.equal(passes[0].scene, scene);
+    assert.equal(target, null);
     assert.equal(compiled, 1);
     assert.equal(effects[0].samples.value, 16);
     assert.ok(effects[0].samples instanceof webgpu.ConstNode);

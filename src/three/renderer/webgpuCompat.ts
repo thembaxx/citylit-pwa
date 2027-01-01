@@ -1216,21 +1216,11 @@ export function createWebGPUCompat(webgpu: WebGPUModule, tsl: TSLModule): WebGPU
       vUv.y.mul(2.4).sub(time.mul(0.38)).add(seed),
       seed.mul(0.3)
     );
-    const heatWisp = tsl.smoothstep(
-      0.32,
-      0.82,
-      tsl.mx_fractal_noise_float(heatCoord, 3, 2.04, 0.5).add(0.5)
-    );
 
     const sprayCoord = tsl.vec3(
       ang.mul(3.2).sub(drift.mul(0.8)).add(seed),
       vUv.y.mul(2.8).sub(time.mul(0.24)),
       seed.mul(0.5)
-    );
-    const sprayWisp = tsl.smoothstep(
-      0.28,
-      0.78,
-      tsl.mx_fractal_noise_float(sprayCoord, 3, 2.04, 0.5).add(0.5)
     );
 
     const fogCoord = tsl.vec3(
@@ -1238,11 +1228,19 @@ export function createWebGPUCompat(webgpu: WebGPUModule, tsl: TSLModule): WebGPU
       vUv.y.mul(1.9).add(tsl.sin(ang.mul(2).add(seed)).mul(0.25)),
       seed.mul(0.7)
     );
-    const fogNoise = tsl.mx_fractal_noise_float(fogCoord.mul(density), 3, 2.04, 0.5).add(0.5);
-    const fogWisp = tsl.smoothstep(0.28, 0.8, fogNoise);
-
-    const sprayOrFog = tsl.select(mode.greaterThan(0.5), sprayWisp, fogWisp);
-    const wisp = tsl.select(mode.greaterThan(1.5), heatWisp, sprayOrFog);
+    // Select the inputs before evaluating noise. All three effects use the
+    // same octave sequence, but have different coordinates and thresholds.
+    const heat = mode.greaterThan(1.5);
+    const spray = mode.greaterThan(0.5);
+    const coord = tsl.select(heat, heatCoord, tsl.select(spray, sprayCoord, fogCoord.mul(density)));
+    const low = tsl.select(heat, tsl.float(0.32), tsl.float(0.28));
+    const high = tsl.select(
+      heat,
+      tsl.float(0.82),
+      tsl.select(spray, tsl.float(0.78), tsl.float(0.8))
+    );
+    const noise = tsl.mx_fractal_noise_float(coord, 3, 2.04, 0.5).add(0.5);
+    const wisp = tsl.smoothstep(low, high, noise);
     const alpha = tsl.clamp(opacity.mul(vertMask).mul(viewMask).mul(wisp), 0, 0.72);
 
     const material = new webgpu.MeshBasicNodeMaterial();

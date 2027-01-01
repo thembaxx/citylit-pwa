@@ -97,7 +97,7 @@ async function run(device, backend) {
       requestAnimationFrame(() => {
         q.marks.firstRaf = now();
       });
-      const pipelines = { sync: 0, async: 0, late: [] };
+      const pipelines = { sync: 0, async: 0, late: [], syncLabels: [] };
       q.pipelines = pipelines;
       for (const [method, key] of [
         ['createRenderPipeline', 'sync'],
@@ -108,6 +108,9 @@ async function run(device, backend) {
         const original = proto[method];
         proto[method] = function (...args) {
           pipelines[key]++;
+          if (key === 'sync' && pipelines.syncLabels.length < 64) {
+            pipelines.syncLabels.push({ label: args[0]?.label, ms: now() });
+          }
           if (q.marks.firstScene && pipelines.late.length < 32) {
             pipelines.late.push({
               type: key,
@@ -176,6 +179,16 @@ async function run(device, backend) {
               const result = fn.apply(this, args);
               if (key === 'renderCurrentPass') {
                 q.draws.push(start);
+                if (q.probeQueue && (q.draws.length <= 6 || q.draws.length % 10 === 0)) {
+                  const sample = { draw: q.draws.length, submitted: now() };
+                  q.probeQueue.push(sample);
+                  e.renderer.raw.backend?.device?.queue?.onSubmittedWorkDone().then(
+                    () => {
+                      sample.done = now();
+                    },
+                    () => {}
+                  );
+                }
                 q.costs.push(now() - start);
                 if (e.currentGroup && !q.marks.firstScene) {
                   q.marks.firstScene = now();
@@ -252,8 +265,10 @@ async function run(device, backend) {
           attachments: e.renderer.postFX?.activePasses?.[0]?.renderTarget?.textures?.map(
             (t) => t.name
           ),
-          storeColor: e.renderer.postFX?.activePasses?.[0]?.renderTarget?.storeMultisampledColorBuffer,
-          storeDepth: e.renderer.postFX?.activePasses?.[0]?.renderTarget?.storeMultisampledDepthBuffer,
+          storeColor:
+            e.renderer.postFX?.activePasses?.[0]?.renderTarget?.storeMultisampledColorBuffer,
+          storeDepth:
+            e.renderer.postFX?.activePasses?.[0]?.renderTarget?.storeMultisampledDepthBuffer,
           hdr: e.usingSkyHdr,
           backend: e.rendererBackend,
           webgpu: e.renderer.raw.backend?.isWebGPUBackend === true,
@@ -275,7 +290,20 @@ async function run(device, backend) {
       if (row.backend !== backend || (backend === 'webgpu' && !row.webgpu))
         throw Error('Unexpected renderer');
       if (!pass && !idleOnly) {
+        await page.evaluate(() => {
+          window.bootTrace.probeQueue = [];
+        });
         await sleep(3500);
+        row.beforeReload = await page.evaluate(() => {
+          const q = window.bootTrace;
+          return {
+            time: performance.now(),
+            frames: q.draws.length,
+            draws: q.draws,
+            gpuDone: q.marks.gpuDone,
+            samples: q.probeQueue,
+          };
+        });
         continue;
       }
       if (idleOnly) {
@@ -300,6 +328,8 @@ async function run(device, backend) {
               .map((v, i) => v - q.draws[i])
               .sort((a, b) => a - b);
             q.initial = {
+              draws: q.draws,
+              costs: q.costs,
               frames: q.draws.length,
               p95: intervals[Math.ceil(0.95 * intervals.length) - 1],
               max: intervals.at(-1),

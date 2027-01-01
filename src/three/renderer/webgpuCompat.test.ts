@@ -92,7 +92,14 @@ test('createWebGPUCompat converts micro-detail MeshStandardMaterials to TSL node
 
 test('createWebGPUCompat converts siteAtmosphere, wildlife points, and sliceMist shaders to TSL node materials', async () => {
   const [webgpu, tsl] = await Promise.all([import('three/webgpu'), import('three/tsl')]);
-  const compat = createWebGPUCompat(webgpu, tsl);
+  const octaves: unknown[] = [];
+  const compat = createWebGPUCompat(webgpu, {
+    ...tsl,
+    mx_fractal_noise_float: (...args: Parameters<typeof tsl.mx_fractal_noise_float>) => {
+      octaves.push(args[1]);
+      return tsl.mx_fractal_noise_float(...args);
+    },
+  });
 
   const atmoMat = new THREE.ShaderMaterial({
     transparent: true,
@@ -149,6 +156,8 @@ test('createWebGPUCompat converts siteAtmosphere, wildlife points, and sliceMist
   const mistMesh = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), mistMat);
 
   const root = new THREE.Group();
+  compat.adaptScene(atmoMesh);
+  assert.deepEqual(octaves, [3]);
   root.add(atmoMesh, wildlifePoints, mistMesh);
 
   compat.adaptScene(root);

@@ -105,7 +105,42 @@ export class WebGPUPostFX {
     if (scene !== this.scene || camera !== this.camera) this.rebuild(scene, camera);
     // Compile the actual HDR pass, with its sample count, target formats
     // and MRT layout. An unconfigured canvas compile cannot reuse these pipelines.
-    await this.activePasses[0]?.compileAsync(this.renderer);
+    const pass = this.activePasses[0];
+    if (!pass) return;
+    const renderer = this.renderer;
+    // PassNode captures its scene synchronously. While the driver compiles
+    // it, initialize the full-resolution effects using an empty scene. Only
+    // the final composite goes to a disposable pixel, never the canvas.
+    const compiling = pass.compileAsync(renderer);
+    try {
+      if (this.qualityIndex === 0 && this.activePasses.length === 1 && renderer.domElement) {
+        renderer.getContext();
+        const state = this.webgpu.RendererUtils.saveRendererState(renderer);
+        const xrEnabled = renderer.xr.enabled;
+        const scratch = new this.webgpu.RenderTarget(1, 1, { depthBuffer: false });
+        const original = pass.scene;
+        try {
+          pass.scene = new THREE.Scene();
+          renderer.setRenderTarget(scratch);
+          this.pipeline.render();
+        } catch (error) {
+          // A failed effect can leave the renderer inside a nested pass.
+          this.webgpu.RendererUtils.restoreRendererState(renderer, state);
+          throw error;
+        } finally {
+          pass.scene = original;
+          renderer.xr.enabled = xrEnabled;
+          renderer.setRenderTarget(
+            state.renderTarget,
+            state.activeCubeFace,
+            state.activeMipmapLevel
+          );
+          scratch.dispose();
+        }
+      }
+    } finally {
+      await compiling;
+    }
   }
 
   render(scene: THREE.Object3D, camera: THREE.Camera): void {
