@@ -78,12 +78,21 @@ export class DioramaPhysicsController {
   private readonly localPosTmp = new THREE.Vector3();
   private readonly parentInvTmp = new THREE.Matrix4();
 
-  private extractPlanarHeadingYaw(object: THREE.Object3D): number {
+  private headingAbsCos = 1;
+  private headingAbsSin = 0;
+
+  private updatePlanarHeadingAbsCosSin(object: THREE.Object3D): void {
     this.fwdTmp.set(1, 0, 0).applyQuaternion(object.quaternion);
-    if (this.fwdTmp.x * this.fwdTmp.x + this.fwdTmp.z * this.fwdTmp.z < 1e-8) {
-      return object.rotation.y;
+    const lenSq = this.fwdTmp.x * this.fwdTmp.x + this.fwdTmp.z * this.fwdTmp.z;
+    if (lenSq < 1e-8) {
+      const yaw = object.rotation.y;
+      this.headingAbsCos = Math.abs(Math.cos(yaw));
+      this.headingAbsSin = Math.abs(Math.sin(yaw));
+      return;
     }
-    return Math.atan2(-this.fwdTmp.z, this.fwdTmp.x);
+    const invLen = 1 / Math.sqrt(lenSq);
+    this.headingAbsCos = Math.abs(this.fwdTmp.x * invLen);
+    this.headingAbsSin = Math.abs(this.fwdTmp.z * invLen);
   }
 
   private readonly probeGround = (
@@ -210,9 +219,9 @@ export class DioramaPhysicsController {
       const localHalfX = Math.max(0.06, unrotSize.x * 0.43);
       const localHalfZ = Math.max(0.06, unrotSize.z * 0.43);
 
-      const yaw = this.extractPlanarHeadingYaw(item.object);
-      const cosA = Math.abs(Math.cos(yaw));
-      const sinA = Math.abs(Math.sin(yaw));
+      this.updatePlanarHeadingAbsCosSin(item.object);
+      const cosA = this.headingAbsCos;
+      const sinA = this.headingAbsSin;
       const halfX = cosA * localHalfX + sinA * localHalfZ;
       const halfY = Math.max(0.06, unrotSize.y * 0.5);
       const halfZ = sinA * localHalfX + cosA * localHalfZ;
@@ -402,9 +411,9 @@ export class DioramaPhysicsController {
       entry.body.y = this.localPosTmp.y;
       entry.body.z = this.localPosTmp.z;
 
-      const yaw = this.extractPlanarHeadingYaw(entry.object);
-      const cosA = Math.abs(Math.cos(yaw));
-      const sinA = Math.abs(Math.sin(yaw));
+      this.updatePlanarHeadingAbsCosSin(entry.object);
+      const cosA = this.headingAbsCos;
+      const sinA = this.headingAbsSin;
       entry.body.halfX = cosA * entry.localHalfX + sinA * entry.localHalfZ;
       entry.body.halfZ = sinA * entry.localHalfX + cosA * entry.localHalfZ;
     }

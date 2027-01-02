@@ -394,28 +394,63 @@ export function stepPhysicsConstraints(
     }
   }
 
+  const bodyCount = bodies.length;
+  const obstacleCount = staticObstacles.length;
+
   // Two Gauss-Seidel constraint passes stabilize clusters cleanly without allocations.
   for (let pass = 0; pass < 2; pass++) {
-    for (let i = 0; i < bodies.length; i++) {
-      const body = bodies[i];
-      if (!body.collideStatic) continue;
-      aabbFromBody(body, scratch.boxA);
-      for (let j = 0; j < staticObstacles.length; j++) {
-        const obstacle = staticObstacles[j];
-        if (resolveStaticObstacleCollision(body, obstacle, scratch.boxA, scratch.overlap)) {
-          aabbFromBody(body, scratch.boxA);
-          corrections++;
+    if (obstacleCount > 0) {
+      for (let i = 0; i < bodyCount; i++) {
+        const body = bodies[i];
+        if (!body.collideStatic) continue;
+        aabbFromBody(body, scratch.boxA);
+        const boxA = scratch.boxA;
+        for (let j = 0; j < obstacleCount; j++) {
+          const obstacle = staticObstacles[j];
+          // Inline separating-axis reject avoids overlap MTV computation on non-hits.
+          if (
+            boxA.maxX <= obstacle.minX ||
+            boxA.minX >= obstacle.maxX ||
+            boxA.maxY <= obstacle.minY ||
+            boxA.minY >= obstacle.maxY ||
+            boxA.maxZ <= obstacle.minZ ||
+            boxA.minZ >= obstacle.maxZ
+          ) {
+            continue;
+          }
+          if (resolveStaticObstacleCollision(body, obstacle, boxA, scratch.overlap)) {
+            aabbFromBody(body, boxA);
+            corrections++;
+          }
         }
       }
     }
 
-    for (let i = 0; i < bodies.length; i++) {
+    for (let i = 0; i < bodyCount; i++) {
       const a = bodies[i];
-      for (let j = i + 1; j < bodies.length; j++) {
+      aabbFromBody(a, scratch.boxA);
+      const boxA = scratch.boxA;
+      for (let j = i + 1; j < bodyCount; j++) {
         const b = bodies[j];
-        aabbFromBody(a, scratch.boxA);
-        aabbFromBody(b, scratch.boxB);
-        if (resolveDynamicPairCollision(a, b, scratch.boxA, scratch.boxB, scratch.overlap)) {
+        const bBottomY = b.y + b.footOffsetY;
+        const bMinX = b.x - b.halfX;
+        const bMaxX = b.x + b.halfX;
+        if (boxA.maxX <= bMinX || boxA.minX >= bMaxX) continue;
+        const bMinZ = b.z - b.halfZ;
+        const bMaxZ = b.z + b.halfZ;
+        if (boxA.maxZ <= bMinZ || boxA.minZ >= bMaxZ) continue;
+        const bMaxY = bBottomY + b.halfY * 2;
+        if (boxA.maxY <= bBottomY || boxA.minY >= bMaxY) continue;
+
+        const boxB = scratch.boxB;
+        boxB.minX = bMinX;
+        boxB.maxX = bMaxX;
+        boxB.minY = bBottomY;
+        boxB.maxY = bMaxY;
+        boxB.minZ = bMinZ;
+        boxB.maxZ = bMaxZ;
+        if (resolveDynamicPairCollision(a, b, boxA, boxB, scratch.overlap)) {
+          aabbFromBody(a, boxA);
           corrections++;
         }
       }
@@ -452,28 +487,43 @@ export function separateCircleAgentsXZ(
   count: number,
   baseRadius: number
 ): void {
+  let maxR = 0.08;
   for (let i = 0; i < count; i++) {
-    const ri = Math.max(0.08, baseRadius * scales[i]);
+    const ri = baseRadius * scales[i];
+    if (ri > maxR) maxR = ri;
+  }
+  for (let i = 0; i < count; i++) {
+    const rawRi = baseRadius * scales[i];
+    const ri = rawRi > 0.08 ? rawRi : 0.08;
+    const reach = ri + maxR;
+    let axi = ax[i];
+    let azi = az[i];
     for (let j = i + 1; j < count; j++) {
-      const rj = Math.max(0.08, baseRadius * scales[j]);
+      const dx = axi - ax[j];
+      if (dx >= reach || dx <= -reach) continue;
+      const dz = azi - az[j];
+      if (dz >= reach || dz <= -reach) continue;
+      const rawRj = baseRadius * scales[j];
+      const rj = rawRj > 0.08 ? rawRj : 0.08;
       const minDist = ri + rj;
-      const dx = ax[i] - ax[j];
-      const dz = az[i] - az[j];
       const distSq = dx * dx + dz * dz;
       if (distSq >= minDist * minDist) continue;
       if (distSq < 1e-8) {
-        ax[i] += minDist * 0.5;
-        ax[j] -= minDist * 0.5;
+        const half = minDist * 0.5;
+        axi += half;
+        ax[j] -= half;
         continue;
       }
       const dist = Math.sqrt(distSq);
-      const push = (minDist - dist) * 0.5;
-      const nx = dx / dist;
-      const nz = dz / dist;
-      ax[i] += nx * push;
-      az[i] += nz * push;
-      ax[j] -= nx * push;
-      az[j] -= nz * push;
+      const push = ((minDist - dist) * 0.5) / dist;
+      const px = dx * push;
+      const pz = dz * push;
+      axi += px;
+      azi += pz;
+      ax[j] -= px;
+      az[j] -= pz;
     }
+    ax[i] = axi;
+    az[i] = azi;
   }
 }

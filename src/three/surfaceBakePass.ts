@@ -125,7 +125,6 @@ function canBakeInstanced(mesh: THREE.InstancedMesh): boolean {
 /* Cosine-weighted hemisphere directions packed into flat Float32Arrays for inner loops. */
 const RAY_COUNT = 10;
 const TRIG_LUT_SIZE = 256;
-const TRIG_LUT_MASK = TRIG_LUT_SIZE - 1;
 const COS_LUT = new Float32Array(TRIG_LUT_SIZE);
 const SIN_LUT = new Float32Array(TRIG_LUT_SIZE);
 
@@ -160,11 +159,15 @@ function hemiTable(count: number): { x: Float32Array; y: Float32Array; z: Float3
 /** Ray count per quality tier: High 10, Balanced 8, Low 6. */
 const RAY_COUNT_BY_TIER: readonly number[] = [RAY_COUNT, 8, 6];
 let bakeRayCount = RAY_COUNT;
+let activeHemi = hemiTable(RAY_COUNT);
 
 /** Set the proximity-occlusion ray budget for the active quality tier. */
 export function setSurfaceBakeQuality(qualityIndex: number): void {
   const next = RAY_COUNT_BY_TIER[Math.max(0, Math.min(2, qualityIndex | 0))] ?? RAY_COUNT;
-  if (next !== bakeRayCount) bakeRayCount = next;
+  if (next !== bakeRayCount) {
+    bakeRayCount = next;
+    activeHemi = hemiTable(next);
+  }
 }
 
 /** Current ray count (test seam). */
@@ -173,7 +176,7 @@ export function surfaceBakeRayCount(): number {
 }
 
 (() => {
-  hemiTable(RAY_COUNT);
+  activeHemi = hemiTable(RAY_COUNT);
   const twoPi = Math.PI * 2;
   for (let i = 0; i < TRIG_LUT_SIZE; i++) {
     const angle = (i / TRIG_LUT_SIZE) * twoPi;
@@ -282,6 +285,9 @@ function* rasterize(meshes: THREE.Mesh[]): Generator<void, OcclusionGrid | null>
 function rasterizeRange(mesh: THREE.Mesh, grid: OcclusionGrid, first: number, count: number) {
   const { invCell, minX, minY, minZ, dimX, dimY, dimZ, dimXY, solid } = grid;
   const invCellSq = invCell * invCell;
+  // Cross-product length squared threshold below which ceil(area * invCellSq) === 1,
+  // allowing sub-cell triangles to skip Math.sqrt completely.
+  const oneSampleCrossSq = 4 / (invCellSq * invCellSq);
   const position = mesh.geometry.attributes.position;
   const positionIndex = mesh.geometry.index;
   const e = mesh.matrixWorld.elements;
@@ -297,37 +303,57 @@ function rasterizeRange(mesh: THREE.Mesh, grid: OcclusionGrid, first: number, co
     m12 = e[12],
     m13 = e[13],
     m14 = e[14];
-  // Direct typed-array reads per triangle instead of BufferAttribute accessors.
   const posArr = position.array as Float32Array;
   const indexArr = positionIndex ? (positionIndex.array as ArrayLike<number>) : null;
   const fastPos = !(position as { isInterleavedBufferAttribute?: boolean })
     .isInterleavedBufferAttribute;
 
   for (let t = first; t + 2 < count; t += 3) {
-    const ia = indexArr ? indexArr[t] : t;
-    const ib = indexArr ? indexArr[t + 1] : t + 1;
-    const ic = indexArr ? indexArr[t + 2] : t + 2;
+    let ia: number, ib: number, ic: number;
+    if (indexArr) {
+      ia = indexArr[t];
+      ib = indexArr[t + 1];
+      ic = indexArr[t + 2];
+    } else {
+      ia = t;
+      ib = t + 1;
+      ic = t + 2;
+    }
 
-    const a3 = ia * 3;
-    const axl = fastPos ? posArr[a3] : position.getX(ia);
-    const ayl = fastPos ? posArr[a3 + 1] : position.getY(ia);
-    const azl = fastPos ? posArr[a3 + 2] : position.getZ(ia);
+    let axl: number, ayl: number, azl: number;
+    let bxl: number, byl: number, bzl: number;
+    let cxl: number, cyl: number, czl: number;
+    if (fastPos) {
+      const a3 = ia * 3;
+      axl = posArr[a3];
+      ayl = posArr[a3 + 1];
+      azl = posArr[a3 + 2];
+      const b3 = ib * 3;
+      bxl = posArr[b3];
+      byl = posArr[b3 + 1];
+      bzl = posArr[b3 + 2];
+      const c3 = ic * 3;
+      cxl = posArr[c3];
+      cyl = posArr[c3 + 1];
+      czl = posArr[c3 + 2];
+    } else {
+      axl = position.getX(ia);
+      ayl = position.getY(ia);
+      azl = position.getZ(ia);
+      bxl = position.getX(ib);
+      byl = position.getY(ib);
+      bzl = position.getZ(ib);
+      cxl = position.getX(ic);
+      cyl = position.getY(ic);
+      czl = position.getZ(ic);
+    }
+
     const ax = m0 * axl + m4 * ayl + m8 * azl + m12;
     const ay = m1 * axl + m5 * ayl + m9 * azl + m13;
     const az = m2 * axl + m6 * ayl + m10 * azl + m14;
-
-    const b3 = ib * 3;
-    const bxl = fastPos ? posArr[b3] : position.getX(ib);
-    const byl = fastPos ? posArr[b3 + 1] : position.getY(ib);
-    const bzl = fastPos ? posArr[b3 + 2] : position.getZ(ib);
     const bx = m0 * bxl + m4 * byl + m8 * bzl + m12;
     const by = m1 * bxl + m5 * byl + m9 * bzl + m13;
     const bz = m2 * bxl + m6 * byl + m10 * bzl + m14;
-
-    const c3 = ic * 3;
-    const cxl = fastPos ? posArr[c3] : position.getX(ic);
-    const cyl = fastPos ? posArr[c3 + 1] : position.getY(ic);
-    const czl = fastPos ? posArr[c3 + 2] : position.getZ(ic);
     const cx = m0 * cxl + m4 * cyl + m8 * czl + m12;
     const cy = m1 * cxl + m5 * cyl + m9 * czl + m13;
     const cz = m2 * cxl + m6 * cyl + m10 * czl + m14;
@@ -341,12 +367,17 @@ function rasterizeRange(mesh: THREE.Mesh, grid: OcclusionGrid, first: number, co
     const crx = aby * acz - abz * acy;
     const cry = abz * acx - abx * acz;
     const crz = abx * acy - aby * acx;
-    const area = Math.sqrt(crx * crx + cry * cry + crz * crz) * 0.5;
-    const samples = THREE.MathUtils.clamp(Math.ceil(area * invCellSq), 1, 32);
+    const crossSq = crx * crx + cry * cry + crz * crz;
+    const samples =
+      crossSq <= oneSampleCrossSq
+        ? 1
+        : Math.min(32, Math.max(1, Math.ceil(Math.sqrt(crossSq) * 0.5 * invCellSq)));
 
+    const tSeedU = Math.imul(t, 73856093);
+    const tSeedV = Math.imul(t, 83492791);
     for (let s = 0; s < samples; s++) {
-      const u = hash01Int(Math.imul(t, 73856093) + Math.imul(s, 19349663));
-      const v = hash01Int(Math.imul(t, 83492791) + Math.imul(s, 297121507));
+      const u = hash01Int(tSeedU + Math.imul(s, 19349663));
+      const v = hash01Int(tSeedV + Math.imul(s, 297121507));
       const r1 = Math.sqrt(u);
       const wa = 1 - r1;
       const wb = r1 * (1 - v);
@@ -396,28 +427,21 @@ function occlusionAtScalar(
   ux /= uLen;
   uy /= uLen;
   uz /= uLen;
-  // w = cross(normal, u)
-  let wx = ny * uz - nz * uy;
-  let wy = nz * ux - nx * uz;
-  let wz = nx * uy - ny * ux;
-  const wLen = Math.sqrt(wx * wx + wy * wy + wz * wz) || 1;
-  wx /= wLen;
-  wy /= wLen;
-  wz /= wLen;
+  // w = cross(normal, u) — already unit-length since u ⊥ n and both are unit vectors.
+  const wx = ny * uz - nz * uy;
+  const wy = nz * ux - nx * uz;
+  const wz = nx * uy - ny * ux;
 
   const step = cell * 0.62;
   const tStart = cell * 1.6;
   let blocked = 0;
   const rays = bakeRayCount;
-  const hemi = hemiTable(rays);
-  const hx = hemi.x;
-  const hy = hemi.y;
-  const hz = hemi.z;
+  const hx = activeHemi.x;
+  const hy = activeHemi.y;
+  const hz = activeHemi.z;
 
   // Cell-space march: convert the origin once and advance by per-ray deltas
-  // instead of re-deriving (p + d*t - min) * invCell for every step. The inner
-  // loop runs ~30M times per landmark, so avoiding redundant sqrts/divides on
-  // the already-orthonormal (u, w, n) basis is the bulk of the bake win.
+  // instead of re-deriving (p + d*t - min) * invCell for every step.
   const stepX = step * invCell;
   const originX = (px - minX) * invCell + 0.5;
   const originY = (py - minY) * invCell + 0.5;
@@ -430,8 +454,12 @@ function occlusionAtScalar(
     const rx = hx[r];
     const ry = hy[r];
     const rz = hz[r];
-    const lutIdx =
-      ((hash01Int(seedBase + Math.imul(r, 2246822519)) * TRIG_LUT_SIZE) | 0) & TRIG_LUT_MASK;
+    // Top 8 bits of the 32-bit integer-mix hash are bit-identical to
+    // ((hash01Int(...) * 256) | 0) & 255 without float divide/multiply.
+    let h = ((seedBase + Math.imul(r, 2246822519)) | 0) ^ 0x9e3779b9;
+    h = Math.imul(h ^ (h >>> 16), 0x85ebca6b);
+    h = Math.imul(h ^ (h >>> 13), 0xc2b2ae35);
+    const lutIdx = (h ^ (h >>> 16)) >>> 24;
     const cs = COS_LUT[lutIdx];
     const sn = SIN_LUT[lutIdx];
     const a = rx * cs - ry * sn;
@@ -441,16 +469,15 @@ function occlusionAtScalar(
     const dy = uy * a + wy * b + ny * rz;
     const dz = uz * a + wz * b + nz * rz;
 
-    // Cell-space start and stride for this ray. World t is tracked alongside so the
-    // contact weight keeps its original world-unit expression.
     let fx = originX + dx * startT;
     let fy = originY + dy * startT;
     let fz = originZ + dz * startT;
+    if (fx < 0 || fy < 0 || fz < 0 || fx >= dimX || fy >= dimY || fz >= dimZ) continue;
     const mx = dx * stepX;
     const my = dy * stepX;
     const mz = dz * stepX;
-    let t = tStart;
-    for (; t <= reach; t += step) {
+
+    for (let t = tStart; t <= reach; t += step) {
       if (fx < 0 || fy < 0 || fz < 0) break;
       const gx = fx | 0;
       const gy = fy | 0;
@@ -458,8 +485,6 @@ function occlusionAtScalar(
       if (gx >= dimX || gy >= dimY || gz >= dimZ) break;
       const cellIdx = gz * dimXY + gy * dimX + gx;
       if ((solid[cellIdx >>> 5] & (1 << (cellIdx & 31))) !== 0) {
-        // Weight closer contacts more heavily so tight seams and eaves stay crisp
-        // while distant overhangs produce softer broad occlusion.
         blocked += 1 - t * invReach045;
         break;
       }
